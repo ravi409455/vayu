@@ -1,0 +1,58 @@
+<!doctype html><meta charset=utf-8><title>Vayu PDF speed: experiments</title>
+<style>
+body{font:14px/1.5 -apple-system,system-ui,sans-serif;margin:32px auto;max-width:980px;padding:0 16px;background:#0f1115;color:#d7dae0}
+h1{font-size:20px;font-weight:600;margin:0 0 6px} h2{font-size:15px;font-weight:600;margin:30px 0 4px}
+.sub{color:#8b91a0;margin:2px 0 10px;font-size:13px}
+table{border-collapse:collapse;width:100%} th,td{padding:7px 10px;text-align:left;border-bottom:1px solid #22262e;vertical-align:top}
+tr:first-child th{color:#8b91a0;font-weight:500;font-size:12px;border-bottom:1px solid #353a45}
+td:first-child{color:#e8eaf0} .ok{color:#6fd391} .bad{color:#ff7b72} .na{color:#6b7180} .big{font-weight:600}
+tr.pick td{background:#151a22} .box{background:#151a22;border:1px solid #2a303b;border-radius:8px;padding:12px 16px;margin:10px 0}
+[data-tip]{cursor:help;position:relative} [data-tip]:hover::after{content:attr(data-tip);position:absolute;left:0;top:100%;z-index:9;width:300px;padding:8px 10px;background:#1c2028;color:#d7dae0;border:1px solid #3a404c;border-radius:6px;font:400 12px/1.45 -apple-system,system-ui,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.5)}
+li{margin:3px 0}
+</style>
+<h1>Vayu PDF speed — what was tried</h1>
+<p class=sub>One fixed report: the real PDI form and current template, 150 real photos, 44 pages. Mac, one pinned core, quiet machine, 6 runs each (middle run shown). "Identical" = every page compared as an image with today's PDF. Hover a name for what it means.</p>
+
+<div class=box><b>Result:</b> the whole job goes from <b>6.9 s to 2.4 s (2.85× faster)</b>, pages identical, memory <b>lower</b> (407 → 282 MB). The drawing step alone: 5.8 s → 2.0 s (2.9×). Goal was 3×: just short. On the cloud server that is roughly <b>31 s → 11–12 s</b> (estimate, not run there).</div>
+
+<h2>The whole job (read the booking, fetch 150 photos, draw the PDF)</h2>
+<table>
+<tr><th>Way</th><th>Total</th><th>Read</th><th>Fetch photos</th><th>Draw</th><th>Faster</th><th>Memory</th><th>Identical?</th></tr>
+<tr><td data-tip="Exactly what the server does now.">Today's code</td><td>6.85 s</td><td>0.2</td><td>0.6–0.7</td><td>6.0</td><td>1×</td><td>407 MB</td><td class=na>baseline</td></tr>
+<tr><td data-tip="All the drawing changes below, together.">Fast way</td><td class=ok>2.73 s</td><td>0.2</td><td>0.45</td><td>2.1</td><td class=ok>2.5×</td><td class=ok>280 MB</td><td class=ok>yes</td></tr>
+<tr class=pick><td data-tip="Fast way, and the print-size photos stay on the PDF worker's disk after the first PDF, so every Regenerate skips fetching them. On the cloud this saves much more than here, because there each photo comes from R2 over the internet.">Fast way + photos kept on the worker's disk</td><td class="ok big">2.40 s</td><td>0.2</td><td>0.16</td><td>2.0</td><td class="ok big">2.85×</td><td class=ok>282 MB</td><td class=ok data-tip="One small spot on page 43 differed in one run and not in others: something that changes by the minute (not caused by the change).">yes</td></tr>
+</table>
+
+<h2>Drawing step: each change, added one on top of the other</h2>
+<table>
+<tr><th>Change</th><th>Time</th><th>Faster</th><th>Memory</th><th>Identical?</th><th>Effort to build</th></tr>
+<tr><td data-tip="WeasyPrint draws the report's HTML. This is today's code, untouched.">Today's code (baseline)</td><td>5.79 s</td><td>1×</td><td>316 MB</td><td class=na>baseline</td><td class=na>–</td></tr>
+<tr><td data-tip="Today the library cuts each font down to the letters used, on every PDF (about 0.9 s). Putting the fonts in whole skips that. The PDF grows by 0.6 MB.">Fonts put in whole</td><td>5.62 s</td><td>1.03×</td><td>319 MB</td><td class=ok>yes</td><td>1 line</td></tr>
+<tr><td data-tip="The photo grids use CSS 'grid', which this library lays out very slowly (it measures every photo several times). The same rows as a fixed-width table look the same and cost far less.">Photo grids as fixed tables</td><td>3.88 s</td><td>1.5×</td><td class=bad>381 MB</td><td class=ok>yes</td><td>~30 lines</td></tr>
+<tr><td data-tip="Today all 150 photos are written into the page as 20 MB of text, which the library must read back. Handing it the photo files directly skips that, and frees memory.">Photos handed over as files, not as text in the page</td><td>2.60 s</td><td>2.2×</td><td class=ok>250 MB</td><td class=ok>yes</td><td>~25 lines</td></tr>
+<tr><td data-tip="The same for the 6 font files.">Fonts handed over as files too</td><td>2.35 s</td><td>2.5×</td><td class=ok>231 MB</td><td class=ok>yes</td><td>~10 lines</td></tr>
+<tr><td data-tip="Python regularly stops to look for unused memory. Pausing that while one PDF is drawn, and cleaning up right after, saves a little.">Memory sweeps paused during one PDF</td><td>2.30 s</td><td>2.5×</td><td class=ok>238 MB</td><td class=ok>yes</td><td>5 lines</td></tr>
+<tr class=pick><td data-tip="Every photo cell repeats the same style text; the library parses it 3,000 times. Naming the style once fixes that.">Repeated styles named once</td><td class="ok big">1.99 s</td><td class="ok big">2.9×</td><td class=ok>228 MB</td><td class=ok>yes</td><td>~15 lines</td></tr>
+</table>
+
+<h2>Tried and dropped</h2>
+<table>
+<tr><th>Idea</th><th>Result</th><th>Why dropped</th></tr>
+<tr><td data-tip="A newer Python version, same drawing library.">Python 3.14</td><td>today's code 5.8 → 4.3 s; the fast way: no gain (2.0 s)</td><td class=na>Helps only the slow code; a bigger change than it is worth</td></tr>
+<tr><td data-tip="Another Python runtime that speeds up some pure-Python programs.">PyPy</td><td class=bad>3–4 s, 570–850 MB</td><td class=bad>Slower, and far more memory</td></tr>
+<tr><td>Photo rows as inline blocks (no table)</td><td>2.24 s, identical</td><td class=na>Slower than the table</td></tr>
+<tr><td>Simpler photo captions</td><td>2.13 s</td><td class=bad>Not identical (10 of 44 pages)</td></tr>
+<tr><td>Simpler header/footer layout</td><td>2.0 s</td><td class=bad>No gain, not identical</td></tr>
+<tr><td>Keep read photos in memory between PDFs</td><td>2.1–2.5 s</td><td class=na>No gain</td></tr>
+<tr><td data-tip="Chromium (the browser engine) draws HTML very fast.">Browser engine (Chromium)</td><td class=na>not run</td><td class=bad>It cannot draw this report: our repeating headers/footers, "page X of Y", and the contents page with page numbers use print features it lacks. It would mean rewriting the template system, and it needs ~400 MB more.</td></tr>
+<tr><td>Other PDF libraries (ReportLab, Typst)</td><td class=na>not run</td><td class=bad>Same: a full rewrite of every template and of the designer</td></tr>
+</table>
+
+<h2>What I recommend</h2>
+<ul>
+<li><b>Build the "fast way + photos kept on disk"</b>: about 100 lines in the report code, nothing new to install, same library, same templates, designer and preview untouched.</li>
+<li>Safety net for the build: the page-by-page image comparison used here, kept as a test, so any difference shows up at once.</li>
+<li>Then measure on staging: the Mac says 2.85×; the cloud should land near 11–12 s.</li>
+<li>If under 10 s on the cloud is a must, the next ideas (not tested): redraw only the pages that changed on Regenerate, and draw on both of the server's cores.</li>
+</ul>
+<p class=sub>All experiment scripts: perf/pdfexp/ on the test branch exp/pdf-speed. No real code was changed.</p>

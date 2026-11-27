@@ -1,0 +1,37 @@
+{"fixture": {"data_s": 0.6, "html_and_photo_fetch_s": 1.34, "html_mb": 19.6, "imgs": 233}}
+{"variant": "baseline", "first_s": 5.96, "median_s": 5.79, "best_s": 5.22, "all": [5.96, 5.79, 5.22, 5.84, 5.34, 6.25], "cpu_median_s": 5.6, "peak_mb": 316, "pdf_mb": 8.9, "same": "IDENTICAL"}
+{"variant": "full_fonts", "first_s": 5.81, "median_s": 5.62, "best_s": 5.22, "all": [5.81, 5.35, 6.23, 6.15, 5.62, 5.22], "cpu_median_s": 5.4, "peak_mb": 319, "pdf_mb": 9.5, "same": "IDENTICAL"}
+{"variant": "photo_table", "first_s": 5.16, "median_s": 5.12, "best_s": 4.44, "all": [5.16, 5.77, 5.17, 5.12, 4.83, 4.44], "cpu_median_s": 4.9, "peak_mb": 377, "pdf_mb": 8.9, "same": "IDENTICAL"}
+{"variant": "photo_table_fonts", "first_s": 4.56, "median_s": 3.88, "best_s": 3.72, "all": [4.56, 3.72, 3.75, 3.88, 3.9, 3.94], "cpu_median_s": 3.74, "peak_mb": 381, "pdf_mb": 9.5, "same": "IDENTICAL"}
+{"variant": "table_fonts_fetch", "first_s": 3.81, "median_s": 2.6, "best_s": 2.46, "all": [3.81, 2.6, 2.46, 2.46, 2.61, 2.82], "cpu_median_s": 2.55, "peak_mb": 250, "pdf_mb": 9.5, "same": "IDENTICAL"}
+{"variant": "all_bytes", "first_s": 3.88, "median_s": 2.35, "best_s": 2.25, "all": [3.88, 2.25, 2.35, 2.73, 2.82, 2.34], "cpu_median_s": 2.33, "peak_mb": 231, "pdf_mb": 9.5, "same": "IDENTICAL"}
+{"variant": "all_bytes_subset", "first_s": 4.01, "median_s": 3.25, "best_s": 2.77, "all": [4.01, 3.74, 3.25, 3.37, 2.77, 3.06], "cpu_median_s": 3.16, "peak_mb": 233, "pdf_mb": 8.9, "same": "IDENTICAL"}
+{"variant": "all_bytes_nogc", "first_s": 3.49, "median_s": 2.3, "best_s": 2.15, "all": [3.49, 2.75, 2.3, 2.18, 2.15, 2.42], "cpu_median_s": 2.29, "peak_mb": 238, "pdf_mb": 9.5, "same": "IDENTICAL"}
+{"variant": "classes_nogc", "first_s": 3.59, "median_s": 2.08, "best_s": 2.07, "all": [3.59, 2.07, 2.1, 2.31, 2.07, 2.08], "cpu_median_s": 2.05, "peak_mb": 229, "pdf_mb": 9.5, "same": "IDENTICAL"}
+{"variant": "rows_bytes_nogc", "first_s": 3.29, "median_s": 2.24, "best_s": 2.21, "all": [3.29, 2.21, 2.24, 2.23, 2.55, 2.51], "cpu_median_s": 2.21, "peak_mb": 233, "pdf_mb": 9.5, "same": "IDENTICAL"}
+{"variant": "all_bytes_cap", "first_s": 3.95, "median_s": 2.13, "best_s": 2.02, "all": [3.95, 2.13, 2.19, 2.14, 2.02, 2.06], "cpu_median_s": 2.1, "peak_mb": 239, "pdf_mb": 9.5, "same": "DIFFERENT pages: [(15, (48, 495, 779, 965), 0.23), (16, (224"}
+{"ratio": true, "variant": "baseline", "times_faster": 1.0, "range": [1.0, 1.0], "cpu_s_median": 5.49}
+{"ratio": true, "variant": "full_fonts", "times_faster": 1.11, "range": [1.09, 1.18], "cpu_s_median": 5.02}
+{"ratio": true, "variant": "photo_table_fonts", "times_faster": 1.54, "range": [1.28, 1.75], "cpu_s_median": 3.54}
+{"ratio": true, "variant": "all_bytes", "times_faster": 2.4, "range": [2.25, 2.64], "cpu_s_median": 2.3}
+{"ratio": true, "variant": "all_bytes_nogc", "times_faster": 2.51, "range": [2.34, 2.6], "cpu_s_median": 2.22}
+{"ratio": true, "variant": "classes_nogc", "times_faster": 2.65, "range": [2.41, 2.91], "cpu_s_median": 2.11}
+{"mode": "today", "wall_cpu_median": {"data": [0.19, 0.17], "fetch+html": [0.56, 0.5], "draw": [5.78, 5.68], "total": [6.53, 6.35]}, "first": [8.76, 8.06], "peak_mb": 408, "pdf_mb": 8.9}
+{"mode": "fast", "wall_cpu_median": {"data": [0.22, 0.2], "fetch+html": [0.5, 0.42], "draw": [3.01, 2.93], "total": [3.72, 3.55]}, "first": [3.56, 3.47], "peak_mb": 290, "pdf_mb": 9.5}
+{"mode": "fast_cache", "wall_cpu_median": {"data": [0.28, 0.25], "fetch+html": [0.31, 0.27], "draw": [2.47, 2.44], "total": [3.05, 2.97]}, "first": [4.08, 3.95], "peak_mb": 290, "pdf_mb": 9.5}
+{"mode": "today", "wall_cpu_median": {"data": [0.33, 0.19], "fetch+html": [0.54, 0.47], "draw": [5.78, 5.73], "total": [6.65, 6.39]}, "first": [7.62, 7.42], "peak_mb": 406, "pdf_mb": 8.9}
+{"mode": "fast", "wall_cpu_median": {"data": [0.2, 0.19], "fetch+html": [0.37, 0.33], "draw": [2.17, 2.15], "total": [2.75, 2.67]}, "first": [3.77, 3.66], "peak_mb": 288, "pdf_mb": 9.5}
+{"mode": "fast_cache", "wall_cpu_median": {"data": [0.18, 0.17], "fetch+html": [0.16, 0.15], "draw": [2.23, 2.14], "total": [2.57, 2.46]}, "first": [3.44, 3.39], "peak_mb": 291, "pdf_mb": 9.5}
+{"e2e_same": "fast", "same": "IDENTICAL"}
+{"e2e_same": "fast_cache", "same": "IDENTICAL"}
+{"runtime": "python", "variant": "baseline", "first_s": 5.09, "median_s": 4.33, "best_s": 4.3, "all": [5.09, 4.36, 4.45, 4.45, 4.31, 4.3, 4.33, 4.31], "cpu_median_s": 4.28, "peak_mb": 309, "pdf_mb": 8.9}
+{"runtime": "python", "variant": "all_bytes_nogc", "first_s": 2.56, "median_s": 2.11, "best_s": 2.05, "all": [2.56, 2.23, 2.11, 2.17, 2.11, 2.11, 2.1, 2.05], "cpu_median_s": 2.09, "peak_mb": 241, "pdf_mb": 9.5}
+{"runtime": "pypy3", "variant": "baseline", "first_s": 9.59, "median_s": 5.26, "best_s": 4.85, "all": [9.59, 7.85, 6.58, 5.26, 5.33, 4.85, 4.87, 4.95], "cpu_median_s": 5.17, "peak_mb": 571, "pdf_mb": 8.9}
+{"runtime": "pypy3", "variant": "all_bytes_nogc", "first_s": 10.1, "median_s": 4.24, "best_s": 2.99, "all": [10.1, 5.49, 5.08, 5.4, 4.24, 3.74, 3.07, 2.99], "cpu_median_s": 4.19, "peak_mb": 852, "pdf_mb": 9.5}
+{"done": true}
+{"mode": "today", "wall_cpu_median": {"data": [0.22, 0.19], "fetch+html": [0.73, 0.65], "draw": [5.93, 5.85], "total": [6.88, 6.69]}, "first": [7.43, 7.27], "peak_mb": 407, "pdf_mb": 8.9}
+{"mode": "fast", "wall_cpu_median": {"data": [0.2, 0.19], "fetch+html": [0.46, 0.39], "draw": [2.06, 2.05], "total": [2.72, 2.62]}, "first": [3.65, 3.55], "peak_mb": 280, "pdf_mb": 9.5}
+{"mode": "fast_cache", "wall_cpu_median": {"data": [0.19, 0.17], "fetch+html": [0.17, 0.16], "draw": [2.04, 2.03], "total": [2.41, 2.36]}, "first": [3.24, 3.19], "peak_mb": 282, "pdf_mb": 9.5}
+{"mode": "today", "wall_cpu_median": {"data": [0.22, 0.2], "fetch+html": [0.56, 0.5], "draw": [6.05, 5.85], "total": [6.82, 6.55]}, "first": [7.46, 7.26], "peak_mb": 408, "pdf_mb": 8.9}
+{"mode": "fast", "wall_cpu_median": {"data": [0.18, 0.17], "fetch+html": [0.42, 0.37], "draw": [2.14, 2.1], "total": [2.74, 2.64]}, "first": [3.53, 3.43], "peak_mb": 280, "pdf_mb": 9.5}
+{"mode": "fast_cache", "wall_cpu_median": {"data": [0.19, 0.17], "fetch+html": [0.16, 0.15], "draw": [2.03, 2.01], "total": [2.38, 2.33]}, "first": [3.46, 3.34], "peak_mb": 282, "pdf_mb": 9.5}
