@@ -6,6 +6,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import django
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "vayu.settings.prod")
 django.setup()
+from django.conf import settings as _s
+if getattr(_s, "SERVER_KIND", "") not in ("test", "local"):      # never on staging or production
+    raise SystemExit("pdfexp: only on a local or test server (it changes a load-test booking's files)")
 from apps.bookings.models import Booking
 from apps.media import storage
 from apps.media.models import MediaAsset
@@ -15,6 +18,7 @@ import variants
 
 mode = sys.argv[1]; runs = int(sys.argv[2]) if len(sys.argv) > 2 else 4
 b = Booking.objects.get(booking_id="LT-T6B86E78F60")
+assert b.booking_id.startswith("LT-")
 insp, tv = tasks._finds(b)
 token = Report.objects.filter(booking=b).values_list("token", flat=True).first() or "bench"
 

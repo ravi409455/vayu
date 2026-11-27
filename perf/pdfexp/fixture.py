@@ -5,6 +5,9 @@ import os, time, uuid, json
 import django
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "vayu.settings.prod")
 django.setup()
+from django.conf import settings as _s
+if getattr(_s, "SERVER_KIND", "") not in ("test", "local"):      # never on staging or production
+    raise SystemExit("pdfexp: only on a local or test server (it changes a load-test booking's files)")
 from apps.bookings.models import Booking
 from apps.forms.models import Field
 from apps.media import storage
@@ -14,6 +17,7 @@ from apps.reports.models import Report
 
 WANT = 150
 b = Booking.objects.get(booking_id=os.environ.get("BOOKING", "LT-T6B86E78F60"))
+assert b.booking_id.startswith("LT-"), "a load-test booking only"
 insp, tv = tasks._finds(b)
 ans = insp.answers["inspection"]
 fields = {f.key: f for f in Field.objects.filter(version=insp.form_version, type="photo")}
