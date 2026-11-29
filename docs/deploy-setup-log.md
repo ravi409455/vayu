@@ -165,7 +165,7 @@ touches them).
 |---|---|
 | Region | Bangalore (BLR1) |
 | Image | Ubuntu 24.04 (LTS) x64 |
-| Size | Basic → Regular → 2 vCPU / 4 GB |
+| Size | Basic → Regular → 2 vCPU / 4 GB (since 2026-11-28: 2 vCPU / 2 GB, $18, see "Staging moved to $18" in 2.3) |
 | Monitoring | on |
 | Backups | **off** (staging's backup is its snapshot) |
 | Authentication | SSH key `owner-mac` (never a password) |
@@ -244,6 +244,37 @@ new-SSH-key behaviour above; `up` now handles it.
    image:create; a second token has it; the down was finished from the Mac); `up` made staging from
    `vayu-staging-20261127-1718` at `64.227.191.1`, it showed staging's fixed key, and the deploy it
    started put `948a9f3` on staging (health ok; production waited for Approve).
+
+**Staging moved to $18 (2026-11-28)** ✅: owner: staging is always 2 vCPU / 2 GB (`s-2vcpu-2gb`,
+$18), never bigger (`SIZE` in `infra/staging.sh`). The old snapshots held an 80 GB disk, which
+DigitalOcean cannot put on the $18 size (60 GB disk; a disk never shrinks), so staging was built
+again once:
+1. New `s-2vcpu-2gb` Ubuntu 24.04 droplet with staging's fixed SSH key (same cloud-init user data
+   as `up`), tag `vayu-web`; `infra/bootstrap.sh` as root.
+2. `/srv/vayu/.phase` and deploy's `authorized_keys` (owner key + locked GitHub robot key) copied
+   from the old server (piped, never shown); `infra/secrets.sh` → 38 values from Phase.
+3. Name pointed at the new IP; deploy workflow by hand for `eb4a61d` (staging green; its
+   production wait cancelled).
+4. Database copied: `pg_dump --format=custom` on the old server piped into `pg_restore --clean
+   --if-exists` on the new one. Every table's row count the same on both (41 tables: 10 logins,
+   30 bookings …); health ok. Photos stay in R2.
+5. Old `s-2vcpu-4gb` droplet deleted; the new one renamed `vayu-staging` and tagged `vayu-staging`.
+6. Tested from the branch on the Mac: `down` → snapshot `vayu-staging-20261127-2110` (60 GB disk); `up` → `s-2vcpu-2gb` at `159.65.151.154`, staging's own SSH key, deploy `eb4a61d` green, health ok, 10 logins and 30 bookings. The two old 80 GB snapshots are deleted (they could never make a $18 server).
+
+**Publish the app from GitHub (2026-11-28)** 🔄: Actions → **publish app** → staging / production
+(`.github/workflows/publish-app.yml`, `infra/publish-apk.sh`). Owner asked for a button for both.
+- The robot key stays locked to `deploy.sh`; `deploy.sh` passes `publish-apk <tag> <version>` on.
+  The server downloads the APK from this repository's GitHub release itself, so the key can only
+  publish builds the workflow made (signed with the release key, certificate SHA-256
+  `251bb5d2…6640f0cd`, package checked). A staging build never goes on production and back.
+- Version code = 100 + run number (hand-made builds stopped at 12).
+- Tested before the PR: the workflow's build and checks on the Mac (`assembleStaging`, apksigner,
+  aapt2); on staging, the new server script by hand with release `app-staging-100` (0.3.1, built on
+  the Mac): bad tag / production tag / extra words / bad version refused; published; the same code
+  again refused; the download link served the same file (SHA-256 equal).
+- Owner, once: repository secrets `ANDROID_KEYSTORE_B64`, `ANDROID_STORE_PASSWORD`,
+  `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, `SENTRY_DSN_ANDROID` (from Phase `vayu-owner` →
+  Production). Then the first run from GitHub.
 
 ### 2.4a · R2 buckets and CORS ✅
 dash.cloudflare.com → R2 Object Storage. All buckets **private** (no public access, no custom domain):
@@ -535,6 +566,9 @@ Test logins on https://vayu-staging.carcid.in (password: Phase `STAGING_TESTER_P
 | `ops`, `ops2` | Ops |
 | `expert`, `expert2` … `expert7` | Expert |
 
+(From the seed rework of 2026-11-29 on, once it is deployed and seeded: `nitish` Admin; `vikrant`,
+`rohan` Ops; `priyanshu`, `suresh`, `anjali`, `imran`, `divya`, `karthik`, `pooja` Expert.)
+
 Result (it took about 20 minutes, mostly uploading the test photos to R2):
 
 | What | Count |
@@ -544,6 +578,10 @@ Result (it took about 20 minutes, mostly uploading the test photos to R2):
 | Bookings | 30: draft 3, assigned 5, in progress 3, submitted 2, completed 16, cancelled 1 |
 | PDF reports | 16 (one per completed booking) |
 | Photos | 1,685 verified in R2; 5 left "uploading" on purpose (the stuck-upload screen) |
+
+Run again 2026-11-28 15:37–16:14 IST for a demo (same command, commit `dd01d41`): 30 bookings,
+1,685 photos verified, 5 left "uploading" on purpose; the 16 reports were made by the worker in
+about 5 minutes after it ended.
 
 Sign-in checked: `ops` and `expert` sign in; `admin` is refused by the phone app on purpose (Admins
 use the web portal).
@@ -626,6 +664,34 @@ After the security review of that change:
 - only merges to `main` write the build cache.
 How to notice next time: `ssh deploy@<staging> cat /srv/vayu/.deployed` should equal the newest
 commit on `main` after each deploy run.
+
+### 4.2 · Staging readiness review (2026-11-29, owner + Claude)
+Checked live: staging on `main` `dd01d41`, health ok, 8 containers up, disk 13%, nightly backup
+ran ok (20:30 UTC), heartbeats and `CSP_HEADER` (enforced) set, certificate to 2027-02-25.
+Found and fixed:
+- Ruleset `main protect` had been **disabled** since 2026-11-27 11:35 IST: set back to active.
+- Two deploy runs waiting for production Approve (27 and 28 Nov): cancelled.
+- Staging had **no published app**: the first publish from GitHub (0.5.6, 101, 28 Nov 03:45 UTC)
+  worked, then a `seed_test_data` run (10:33 UTC) wiped it (database flush + bucket emptied).
+  Fix in this PR: the wipe keeps release rows and `app/` files. Published again from GitHub:
+  **0.5.7 (102)**, staging's download = the GitHub release file (SHA-256 `1bf91eac…`). The publish
+  button is proven end to end ✅.
+Owner's answers: 6.1 web flow ✅; Phase token `vayu-staging-server` never expires; Better Stack
+every 3 min is fine for production; **production starts on $18 (2 vCPU / 2 GB)** and moves to $24
+if the memory or load alert fires; staging stays up for now.
+**Rollback rehearsal ✅ (4.2 / 6.9, 2026-11-29):** Actions → deploy → Run workflow with the
+previous commit `1a7427d` (no migrations between it and `dd01d41`, so safe): build 69 s (images
+existed), staging step 71 s, staging ran `1a7427d`, health ok. Then forward with `dd01d41`: build
+14 s, staging 65 s, health ok, app download still 302. Each run's production step was cancelled.
+Rollback is about **2½ minutes from the button to healthy**.
+**Rollback button ✅ (PR 84, 2026-11-29):** staging's first deploy with the new `deploy.sh` (by
+hand, `fdb9954`, because `main`'s CI was red on a coverage gate) started `.history`. Then
+Actions → **rollback** → staging: `fdb9954 → 21e9745` in 72 s, health ok, summary line ✓. Forward
+again by hand with `fdb9954`: health ok. Production steps of both by-hand runs cancelled.
+Found: `media 0011_zip_with_hidden` adds a NOT NULL boolean with no database default, so code
+older than it cannot create a ZIP while rolled back past it (fix: `db_default=False`).
+Still open before staging is "done": 6.2 one full phone inspection (photos + video → PDF → QR),
+6.12 install from the welcome page on a phone.
 ## Phase 5 · Backups and alerts ✅
 
 ### 5.1 · Watching the server's resources (owner asked 2026-11-26)

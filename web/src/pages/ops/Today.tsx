@@ -3,7 +3,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import { fetchAll, useList, useRefresh } from "../../api/hooks";
-import { STAGE_LABEL, useLabels } from "../../api/labels";
+import { shownStage, STAGE_LABEL, useLabels } from "../../api/labels";
 import type { Booking, User } from "../../api/types";
 import { useAuth } from "../../auth";
 import { fmtTime, ist, today } from "../../lib/format";
@@ -65,11 +65,12 @@ export function Today() {
   const city = useLabels("city");
   const [assigning, setAssigning] = useState<Booking | null>(null);
   const all = (q.data ?? []).filter((b) => b.stage !== "cancelled");
-  const by = (stage: string) => all.filter((b) => b.stage === stage).length;
+  const by = (stage: string) => all.filter((b) => shownStage(b) === stage).length;
   // Every number is the count of the very list its card opens (same question, same answer).
   const todayN = useCount(viewQuery("today", new Date()));
   const doneToday = useCount({ ...viewQuery("today", new Date()), stage: "completed" });
   const unassigned = useCount(viewQuery("unassigned"));
+  const checkedIn = useCount(viewQuery("checked_in"));
   const inProgress = useCount(viewQuery("in_progress"));
   const uploading = useCount(viewQuery("uploading"));
   const cancelled = (q.data ?? []).length - all.length;
@@ -82,7 +83,7 @@ export function Today() {
       label: "Today's bookings",
       value: todayN ?? "—",
       sub: q.data
-        ? `${by("completed")} of ${all.length} completed · ${by("in_progress")} in progress${cancelled ? ` · ${cancelled} cancelled` : ""}`
+        ? `${by("completed")} of ${all.length} completed · ${by("checked_in")} checked in · ${by("in_progress")} in progress${cancelled ? ` · ${cancelled} cancelled` : ""}`
         : "",
       to: "/bookings?all=1",
     },
@@ -94,15 +95,16 @@ export function Today() {
       to: "/bookings?view=unassigned&all=1",
       tone: unassigned ? "warn" : "",
     },
-    { label: "In progress", value: inProgress ?? "—", sub: "experts on site", to: "/bookings?view=in_progress&all=1", tone: "info" },
+    { label: "Checked in", value: checkedIn ?? "—", sub: "on site, not started", to: "/bookings?view=checked_in&all=1", tone: "ok" },
+    { label: "In progress", value: inProgress ?? "—", sub: "inspecting now", to: "/bookings?view=in_progress&all=1", tone: "info" },
     { label: "Uploading", value: uploading ?? "—", sub: "files still coming", to: "/bookings?view=uploading&all=1" },
     { label: "Completed", value: doneToday ?? "—", sub: "today", to: "/bookings?view=today&stage=completed&all=1", tone: "ok" },
     ...(seesTiming
       ? [
           {
-            label: "Started late",
+            label: "Arrived late",
             value: lateToday ?? "—",
-            sub: `over ${grace} min after booked`,
+            sub: `checked in over ${grace} min after booked`,
             to: `/bookings?view=late&date_from=${t}&date_to=${t}&all=1`,
             tone: lateToday ? "warn" : "",
           },
@@ -239,7 +241,8 @@ export function Today() {
           <span className="legend prog">In progress</span>
           <span className="legend next">Assigned</span>
           <span className="legend open">Unassigned</span>
-          <span className="legend late">Started late</span>
+          <span className="legend late">Arrived late</span>
+          {seesTiming && <span className="legend quick">Too quick</span>}
           <div className="sched-menu" ref={menuRef}>
             <button className="sm" aria-haspopup="listbox" aria-expanded={menu} onClick={() => setMenu(!menu)}>
               <Users size={14} aria-hidden /> {sel.length ? `${sel.length} expert${sel.length === 1 ? "" : "s"}` : "All experts"}{" "}
@@ -437,7 +440,7 @@ export function Today() {
                             <Link
                               key={b.id}
                               to={`/booking/${b.id}`}
-                              className={`job-block ${KIND[b.stage]}${sp.late ? " late" : ""}`}
+                              className={`job-block ${KIND[b.stage]}${sp.late ? " late" : ""}${b.timing?.quick ? " quick" : ""}`}
                               onMouseEnter={(e) => showTip(e.currentTarget, b, sp, l.name)}
                               onMouseLeave={() => setTip(null)}
                               onFocus={(e) => showTip(e.currentTarget, b, sp, l.name)}
@@ -475,7 +478,7 @@ export function Today() {
         <div className="job-tip" role="tooltip" style={{ left: tip.x, top: tip.y, transform: tip.up ? "translateY(-100%)" : undefined }}>
           <div className="job-tip-head">
             <b>{tip.b.booking_id}</b>
-            <span className={`job-tip-pill ${KIND[tip.b.stage]}`}>{STAGE_LABEL[tip.b.stage] ?? tip.b.stage}</span>
+            <span className={`job-tip-pill ${KIND[tip.b.stage]}`}>{STAGE_LABEL[shownStage(tip.b)] ?? tip.b.stage}</span>
           </div>
           <div className="job-tip-name">{String(tip.b.answers.customer_name ?? "")}</div>
           <div className="job-tip-sub">
@@ -484,7 +487,14 @@ export function Today() {
           <dl>
             <dt>Expert</dt>
             <dd>{tip.who === "Unassigned" ? "Not assigned yet" : tip.who}</dd>
-            {spanFacts(tip.sp, hoursOf(tip.b.answers.inspection_time), nowAt).map((f) => (
+            {spanFacts(
+              tip.sp,
+              hoursOf(tip.b.answers.inspection_time),
+              nowAt,
+              tip.b.timing?.quick && tip.b.timing.duration_minutes !== null
+                ? { took: tip.b.timing.duration_minutes, min: tip.b.timing.min_minutes }
+                : undefined,
+            ).map((f) => (
               <Fragment key={f.label}>
                 <dt>{f.label}</dt>
                 <dd className={f.bad ? "bad" : ""}>{f.value}</dd>

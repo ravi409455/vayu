@@ -212,7 +212,17 @@ export async function expertId(): Promise<number> {
   return (users.results ?? users).find((u: { username: string }) => u.username === "expert").id;
 }
 
-export type JobOptions = { bookingId: string; door?: string; photo?: boolean; odometer?: number; type?: string };
+export type JobOptions = {
+  bookingId: string;
+  door?: string;
+  photo?: boolean;
+  odometer?: number;
+  type?: string;
+  /** "checked_in": stop after the check-in; "started": also tap Start inspection; default: submitted too. */
+  stopAt?: "checked_in" | "started";
+  /** The phone's times (ISO) for check-in, the Start tap and the wrap-up; left out: the server's. */
+  at?: { arrived?: string; began?: string; ended?: string };
+};
 
 /** A booking taken all the way: created by Ops, assigned, started and submitted by the expert. */
 export async function submittedJob(o: JobOptions): Promise<string> {
@@ -239,9 +249,17 @@ export async function submittedJob(o: JobOptions): Promise<string> {
   const selfie = await uploadFile(expert, b.id, "selfie", "photo", "image/jpeg", JPEG); // the check-in comes first
   await json(
     await expert.post(`bookings/${b.id}/start`, {
-      data: { client_uuid: crypto.randomUUID(), inspection_type: o.type ?? "pdi", start_answers: { selfie: [selfie] } },
+      data: {
+        client_uuid: crypto.randomUUID(),
+        inspection_type: o.type ?? "pdi",
+        start_answers: { selfie: [selfie] },
+        ...(o.at?.arrived ? { client_started_at: o.at.arrived } : {}),
+      },
     }),
   );
+  if (o.stopAt === "checked_in") return b.id as string;
+  await json(await expert.post(`bookings/${b.id}/begin`, { data: o.at?.began ? { client_began_at: o.at.began } : {} }));
+  if (o.stopAt === "started") return b.id as string;
   const inspection: Record<string, unknown> = { chassis_no: "MA3YPKCSKTJ273129", door: o.door ?? "ok", odometer: o.odometer ?? 100 };
   if (o.photo) inspection.door_photo = [await uploadFile(expert, b.id, "door_photo", "photo", "image/jpeg", JPEG)];
   await json(
@@ -249,6 +267,7 @@ export async function submittedJob(o: JobOptions): Promise<string> {
       data: {
         client_submission_uuid: crypto.randomUUID(),
         answers: { inspection, start: { selfie: [selfie] }, end: { taking_payment: false } },
+        ...(o.at?.ended ? { client_submitted_at: o.at.ended } : {}),
       },
     }),
   );

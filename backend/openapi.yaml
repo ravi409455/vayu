@@ -1338,6 +1338,74 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/bookings/{id}/begin:
+    post:
+      operationId: bookings_begin_create
+      description: |-
+        The expert tapped "Start inspection" after the check-in ({"client_began_at": iso,
+        "unverified_time": bool}). Repeating it changes nothing.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this booking.
+        required: true
+      tags:
+      - bookings
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Booking'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Booking'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Booking'
+        required: true
+      security:
+      - deviceToken: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+          description: ''
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict with the current state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/v1/bookings/{id}/cancel:
     post:
       operationId: bookings_cancel_create
@@ -2395,6 +2463,74 @@ paths:
         the versions the phone pinned when the expert started, kept if each was the latest
         published one at ``client_started_at`` (give or take 10 minutes); an older one is refused
         (409 ``FORM_VERSION_OLD``, Ops alerted). Left out: the latest published versions.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this booking.
+        required: true
+      tags:
+      - bookings
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Booking'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Booking'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Booking'
+        required: true
+      security:
+      - deviceToken: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+          description: ''
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict with the current state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/bookings/{id}/start-time:
+    post:
+      operationId: bookings_start_time_create
+      description: |-
+        Correct when the inspection began ({"began_at": iso, "reason": text}): between the
+        check-in and the wrap-up; the reason is kept in the booking's history.
       parameters:
       - in: path
         name: id
@@ -5818,6 +5954,7 @@ paths:
   /api/v1/integrations/events:
     get:
       operationId: integrations_events_retrieve
+      description: Every event, or with ?form= the ones that form can use (webhooks.EVENTS_FOR).
       tags:
       - integrations
       security:
@@ -10583,6 +10720,14 @@ components:
           type: string
           format: date-time
           nullable: true
+        arrived_at:
+          type: string
+          format: date-time
+          nullable: true
+        began_at:
+          type: string
+          format: date-time
+          nullable: true
         finished_at:
           type: string
           format: date-time
@@ -11288,6 +11433,14 @@ components:
           maximum: 2147483647
           minimum: 0
         started_at:
+          type: string
+          format: date-time
+          nullable: true
+        arrived_at:
+          type: string
+          format: date-time
+          nullable: true
+        began_at:
           type: string
           format: date-time
           nullable: true

@@ -414,7 +414,7 @@ the `pss_service:v2:…` token → Phase (B2). Write any expiry date in the setu
 |---|---|
 | Region | Bangalore (BLR1) |
 | Image | Ubuntu 24.04 (LTS) x64 |
-| Size | Basic → Regular → 2 vCPU / 4 GB |
+| Size | Basic → Regular → 2 vCPU / 2 GB ($18; staging is never bigger) |
 | Monitoring | on |
 | Backups | off (staging's backup is its snapshot) |
 | Authentication | SSH Key (yours / `owner-mac`); never Password |
@@ -506,10 +506,12 @@ padlock (the https certificate is made by itself).
 ```bash
 ssh -o ServerAliveInterval=30 deploy@vayu-staging.carcid.in 'cd /srv/vayu && bash infra/secrets.sh >/dev/null && source infra/lib.sh && export VAYU_TAG=$(cat .deployed) P=$(envval STAGING_TESTER_PASSWORD) && compose exec -T -e P api sh -c "python manage.py seed_test_data --confirm staging-1 --password \"\$P\""'
 ```
-It sets up every form, report and list, logins `admin`, `ops`, `ops2`, `expert` … `expert7`
-(password: Phase `STAGING_TESTER_PASSWORD`) and 30 bookings in every stage. It refuses on
+It wipes the server (bookings made by hand too), then sets up every form, report and list, the
+logins `nitish` (Admin), `vikrant`, `rohan` (Ops), `priyanshu` and six more experts (password:
+Phase `STAGING_TESTER_PASSWORD`) and about 40 bookings: finished ones up to the moment of
+seeding, the rest of today and tomorrow still to do, none in progress. It refuses on
 production. Do not look at full process lists (`ps`, `docker top`) while it runs: the password is
-visible there. Check: sign in at https://vayu-staging.carcid.in as `ops`.
+visible there. Check: sign in at https://vayu-staging.carcid.in as `vikrant`.
 
 ---
 
@@ -521,8 +523,16 @@ release: open the run → **Review deployments** → production → **Approve**:
 production, after a database safety copy. Release outside 9 am–8 pm (each deploy restarts services
 for 10–20 s). If health fails after a deploy, the server puts the previous version back by itself.
 
-**Roll back.** Actions → deploy → **Run workflow** → the full commit id to go back to (the Actions
-history shows earlier ones). About 3 minutes; the images are reused. The database is not rolled back.
+**Roll back (the button).** Actions → **rollback** → **Run workflow** → pick `staging` or
+`production` → **Run workflow**. That server goes back **one version** from what is live (it keeps
+the list of versions it ran in `/srv/vayu/.history`); production first waits for your **Approve**.
+Press it again to go back one more. About 2½ minutes; the images are reused; the database is not
+rolled back. The run's summary says which version it went from and to. Every deploy's summary also
+reminds you: "To undo: Actions → rollback".
+To go **forward** again: merge the fix, or Actions → deploy → **Run workflow** → the newest commit id.
+To go to **one exact version**: Actions → deploy → **Run workflow** → its full commit id.
+The button needs at least two versions run by a deploy script that records them (from the deploy
+after PR "rollback button"); before that it says "no earlier version recorded": use the commit id way.
 
 **Change a setting or secret.** Change it in Phase → **Deploy** → Actions → deploy → Run workflow →
 the commit that is live now (`ssh deploy@<server> cat /srv/vayu/.deployed`).
@@ -553,7 +563,17 @@ staging to the newest main by itself. To release: `up`, test, Approve. When done
 **A phone says "your other phone still has work".** One phone per person: sync the old phone, or an
 Admin signs it out (web → Users → ⋯ → **Sign out of every device**).
 
-**The Android app 🧪.** On a Mac with `~/vayu-keys/` (step 10), and `SENTRY_DSN_ANDROID`,
+**The Android app 🧪.** From GitHub: **Actions → publish app → Run workflow** (branch `main`):
+target `staging` ("Vayu Staging", staging must be up) or `production` ("Vayu", waits for your
+**Approve**), a version like `0.4.0`, and optional "what's new" notes. It builds main, signed with
+the release key, checks the key and the package, keeps the APK as a GitHub release
+`app-<target>-<code>` (code = 100 + the run number) and has the server download and publish it
+(`infra/publish-apk.sh`). Engineers get it from that server's `/welcome/engineers` **Download**
+button or the portal's **Android app** page; phones with the app are offered the update.
+Secrets it needs (repository): `ANDROID_KEYSTORE_B64`, `ANDROID_STORE_PASSWORD`,
+`ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, `SENTRY_DSN_ANDROID`, `SENTRY_AUTH_TOKEN`.
+
+By hand (only if GitHub can't): on a Mac with `~/vayu-keys/` (step 10), and `SENTRY_DSN_ANDROID`,
 `SENTRY_AUTH_TOKEN` set in the Terminal. The version code must be higher than every build ever
 installed:
 ```bash

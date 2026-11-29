@@ -35,10 +35,10 @@ export function fmtMinutes(m: number | null): string {
 }
 
 export type Flag = "late" | "quick";
-export const FLAG_NAME: Record<Flag, string> = { late: "Started late", quick: "Too quick" };
+export const FLAG_NAME: Record<Flag, string> = { late: "Arrived late", quick: "Too quick" };
 
 /** The flags a job has, each said on its own (two different problems, reviewed apart):
- *  late -> "Started 40 min late", quick -> "Took 25 min (min 45)". Empty: nothing to flag. */
+ *  late -> "Arrived 40 min late", quick -> "Took 25 min (min 45)". Empty: nothing to flag. */
 export function timingFlags(t: Booking["timing"]): { flag: Flag; words: string; reviewedBy: string | null; reviewedAt: string | null }[] {
   if (!t) return [];
   return [
@@ -46,7 +46,7 @@ export function timingFlags(t: Booking["timing"]): { flag: Flag; words: string; 
       ? [
           {
             flag: "late" as const,
-            words: `Started ${fmtMinutes(t.late_minutes)} late`,
+            words: `Arrived ${fmtMinutes(t.late_minutes)} late`,
             reviewedBy: t.late_reviewed_by,
             reviewedAt: t.late_reviewed_at,
           },

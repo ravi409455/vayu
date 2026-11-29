@@ -48,9 +48,12 @@ data class Draft(
     val visited: List<String> = emptyList(),
     val step: Int = 0,
     val startUuid: String = UUID.randomUUID().toString(),
-    /** Server time (corrected phone clock) when the check-in was complete; null until then. */
+    /** Server time (corrected phone clock) when the expert sent the check-in (their arrival); null until then. */
     val startedAt: String? = null,
     val startSent: Boolean = false,
+    /** When the expert tapped Start inspection (null: checked in, not started); sent by bookings/{id}/begin. */
+    val beganAt: String? = null,
+    val beginSent: Boolean = false,
     val submitUuid: String = UUID.randomUUID().toString(),
     /** Set when the expert taps Submit: answers are locked from then on. */
     val submittedAt: String? = null,
@@ -74,6 +77,8 @@ data class Draft(
     val problemAt: String? = null,
 ) {
     val locked: Boolean get() = submittedAt != null
+    /** Check-in sent, Start inspection not tapped yet: the inspection pages stay shut. */
+    val waiting: Boolean get() = startedAt != null && beganAt == null && !locked
     /** Something still has to reach the server (a file it refused for good never will). */
     val unsent: Boolean get() = !submitSent || files.any { !it.verified && !it.refused } || discards.isNotEmpty() || reconcile
     /** All of it is on the server; only the server's check of some files is still to come (F-5). */
@@ -88,6 +93,7 @@ data class Draft(
         "booking" to bookingId, "code" to code, "customer" to customer, "versions" to versions,
         "inspection_type" to inspectionType, "answers" to answers, "visited" to visited, "step" to step,
         "start_uuid" to startUuid, "started_at" to startedAt, "start_sent" to startSent,
+        "began_at" to beganAt, "begin_sent" to beginSent,
         "submit_uuid" to submitUuid, "submitted_at" to submittedAt, "submit_sent" to submitSent,
         "problem" to problem, "problem_code" to problemCode, "unverified_time" to unverifiedTime,
         "field_errors" to fieldErrors, "discards" to discards, "reconcile" to reconcile, "booking_answers" to bookingAnswers,
@@ -111,6 +117,9 @@ data class Draft(
                 visited = (o["visited"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
                 step = (o["step"] as? JsonPrimitive)?.intOrNull ?: 0,
                 startUuid = s("start_uuid")!!, startedAt = s("started_at"), startSent = b("start_sent"),
+                // saved before the Start tap existed: the check-in was the start (the server back-filled it the same way)
+                beganAt = if ("began_at" in o) s("began_at") else s("started_at"),
+                beginSent = if ("began_at" in o) b("begin_sent") else s("started_at") != null,
                 submitUuid = s("submit_uuid")!!, submittedAt = s("submitted_at"), submitSent = b("submit_sent"),
                 problem = s("problem"), problemCode = s("problem_code"), unverifiedTime = b("unverified_time"),
                 fieldErrors = (o["field_errors"] as? JsonObject).orEmpty().mapValues { (it.value as? JsonPrimitive)?.contentOrNull ?: "" },

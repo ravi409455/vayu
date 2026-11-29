@@ -33,6 +33,7 @@ ACTION_PERMISSIONS = {
     "resolve_conflict": "bookings.edit", "activity": "bookings.view",
     "start": "submissions.fill", "forms": "submissions.fill", "submit": "submissions.fill",
     "inspections": "submissions.view", "timing_review": "bookings.review_timing",
+    "begin": "submissions.fill", "start_time": "bookings.review_timing",
     "answer_fields": "submissions.view", "clear_alert": "bookings.edit",
     "count": "bookings.view",
 }
@@ -42,15 +43,15 @@ def _pinned_form(version, role):
     return submissions.form_for_role(version, role, "in_progress") if version else None
 
 
-def _when(raw):
-    """The phone's start time: a date-time without a zone is read in the server's zone; an
+def _when(raw, name="client_started_at"):
+    """A time from the phone: a date-time without a zone is read in the server's zone; an
     impossible one is a 400, never a 500 the phone retries for ever."""
     if not isinstance(raw, str):
         return None
     try:
         at = parse_datetime(raw)
     except ValueError:                      # looks like one, but e.g. month 13
-        raise fail("INVALID", "client_started_at is not a real date-time.") from None
+        raise fail("INVALID", f"{name} is not a real date-time.") from None
     if at is None:
         return None
     return at if timezone.is_aware(at) else timezone.make_aware(at)
@@ -105,10 +106,16 @@ class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
                     qs = qs.filter(assigned_expert_id__in=ids)
                     continue
                 if param == "stage":                  # one stage or several: stage=draft,assigned
-                    wanted = p[param].split(",")
-                    if not set(wanted) <= set(Stage.values):
+                    wanted = set(p[param].split(","))
+                    if not wanted <= {*Stage.values, "checked_in"}:
                         raise ValidationError({param: "Use stage words, separated by commas."})
-                    qs = qs.filter(stage__in=wanted)
+                    # checked_in: "Start inspection" not tapped yet; in_progress: tapped
+                    rule = Q(stage__in=wanted - {"in_progress", "checked_in"})
+                    if "in_progress" in wanted:
+                        rule |= Q(stage="in_progress", began_at__isnull=False)
+                    if "checked_in" in wanted:
+                        rule |= Q(stage="in_progress", began_at__isnull=True)
+                    qs = qs.filter(rule)
                     continue
                 qs = qs.filter(**{column: p[param]})
         problem = p.get("problem")                    # the Ops problem queue
@@ -226,6 +233,14 @@ class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
         return self._out(services.review_timing(request.user, self.get_object(),
                                                 request.data.get("flag")))
 
+    @action(detail=True, methods=["post"], url_path="start-time")
+    def start_time(self, request, pk=None):
+        """Correct when the inspection began ({"began_at": iso, "reason": text}): between the
+        check-in and the wrap-up; the reason is kept in the booking's history."""
+        return self._out(services.correct_start(request.user, self.get_object(),
+                                                _when(request.data.get("began_at"), "began_at"),
+                                                request.data.get("reason")))
+
     @action(detail=True, methods=["post"], url_path="clear-alert")
     def clear_alert(self, request, pk=None):
         """Ops looked at an alert ({"code": "TYPE_CHANGE_REJECTED"}): it leaves "Needs you" and
@@ -260,15 +275,25 @@ class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
             request.data.get("inspection_type"), app_version, request.data.get("start_answers"),
             {part: request.data.get(key) for part, key in (
                 ("inspection", "form_version"), ("start", "start_version"),
-                ("end", "end_version"))})
-        if request.data.get("unverified_time") is True:
-            submissions.mark_unverified_time(b, insp)
-            insp.refresh_from_db()
+                ("end", "end_version"))},
+            unverified_time=request.data.get("unverified_time") is True)
         ctx = self.get_serializer_context()
         return Response({
             "booking": BookingSerializer(Booking.objects.get(pk=b.pk), context=ctx).data,
             "inspection": InspectionSerializer(insp, context=ctx).data,
             **self._forms(insp.pinned(), request.user.role),
+            "server_time": timezone.now().isoformat()})
+
+    @action(detail=True, methods=["post"])
+    def begin(self, request, pk=None):
+        """The expert tapped "Start inspection" after the check-in ({"client_began_at": iso,
+        "unverified_time": bool}). Repeating it changes nothing."""
+        b = submissions.begin(request.user, self.get_object(),
+                              _when(request.data.get("client_began_at"), "client_began_at"),
+                              request.data.get("unverified_time") is True)
+        return Response({
+            "booking": BookingSerializer(Booking.objects.get(pk=b.pk),
+                                         context=self.get_serializer_context()).data,
             "server_time": timezone.now().isoformat()})
 
     def _forms(self, pinned, role):
@@ -290,7 +315,9 @@ class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
         version = request.data.get("form_version")
         b, insp = submissions.submit(
             request.user, self.get_object(), self._uuid("client_submission_uuid"),
-            request.data.get("answers") or {}, version if isinstance(version, int) else None)
+            request.data.get("answers") or {}, version if isinstance(version, int) else None,
+            _when(request.data.get("client_submitted_at"), "client_submitted_at"),
+            request.data.get("unverified_time") is True)
         if request.data.get("unverified_time") is True:        # sent on every submit (F-222)
             submissions.mark_unverified_time(b, insp)
             insp.refresh_from_db()

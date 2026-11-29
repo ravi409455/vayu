@@ -11,7 +11,6 @@ import {
   ClipboardList,
   Home,
   List,
-  Rocket,
   ScrollText,
   Shield,
   SlidersHorizontal,
@@ -20,7 +19,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useState } from "react";
-import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { useAuth } from "./auth";
 import { loadJSON, saveJSON } from "./lib/store";
@@ -57,7 +56,6 @@ const GROUPS: { title: string; items: Item[] }[] = [
       { to: "/roles", label: "Roles & permissions", icon: Shield, perm: "roles.manage" },
       { to: "/integrations", label: "Integrations", icon: Webhook, perm: "integrations.manage" },
       { to: "/api-keys", label: "API keys", icon: KeyRound, perm: "api_keys.manage" },
-      { to: "/promote", label: "Promote", icon: Rocket, perm: "forms.promote" },
       { to: "/settings", label: "Settings", icon: SlidersHorizontal, perm: "settings.view", role: "ops-admin" },
       { to: "/audit", label: "Audit log", icon: ScrollText, perm: "audit.view" },
     ],
@@ -100,7 +98,9 @@ export function Layout() {
       <div className={`shell${collapsed ? " collapsed" : ""}`}>
         <nav className="side" aria-label="Main">
           <div className="side-top">
-            <Logo markOnly={collapsed} />
+            <Link to={me?.role === "expert" ? "/jobs" : "/today"} className="logo-link" title="Go to the start page">
+              <Logo markOnly={collapsed} />
+            </Link>
             <button
               className="icon-btn dark side-toggle"
               aria-label={collapsed ? "Expand the menu" : "Collapse the menu"}

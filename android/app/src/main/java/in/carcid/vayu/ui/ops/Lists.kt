@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.border
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ExpandLess
@@ -82,7 +83,7 @@ fun TodayScreen(env: OpsEnv, needs: Int, onBell: () -> Unit, onProfile: () -> Un
     var open by rememberSaveable { mutableStateOf(setOf<Int>()) }
     var stages by rememberSaveable { mutableStateOf(setOf<String>()) }  // the Status chip: empty = every status
     var onlyExperts by rememberSaveable { mutableStateOf(setOf<String>()) } // the Experts chip: empty = everyone
-    val shown = all.filter { (stages.isEmpty() || it.stage in stages) && (onlyExperts.isEmpty() || it.expert?.toString() in onlyExperts) }
+    val shown = all.filter { (stages.isEmpty() || it.stageKey in stages) && (onlyExperts.isEmpty() || it.expert?.toString() in onlyExperts) }
     val online = day.value?.offline == false
     Column(Modifier.fillMaxSize().background(Vayu.colors.bg)) {
         VayuTopBar("Today", env.me.initials, bellCount = needs, onBell = onBell, onProfile = onProfile)
@@ -93,7 +94,12 @@ fun TodayScreen(env: OpsEnv, needs: Int, onBell: () -> Unit, onProfile: () -> Un
                 day.error?.takeIf { day.value == null }?.let { Text(it, color = Vayu.colors.bad, modifier = Modifier.padding(top = 12.dp)) }
                 if (all.isNotEmpty()) {
                     DayCard(all)
-                    TodayFilters(STAGE_WORDS.keys.filter { it != "cancelled" }.map { k -> k to all.count { it.stage == k } }
+                    // late arrivals, experts waiting past the booked time, quick finishes
+                    attention(all, java.time.Instant.ofEpochMilli(env.data.clock())).takeIf { it.isNotEmpty() }?.let { list ->
+                        Section("Needs attention")
+                        list.forEach { n -> AttentionRow(n) { onOpen(n.booking) } }
+                    }
+                    TodayFilters(STAGE_WORDS.keys.filter { it != "cancelled" }.map { k -> k to all.count { it.stageKey == k } }
                         .filter { it.second > 0 || it.first in stages }, stages, onlyExperts, env.labels,
                         onStages = { stages = it }, onExperts = { onlyExperts = it })
                 }
@@ -116,7 +122,7 @@ fun TodayScreen(env: OpsEnv, needs: Int, onBell: () -> Unit, onProfile: () -> Un
                     val onSite = jobs.firstOrNull { it.stage == "in_progress" }
                     val next = jobs.firstOrNull { it.stage == "assigned" }
                     val status = when {
-                        onSite != null -> "In progress · ${onSite.code}"
+                        onSite != null -> "${STAGE_WORDS[onSite.stageKey]} · ${onSite.code}"
                         next != null -> "Next at ${time12(next.time)}"
                         else -> "All completed"
                     }
@@ -173,7 +179,8 @@ private fun DayCard(all: List<Bk>) {
     val done = all.count { it.stage == "completed" || it.stage == "submitted" }
     val parts = listOf(
         Triple(done, Tone.OK, "completed"),
-        Triple(all.count { it.stage == "in_progress" }, Tone.INFO, "in progress"),
+        Triple(all.count { it.stageKey == "checked_in" }, Tone.OK, "checked in"),
+        Triple(all.count { it.stageKey == "in_progress" }, Tone.INFO, "in progress"),
         Triple(all.count { it.stage == "assigned" }, Tone.NEUTRAL, "assigned"),
         Triple(all.count { it.stage == "draft" }, Tone.WARN, "unassigned"),
     )
@@ -183,9 +190,11 @@ private fun DayCard(all: List<Bk>) {
             Text("of ${all.size} completed", color = Vayu.colors.muted, modifier = Modifier.padding(bottom = 6.dp))
         }
         Row(Modifier.padding(vertical = 10.dp).fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(Vayu.colors.line)) {
-            parts.filter { it.first > 0 }.forEach { (n, tone, _) -> Box(Modifier.weight(n.toFloat()).height(8.dp).background(toneColor(tone))) }
+            // checked in: the completed green, lighter (at the car, not inspecting yet)
+            parts.filter { it.first > 0 }.forEach { (n, tone, label) -> Box(Modifier.weight(n.toFloat()).height(8.dp)
+                .background(toneColor(tone).copy(alpha = if (label == "checked in") 0.55f else 1f))) }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             parts.drop(1).filter { it.first > 0 }.forEach { (n, tone, label) -> StatusDot("$n $label", tone) }
         }
     }
@@ -302,7 +311,7 @@ fun NeedsYouScreen(env: OpsEnv, loaded: List<Need>?, onBack: () -> Unit, onOpen:
         LazyColumn(Modifier.weight(1f).padding(horizontal = 20.dp)) {
             if (tab == 1) {
                 if (updates.notes.isEmpty()) item {
-                    Text(if (updates.loaded) "Nothing yet. Bookings started, submitted and completed, late starts and new bookings show here." else "Loading…",
+                    Text(if (updates.loaded) "Nothing yet. Bookings started, submitted and completed, late arrivals and new bookings show here." else "Loading…",
                         color = Vayu.colors.muted, modifier = Modifier.padding(vertical = 24.dp))
                 }
                 noteRows(updates.notes, env.today()) { n -> n.booking?.let(onOpen) }
@@ -334,7 +343,47 @@ fun NeedsYouScreen(env: OpsEnv, loaded: List<Need>?, onBack: () -> Unit, onOpen:
  * when it became a problem ([at]; null when not known). Needs you groups them by that day.
  */
 data class Need(val key: String, val booking: String, val tone: Tone, val title: String, val group: String,
-                val at: java.time.Instant? = null)
+                val at: java.time.Instant? = null,
+                /** Needs attention on Today: a line under the title and a pill ("25 min", "Waiting"). */
+                val detail: String = "", val pill: String = "")
+
+/** A server time as "11:55" on this phone's clock ("" when unknown). */
+private fun hhmm(iso: String?): String = instantOf(iso)?.atZone(java.time.ZoneId.systemDefault())?.toLocalTime()
+    ?.let { "%d:%02d".format(it.hour, it.minute) }.orEmpty()
+
+/**
+ * Today's timing problems (web: Today's "Needs attention"): arrived late and too quick until
+ * reviewed, and an expert checked in but not started once the booked time has passed ([now]).
+ */
+fun attention(day: List<Bk>, now: java.time.Instant): List<Need> = day.flatMap { b ->
+    val m = b.t.timing
+    val open = b.flags.filter { it.reviewedAt.isBlank() }.map { it.flag }
+    val arrived = b.t.arrivedAt
+    listOfNotNull(
+        Need("l" + b.id, b.id, Tone.BAD, "${b.code}: arrived late", "Arrived late", instantOf(arrived),
+            "check-in ${hhmm(arrived)} · booked ${b.time.trimStart('0').ifEmpty { b.time }}", fmtMinutes(m?.lateMinutes)).takeIf { "late" in open },
+        // waiting is fine before the booked time; after it, Ops want to know why nothing has started
+        instantOf(arrived)?.takeIf { b.stageKey == "checked_in" && (bookedAt(b) ?: now) < now }?.let { at ->
+            Need("w" + b.id, b.id, Tone.WARN, "${b.code}: waiting ${fmtMinutes(java.time.Duration.between(at, now).toMinutes().toInt())}", "Waiting", at,
+                "checked in ${hhmm(arrived)} · not started", "Waiting") },
+        Need("q" + b.id, b.id, Tone.BAD, "${b.code}: too quick", "Too quick", instantOf(m?.endedAt),
+            "took ${fmtMinutes(m?.durationMinutes)} · needs ${m?.minMinutes ?: "—"}", "Too quick").takeIf { "quick" in open },
+    )
+}
+
+/** One Needs attention row: title, its line, and its pill. */
+@Composable
+private fun AttentionRow(n: Need, onOpen: () -> Unit) {
+    Row(Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, Vayu.colors.line, RoundedCornerShape(14.dp))
+        .clickable(role = Role.Button, onClick = onOpen).padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(n.title, fontWeight = FontWeight.SemiBold, color = Vayu.colors.ink, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (n.detail.isNotBlank()) Text(n.detail, fontSize = 12.sp, color = Vayu.colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (n.pill.isNotBlank()) Chip(n.pill, n.tone)
+    }
+}
 
 /** A server time ("2026-11-24T10:05:00Z" or with an offset) as an instant; null when blank or odd. */
 fun instantOf(iso: String?): java.time.Instant? =
@@ -351,7 +400,7 @@ suspend fun loadNeeds(env: OpsEnv): List<Need>? {
     val read = java.util.concurrent.atomic.AtomicInteger()
     // a failed list counts as empty; a cancelled load (a newer one started) must stay cancelled
     suspend fun rows(path: String) = try { env.data.load(path).data.rows().also { read.incrementAndGet() } } catch (e: `in`.carcid.vayu.core.api.ApiError) { emptyList() }
-    // started late, finished too quickly: last 7 days, each until someone marks it reviewed (Admin / Ops only)
+    // arrived late, finished too quickly: last 7 days, each until someone marks it reviewed (Admin / Ops only)
     fun flagged(f: String) = "bookings?timing=$f&reviewed=0&date_from=${t.minusDays(6)}&date_to=$t&order=schedule".takeIf { env.can("bookings.review_timing") }
     // all at once: on a weak signal the wait is the slowest one, not the sum
     val all = kotlinx.coroutines.coroutineScope {
@@ -361,7 +410,7 @@ suspend fun loadNeeds(env: OpsEnv): List<Need>? {
             "bookings?problem=unverified_time&date_from=${t.minusDays(6)}&date_to=$t&order=schedule").map { async { it?.let { p -> rows(p) }.orEmpty() } }.awaitAll()
     }
     val (c, o, st, pd, ty) = all; val lt = all[5]; val qk = all[6]; val uv = all[7]
-    // when it became a problem: started late = when the expert started; too quick = when they submitted
+    // when it became a problem: arrived late = when the expert checked in; too quick = when they submitted
     fun timing(list: List<kotlinx.serialization.json.JsonObject>, f: String, group: String) = list.map(::Bk).mapNotNull { b ->
         b.flags.firstOrNull { it.flag == f }?.let { fl ->
             val late = b.t.timing?.lateMinutes?.toLong() ?: 0
@@ -382,6 +431,6 @@ suspend fun loadNeeds(env: OpsEnv): List<Need>? {
                 else -> Need("p" + r.booking, r.booking, Tone.BAD, "Report failed for ${r.bookingId}", "Reports", at)
             } } +
         ty.map(::Bk).map { Need("t" + it.id, it.id, Tone.WARN, "Type change not applied: ${it.code}", "Type changes", alertAt(it, "TYPE_CHANGE_REJECTED")) } +
-        timing(lt, "late", "Started late") + timing(qk, "quick", "Too quick") +
+        timing(lt, "late", "Arrived late") + timing(qk, "quick", "Too quick") +
         uv.map(::Bk).filter { it.unverifiedTime }.map { Need("u" + it.id, it.id, Tone.WARN, "${it.code}: time not verified", "Unverified times", bookedAt(it)) }
 }

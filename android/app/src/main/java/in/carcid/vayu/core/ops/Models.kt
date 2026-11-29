@@ -43,9 +43,13 @@ data class Report(
 @Serializable
 data class Alert(val code: String = "", val detail: String = "", val at: String = "")
 
-/** Started late / too quick (Admin and Ops only); names and times of who marked them reviewed. */
+/** Arrived late / too quick (Admin and Ops only); names and times of who marked them reviewed. */
 @Serializable
 data class Timing(
+    /** Wrap-up sent (null until then); check-in and Start inspection are on the booking itself. */
+    @SerialName("ended_at") val endedAt: String? = null,
+    /** Check-in to Start inspection. */
+    @SerialName("wait_minutes") val waitMinutes: Int? = null,
     val late: Boolean = false, val quick: Boolean = false,
     @SerialName("late_minutes") val lateMinutes: Int? = null,
     @SerialName("duration_minutes") val durationMinutes: Int? = null,
@@ -70,6 +74,9 @@ data class Booking(
     val conflict: String = "",
     @SerialName("cancel_reason") val cancelReason: String = "",
     @SerialName("unverified_time") val unverifiedTime: Boolean = false,
+    /** Check-in reached the server / Start inspection tapped; in progress with no [beganAt] is "checked in". */
+    @SerialName("arrived_at") val arrivedAt: String? = null,
+    @SerialName("began_at") val beganAt: String? = null,
     val alerts: List<Alert> = emptyList(),
     val timing: Timing? = null,
 ) {

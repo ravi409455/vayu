@@ -65,11 +65,11 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `INVALID_COUNTS` | 400 | drafts and files must be whole numbers, 0 or more. |
 | `INVALID_CREDENTIALS` | 401 | Invalid username or password. |
 | `INVALID_DEFINITION` | 400 | A field definition needs key, label and type, and only these properties: …. |
-| `INVALID_EVENT` | 400 | A booking form integration can only use booking events. |
+| `INVALID_EVENT` | 400 | This form cannot use that event. |
 | `INVALID_EXPERT` | 400 | Choose an active expert. |
 | `INVALID_FIELDS` | 400 | fields must be a list of field keys. |
 | `INVALID_FLAG` | 400 | Say which flag: late or quick. |
-| `INVALID_FORM` | 400 | Choose a booking or inspection form. |
+| `INVALID_FORM` | 400 | Choose the booking form, an inspection form or the Check-in form. |
 | `INVALID_HEADERS` | 400 | Headers are a list of up to …. |
 | `INVALID_IDS` | 400 | Send the ids to mark read, or all: true. |
 | `INVALID_IMAGE` | 400 | Choose a picture to upload. |
@@ -117,6 +117,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `NOT_AUTHENTICATED` | 401 | Sign in first. |
 | `NOT_A_DEVICE` | 400 | Only the app sends a heartbeat. |
 | `NOT_A_DRAFT` | 409 | Only a draft can be discarded. |
+| `NOT_CHECKED_IN` | 409 | Check in first, then start the inspection. |
 | `NOT_COMPLETED` | 409 | The report is available once the booking is Completed. |
 | `NOT_DUPLICABLE` | 400 | Only custom forms can be copied; the booking, start and end forms are the only ones of their kind. |
 | `NOT_FOUND` | 404 | No such object (or not one you may see). |
@@ -138,6 +139,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `OLD_BUNDLE` | 400 | … |
 | `OPS_UPLOAD_BLOCKED` | 403 | Admin has blocked uploads by Ops on '…'. |
 | `OPS_UPLOAD_NOT_ALLOWED` | 403 | Ops can add only photos, videos and files. |
+| `OUT_OF_RANGE` | 400 | The start must be after the check-in and before the wrap-up was sent. |
 | `OUT_OF_SCOPE` | 403 | This key may not use that form. |
 | `PARSE_ERROR` | 400 | The body is not valid JSON (or not a JSON object). |
 | `PASSWORD_CHANGE_REQUIRED` | 403 | You must change your password first. |
@@ -146,6 +148,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `PICTURE_IN_USE` | 409 | A template or shared theme still uses this picture. |
 | `PUBLISH_BLOCKED` | 400 | Fix these problems before publishing. |
 | `PUSH_BLOCKED` | 409 | Fix these problems first; nothing was changed. |
+| `REASON_REQUIRED` | 400 | Say why the start time is being corrected. |
 | `REQUEST_FAILED` | 400 | The request cannot be built: …. |
 | `REVISION_REQUIRED` | 400 | Send the revision you started from. |
 | `RULE_NOT_SELF_CONTAINED` | 400 | A rule uses '…', which is not part of this library item. Put that field in the same library section, or keep this item out of the library. |

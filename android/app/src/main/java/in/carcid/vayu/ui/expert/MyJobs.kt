@@ -98,8 +98,10 @@ fun statusOf(j: Job, d: Draft? = null): Pair<String, Tone> = when {
     d != null && d.locked && !d.submitSent -> "Sending" to Tone.WARN
     d != null && !d.locked && !j.assignedToMe -> "Reassigned" to Tone.BAD
     d != null && !d.locked && j.stage == "cancelled" -> "Cancelled" to Tone.BAD
+    d != null && d.waiting -> "Checked in" to Tone.OK
     d != null && !d.locked -> "In progress" to Tone.INFO
     !j.assignedToMe -> "Reassigned" to Tone.BAD
+    j.stage == "in_progress" && j.beganAt == null -> "Checked in" to Tone.OK
     j.stage == "in_progress" -> "In progress" to Tone.INFO
     j.stage == "submitted" -> "Uploading" to Tone.WARN
     j.stage == "completed" -> "Completed" to Tone.OK
@@ -190,6 +192,8 @@ fun ExpertHome(me: Me, state: JobsState, today: LocalDate, onProfile: () -> Unit
                extras: ExpertExtras = ExpertExtras()) {
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
     var inspectId by rememberSaveable { mutableStateOf<String?>(null) }
+    // "Start now" said on the lead (no check-in form): the inspection opens started
+    var startNow by rememberSaveable { mutableStateOf(false) }
     var uploads by rememberSaveable { mutableStateOf(false) }
     var bell by rememberSaveable { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(bell) { if (bell) extras.onBell() }
@@ -216,7 +220,7 @@ fun ExpertHome(me: Me, state: JobsState, today: LocalDate, onProfile: () -> Unit
     Box(Modifier.fillMaxSize()) {
         when {
             inspecting != null && extras.inspection != null -> InspectionScreen(remember(inspecting.id) { extras.inspection.invoke(inspecting) },
-                onClose = { inspectId = null })
+                onClose = { inspectId = null; startNow = false }, startNow = startNow)
             bell -> {
                 BackHandler { bell = false }
                 NotificationsScreen(extras.bell, today, onBack = { bell = false }, onReadAll = { extras.onRead(null) }, onOpen = { n ->
@@ -231,7 +235,7 @@ fun ExpertHome(me: Me, state: JobsState, today: LocalDate, onProfile: () -> Unit
                 JobDetailScreen(open, ready = open.id in state.ready, today = today, onBack = { openId = null },
                     draft = d, blocked = cannotStart(open, d, open.id in state.ready, extras),
                     notices = extras.notices.filter { it.first == open.id }.map { it.second },
-                    onStart = { inspectId = open.id }, onDiscard = { discarding = open })
+                    onStart = { now -> startNow = now; inspectId = open.id }, onDiscard = { discarding = open })
             }
             uploads -> {
                 BackHandler { uploads = false }
@@ -240,7 +244,8 @@ fun ExpertHome(me: Me, state: JobsState, today: LocalDate, onProfile: () -> Unit
             }
             else -> MyJobsScreen(me, state, today, onProfile, refresh, extras, onOpen = { j ->
                 val d = extras.drafts[j.id]
-                if (d != null && d.locked) inspectId = j.id else openId = j.id
+                // submitted, or checked in and waiting to start: straight to that screen
+                if (d != null && (d.locked || d.waiting)) inspectId = j.id else openId = j.id
             }, onUploads = { uploads = true }, onDiscard = { id -> discarding = state.jobs.firstOrNull { it.id == id } },
                 onSubmitAnyway = { inspectId = it.id }, onBell = { bell = true })
         }
@@ -377,6 +382,8 @@ private fun JobRow(j: Job, today: LocalDate, d: Draft?, onOpen: (Job) -> Unit) {
                 }
                 when {
                     d != null && !d.locked && !j.assignedToMe -> "Given to another expert"
+                    label == "Checked in" -> (d?.startedAt ?: j.arrivedAt)?.let { "Arrived ${shortTime(it)} · not started" }
+                    label == "In progress" -> (d?.beganAt ?: j.beganAt)?.let { "Started ${shortTime(it)}" }
                     d != null && !d.locked && j.stage == "cancelled" -> "Cancelled; your draft is still sent"
                     j.stage == "completed" -> when (j.report) { "ready" -> "Report ready"; "failed" -> "Report problem (Ops will fix)"; else -> "Report being made" }
                     else -> null
@@ -388,9 +395,13 @@ private fun JobRow(j: Job, today: LocalDate, d: Draft?, onOpen: (Job) -> Unit) {
 }
 
 @Composable
-fun JobDetailScreen(j: Job, ready: Boolean, today: LocalDate, onBack: () -> Unit, onStart: () -> Unit,
-                    draft: Draft? = null, blocked: String? = null, notices: List<String> = emptyList(), onDiscard: () -> Unit = {}) {
+fun JobDetailScreen(j: Job, ready: Boolean, today: LocalDate, onBack: () -> Unit, onStart: (Boolean) -> Unit,
+                    draft: Draft? = null, blocked: String? = null, notices: List<String> = emptyList(), onDiscard: () -> Unit = {},
+                    now: () -> java.time.Instant = java.time.Instant::now) {
     val uri = LocalUriHandler.current
+    // no check-in form: one tap is the arrival and the start, asked once more like on Ready to start
+    val noCheckIn = j.versions["start"] == null
+    var asking by remember { mutableStateOf<String?>(null) }
     val place = listOf(j.address, j.city).filter { it.isNotBlank() }.joinToString(", ")
     Column(Modifier.fillMaxSize().background(Vayu.colors.bg).safeDrawingPadding()) {
         IconButton(onClick = onBack, modifier = Modifier.padding(start = 6.dp, top = 10.dp)) {
@@ -420,6 +431,9 @@ fun JobDetailScreen(j: Job, ready: Boolean, today: LocalDate, onBack: () -> Unit
             if (j.stage == "cancelled") { Spacer(Modifier.height(12.dp))
                 Banner("Ops cancelled this lead" + (if (j.cancelReason.isNotBlank()) ": ${j.cancelReason}." else "."), Tone.BAD, null) }
             notices.forEach { Spacer(Modifier.height(12.dp)); Banner(it, Tone.WARN, {}) }
+            val fresh = draft == null && j.stage == "assigned" && j.open && j.assignedToMe
+            if (fresh && noCheckIn) { Spacer(Modifier.height(12.dp))
+                Banner("No check-in for this inspection. Tap Start when the customer and car are ready; it also counts as your arrival.", Tone.INFO, null) }
             Spacer(Modifier.height(14.dp))
             Info("Car", j.car)
             Info("Inspection", j.type)
@@ -436,14 +450,19 @@ fun JobDetailScreen(j: Job, ready: Boolean, today: LocalDate, onBack: () -> Unit
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (blocked != null) Text(blocked, color = Vayu.colors.bad, style = MaterialTheme.typography.bodyMedium)
             if (draft != null && !draft.locked && !mine) SoftButton("Discard draft", onDiscard, Modifier.fillMaxWidth(), color = Vayu.colors.bad)
+            val startsHere = draft == null && j.stage == "assigned" && noCheckIn
             PrimaryButton(when {
                 draft?.locked == true -> "See what was sent"
                 draft != null && !mine -> "Submit anyway"
+                draft?.waiting == true -> "Ready to start"
+                draft != null && draft.startedAt == null && !noCheckIn -> "Continue check-in"
                 draft != null || j.stage != "assigned" -> "Continue inspection"
-                else -> "Start inspection"
-            }, onStart, enabled = blocked == null)
+                startsHere -> "Start inspection"
+                else -> "Check in"
+            }, { if (startsHere) asking = shortTime(stamp("datetime", now())) else onStart(false) }, enabled = blocked == null)
         }
     }
+    asking?.let { at -> StartDialog(at, onNo = { asking = null }) { asking = null; onStart(true) } }
 }
 
 @Composable

@@ -439,7 +439,7 @@ class Command(BaseCommand):
         (11, "pdi", -2, "running", 10),
         (12, "ev", -8, "done", 0, 50), (12, "used_car", -6, "done", 0, 30),
         (12, "ev", -4, "done", 15, 70),
-        (13, "pdi", 4, "planned"), (14, "ev", -1, "running", 35),
+        (13, "pdi", 4, "planned"), (14, "ev", -1, "arrived", 35),
         (None, "pdi", 0.5, "planned"), (None, "used_car", -1, "planned"),
         (None, "ev", 3, "planned")]
 
@@ -488,20 +488,24 @@ class Command(BaseCommand):
             selfie = self._selfie(b, expert)
             submissions.start(expert, b, uuid.uuid4(), None, itype, None, {"selfie": [selfie]})
             b.refresh_from_db()
-            began = h + off + rest[0] / 60
+            began = h + off + rest[0] / 60          # checked in; tapped Start 5 minutes later
+            if state != "arrived":
+                submissions.begin(expert, b, None)
             if state == "done":
                 submissions.submit(expert, b, uuid.uuid4(), {
                     "inspection": self._form_answers(b, expert, itype, 30000 + n * 1000),
                     "start": {"selfie": [selfie]}, "end": {"taking_payment": False}})
                 check_completion(b.id)
                 Inspection.objects.filter(booking=b, status="submitted").update(
-                    submitted_at=at(began + rest[1] / 60))
+                    submitted_at=at(began + 5 / 60 + rest[1] / 60))
             b.refresh_from_db()
-            b.started_at = at(began)                                     # when it really began
+            b.started_at = b.arrived_at = at(began)                    # when they really arrived
+            b.began_at = at(began + 5 / 60) if state != "arrived" else None
+            b.ended_at = at(began + 5 / 60 + rest[1] / 60) if state == "done" else None
             timing.stamp_late(b)
-            if state == "done":
-                timing.stamp_duration(b, at(began + rest[1] / 60))
-            b.save(update_fields=["started_at", "late_minutes", "duration_minutes"])
+            timing.stamp_duration(b)
+            b.save(update_fields=["started_at", "arrived_at", "began_at", "ended_at",
+                                  "late_minutes", "duration_minutes"])
 
     # ---------------------------------------------------------------- integrations
 

@@ -30,10 +30,15 @@ class Booking(models.Model):
     last_edited_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
                                        on_delete=models.PROTECT, related_name="+")
     last_edited_at = models.DateTimeField(null=True, blank=True)
-    started_at = models.DateTimeField(null=True, blank=True)
-    # server-clock minutes, stamped at Start / Submit (see timing.py); compared to the settings
-    late_minutes = models.IntegerField(null=True, blank=True)       # started after the booked time
-    duration_minutes = models.IntegerField(null=True, blank=True)   # Start -> Submit
+    started_at = models.DateTimeField(null=True, blank=True)        # server: check-in arrived
+    # the three times the flags use (timing.py): the phone's, or the server's when its clock was
+    # not checked. arrived = check-in sent, began = "Start inspection" tapped, ended = wrap-up sent
+    arrived_at = models.DateTimeField(null=True, blank=True)
+    began_at = models.DateTimeField(null=True, blank=True)
+    ended_at = models.DateTimeField(null=True, blank=True)
+    # minutes, compared to the settings at read time
+    late_minutes = models.IntegerField(null=True, blank=True)       # arrived after the booked time
+    duration_minutes = models.IntegerField(null=True, blank=True)   # began -> ended
     # who looked at each flag, and when (two different problems, reviewed apart)
     late_reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
                                          on_delete=models.PROTECT, related_name="+")
@@ -125,12 +130,18 @@ class Inspection(models.Model):
     client_submission_uuid = models.UUIDField(null=True, blank=True, unique=True)
     submitted_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
+    # checkin.completed (checkin.py): when the wait for the check-in files ends (null: no
+    # check-in, or made before the event existed) and when it was sent
+    checkin_due_at = models.DateTimeField(null=True, blank=True)
+    checkin_sent_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["created_at"]
         constraints = [models.UniqueConstraint(fields=["booking", "expert"],
                                                condition=models.Q(status="draft"),
                                                name="one_open_draft_per_expert")]
+        indexes = [models.Index(fields=["checkin_due_at"], name="checkin_waiting",
+                                condition=models.Q(checkin_sent_at__isnull=True))]
 
     def pinned(self) -> dict:
         """part -> the form version this inspection was started on (None: part not used)."""

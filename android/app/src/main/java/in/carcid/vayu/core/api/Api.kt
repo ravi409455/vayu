@@ -131,13 +131,25 @@ class Api(private val baseUrl: String, private val tokens: TokenStore,
             put("start_answers", startAnswers)
         }, headers = mapOf("X-App-Version" to appVersion.toString()))
 
+    /**
+     * The expert tapped Start inspection after the check-in (B: submissions.begin). Safe to repeat:
+     * the first one that reaches the server counts.
+     */
+    suspend fun begin(bookingId: String, beganAt: String, unverifiedTime: Boolean = false): JsonObject =
+        call("POST", "bookings/$bookingId/begin", buildJsonObject {
+            put("client_began_at", beganAt); put("unverified_time", unverifiedTime)
+        })
+
     /** Submit the answers (idempotent by [submissionUuid]). */
     suspend fun submit(bookingId: String, submissionUuid: String, formVersion: Int?, answers: JsonObject,
                        /** The phone's clock was unreliable at some point of this inspection (the server keeps "true"). */
-                       unverifiedTime: Boolean = false): JsonObject =
+                       unverifiedTime: Boolean = false,
+                       /** When the expert tapped Submit, on the phone's (server-corrected) clock. */
+                       submittedAt: String? = null): JsonObject =
         call("POST", "bookings/$bookingId/submit", buildJsonObject {
             put("client_submission_uuid", submissionUuid)
             put("unverified_time", unverifiedTime)
+            if (submittedAt != null) put("client_submitted_at", submittedAt)
             if (formVersion != null) put("form_version", formVersion)
             put("answers", answers)
         })
@@ -284,7 +296,7 @@ class Api(private val baseUrl: String, private val tokens: TokenStore,
         var res = send(method, path, body, auth, headers)
         if (res.status == 401 && auth && res.code != "DEVICE_REVOKED") {
             if (renewed(sentWith)) res = send(method, path, body, auth, headers)
-            else if (expired.value) throw ApiError(ApiError.SESSION_EXPIRED, "Your sign-in has ended. Sign in again; your unsent work stays on this phone.", 401)
+            else if (expired.value) throw ApiError(ApiError.SESSION_EXPIRED, "You were signed out on the server. Sign in again. Work not sent yet is still on this phone.", 401)
         }
         if (res.code == "DEVICE_REVOKED") tokens.clear()
         if (res.status !in 200..299) throw ApiError(res.code ?: "HTTP_${res.status}",

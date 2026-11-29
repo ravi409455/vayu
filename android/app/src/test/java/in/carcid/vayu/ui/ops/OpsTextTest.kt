@@ -34,9 +34,42 @@ class OpsTextTest {
     @Test fun timingFlagsAreTwoSeparateProblems() {
         val b = Bk(Json.parseToJsonElement("""{"timing":{"late_minutes":40,"duration_minutes":25,"late":true,"quick":true,"min_minutes":45,
             "grace_minutes":15,"late_reviewed_by":"ops","late_reviewed_at":"2026-11-24T10:44:00+05:30","quick_reviewed_by":null,"quick_reviewed_at":null}}""").jsonObject)
-        assertEquals(listOf("Started 40 min late", "Took 25 min (min 45)"), b.flags.map { it.words })
+        assertEquals(listOf("Arrived 40 min late", "Took 25 min (min 45)"), b.flags.map { it.words })
         assertEquals(listOf("ops", ""), b.flags.map { it.reviewedBy })
         assertEquals(emptyList<TimingFlag>(), Bk(Json.parseToJsonElement("{}").jsonObject).flags)   // Experts never get "timing"
+    }
+
+    /** In progress before Start inspection reads "Checked in" everywhere (web: stageKey). */
+    @Test fun checkedInIsInProgressWithNoStartTap() {
+        fun bk(began: String) = Bk(Json.parseToJsonElement("""{"stage":"in_progress","arrived_at":"2026-11-24T10:05:00+05:30","began_at":$began}""").jsonObject)
+        assertEquals("checked_in", bk("null").stageKey)
+        assertEquals("Checked in" to `in`.carcid.vayu.ui.components.Tone.OK, opsStatus(bk("null")))
+        assertEquals("in_progress", bk("\"2026-11-24T10:58:00+05:30\"").stageKey)
+        assertEquals("In progress", opsStatus(bk("\"2026-11-24T10:58:00+05:30\"")).first)
+        assertEquals("Checked in", STAGE_WORDS["checked_in"])
+        assertEquals(listOf("draft", "assigned", "checked_in", "in_progress"), STAGE_WORDS.keys.take(4))
+    }
+
+    /** Needs attention: a late arrival, a quick finish, and a wait only once the booked time has passed. */
+    @Test fun aWaitNeedsAttentionOnlyAfterTheBookedTime() {
+        val waiting = Bk(Json.parseToJsonElement("""{"id":"w","booking_id":"DEMO-2","stage":"in_progress","arrived_at":"2026-11-24T05:35:00Z","began_at":null,
+            "answers":{"inspection_date":"2026-11-24","inspection_time":"11:00"}}""").jsonObject)
+        val booked = bookedAt(waiting)!!
+        assertEquals(emptyList<Need>(), attention(listOf(waiting), booked.minusSeconds(60)))      // before 11:00: waiting is fine
+        val n = attention(listOf(waiting), booked.plusSeconds(60)).single()
+        assertEquals("Waiting", n.pill)
+        assertEquals(`in`.carcid.vayu.ui.components.Tone.WARN, n.tone)
+        assertEquals("DEMO-2: waiting " + fmtMinutes(java.time.Duration.between(instantOf("2026-11-24T05:35:00Z"), booked.plusSeconds(60)).toMinutes().toInt()), n.title)
+        val flagged = Bk(Json.parseToJsonElement("""{"id":"f","booking_id":"DEMO-9","stage":"completed","arrived_at":"2026-11-24T06:25:00Z","began_at":"2026-11-24T06:30:00Z",
+            "answers":{"inspection_date":"2026-11-24","inspection_time":"11:30"},
+            "timing":{"late_minutes":25,"duration_minutes":18,"late":true,"quick":true,"min_minutes":40,"grace_minutes":15}}""").jsonObject)
+        val rows = attention(listOf(flagged), booked)
+        assertEquals(listOf("DEMO-9: arrived late", "DEMO-9: too quick"), rows.map { it.title })
+        assertEquals(listOf("25 min", "Too quick"), rows.map { it.pill })
+        assertEquals("took 18 min · needs 40", rows[1].detail)
+        // reviewed: no longer needs anyone
+        val reviewed = Bk(Json.parseToJsonElement(flagged.o.toString().replace("\"grace_minutes\":15", "\"grace_minutes\":15,\"late_reviewed_at\":\"2026-11-24T12:00:00Z\"")).jsonObject)
+        assertEquals(listOf("DEMO-9: too quick"), attention(listOf(reviewed), booked).map { it.title })
     }
 
     @Test fun dashboardRowsAreRead() {

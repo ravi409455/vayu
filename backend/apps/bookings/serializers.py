@@ -27,7 +27,9 @@ class BookingSerializer(serializers.ModelSerializer):
     class Meta:
         model = Booking
         fields = ["id", "booking_id", "stage", "ops_status", "inspection_type", "assigned_expert",
-                  "answers", "row_version", "started_at", "finished_at", "cancel_reason",
+                  # began_at null on an in-progress booking: checked in, not started yet
+                  "answers", "row_version", "started_at", "arrived_at", "began_at",
+                  "finished_at", "cancel_reason",
                   "released_by", "released_draft_expected", "last_edited_by", "last_edited_at",
                   "reschedules", "created_at", "conflict", "alerts", "withdrawn_expert",
                   "unverified_time"]

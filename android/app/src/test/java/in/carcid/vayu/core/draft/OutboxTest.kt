@@ -105,6 +105,52 @@ class OutboxTest {
         assertEquals("false", submit["unverified_time"]!!.jsonPrimitive.content)
     }
 
+    /** Check-in, then the Start inspection tap, then the wrap-up: each with the phone's own time. */
+    @Test fun theStartTapGoesBetweenTheCheckInAndTheSubmit() = runBlocking {
+        ready()
+        server.on("POST bookings/$BOOKING/begin", """{"booking":{},"server_time":"2026-11-24T10:41:00Z"}""")
+        drafts.update(BOOKING) { it.copy(beganAt = "2026-11-24T15:35:00+05:30", unverifiedTime = true) }
+        assertTrue(outbox.run())
+        val order = server.requests.map { it.first }
+        assertTrue(order.indexOf("POST bookings/$BOOKING/start") < order.indexOf("POST bookings/$BOOKING/begin"))
+        assertTrue(order.indexOf("POST bookings/$BOOKING/begin") < order.indexOf("POST bookings/$BOOKING/submit"))
+        val begin = Json.parseToJsonElement(server.bodiesOf("POST bookings/$BOOKING/begin").single()).jsonObject
+        assertEquals("2026-11-24T15:35:00+05:30", begin["client_began_at"]!!.jsonPrimitive.content)
+        assertEquals("true", begin["unverified_time"]!!.jsonPrimitive.content)
+        val submit = Json.parseToJsonElement(server.bodiesOf("POST bookings/$BOOKING/submit").single()).jsonObject
+        assertEquals("2026-11-24T16:10:00+05:30", submit["client_submitted_at"]!!.jsonPrimitive.content)
+        assertTrue(drafts.get(BOOKING)!!.beginSent)
+        outbox.run()
+        assertEquals(1, server.bodiesOf("POST bookings/$BOOKING/begin").size)       // sent once
+    }
+
+    /** No signal (or the server down) for the tap: it waits on the phone, the submit waits behind it, both go later. */
+    @Test fun aStartTapWithoutSignalIsKeptAndSentLaterBeforeTheSubmit() = runBlocking {
+        ready()
+        drafts.update(BOOKING) { it.copy(beganAt = "2026-11-24T15:35:00+05:30") }
+        server.on("POST bookings/$BOOKING/begin", """{"detail":"down"}""", 503)
+        assertFalse(outbox.run())
+        drafts.get(BOOKING)!!.let { assertTrue(it.startSent); assertFalse(it.beginSent); assertFalse(it.submitSent) }
+        assertTrue(server.bodiesOf("POST bookings/$BOOKING/submit").isEmpty())
+        server.on("POST bookings/$BOOKING/begin", """{"booking":{},"server_time":"2026-11-24T10:41:00Z"}""")
+        assertTrue(outbox.run())
+        drafts.get(BOOKING)!!.let { assertTrue(it.beginSent); assertTrue(it.submitSent) }
+    }
+
+    /** The check-in hasn't reached the server (e.g. released meanwhile): said on the draft, and the submit still goes for Ops. */
+    @Test fun aStartTapTheServerRefusesDoesNotHoldTheSubmit() = runBlocking {
+        ready()
+        drafts.update(BOOKING) { it.copy(beganAt = "2026-11-24T15:35:00+05:30") }
+        server.on("POST bookings/$BOOKING/begin", """{"code":"NOT_CHECKED_IN","detail":"Check in first, then start the inspection."}""", 409)
+        outbox.run()
+        val d = drafts.get(BOOKING)!!
+        assertTrue("a refused tap is never tried again", d.beginSent)
+        assertTrue(d.submitSent)
+        assertEquals(1, server.bodiesOf("POST bookings/$BOOKING/begin").size)
+        outbox.run()
+        assertEquals("not sent again", 1, server.bodiesOf("POST bookings/$BOOKING/begin").size)
+    }
+
     /** Review blocker: work already on the server (a reinstalled app resends it with a new request id) is done, not stuck. */
     @Test fun aSubmitTheServerAlreadyHasCountsAsSent() = runBlocking {
         ready()
@@ -199,7 +245,7 @@ class OutboxTest {
     @Test fun aClockThatStopsBeingCheckedBeforeTheCheckInMarksItUnverified() = runBlocking {
         ready()
         drafts.update(BOOKING) { it.copy(startedAt = null, submittedAt = null, unverifiedTime = false) }   // opened while the time was checked
-        `in`.carcid.vayu.ui.expert.InspectionModel(drafts, jobs, BOOKING, { java.time.Instant.now() }, {}, verified = { false }).open()
+        `in`.carcid.vayu.ui.expert.InspectionModel(drafts, jobs, BOOKING, { java.time.Instant.now() }, {}, verified = { false }).sendCheckIn()
         val d = drafts.get(BOOKING)!!
         assertTrue(d.startedAt != null)
         assertTrue(d.unverifiedTime)

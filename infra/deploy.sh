@@ -10,6 +10,14 @@
 # If health fails, the previous commit's images go back (safe: every migration must also work
 # with the previous release, docs/plan-deploy.md §1a). The database is never rolled back here.
 
+# The same key may also publish an app build: "publish-apk <tag> <version>" (the "publish app"
+# workflow; infra/publish-apk.sh downloads that release of this repository itself).
+if [[ "${SSH_ORIGINAL_COMMAND:-}" == "publish-apk "* ]]; then
+  read -r _ tag version extra <<<"$SSH_ORIGINAL_COMMAND"
+  [[ -z "${extra:-}" ]] || { echo "usage: publish-apk <tag> <version>" >&2; exit 1; }
+  exec bash "$(cd "$(dirname "$0")" && pwd)/publish-apk.sh" "$tag" "$version"
+fi
+
 # git checkout below rewrites this file while bash is still reading it: run from a copy.
 if [[ -z "${VAYU_DEPLOY_COPY:-}" ]]; then
   copy=$(mktemp)
@@ -19,8 +27,27 @@ fi
 # shellcheck source=infra/lib.sh
 source "$VAYU_INFRA/lib.sh"
 
+# "rollback-previous" (Actions → rollback): go one version back from the live one: of the versions
+# this server has run (.history, one commit per line), the newest that is older than the live one
+# (by commit order on main). Rolling back twice goes back two versions.
+CMD="${SSH_ORIGINAL_COMMAND:-$*}"
+if [[ "$CMD" == rollback-previous ]]; then
+  git fetch --quiet origin main
+  LIVE=$(cat .deployed 2>/dev/null || true)
+  [[ -n "$LIVE" ]] || die "nothing is deployed here yet"
+  TARGET=""
+  while read -r c; do
+    [[ "$c" =~ ^[0-9a-f]{40}$ && "$c" != "$LIVE" ]] || continue
+    git merge-base --is-ancestor "$c" "$LIVE" 2>/dev/null || continue        # newer, or not on main
+    if [[ -z "$TARGET" ]] || git merge-base --is-ancestor "$TARGET" "$c"; then TARGET=$c; fi
+  done < <(cat .history 2>/dev/null)
+  [[ -n "$TARGET" ]] || die "no earlier version recorded on this server (.history): use Actions → deploy → Run workflow with a commit id"
+  echo "== rollback: ${LIVE:0:7} → ${TARGET:0:7} ($(git log -1 --format=%s "$TARGET"))"
+  CMD="$TARGET rollback"
+fi
+
 # "<commit>" or "<commit> rollback" (a rollback started by hand may go back to an older commit)
-read -r SHA MODE EXTRA <<<"${SSH_ORIGINAL_COMMAND:-$*}"
+read -r SHA MODE EXTRA <<<"$CMD"
 [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || die "give the full 40-character commit id"
 [[ -z "${MODE:-}" || "$MODE" == rollback ]] && [[ -z "${EXTRA:-}" ]] || die "usage: deploy.sh <commit> [rollback]"
 
@@ -78,6 +105,10 @@ healthy() {   # up to 3 minutes for {"status": "ok"} (database, Redis, storage, 
 echo "== deploying $SHA (was: ${PREV:-nothing})"
 if up "$SHA" && healthy; then
   echo "$SHA" > .deployed
+  # the list Actions → rollback reads (a server that predates it starts with the version it replaced)
+  [[ -f .history || -z "$PREV" ]] || echo "$PREV" > .history
+  [[ "$(tail -n 1 .history 2>/dev/null)" == "$SHA" ]] || echo "$SHA" >> .history
+  tail -n 50 .history > .history.tmp && mv .history.tmp .history
   docker image prune -af --filter "until=168h" >/dev/null   # keep a week of images for rollbacks
   echo "== $SHA is live"
   exit 0

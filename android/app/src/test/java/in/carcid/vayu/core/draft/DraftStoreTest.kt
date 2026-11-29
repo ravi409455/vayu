@@ -27,6 +27,17 @@ class DraftStoreTest {
         assertFalse(File(dir, "$BOOKING.json").exists())                   // a late write does not bring it back
     }
 
+    /** A draft saved before the Start tap existed: its check-in was the start, so the pages stay open. */
+    @Test fun anOldStartedDraftCountsAsStartedAndANewOneRoundTrips() {
+        val old = draft().copy(startedAt = "2026-11-24T15:28:00+05:30", startSent = true).toJson()
+        val before = kotlinx.serialization.json.JsonObject(old - "began_at" - "begin_sent")
+        Draft.fromJson(before).let { assertEquals("2026-11-24T15:28:00+05:30", it.beganAt); assertTrue(it.beginSent); assertFalse(it.waiting) }
+        Draft.fromJson(old).let { assertNull(it.beganAt); assertFalse(it.beginSent); assertTrue(it.waiting) }   // checked in, not started
+        val begun = draft().copy(startedAt = "a", beganAt = "2026-11-24T15:40:00+05:30").toJson()
+        assertEquals("2026-11-24T15:40:00+05:30", Draft.fromJson(begun).beganAt)
+        assertNull(Draft.fromJson(kotlinx.serialization.json.JsonObject(draft().toJson() - "began_at")).beganAt)   // never checked in
+    }
+
     @Test fun aFullPhoneKeepsTheAnswersAndSaysSo() {
         dir.mkdirs(); dir.setWritable(false)
         try {

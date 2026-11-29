@@ -387,3 +387,53 @@ def build_field_tour(admin, picture_id: str):
     v.refresh_from_db()
     form_services.publish_version(admin, v.id, v.row_version)
     return form
+
+
+QUICK_PDI = [("Exterior", [("front", "Front view", "photo"), ("bonnet", "Bonnet", "check"),
+                           ("front_bumper", "Front bumper", "check"),
+                           ("windshield", "Windshield", "check"), ("tyres", "Tyres", "check")]),
+             ("Interior and engine", [("car_km_reading_photo", "Odometer photo", "photo"),
+                                      ("seat_driver", "Driver seat", "check"),
+                                      ("ac_cooling", "AC cooling", "check"),
+                                      ("engine_noise", "Engine noise", "check"),
+                                      ("battery_12v", "12 V battery", "check")])]
+
+
+def build_quick_pdi(admin):
+    """A 10-question inspection for testers: two pages of five car checks each (a photo and four
+    conditions), with its own report. A whole inspection in a couple of minutes. The first page
+    also carries the chassis number every inspection form starts with."""
+    from apps.reports import service as reports
+
+    form = form_services.create_form(admin, key="quick_pdi", name="Quick PDI",
+                                     inspection_type="quick_pdi")
+    v = form.versions.get(status="draft")
+    for n, (title, items) in enumerate(QUICK_PDI):
+        if n == 0:
+            page, sec = Page.objects.get(version=v), Section.objects.get(version=v)
+            page.title = title
+            page.save()
+        else:
+            page = Page.objects.create(version=v, title=title, order=n)
+            sec = Section.objects.create(version=v, page=page, title=title, order=0)
+        sec.title = title
+        sec.save()
+        for m, (key, label, kind) in enumerate(items, start=1):
+            Field.objects.create(
+                version=v, section=sec, key=key, label=label, order=m, required=True,
+                type="photo" if kind == "photo" else "single_choice",
+                config={"max_count": 1} if kind == "photo" else CONDITION)
+    v.key_checks = [{"key": "any_defect", "label": "Any defect found", "type": "rule",
+                     "rule": {"!!": [{"var": "_defects"}]}, "true_label": "Defects found",
+                     "false_label": "No defects"}]
+    v.save()
+    v.refresh_from_db()
+    form_services.publish_version(admin, v.id, v.row_version)
+    definition = pdf_definition("QPDI", "QUICK PDI REPORT", form)
+    definition["pages"][0]["parts"].insert(0, {"type": "text", "html": (
+        "<p><strong>{{ sys.booking_id }}</strong> · {{ sys.car }}<br>"
+        "Inspected by {{ sys.expert }} · {{ sys.generated_at }}</p>")})
+    draft = reports.create_template(admin, form).versions.get(status="draft")
+    saved = reports.save_definition(admin, draft, definition, draft.row_version)
+    reports.publish(admin, saved, saved.row_version)
+    return form

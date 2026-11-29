@@ -40,6 +40,9 @@ data class Job(
     val versions: Map<String, Int?>,
     /** Why Ops cancelled it, as its list label ("" when not cancelled). */
     val cancelReason: String = "",
+    /** When the check-in reached the server, and when Start inspection was tapped (null: not yet). */
+    val arrivedAt: String? = null,
+    val beganAt: String? = null,
 ) {
     val open: Boolean get() = stage in OPEN
     companion object { val OPEN = setOf("assigned", "in_progress", "submitted") }
@@ -142,6 +145,8 @@ class JobStore(private val file: File) {
                 typeKey = type,
                 report = j["report"]?.jsonPrimitive?.contentOrNull,
                 cancelReason = j.s("cancel_reason").let { if (it.isEmpty()) "" else label("cancel_reason", it) },
+                arrivedAt = j["arrived_at"]?.jsonPrimitive?.contentOrNull,
+                beganAt = j["began_at"]?.jsonPrimitive?.contentOrNull,
             )
         }.sortedWith(compareBy({ it.date }, { it.time }))
     }
