@@ -142,7 +142,7 @@ def test_late_minutes_match_the_booking_when_the_phone_clock_is_ahead(cenv, book
     init, data = register(cenv, booking)
     upload(cenv, init, data, settings)
     ahead = (timezone.now() + timedelta(minutes=10)).isoformat()
-    r = start(cenv.expert, booking, start_answers={"selfie": [init["id"]]},
+    r = start(cenv.expert, booking, start_answers={"selfie": [init["id"]], **AT},
                   client_started_at=ahead)
     assert r.status_code == 200, r.json()
     insp = Inspection.objects.get(booking_id=booking["id"])
