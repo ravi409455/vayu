@@ -353,13 +353,15 @@ TYPES = ["pdi", "used_car", "ev"]
 
 
 def field_tour(admin) -> None:
-    """The Field tour form (every field type once, demo_forms): test servers only. Publishing it
-    adds "Field tour" to the booking's inspection types."""
+    """The testers' own forms (demo_forms), test servers only: Field tour (every field type
+    once; no seeded bookings, a tester books one to try it) and Quick PDI (two pages of five
+    checks, with a report). Publishing them adds both to the booking's inspection types."""
     from apps.platform import demo_forms
 
     from . import reports
 
     demo_forms.build_field_tour(admin, reports.brand(admin)[0])
+    demo_forms.build_quick_pdi(admin)
 
 
 def build_days(bl: Builder) -> dict[str, list[str]]:
@@ -443,10 +445,13 @@ def build_days(bl: Builder) -> dict[str, list[str]]:
                              (11.5, "ev", "expert3"), (14, "used_car", "expert4"),
                              (11, "pdi", None), (15, "ev", None)):
         note(f"tomorrow: {'assigned' if to else 'unassigned'}", booked(tomorrow, hour, itype, to))
-    if Form.objects.filter(key="tour").exists():
+    if Form.objects.filter(key="quick_pdi").exists():     # a whole inspection in two minutes
         for hour in (13, 15, 17):
-            note("field tour (every field type): to do", booked(tomorrow, hour, "tour", "expert"))
-        finished("field tour: completed", "expert", 16, "tour", 65, day=yesterday)
+            note("quick pdi: to do", booked(tomorrow, hour, "quick_pdi", "expert"))
+        note("quick pdi: unassigned", booked(tomorrow, 12, "quick_pdi"))
+        finished("quick pdi: completed", "expert", 16, "quick_pdi", 35, day=yesterday)
+        finished("quick pdi: completed", "expert2", 16, "quick_pdi", 40, day=yesterday,
+                 defects=0.5)
     return out
 
 

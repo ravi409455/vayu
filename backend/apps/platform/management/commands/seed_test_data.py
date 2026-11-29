@@ -1,8 +1,8 @@
 """Wipes a TEST server and fills it for outside testers: the real setup (setup_platform), the
 logins nitish (Admin), vikrant (Ops) and priyanshu (Expert) plus a small team, all with the
 password you give, bookings for the last 3 days, today and tomorrow (none left in progress),
-and the short Field tour form (every field type once) with a few jobs for priyanshu. See
-apps/platform/setup/testdata.py.
+the Field tour form (every field type once, no bookings) and the Quick PDI form (two pages of
+five checks, its own report) with a few jobs for priyanshu. See apps/platform/setup/testdata.py.
 
     VAYU_SERVER_KIND=test VAYU_SERVER_NAME=<name> python manage.py seed_test_data \\
         --confirm <name> --password '<tester password>'

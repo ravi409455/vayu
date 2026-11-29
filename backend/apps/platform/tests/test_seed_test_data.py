@@ -37,8 +37,15 @@ def test_it_fills_every_flow(settings, s3):  # noqa: F811
         username__in=("nitish", "vikrant", "priyanshu"))} == {
             "nitish": "Nitish Yadav", "vikrant": "Vikrant", "priyanshu": "Priyanshu"}
     assert all(u.check_password(PW) for u in User.objects.all()) and User.objects.count() == 10
-    tours = Booking.objects.filter(inspection_type="tour", assigned_expert__username="priyanshu")
-    assert sorted(tours.values_list("stage", flat=True)) == ["assigned"] * 3 + ["completed"]
+    assert not Booking.objects.filter(inspection_type="tour").exists()    # the form, no bookings
+    quick = Booking.objects.filter(inspection_type="quick_pdi")
+    assert sorted(quick.values_list("stage", flat=True)) == \
+        ["assigned"] * 3 + ["completed"] * 2 + ["draft"]
+    from apps.forms.models import Field, Form, Page
+
+    pages = Page.objects.filter(version__form__key="quick_pdi").order_by("order")
+    assert [Field.objects.filter(section__page=p, is_system=False).count() for p in pages] == [5, 5]
+    assert Form.objects.filter(key="tour").exists()
     from apps.media.services import missing_files
 
     waiting = [missing_files(b) for b in Booking.objects.filter(stage="submitted")]
@@ -99,10 +106,20 @@ def test_it_fills_every_flow(settings, s3):  # noqa: F811
         assert made is not None
         src = context.Source(done, made, revision=1, token="t")
         counts.setdefault(done.inspection_type, set()).add(src.values()["sys"]["points"])
-    assert counts == {"pdi": {"335"}, "used_car": {"349"}, "ev": {"302"}, "tour": {"24"}}, counts
+    assert counts == {"pdi": {"335"}, "used_car": {"349"}, "ev": {"302"}, "quick_pdi": {"11"}}, counts
     # the expert's own summary text is never printed (as in Clappia): only Ops' comment is
     assert "Expert comments" in named and "Minor issues noted" not in named
     assert "Expert comments" not in plain and "Minor issues noted" not in plain
+    quick_done = quick.filter(stage="completed").first()            # Quick PDI has its own report
+    assert quick_done is not None
+    made = quick_done.counted_inspection()
+    assert made is not None
+    template = published_template(quick_done, made)
+    assert template is not None
+    pdf, _ = build_pdf(quick_done, made, template, "tok", 1)
+    text = "\n".join(p.extract_text() for p in pypdf.PdfReader(io.BytesIO(pdf)).pages)
+    assert "QUICK PDI REPORT" in text and quick_done.booking_id in text
+    assert "Front bumper" in text and "Engine noise" in text
     assert "Photos of Issues" in named or "Photos of Issues" in plain       # its photos still are
     # a second run is allowed, bookings made by hand since are wiped with the rest
     Booking.objects.create(booking_id="BY-HAND", answers={}, inspection_type="pdi")
@@ -164,7 +181,5 @@ def test_today_looks_like_a_real_day_whenever_it_is_seeded(settings, s3, clock):
         to_come = Booking.objects.filter(inspection_date=today, stage__in=("assigned", "draft"))
         assert (done_today, to_come.count()) == {"06:00": (0, 11), "13:10": (5, 11),
                                                  "23:50": (9, 0)}[clock]
-        quick = Booking.objects.filter(stage__in=("submitted", "completed"),
-                                       duration_minutes__lt=60)
-        assert quick.count() == 1                               # only the "too quick" case
+        assert Booking.objects.filter(timing.quick_q(timing.config())).count() == 1   # "too quick"
         assert Booking.objects.filter(late_minutes__gte=45).count() == 1   # and one late start
