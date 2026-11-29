@@ -106,6 +106,20 @@ export function Bookings() {
     setF({ ...f, ...p });
     setPage(1);
   };
+  // what the filters show: the tab's own stage / dates, else the person's own choice
+  const fixed = viewQuery(view);
+  const shown = {
+    stage: fixed.stage ?? f.stage,
+    date_from: fixed.date_from ?? f.date_from,
+    date_to: fixed.date_to ?? (fixed.date_from ? "" : f.date_to),
+  };
+  // changing what the tab fixes moves to All, keeping the tab's other half (Today -> All, same dates)
+  const widen = (p: Partial<Filters>) => {
+    const k = Object.keys(p)[0] as "stage" | "date_from" | "date_to";
+    if (fixed[k] === undefined && !(k === "date_to" && fixed.date_from)) return set(p);
+    set({ ...shown, ...p });
+    setSp({ view: "all" });
+  };
   const pick = (v: View) => {
     setSp(v === "today" ? {} : { view: v });
     setPage(1);
@@ -249,25 +263,26 @@ export function Bookings() {
             </option>
           ))}
         </select>
-        {view === "all" && (
-          <select aria-label="Stage" className={f.stage ? "set" : ""} value={f.stage} onChange={(e) => set({ stage: e.target.value })}>
-            <option value="">Stage</option>
-            {Object.entries(STAGE_LABEL).map(([k, l]) => (
-              <option key={k} value={k}>
-                {l}
-              </option>
-            ))}
-          </select>
-        )}
-        {(view === "all" || view === "completed" || view === "late" || view === "quick") && (
-          <label className="date-range">
-            <span>From</span>
-            <input aria-label="From" type="date" value={f.date_from} onChange={(e) => set({ date_from: e.target.value })} />
-            <span>to</span>
-            <input aria-label="To" type="date" value={f.date_to} onChange={(e) => set({ date_to: e.target.value })} />
-          </label>
-        )}
-        {f.type && (answerFields.data ?? []).length > 0 && (
+        <select
+          aria-label="Stage"
+          className={shown.stage ? "set" : ""}
+          value={shown.stage}
+          onChange={(e) => widen({ stage: e.target.value })}
+        >
+          <option value="">Stage</option>
+          {Object.entries(STAGE_LABEL).map(([k, l]) => (
+            <option key={k} value={k}>
+              {l}
+            </option>
+          ))}
+        </select>
+        <label className="date-range">
+          <span>From</span>
+          <input aria-label="From" type="date" value={shown.date_from} onChange={(e) => widen({ date_from: e.target.value })} />
+          <span>to</span>
+          <input aria-label="To" type="date" value={shown.date_to} onChange={(e) => widen({ date_to: e.target.value })} />
+        </label>
+        {can("submissions.view") && (
           <select
             aria-label="Answer"
             className={f.answer ? "set" : ""}
@@ -275,6 +290,11 @@ export function Bookings() {
             onChange={(e) => set({ answer: e.target.value, value: "" })}
           >
             <option value="">Answer</option>
+            {!f.type ? (
+              <option disabled>Pick a Type first: each type has its own questions</option>
+            ) : answerFields.data?.length === 0 ? (
+              <option disabled>This type has no questions to filter by</option>
+            ) : null}
             {(answerFields.data ?? []).map((a) => (
               <option key={a.field} value={a.field}>
                 {a.label}
