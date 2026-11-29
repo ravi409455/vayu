@@ -280,6 +280,9 @@ def correct_start(actor: Any, b: Booking, at: Any, reason: Any) -> Booking:
                           "quick_reviewed_at"])
     activity.log(b, actor, "start_corrected",
                  {"began_at": [old.isoformat(), when.isoformat()], "reason": reason[:200]})
+    audit.record(actor, "booking.start_corrected", "booking", b.id,
+                 f"Corrected {b.booking_id}'s start {timezone.localtime(old):%H:%M} -> "
+                 f"{timezone.localtime(when):%H:%M}: {reason[:200]}")
     return b
 
 

@@ -13,11 +13,11 @@ test("too-quick jobs show for Ops, and Admin's new limit re-flags them at once",
   await expect(page.getByRole("row", { name: /E2E-TQ1/ })).toContainText("Too quick 0 min");
   await page.goto(`/booking/${id}`);
   const timing = page.getByRole("region", { name: "Timing" });
-  await expect(timing).toContainText("took 0 min · PDI needs 30");
-  await expect(timing.getByText("Too quick", { exact: true })).toBeVisible();
-  await expect(timing.getByText("Arrived late", { exact: true })).toHaveCount(0); // booked tomorrow: not late
+  await expect(timing).toContainText("took 0 min");
+  await expect(timing).toContainText("Too quick · PDI needs 30 min");
+  await expect(timing.getByText("Needs review")).toHaveCount(1); // booked tomorrow: only too quick, not late
   await timing.getByRole("button", { name: "Mark reviewed" }).click();
-  await expect(timing).toContainText("Reviewed by Priya Ops");
+  await expect(timing).toContainText("Reviewed · Priya Ops");
   expect(
     (await json(await admin.get("bookings?timing=quick&reviewed=0"))).results.map((b: { booking_id: string }) => b.booking_id),
   ).not.toContain("E2E-TQ1");

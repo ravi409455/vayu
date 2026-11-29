@@ -240,5 +240,22 @@ def test_ops_correct_the_start_time_with_a_reason(ienv, booking):
     row = next(a for a in ienv.ops.get(f"/api/v1/bookings/{booking['id']}/activity").json()
                if a["kind"] == "start_corrected")
     assert row["changes"]["reason"] == "Tapped before the customer came"
+    assert row["by"]["id"] == ienv.ops_user.pk and row["by"]["role"] == "ops"   # who corrected it
+    log = AuditLog.objects.get(action="booking.start_corrected")
+    assert log.actor == ienv.ops_user and "Tapped before the customer came" in log.summary
     kinds = [a["kind"] for a in ienv.expert.get(f"/api/v1/bookings/{booking['id']}/activity").json()]
     assert "start_corrected" not in kinds                    # Ops' business, like the reviews
+
+
+def test_old_bookings_get_their_three_times(booking):
+    """Migration 0016: a booking finished before the Start tap gets arrival = start = the old Start,
+    and a finish its minutes later (never "not yet" next to "took 1 h 15 min")."""
+    from importlib import import_module
+
+    from django.apps import apps
+
+    started = timezone.make_aware(datetime(2026, 10, 14, 9, 0))
+    Booking.objects.filter(pk=booking["id"]).update(started_at=started, duration_minutes=75)
+    import_module("apps.bookings.migrations.0016_start_tap").backfill(apps, None)
+    b = Booking.objects.get(pk=booking["id"])
+    assert (b.arrived_at, b.began_at, b.ended_at) == (started, started, started + timedelta(minutes=75))

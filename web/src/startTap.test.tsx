@@ -95,14 +95,16 @@ describe("the Checked in stage word", () => {
   });
 });
 
-describe("the booking's timing rows", () => {
+describe("the booking's timing line", () => {
   it("shows booked, arrived, started and finished with their notes and flags", async () => {
     serve({ "/master-lists/inspection_type/items": () => [] });
     shell(<TimingCard booking={booking()} typeLabel={(k) => String(k).toUpperCase()} onChanged={() => {}} />);
     const card = await screen.findByRole("region", { name: "Timing" });
-    expect(card).toHaveTextContent("Arrived11:22 am 22 min late · grace 15Arrived late");
-    expect(card).toHaveTextContent("Started11:30 am waited 8 min");
-    expect(card).toHaveTextContent("Finished12:05 pm took 35 min · PDI needs 40Too quick");
+    expect(card).toHaveTextContent("waited 8 minArrived11:22 am22 min lateNeeds review");
+    expect(card).toHaveTextContent("took 35 minStarted11:30 am");
+    expect(card).toHaveTextContent("Finished12:05 pmToo quick · PDI needs 40 minNeeds review");
+    expect(within(card).getAllByText("Needs review")).toHaveLength(2); // red: someone must look
+    expect(card.querySelectorAll(".tl-bad")).toHaveLength(2);
     expect(await within(card).findAllByRole("button", { name: "Mark reviewed" })).toHaveLength(2);
     expect(await within(card).findByRole("button", { name: "Correct time" })).toBeTruthy();
   });
@@ -120,11 +122,39 @@ describe("the booking's timing rows", () => {
     );
     const card = await screen.findByRole("region", { name: "Timing" });
     expect(card).toHaveTextContent("5 min early");
+    expect(card.querySelector(".tl-ok")).toHaveTextContent("Arrived"); // early: green
     expect(card).toHaveTextContent("Startednot yet");
     expect(card).toHaveTextContent("Finishednot yet");
+    expect(card).toHaveTextContent("waiting"); // checked in, not started
+    expect(card.querySelectorAll(".tl-todo")).toHaveLength(2);
     expect(card).toHaveTextContent("Time not verified: this phone's clock wasn't checked, so the server's times are used.");
     expect(within(card).queryByRole("button", { name: "Correct time" })).toBeNull();
     expect(within(card).queryByText("Arrived late")).toBeNull();
+  });
+  it("shows on a booking nobody has reached yet, and a reviewed flag goes grey with who looked", async () => {
+    serve({});
+    const empty = { late: false, quick: false, late_minutes: null, duration_minutes: null, wait_minutes: null };
+    const { unmount } = shell(
+      <TimingCard
+        booking={booking({ ...empty, arrived_at: null, began_at: null, ended_at: null }, { stage: "assigned", began_at: null })}
+        typeLabel={String}
+        onChanged={() => {}}
+      />,
+    );
+    const card = await screen.findByRole("region", { name: "Timing" });
+    expect(card.querySelectorAll(".tl-todo")).toHaveLength(3); // only Booked is filled
+    unmount();
+    shell(
+      <TimingCard
+        booking={booking({ quick: false, late_reviewed_by: "Asha", late_reviewed_at: "2026-11-29T07:00:00Z" })}
+        typeLabel={String}
+        onChanged={() => {}}
+      />,
+    );
+    const again = await screen.findByRole("region", { name: "Timing" });
+    expect(again).toHaveTextContent("Reviewed · Asha");
+    expect(again.querySelectorAll(".tl-bad")).toHaveLength(0);
+    expect(within(again).queryByText("Needs review")).toBeNull();
   });
   it("Correct time sends the new start and the reason, and shows the server's refusal", async () => {
     let refuse = true;

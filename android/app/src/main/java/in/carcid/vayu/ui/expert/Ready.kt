@@ -31,6 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -52,7 +53,8 @@ import java.time.ZoneId
 /** "55 min early", "20 min late" or "on time": the check-in against the booked date and time; null when either is unknown. */
 fun arrivalWords(arrivedIso: String?, date: String, time: String): String? = runCatching {
     val booked = LocalDate.parse(date).atTime(LocalTime.parse(time)).atZone(ZoneId.systemDefault()).toInstant()
-    val m = java.time.Duration.between(booked, OffsetDateTime.parse(arrivedIso).toInstant()).toMinutes().toInt()
+    // rounded to the nearest minute, as the server counts it (25 min 48 s = 26 min late)
+    val m = Math.round(java.time.Duration.between(booked, OffsetDateTime.parse(arrivedIso).toInstant()).seconds / 60.0).toInt()
     when { m < 0 -> "${fmtMinutes(-m)} early"; m > 0 -> "${fmtMinutes(m)} late"; else -> "on time" }
 }.getOrNull()
 
@@ -119,7 +121,8 @@ fun ReadyScreen(env: InspectionEnv, draft: Draft, hasCheckIn: Boolean, onClose: 
 fun StartDialog(at: String, onNo: () -> Unit, onYes: () -> Unit) = AlertDialog(onDismissRequest = onNo,
     title = { Text("Customer and car ready?") },
     text = { Text("The inspection time starts now ($at). You can't undo this.") },
-    confirmButton = { TextButton(onYes) { Text("Start now") } },
+    // the main action as the app's dark button (design); Not yet stays a plain text button
+    confirmButton = { PrimaryButton("Start now", onYes, Modifier.width(132.dp)) },
     dismissButton = { TextButton(onNo) { Text("Not yet") } })
 
 @Composable

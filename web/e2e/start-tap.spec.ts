@@ -35,7 +35,7 @@ test("Ops correct the start time with a reason, and it shows in the history", as
   const timing = page.getByRole("region", { name: "Timing" });
   await expect(timing).toContainText("waited 1 min");
   await expect(timing).toContainText("took 7 min");
-  await expect(timing.getByText("Too quick", { exact: true })).toBeVisible();
+  await expect(timing).toContainText("Too quick");
 
   await timing.getByRole("button", { name: "Correct time" }).click();
   const dialog = page.getByRole("dialog", { name: "Correct the start time" });
