@@ -33,7 +33,7 @@ only be set up per inspection form.
    links), the inspection type and form, the expert (name, phone), when it reached Vayu, minutes late
    against the booked slot, "phone clock not trusted", the missing files. No distance maths in Vayu.
 7. Minutes late use the **phone's** check-in time; the server's time only when the phone clock is not
-   trusted. The booking's own "started late" flag (server clock) is unchanged.
+   trusted. The booking's own "Arrived late" flag now uses the same rule (2026-11-29, Start tap).
 8. File links are the usual 7-day links.
 9. "Hide from customer" no longer applies to integrations: every event, its photo links and its ZIPs
    get hidden files too. It still covers the report, the report's download links and the Ops ZIP.

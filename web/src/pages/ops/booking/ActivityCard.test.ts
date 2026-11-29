@@ -34,6 +34,24 @@ describe("activity lines", () => {
       "Priya copied the report's check link",
     );
   });
+  it("check-in, the Start tap and a corrected start read as words", () => {
+    expect(line({ changes: { stage: ["assigned", "in_progress"] } })).toBe("Checked in by Priya");
+    expect(line({ changes: { began_at: [null, "2026-11-29T06:00:00Z"] } })).toBe("Inspection started 11:30 am");
+    expect(
+      line({
+        kind: "start_corrected",
+        changes: { began_at: ["2026-11-29T06:00:00Z", "2026-11-29T06:10:00Z"], reason: "Phone was off" } as never,
+      }),
+    ).toBe("Start time corrected 11:30 am → 11:40 am by Priya · Reason: Phone was off");
+    expect(
+      activityDetails(
+        { at: "", kind: "start_corrected", by, changes: { began_at: ["a", "b"] }, keys: [] },
+        () => "",
+        (k) => k,
+        (k) => String(k),
+      ),
+    ).toEqual([]);
+  });
 });
 
 describe("what changed, on hover", () => {

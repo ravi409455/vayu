@@ -57,6 +57,9 @@ def test_one_check_in_form_integration_gets_every_type_with_its_own_type(cenv, h
     bodies = [b for b in sent(http) if b["event"] == EVENT]
     assert [b["job"]["type"] for b in bodies] == ["pdi", "used_car"]
     assert bodies[0]["job"]["form"].startswith("PDI v")
+    # "inspection.started" (PDI form only) waits for the expert's Start tap after the check-in
+    assert [b["event"] for b in sent(http) if b["event"] != EVENT] == []
+    cenv.expert.post(f"/api/v1/bookings/{pdi['id']}/begin", {}, format="json")
     assert [b["event"] for b in sent(http) if b["event"] != EVENT] == ["inspection.started"]
 
 

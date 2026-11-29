@@ -43,14 +43,21 @@ export function useLabels(list: string): (key: unknown) => string {
 export const STAGE_LABEL: Record<string, string> = {
   draft: "Unassigned",
   assigned: "Assigned",
+  checked_in: "Checked in", // shown, not stored: in progress, "Start inspection" not tapped yet
   in_progress: "In progress",
   submitted: "Uploading",
   completed: "Completed",
   cancelled: "Cancelled",
 };
+/** The stage a booking shows: "checked_in" when the expert checked in but has not tapped
+ *  "Start inspection" yet (the server keeps it in_progress), else its own stage. */
+export function shownStage(b: { stage: string; began_at?: string | null }): string {
+  return b.stage === "in_progress" && b.began_at === null ? "checked_in" : b.stage;
+}
 export const STAGE_TONE: Record<string, "ok" | "warn" | "bad" | "info" | undefined> = {
   draft: "warn",
   assigned: undefined,
+  checked_in: "ok",
   in_progress: "info",
   submitted: "info",
   completed: "ok",

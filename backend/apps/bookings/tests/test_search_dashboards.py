@@ -287,9 +287,10 @@ def _visit(b, started, submitted, stage):
     from apps.bookings import timing
 
     booking.refresh_from_db()
-    booking.started_at = started               # the server clock, as Start would stamp it
+    booking.started_at = booking.arrived_at = booking.began_at = started
+    booking.ended_at = submitted
     timing.stamp_late(booking)
-    timing.stamp_duration(booking, submitted)
+    timing.stamp_duration(booking)
     booking.save()
 
 

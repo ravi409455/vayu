@@ -170,7 +170,7 @@ fun BookingScreen(env: OpsEnv, id: String, onBack: () -> Unit, onPart: (Part) ->
                 Chip(listOf(st, why).filter { it.isNotBlank() }.joinToString(" · "), tone)
                 env.labels.type(b.type).takeIf { it.isNotBlank() }?.let { Chip(it) }
                 slot(b, t).takeIf { it.isNotBlank() }?.let { Chip(it) }
-                b.flags.filter { it.reviewedAt.isBlank() }.forEach { Chip(it.words, Tone.WARN) }
+                b.flags.filter { it.reviewedAt.isBlank() }.forEach { Chip(it.short, Tone.BAD) }
                 if (b.unverifiedTime) Chip("Time not verified", Tone.WARN)
             }
             val digits = b.phone.filter { it in '0'..'9' }
@@ -228,6 +228,7 @@ fun BookingScreen(env: OpsEnv, id: String, onBack: () -> Unit, onPart: (Part) ->
                     "$nRatings rating${if (nRatings == 1) "" else "s"}".takeIf { nRatings > 0 },
                     "$changed changed by Ops".takeIf { changed > 0 }).joinToString(" · ")) { onPart(Part.REVIEW) }
             }
+            timeRows(b, java.time.Instant.ofEpochMilli(env.data.clock())).takeIf { it.isNotEmpty() }?.let { Section("Times"); TimesCard(it) }
             Section("Details")
             Detail("Car", env.labels.car(b.a("car_make_model")))
             Detail("Address", place)
@@ -276,6 +277,51 @@ fun BookingScreen(env: OpsEnv, id: String, onBack: () -> Unit, onPart: (Part) ->
     }
 }
 
+/** "9:20 am" on this phone's clock ("" when unknown). */
+private fun at12(iso: String?): String = instantOf(iso)?.atZone(java.time.ZoneId.systemDefault())?.toLocalTime()
+    ?.let { time12("%02d:%02d".format(it.hour, it.minute)) }.orEmpty()
+
+/** "55 min early", "20 min late", "on time"; "" when unknown. */
+private fun offBy(m: Int?): String = when { m == null -> ""; m < 0 -> "${fmtMinutes(-m)} early"; m > 0 -> "${fmtMinutes(m)} late"; else -> "on time" }
+
+/**
+ * Booked / Arrived / Started / Finished once the expert has checked in, each with what it means
+ * (label, time, line under it, whether that line is a problem). The start-time correction is on the web only.
+ */
+fun timeRows(b: Bk, now: java.time.Instant): List<List<String>> {
+    val m = b.t.timing ?: `in`.carcid.vayu.core.ops.Timing()
+    val arrived = b.t.arrivedAt ?: return emptyList()
+    val at = instantOf(arrived) ?: return emptyList()
+    val began = b.t.beganAt
+    val waited = java.time.Duration.between(at, instantOf(began) ?: now).toMinutes().toInt()
+    val late = m.lateMinutes ?: bookedAt(b)?.let { java.time.Duration.between(it, at).toMinutes().toInt() }
+    return listOfNotNull(
+        listOf("Booked", time12(b.time).ifBlank { "—" }, "", ""),
+        listOf("Arrived", at12(arrived), offBy(late), if (m.late) "bad" else ""),
+        if (began == null) listOf("Started", "not yet", "waiting ${fmtMinutes(waited)}", "")
+        else listOf("Started", at12(began), (m.waitMinutes ?: waited).let { if (it > 0) "waited ${fmtMinutes(it)}" else "" }, ""),
+        m.endedAt?.let { listOf("Finished", at12(it), m.durationMinutes?.let { d -> "took ${fmtMinutes(d)} · needs ${m.minMinutes ?: "—"}" }.orEmpty(),
+            if (m.quick) "bad" else "") },
+    )
+}
+
+@Composable
+private fun TimesCard(rows: List<List<String>>) {
+    if (rows.isEmpty()) return
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Vayu.colors.soft).padding(horizontal = 14.dp, vertical = 4.dp)) {
+        rows.forEachIndexed { i, (label, value, sub, bad) ->
+            if (i > 0) HorizontalDivider(color = Vayu.colors.line)
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(label, fontSize = 13.sp, color = Vayu.colors.muted, modifier = Modifier.weight(1f))
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(value, color = Vayu.colors.ink)
+                    if (sub.isNotBlank()) Text(sub, fontSize = 12.sp, color = if (bad.isNotEmpty()) Vayu.colors.bad else Vayu.colors.muted)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun Attention(title: String, text: String, action: String?, enabled: Boolean, tone: Tone = Tone.BAD, onAction: () -> Unit) {
     val (bg, fg) = when (tone) {
@@ -316,7 +362,7 @@ private fun NavRow(title: String, sub: String, subColor: androidx.compose.ui.gra
 }
 
 @Composable
-private fun Chip(text: String, tone: Tone? = null) {
+internal fun Chip(text: String, tone: Tone? = null) {
     val (bg, fg) = when (tone) {
         Tone.OK -> Vayu.colors.okTint to Vayu.colors.ok; Tone.WARN -> Vayu.colors.warnTint to Vayu.colors.warn
         Tone.BAD -> Vayu.colors.badTint to Vayu.colors.bad; Tone.INFO -> Vayu.colors.infoTint to Vayu.colors.info

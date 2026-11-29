@@ -75,7 +75,7 @@ export function pickerHint(formType: string, event: string): string {
   if (event === "booking.deleted") return "Nothing of a deleted booking is sent except its Booking ID and the event details.";
   if (["booking.created", "alert.conflict", "alert.stuck_upload"].includes(event))
     return `For “${eventWord(event)}” only booking-form answers, booking details and event details exist yet. ${later} Pick one of those events to use them.`;
-  if (event === "inspection.started") return `Check-in answers exist now. ${later}`;
+  if (event === "inspection.started") return `Sent when the expert taps “Start inspection”; the check-in answers exist by then. ${later}`;
   if (["inspection.submitted", "media.completed"].includes(event))
     return "Inspection answers, results and photo links exist now. The PDF link comes with “PDF ready”.";
   return "";

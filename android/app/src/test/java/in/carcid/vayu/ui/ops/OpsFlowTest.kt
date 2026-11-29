@@ -48,8 +48,12 @@ private const val B8 = "00000000-0000-0000-0000-000000000008"
 private const val B14 = "00000000-0000-0000-0000-000000000014"
 private const val TODAY = "2026-11-24"
 
-private fun booking(id: String, code: String, name: String, time: String, stage: String, expert: Int?, conflict: String = "") = """
+private fun booking(id: String, code: String, name: String, time: String, stage: String, expert: Int?, conflict: String = "",
+                    // checked in at 10:05; Start inspection tapped at 10:10 unless [began] is false
+                    began: Boolean = true) = """
   {"id":"$id","booking_id":"$code","stage":"$stage","inspection_type":"pdi","assigned_expert":${expert ?: "null"},"row_version":3,
+   "arrived_at":${if (stage in setOf("in_progress", "submitted", "completed")) "\"${TODAY}T10:05:00+05:30\"" else "null"},
+   "began_at":${if (began && stage in setOf("in_progress", "submitted", "completed")) "\"${TODAY}T10:10:00+05:30\"" else "null"},
    "conflict":"$conflict","alerts":[],"answers":{"customer_name":"$name","customer_phone":"+919876500014","address":"$code demo street",
    "city":"delhi","car_make_model":"nexon","inspection_date":"$TODAY","inspection_time":"$time"}}"""
 
@@ -105,7 +109,10 @@ class OpsFlowTest {
         server.on("POST bookings/$B4/assign", "{}")
     }
 
-    @After fun stop() = server.stop()
+    private val zone: java.util.TimeZone = java.util.TimeZone.getDefault()
+    // times on screen ("Arrived 10:05 am") read the same on every machine
+    @org.junit.Before fun india() = java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Asia/Kolkata"))
+    @After fun stop() { server.stop(); java.util.TimeZone.setDefault(zone) }
 
     private fun show(theme: ThemeMode = ThemeMode.LIGHT, user: Me = me) = compose.setContent {
         VayuTheme(theme) { OpsHome(user, data, { LocalDate.parse(TODAY) }, onProfile = {}) }
@@ -494,8 +501,31 @@ class OpsFlowTest {
         waitFor("Two experts inspected DEMO-14")
     }
 
+    /** Checked in but not started counts on its own; past the booked time it needs attention; the booking shows the wait. */
+    @Test fun todayCountsCheckedInAndAWaitPastTheBookedTime() {
+        val waiting = booking("00000000-0000-0000-0000-000000000009", "DEMO-9", "Neha Rao", "10:00", "in_progress", 4, began = false)
+        val early = booking("00000000-0000-0000-0000-000000000011", "DEMO-11", "Kiran Shah", "12:00", "in_progress", 3, began = false)
+        server.on("GET bookings", """{"count":${day.size + 2},"results":[${(day + waiting + early).joinToString(",")}]}""")
+        server.on("GET bookings/00000000-0000-0000-0000-000000000009", waiting)
+        show()
+        waitFor("of 7 completed")
+        compose.onNodeWithText("2 checked in").assertExists()
+        compose.onNodeWithText("1 in progress").assertExists()
+        compose.onNodeWithText("NEEDS ATTENTION").assertExists()
+        compose.onNodeWithText("DEMO-9: waiting 37 min").assertExists()             // booked 10:00, checked in 10:05, now 10:42
+        compose.onNodeWithText("checked in 10:05 · not started").assertExists()
+        assertTrue("before its booked time a wait is fine", compose.onAllNodes(hasText("DEMO-11: waiting", substring = true)).fetchSemanticsNodes().isEmpty())
+        shot("ops_today_checked_in")
+        compose.onNodeWithText("DEMO-9: waiting 37 min").performClick()
+        waitFor("not yet")
+        compose.onNodeWithText("waiting 37 min").assertExists()
+        compose.onNodeWithText("5 min late").assertExists()                          // arrived 10:05 for 10:00
+        compose.onAllNodes(hasText("Checked in")).fetchSemanticsNodes().isNotEmpty().let(::assertTrue)
+        shot("ops_booking_waiting")
+    }
+
     @Test fun aLateStartIsListedAndMarkedReviewed() {
-        val late = day[1].trimEnd().removeSuffix("}") + ""","timing":{"late_minutes":40,"duration_minutes":null,"late":true,"quick":false,"min_minutes":30,
+        val late = day[1].replace("T10:05", "T11:40").replace("T10:10", "T11:45").trimEnd().removeSuffix("}") + ""","timing":{"late_minutes":40,"duration_minutes":null,"late":true,"quick":false,"min_minutes":30,
             "grace_minutes":15,"late_reviewed_by":null,"late_reviewed_at":null,"quick_reviewed_by":null,"quick_reviewed_at":null}}"""
         server.on("GET bookings", """{"count":1,"results":[$late]}""")
         server.on("GET bookings/$B8", late)
@@ -503,11 +533,11 @@ class OpsFlowTest {
         show(user = me.copy(permissions = me.permissions + "bookings.review_timing"))
         compose.waitUntil(5_000) { compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Notifications, ", substring = true)).fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(androidx.compose.ui.test.hasContentDescription("Notifications, ", substring = true)).performClick()
-        waitFor("DEMO-8: started 40 min late")
-        compose.onNodeWithText("Started late").assertIsDisplayed()               // its category under the title
+        waitFor("DEMO-8: arrived 40 min late")
+        compose.onNodeWithText("Arrived late").assertIsDisplayed()               // its category under the title
         compose.onNodeWithText("11:40", substring = true).assertIsDisplayed()     // booked 11:00, started 40 min late
-        compose.onNodeWithText("DEMO-8: started 40 min late").performClick()
-        waitFor("Limit: start within 15 min of the booked time.")
+        compose.onNodeWithText("DEMO-8: arrived 40 min late").performClick()
+        waitFor("Limit: check in within 15 min of the booked time.")
         shot("ops_booking_late")
         compose.onNodeWithText("Mark reviewed").performClick()
         compose.waitUntil(5_000) { server.bodiesOf("POST bookings/$B8/timing-review").isNotEmpty() }
@@ -523,8 +553,9 @@ class OpsFlowTest {
         compose.onNodeWithText("Bookings").performClick()
         waitFor("Farhan Ali"); compose.onNodeWithText("Farhan Ali").performClick()
         waitFor("Limit: take at least 45 min.")
-        compose.onNode(hasText("Started 40 min late · Reviewed by Priya Ops", substring = true)).assertIsDisplayed()
-        compose.onAllNodes(hasText("Took 25 min (min 45)")).fetchSemanticsNodes().let { assertEquals(2, it.size) }   // header tag + box
+        compose.onNode(hasText("Arrived 40 min late · Reviewed by Priya Ops", substring = true)).assertIsDisplayed()
+        compose.onNodeWithText("Took 25 min (min 45)").assertExists()                 // the box; the header says it in short
+        compose.onNodeWithText("Too quick").assertExists()
         shot("ops_booking_timing_reviewed")
     }
 
@@ -535,12 +566,12 @@ class OpsFlowTest {
             "by_expert":[{"expert":3,"bookings":6,"completed":4,"cancelled":0,"completion_rate":66.7,"avg_minutes":40,"on_time":50,"late":2,"late_pct":50,"quick":1,"quick_pct":25}]}""")
         show()
         compose.onNodeWithText("Dashboard").performClick()
-        waitFor("Started late")
+        waitFor("Arrived late")
         compose.onNodeWithText("↑ 25").assertIsDisplayed()          // 30 bookings against 5
         compose.onNodeWithText("2 late").assertExists()
         shot("ops_dashboard")
         // a tile opens the bookings behind its number
-        compose.onNodeWithText("Started late").performClick()
+        compose.onNodeWithText("Arrived late").performClick()
         waitFor("Showing")
     }
 

@@ -146,7 +146,7 @@ describe("values inside a text", () => {
     expect(pickerHint("booking", "booking.created")).toMatch(/choose an inspection form/);
     expect(pickerHint("custom", "booking.created")).toMatch(/Pick one of those events/);
     expect(pickerHint("custom", "booking.deleted")).toMatch(/Booking ID/);
-    expect(pickerHint("custom", "inspection.started")).toMatch(/Check-in/);
+    expect(pickerHint("custom", "inspection.started")).toMatch(/taps “Start inspection”; the check-in answers exist/);
     expect(pickerHint("custom", "inspection.submitted")).toMatch(/PDF link comes with/);
     expect(pickerHint("custom", "pdf.ready")).toBe("");
     expect(pickerHint("start", "checkin.completed")).toMatch(/every inspection type.*5 minutes.*offline/);

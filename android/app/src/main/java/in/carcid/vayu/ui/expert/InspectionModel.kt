@@ -54,11 +54,18 @@ class InspectionModel(
         /** Open the job's draft, creating it (pinning today's forms) on first Start. */
         fun begin(drafts: DraftStore, job: Job, verified: Boolean, bookingAnswers: Map<String, Any?> = emptyMap()): Draft =
             drafts.also { it.setAsideDamaged(job.id) }.get(job.id)
-                ?.let { d -> if (bookingAnswers.isEmpty() || d.bookingAnswers == bookingAnswers) d
-                    else drafts.update(job.id) { it.copy(bookingAnswers = bookingAnswers) }!! }
+                ?.let { d ->
+                    val answers = bookingAnswers.ifEmpty { d.bookingAnswers }
+                    // Start inspection tapped on another phone: the pages are open here too
+                    val tappedElsewhere = d.beganAt == null && job.beganAt != null
+                    if (answers == d.bookingAnswers && !tappedElsewhere) d
+                    else drafts.update(job.id) { it.copy(bookingAnswers = answers, beganAt = it.beganAt ?: job.beganAt,
+                        beginSent = it.beginSent || tappedElsewhere) }!!
+                }
                 ?: drafts.save(Draft(
             bookingId = job.id, code = job.bookingId, customer = job.customer, versions = job.versions,
             inspectionType = job.typeKey, unverifiedTime = !verified, bookingAnswers = bookingAnswers,
+            beganAt = job.beganAt, beginSent = job.beganAt != null,
             // started before (another phone, cleared storage): pick up the files the server holds
             reconcile = job.stage != "assigned"))
     }
@@ -69,23 +76,35 @@ class InspectionModel(
         f.visiblePages(part).map { Step("${part[0]}${it.id}", it.title, part, it) }
     } + Step("review", "Review", null, null)
 
-    /** The check-in is complete: the job may become "in progress" (sent with this time). */
-    private fun checkInDone(d: Draft, f: Filled) = f.trees["start"] == null || f.gaps("start").isEmpty()
+    private fun commit(change: (Draft) -> Draft): Draft = drafts.update(bookingId, change)!!
 
-    private fun commit(change: (Draft) -> Draft): Draft {
-        val d = drafts.update(bookingId, change)!!
-        if (d.startedAt == null && !d.locked) {
-            val f = filled(d)
-            if (f != null && checkInDone(d, f)) {
-                drafts.update(bookingId) { it.copy(startedAt = stamp("datetime", now()), unverifiedTime = it.unverifiedTime || !verified()) }
-                kick()
-            }
-        }
-        return draft
+    /** "Now" for a stamp, and whether the phone's clock was checked when it was taken. */
+    private fun stamped(d: Draft, change: (Draft, String) -> Draft): Draft =
+        change(d, stamp("datetime", now())).copy(unverifiedTime = d.unverifiedTime || !verified())
+
+    /**
+     * Send check-in (the arrival): queued with this time once the check-in is complete. False when
+     * something is still missing (nothing is stamped).
+     */
+    fun sendCheckIn(): Boolean {
+        val d = draft
+        if (d.startedAt != null || d.locked) return true
+        val f = filled(d) ?: return false
+        if (f.trees["start"] != null && f.gaps("start").isNotEmpty()) return false
+        drafts.update(bookingId) { stamped(it) { x, at -> x.copy(startedAt = at) } }
+        kick()
+        return true
     }
 
-    /** First open: a job without a check-in form starts at once. */
-    fun open() { commit { it } }
+    /**
+     * Start inspection (after "Customer and car ready?"): the inspection time starts now and can't be
+     * undone. With no check-in form this one tap is the arrival too. Queued; sent after the check-in.
+     */
+    fun startNow() {
+        if (draft.beganAt != null || draft.locked) return
+        drafts.update(bookingId) { stamped(it) { x, at -> x.copy(startedAt = x.startedAt ?: at, beganAt = at) } }
+        kick()
+    }
 
     fun set(part: String, key: String, value: Any?) {
         if (draft.locked) return
@@ -137,9 +156,9 @@ class InspectionModel(
         kick()
     }
 
-    /** Lock the answers and queue them for sending. */
+    /** Lock the answers and queue them for sending (a lead sent from the list may not have been checked in yet). */
     fun submit() {
-        commit { it.copy(submittedAt = stamp("datetime", now()), unverifiedTime = it.unverifiedTime || !verified()) }
+        commit { stamped(it) { x, at -> x.copy(submittedAt = at, startedAt = x.startedAt ?: at) } }
         kick()
     }
 

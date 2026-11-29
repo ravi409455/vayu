@@ -158,6 +158,7 @@ def test_inspection_form_integrations_get_every_event_for_their_type(ienv, http,
         make(ienv, ienv.form_id, name=event, event=event)
     assign(ienv, booking)
     start(ienv.expert, booking)
+    ienv.expert.post(f"/api/v1/bookings/{booking['id']}/begin", {}, format="json")
     submit(ienv.expert, booking)
     got = [body_of(c)["event"] for c in sent(http)]
     assert {"booking.updated", "inspection.started", "inspection.submitted",

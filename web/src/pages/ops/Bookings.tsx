@@ -4,7 +4,7 @@ import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, type Page } from "../../api/client";
 import { useList, useRefresh } from "../../api/hooks";
-import { STAGE_LABEL, STAGE_TONE, useInspectionTypes, useLabels, useListItems, useTypeLabels } from "../../api/labels";
+import { shownStage, STAGE_LABEL, STAGE_TONE, useInspectionTypes, useLabels, useListItems, useTypeLabels } from "../../api/labels";
 import type { Booking, User } from "../../api/types";
 import { useAuth } from "../../auth";
 import { allowedActions } from "../../lib/actions";
@@ -43,22 +43,23 @@ export const NOT_FILLED = "__none__";
 const VIEWS: { id: View; label: string; counted?: boolean; perm?: string }[] = [
   { id: "today", label: "Today", counted: true },
   { id: "unassigned", label: STAGE_LABEL.draft!, counted: true },
+  { id: "checked_in", label: STAGE_LABEL.checked_in!, counted: true },
   { id: "in_progress", label: STAGE_LABEL.in_progress!, counted: true },
   { id: "uploading", label: STAGE_LABEL.submitted!, counted: true },
   { id: "upcoming", label: "Upcoming" },
   { id: "completed", label: STAGE_LABEL.completed! },
-  { id: "late", label: "Started late", counted: true, perm: "bookings.review_timing" },
+  { id: "late", label: "Arrived late", counted: true, perm: "bookings.review_timing" },
   { id: "quick", label: "Too quick", counted: true, perm: "bookings.review_timing" },
   { id: "all", label: "All" },
 ];
-/** The red pills a row gets for a late start or a too-quick job ("Late 40 min", "Too quick 25 min"). */
+/** The red pills a row gets for a late arrival or a too-quick job ("Late 40 min", "Too quick 25 min"). */
 export function timingPills(b: Booking): string[] {
   const t = b.timing;
   return t
     ? [...(t.late ? [`Late ${fmtMinutes(t.late_minutes)}`] : []), ...(t.quick ? [`Too quick ${fmtMinutes(t.duration_minutes)}`] : [])]
     : [];
 }
-const BOARD: string[] = ["draft", "assigned", "in_progress", "submitted", "completed"];
+const BOARD: string[] = ["draft", "assigned", "checked_in", "in_progress", "submitted", "completed"];
 
 function ViewTab({ v, on, onPick, own }: { v: (typeof VIEWS)[number]; on: boolean; onPick: () => void; own: Record<string, string> }) {
   const n = useCount({ ...own, ...viewQuery(v.id) }); // the person's filters apply to the numbers too
@@ -336,7 +337,7 @@ export function Bookings() {
                   <td className="opt">{city(b.answers.city)}</td>
                   <td>{assignBtn(b)}</td>
                   <td>
-                    <Pill tone={STAGE_TONE[b.stage]}>{STAGE_LABEL[b.stage] ?? b.stage}</Pill>
+                    <Pill tone={STAGE_TONE[shownStage(b)]}>{STAGE_LABEL[shownStage(b)] ?? b.stage}</Pill>
                     {b.conflict && (
                       <>
                         {" "}
@@ -383,33 +384,35 @@ export function Bookings() {
         </div>
       ) : (
         <div className="board">
-          {BOARD.filter((s) => view === "all" || view === "today" || view === "upcoming" || rows.some((b) => b.stage === s)).map((s) => {
-            const col = rows.filter((b) => b.stage === s);
-            return (
-              <section key={s} className="board-col" aria-label={STAGE_LABEL[s]}>
-                <h3>
-                  <Pill tone={STAGE_TONE[s]}>{STAGE_LABEL[s]}</Pill> <span className="muted small">{col.length}</span>
-                </h3>
-                {col.map((b) => (
-                  // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- a bigger mouse target; the booking link inside is the keyboard path
-                  <div key={b.id} className="board-card" onClick={() => nav(`/booking/${b.id}`)}>
-                    <div className="bar" style={{ margin: 0 }}>
-                      <Link to={`/booking/${b.id}`} className="cell-main grow" onClick={(e) => e.stopPropagation()}>
-                        {b.booking_id}
-                      </Link>
-                      <MoreMenu label={`Actions for ${b.booking_id}`} items={menu(b)} />
+          {BOARD.filter((s) => view === "all" || view === "today" || view === "upcoming" || rows.some((b) => shownStage(b) === s)).map(
+            (s) => {
+              const col = rows.filter((b) => shownStage(b) === s);
+              return (
+                <section key={s} className="board-col" aria-label={STAGE_LABEL[s]}>
+                  <h3>
+                    <Pill tone={STAGE_TONE[s]}>{STAGE_LABEL[s]}</Pill> <span className="muted small">{col.length}</span>
+                  </h3>
+                  {col.map((b) => (
+                    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- a bigger mouse target; the booking link inside is the keyboard path
+                    <div key={b.id} className="board-card" onClick={() => nav(`/booking/${b.id}`)}>
+                      <div className="bar" style={{ margin: 0 }}>
+                        <Link to={`/booking/${b.id}`} className="cell-main grow" onClick={(e) => e.stopPropagation()}>
+                          {b.booking_id}
+                        </Link>
+                        <MoreMenu label={`Actions for ${b.booking_id}`} items={menu(b)} />
+                      </div>
+                      <div className="small">{String(b.answers.customer_name ?? "")}</div>
+                      <div className="cell-sub">
+                        {car(b.answers.car_make_model)} · {fmtSlot(b.answers.inspection_date, b.answers.inspection_time)}
+                      </div>
+                      <div style={{ marginTop: 6 }}>{assignBtn(b)}</div>
                     </div>
-                    <div className="small">{String(b.answers.customer_name ?? "")}</div>
-                    <div className="cell-sub">
-                      {car(b.answers.car_make_model)} · {fmtSlot(b.answers.inspection_date, b.answers.inspection_time)}
-                    </div>
-                    <div style={{ marginTop: 6 }}>{assignBtn(b)}</div>
-                  </div>
-                ))}
-                {col.length === 0 && <p className="muted small">None</p>}
-              </section>
-            );
-          })}
+                  ))}
+                  {col.length === 0 && <p className="muted small">None</p>}
+                </section>
+              );
+            },
+          )}
         </div>
       )}
       {acting && (

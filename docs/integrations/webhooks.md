@@ -9,7 +9,7 @@ several events, make several integrations (the **Duplicate** button copies one).
 | Event | When |
 |---|---|
 | `booking.created` / `booking.updated` / `booking.deleted` | bookings (updates include assignment and stage changes; an edited Booking ID carries `booking_id_change: {from, to}`) |
-| `inspection.started` / `inspection.submitted` | the expert's inspection |
+| `inspection.started` / `inspection.submitted` | the expert tapped **Start inspection** (after the check-in) / sent the wrap-up |
 | `checkin.completed` | the expert's check-in reached Vayu with its photos (see below) |
 | `media.completed` | every file verified, booking is Completed |
 | `pdf.ready` | a PDF was made (also on every regenerate) |

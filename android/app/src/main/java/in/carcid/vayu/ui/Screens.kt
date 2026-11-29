@@ -203,7 +203,7 @@ fun ProfileScreen(state: Screen.Profile, onBack: () -> Unit, onTheme: (String) -
             if (me.role == "ops") {
                 SectionLabel("Notifications")
                 NotifyRow("Problems", null) {}
-                listOf("submitted" to "Submitted and completed", "started" to "Started and late starts", "new_bookings" to "New bookings")
+                listOf("submitted" to "Submitted and completed", "started" to "Started and late arrivals", "new_bookings" to "New bookings")
                     .forEach { (key, label) -> NotifyRow(label, key !in me.muted) { onNotify(key, it) } }
             }
             if (storage != null) {

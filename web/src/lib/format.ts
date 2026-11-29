@@ -63,6 +63,12 @@ export function fmtStamp(iso: unknown, now = new Date()): string {
   return fmtSlot(at.day, at.hhmm, now);
 }
 
+/** An ISO timestamp's time of day in India: "11:22 am"; "" when there is none. */
+export function fmtClock(iso: unknown): string {
+  const d = typeof iso === "string" ? new Date(iso) : null;
+  return d && !isNaN(d.getTime()) ? fmtTime(ist(d).hhmm) : "";
+}
+
 /** "+919876500000" -> "+91 98765 00000"; anything else is shown as given. */
 export function fmtPhone(p: unknown): string {
   if (typeof p !== "string") return "";

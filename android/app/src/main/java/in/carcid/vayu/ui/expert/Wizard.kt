@@ -106,16 +106,19 @@ class InspectionEnv(
     /** Backup copies outside the app, and whether "All files access" is on (docs/plan-media-backup.md). */
     val backup: `in`.carcid.vayu.core.backup.BackupCopies? = null,
     val fileAccess: () -> Boolean = { true },
+    /** The lead (booked time, phone) for the Ready to start screen; null in tests that don't need it. */
+    val job: `in`.carcid.vayu.core.sync.Job? = null,
 )
 
+/** [startNow]: the expert already said "Start now" on the lead (a type with no check-in form). */
 @Composable
-fun InspectionScreen(env: InspectionEnv, onClose: () -> Unit) {
+fun InspectionScreen(env: InspectionEnv, onClose: () -> Unit, startNow: Boolean = false) {
+    if (startNow) LaunchedEffect(Unit) { env.model.startNow() }
     val tick by env.drafts.changes.collectAsState()
     // the draft can leave the phone while this is open (finished work pruned after a sync)
     val draft = remember(tick) { env.drafts.get(env.model.bookingId) }
     if (draft == null) { LaunchedEffect(Unit) { onClose() }; return }
     val filled = remember(tick) { env.model.filled(draft) }
-    LaunchedEffect(Unit) { env.model.open() }
     if (filled == null) {
         Column(Modifier.fillMaxSize().background(Vayu.colors.bg).safeDrawingPadding().padding(20.dp)) {
             CloseButton("Close", onClose)
@@ -124,6 +127,16 @@ fun InspectionScreen(env: InspectionEnv, onClose: () -> Unit) {
         return
     }
     if (draft.locked) { SubmittedScreen(draft, onClose); return }
+    // checked in (or no check-in form), not started: the inspection pages wait for the Start tap
+    val noCheckIn = filled.visiblePages("start").isEmpty()
+    if (draft.beganAt == null && (draft.startedAt != null || noCheckIn) && !(startNow && noCheckIn)) {
+        ReadyScreen(env, draft, hasCheckIn = !noCheckIn, onClose = onClose) {
+            env.model.startNow()
+            val steps = env.model.steps(filled)
+            steps.indexOfFirst { it.part != "start" }.takeIf { it >= 0 }?.let { env.model.go(it, steps[it]) }
+        }
+        return
+    }
     Wizard(env, draft, filled, onClose)
 }
 
@@ -134,7 +147,10 @@ private fun Wizard(env: InspectionEnv, draft: Draft, filled: Filled, onClose: ()
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val steps = model.steps(filled)
-    val index = draft.step.coerceIn(0, steps.lastIndex)
+    // before Start inspection only the check-in pages open
+    val shut = draft.beganAt == null
+    val firstInspection = steps.indexOfFirst { it.part != "start" }
+    val index = draft.step.coerceIn(0, if (shut) (firstInspection - 1).coerceAtLeast(0) else steps.lastIndex)
     val step = steps[index]
     var tool by remember { mutableStateOf<Tool?>(null) }
     var pages by remember { mutableStateOf(false) }
@@ -149,10 +165,10 @@ private fun Wizard(env: InspectionEnv, draft: Draft, filled: Filled, onClose: ()
     val missingOn = { s: Step -> if (s.isReview) 0 else filled.pageGaps(s.part!!, s.page!!).size }
     // a page the Admin marked "finish before moving on" holds everything after it
     val gate = steps.indexOfFirst { !it.isReview && it.page!!.gate && missingOn(it) > 0 }
-    val lockedFrom = if (gate == -1) steps.size else gate + 1
+    val lockedFrom = minOf(if (gate == -1) steps.size else gate + 1, if (shut) firstInspection else steps.size)
     fun go(i: Int) {
         blocked = emptyList()
-        if (i >= lockedFrom) { blocked = listOf("Finish ${steps[gate].title} first."); return }
+        if (i >= lockedFrom) { blocked = listOf(if (gate != -1 && gate < i) "Finish ${steps[gate].title} first." else "Send the check-in first."); return }
         model.go(i.coerceIn(0, steps.lastIndex), steps[i.coerceIn(0, steps.lastIndex)])
     }
 
@@ -226,7 +242,7 @@ private fun Wizard(env: InspectionEnv, draft: Draft, filled: Filled, onClose: ()
             Column(Modifier.weight(1f)) {
                 Text(if (step.part == "start" && steps.count { it.part == "start" } == 1) "Check-in" else step.title,
                     fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Vayu.colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("${draft.code} · ${draft.customer}", fontSize = 13.sp, color = Vayu.colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${draft.code} · " + (draft.beganAt?.let { "started ${shortTime(it)}" } ?: draft.customer), fontSize = 13.sp, color = Vayu.colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Row(Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(20.dp)).background(Vayu.colors.soft)
                 .clickable(role = Role.Button) { pages = true }.padding(horizontal = 12.dp)
@@ -265,6 +281,8 @@ private fun Wizard(env: InspectionEnv, draft: Draft, filled: Filled, onClose: ()
                     Banner(problemText(draft), Tone.BAD, { dismissed = true })
                 }
                 env.opsChanges.forEach { Spacer(Modifier.height(12.dp)); Banner(it, Tone.WARN, {}) }
+                if (stillQueued(draft.beganAt != null && !draft.beginSent)) { Spacer(Modifier.height(12.dp))
+                    Banner("No signal. Started at ${shortTime(draft.beganAt!!)}. Ops are told when the phone is back online.", Tone.WARN, null) }
                 step.page.sections.forEach { s ->
                     val shown = s.fields.filter { filled.visible(part, it.key) && it.type !in Field.SYSTEM_MADE }
                     if (shown.isEmpty()) return@forEach
@@ -321,10 +339,17 @@ private fun Wizard(env: InspectionEnv, draft: Draft, filled: Filled, onClose: ()
                     Box(Modifier.size(54.dp).clip(RoundedCornerShape(14.dp)).background(Vayu.colors.soft)
                         .clickable(enabled = index > 0, role = Role.Button) { go(index - 1) }.semantics { contentDescription = "Previous page" },
                         contentAlignment = Alignment.Center) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, null, tint = Vayu.colors.ink) }
-                    PrimaryButton("Next · ${steps[index + 1].title}", {
-                        if (step.page.gate && gaps.isNotEmpty()) {
+                    // the last check-in page sends the check-in (the arrival) instead of going on
+                    val sends = shut && index + 1 == firstInspection
+                    PrimaryButton(if (sends) "Send check-in" else "Next · ${steps[index + 1].title}", {
+                        if ((step.page.gate || sends) && gaps.isNotEmpty()) {
                             blocked = listOf("Finish this page first: " + gaps.joinToString(", ") { it.label })
                             scope.launch { requesters[gaps.first().key]?.bringIntoView() }
+                        } else if (sends) {
+                            if (!model.sendCheckIn()) filled.gaps("start").firstOrNull()?.let { g ->
+                                steps.indexOfFirst { it.part == "start" && it.page?.id == g.pageId }.takeIf { it >= 0 }?.let(::go)
+                                blocked = listOf("Finish the check-in first: ${g.pageTitle}.")
+                            }
                         } else go(index + 1)
                     }, Modifier.weight(1f))
                 }
@@ -339,8 +364,12 @@ private fun Wizard(env: InspectionEnv, draft: Draft, filled: Filled, onClose: ()
             if (needed > 0) Text("$needed still needed", color = Vayu.colors.bad, fontSize = 14.sp)
         }
         // why the pages below can't be opened, before them (not at the end of a long list)
-        if (gate != -1) Text("Finish ${steps[gate].title} to open the other pages.", color = Vayu.colors.ink2, fontSize = 13.sp,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+        when {
+            gate != -1 && gate + 1 == lockedFrom -> "Finish ${steps[gate].title} to open the other pages."
+            lockedFrom < steps.size -> "Send the check-in to open the other pages."
+            else -> null
+        }?.let { Text(it, color = Vayu.colors.ink2, fontSize = 13.sp,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) }
         LazyColumn(Modifier.heightIn(max = 560.dp)) {
             itemsIndexed(steps) { i, s ->
                 val miss = missingOn(s)

@@ -64,7 +64,7 @@ describe("a failed load is never shown as empty (H-17)", () => {
     serve({ "/settings/timing": down, "/settings/media": () => ({ photo_days: 0, video_days: 0 }), "/forms": () => [] });
     shell(<Settings />);
     expect(await screen.findByText(/Could not load settings/)).toBeTruthy();
-    expect(screen.queryByLabelText("Late-start grace (minutes)")).toBeNull();
+    expect(screen.queryByLabelText("Late-arrival grace (minutes)")).toBeNull();
     expect((screen.getAllByRole("button", { name: "Save" })[0] as HTMLButtonElement).disabled).toBe(true);
   });
 });

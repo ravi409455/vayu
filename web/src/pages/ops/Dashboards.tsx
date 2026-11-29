@@ -351,13 +351,13 @@ export function Dashboards() {
               <Stat label="Avg time on site" value={minsParts(s.period.avg_minutes)[0]} unit={minsParts(s.period.avg_minutes)[1]}>
                 <DeltaChip d={delta(s.period.avg_minutes, s.previous.avg_minutes, "minutes", false)} />
               </Stat>
-              <Stat label="Started on time" value={pctParts(s.period.on_time)[0]} unit={pctParts(s.period.on_time)[1]}>
+              <Stat label="Arrived on time" value={pctParts(s.period.on_time)[0]} unit={pctParts(s.period.on_time)[1]}>
                 <DeltaChip d={delta(s.period.on_time, s.previous.on_time, "pct")} />
               </Stat>
               {seesTiming && (
                 <>
                   <Stat
-                    label="Started late"
+                    label="Arrived late"
                     value={String(s.period.late)}
                     unit={s.period.late_pct === null ? "" : `${s.period.late_pct}%`}
                     flag={s.period.late > 0}
@@ -488,7 +488,7 @@ export function Dashboards() {
                   <th className="num">On time</th>
                   {seesTiming && (
                     <>
-                      <th className="num">Started late</th>
+                      <th className="num">Arrived late</th>
                       <th className="num">Too quick</th>
                     </>
                   )}

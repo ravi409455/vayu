@@ -111,7 +111,7 @@ object BookingFilters {
 
     /** "Today · In progress · 2 experts". */
     fun words(f: Map<String, String>, labels: Labels, answer: String? = null): List<String> = listOfNotNull(
-        dateWord(f), stagesWord(stages(f)), f["timing"]?.let { if (it == "late") "Started late" else "Too quick" },
+        dateWord(f), stagesWord(stages(f)), f["timing"]?.let { if (it == "late") "Arrived late" else "Too quick" },
         f["type"]?.let(labels::type), f["city"]?.let(labels::city), experts(f).size.takeIf { it > 0 }?.let(::expertsWord), answer)
 
     /** The questions a type can be filtered by (choices and yes / no); none until a type is picked. */

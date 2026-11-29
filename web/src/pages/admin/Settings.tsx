@@ -8,7 +8,7 @@ import { DEFAULT_TIMING, useTimingQuery, type TimingSettings } from "../../lib/t
 import { Field, LoadError, PageHeader, useToast } from "../../ui/kit";
 import { keys } from "../../api/keys";
 
-/** Settings Admin changes (Ops may look): today the time limits for late starts and too-quick jobs. */
+/** Settings Admin changes (Ops may look): today the time limits for late arrivals and too-quick jobs. */
 export function Settings() {
   const { can } = useAuth();
   const edit = can("settings.edit");
@@ -66,14 +66,14 @@ export function Settings() {
         <section className="card stack" aria-label="Time limits">
           <h2 className="sub">Time limits</h2>
           <Field
-            label="Late-start grace (minutes)"
-            help="A booking that starts more than this after its booked date and time shows as “Started late”. Example: booked 10:00, grace 15 → a start after 10:15 is late."
+            label="Late-arrival grace (minutes)"
+            help="A booking whose check-in is more than this after its booked time shows as “Arrived late”. Example: booked 10:00, grace 15 → a check-in after 10:15 is late."
           >
-            {num(v.late_grace_minutes, (n) => setV({ ...v, late_grace_minutes: n }), "Late-start grace (minutes)")}
+            {num(v.late_grace_minutes, (n) => setV({ ...v, late_grace_minutes: n }), "Late-arrival grace (minutes)")}
           </Field>
           <Field
             label="Minimum inspection time (minutes)"
-            help="A booking finished faster than this (Start to Submit) shows as “Too quick”. Used for any type without its own number below."
+            help="An inspection faster than this, from Start inspection to sending the wrap-up, shows as “Too quick”. Used for any type without its own number below."
           >
             {num(v.min_minutes_default, (n) => setV({ ...v, min_minutes_default: n }), "Minimum inspection time (minutes)")}
           </Field>

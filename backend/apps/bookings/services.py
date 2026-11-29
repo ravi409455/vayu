@@ -1,6 +1,6 @@
 """Booking rules: create, edit (with the stale-edit guard), assign, reschedule, cancel,
 force-release, change type and delete. Each change is stamped, audited and emitted as an event."""
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 from django.db import IntegrityError, transaction
@@ -222,6 +222,7 @@ def force_release(actor: Any, b: Booking) -> Booking:
     if b.stage != "in_progress":
         raise fail("NOT_STARTED", "Only a started booking can be force-released.", 409)
     b.stage, b.started_at, b.late_minutes = "assigned", None, None
+    b.arrived_at = b.began_at = None
     b.late_reviewed_by = b.late_reviewed_at = None     # the next start is judged afresh
     b.released_by, b.released_at, b.released_draft_expected = actor, timezone.now(), True
     # the expert's draft is closed: a new start opens a new one; the old one may still arrive
@@ -243,6 +244,37 @@ def review_timing(actor: Any, b: Booking, flag: Any) -> Booking:
     setattr(b, f"{flag}_reviewed_at", timezone.now())
     b.save(update_fields=[f"{flag}_reviewed_by", f"{flag}_reviewed_at"])
     activity.log(b, actor, f"{flag}_reviewed")
+    return b
+
+
+@transaction.atomic
+def correct_start(actor: Any, b: Booking, when: datetime | None, reason: Any) -> Booking:
+    """Ops set when the inspection really began (an early or forgotten "Start inspection").
+    Between check-in and the wrap-up; the reason goes into the booking's history."""
+    from . import timing
+
+    reason = reason.strip() if isinstance(reason, str) else ""
+    if not reason:
+        raise fail("REASON_REQUIRED", "Say why the start time is being corrected.")
+    if when is None:
+        raise fail("INVALID", "Give the start time as a date and time.")
+    b = _lock(b)
+    if b.began_at is None:
+        raise fail("NOT_STARTED", "The inspection hasn't started yet.", 409)
+    if (b.arrived_at and when < b.arrived_at) or when > (b.ended_at or timezone.now()):
+        raise fail("OUT_OF_RANGE", "The start must be after the check-in and before the "
+                   "wrap-up was sent.")
+    old = b.began_at
+    b.began_at = when
+    timing.stamp_duration(b)
+    b.quick_reviewed_by = b.quick_reviewed_at = None    # judged afresh on the corrected time
+    b.save(update_fields=["began_at", "duration_minutes", "quick_reviewed_by",
+                          "quick_reviewed_at"])
+    activity.log(b, actor, "start_corrected",
+                 {"began_at": [old.isoformat(), when.isoformat()], "reason": reason[:200]})
+    audit.record(actor, "booking.start_corrected", "booking", b.id,
+                 f"Corrected {b.booking_id}'s start {timezone.localtime(old):%H:%M} -> "
+                 f"{timezone.localtime(when):%H:%M}: {reason[:200]}")
     return b
 
 

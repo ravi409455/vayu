@@ -83,11 +83,13 @@ fun activityText(r: JsonObject, env: OpsEnv, kcLabel: (String) -> String = { it 
                 (if (which.isEmpty()) "" else ": " + which.joinToString(", ")) + (why?.let { " · $it" } ?: "") +
                 c.s("note").takeIf { it.isNotBlank() }.let { if (it == null) "" else " · \"$it\"" }
         }
-        r.s("kind") == "late_reviewed" -> "Late start reviewed by $by"
+        r.s("kind") == "late_reviewed" -> "Late arrival reviewed by $by"
+        r.s("kind") == "start_corrected" -> "Start time corrected by $by" + (c.s("reason").takeIf { it.isNotBlank() }?.let { " · \"$it\"" } ?: "")
         r.s("kind") == "quick_reviewed" -> "Quick finish reviewed by $by"
         new("stage") == "completed" -> "Completed: every file uploaded"
         new("stage") == "submitted" -> "Submitted by $by"
-        new("stage") == "in_progress" -> "Started by $by"
+        new("stage") == "in_progress" -> "Checked in by $by"
+        c["began_at"] != null -> "Inspection started by $by"
         new("stage") == "cancelled" -> "Cancelled by $by" + (new("cancel_reason")?.takeIf { it != "null" && it.isNotBlank() }
             ?.let { " · " + it.replace('_', ' ').replaceFirstChar { c -> c.uppercase() } } ?: "")
         new("stage") == "assigned" && old("stage") == "in_progress" -> "Force-released by $by"

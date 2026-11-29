@@ -323,25 +323,30 @@ class Builder:
         check_completion(b.id)
 
     def done(self, b: Booking, expert: User, began, minutes: int, **kw) -> Booking:
-        """A finished inspection that began at `began` and took `minutes`."""
+        """A finished inspection: checked in at `began`, the work took `minutes`."""
         start = self.start(b, expert)
         self.submit(b, expert, start, **kw)
         return self.stamp(b, began, minutes)
 
-    def stamp(self, b: Booking, began, minutes: int | None = None) -> Booking:
-        """The clock of a seeded booking: started at `began`, and when `minutes` is given, sent
-        in that long after. Nothing lands in the future: seeded too early in the day for that,
-        the start moves back and the work keeps its length (cut short it would be flagged "too
-        quick"). Without this every seeded Start and Submit says "just now"."""
+    def stamp(self, b: Booking, arrived, minutes: int | None = None) -> Booking:
+        """The clock of a seeded booking: checked in at `arrived`, Start tapped WAIT later, and
+        when `minutes` is given, sent in that long after the tap. Nothing lands in the future:
+        seeded too early in the day for that, it all moves back and the work keeps its length
+        (cut short it would be flagged "too quick"). Without this every seeded time says "just
+        now"."""
         b.refresh_from_db()
+        wait = timedelta(minutes=5)
         now = timezone.now()
-        b.started_at = began = min(began, now - timedelta(minutes=(minutes or 0) + 1))
+        arrived = min(arrived, now - wait - timedelta(minutes=(minutes or 0) + 1))
+        b.started_at = b.arrived_at = arrived
+        b.began_at = arrived + wait if minutes is not None else None
+        b.ended_at = b.began_at + timedelta(minutes=minutes) if b.began_at else None
+        if b.ended_at:
+            Inspection.objects.filter(booking=b, status="submitted").update(submitted_at=b.ended_at)
         timing.stamp_late(b)
-        if minutes is not None:
-            ended = began + timedelta(minutes=minutes)
-            Inspection.objects.filter(booking=b, status="submitted").update(submitted_at=ended)
-            timing.stamp_duration(b, ended)
-        b.save(update_fields=["started_at", "late_minutes", "duration_minutes"])
+        timing.stamp_duration(b)
+        b.save(update_fields=["started_at", "arrived_at", "began_at", "ended_at",
+                              "late_minutes", "duration_minutes"])
         return b
 
 
@@ -423,7 +428,7 @@ def build_days(bl: Builder) -> dict[str, list[str]]:
     finished("ops: waiting for files (required one missing)", "expert7", 11, "used_car", 85,
              day=yesterday, hold=("optional", "required"))
     # ---- today so far (yesterday, when seeded too early in the day for them)
-    finished("ops: started late", "expert4", 9, "pdi", 70, late=0.75, or_on=yesterday)
+    finished("ops: arrived late", "expert4", 9, "pdi", 70, late=0.75, or_on=yesterday)
     finished("ops: too quick", "expert6", 10.5, "used_car", 12, or_on=yesterday)
     for who, hour, itype, minutes in (
             ("expert", 9, "pdi", 75), ("expert2", 9.5, "used_car", 80), ("expert3", 10, "ev", 70),
