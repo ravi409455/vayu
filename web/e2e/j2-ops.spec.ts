@@ -100,7 +100,7 @@ test("the menu and pages: Ops see only their four, nothing of the admin side", a
     await expect(page).toHaveURL(/\/today$/);
   }
   await page.goto("/bookings");
-  await page.getByRole("link", { name: "Vayu, go to the start page" }).click();
+  await page.getByRole("link", { name: "Vayu", exact: true }).click();
   await expect(page).toHaveURL(/\/today$/);
 });
 

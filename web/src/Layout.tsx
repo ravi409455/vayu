@@ -98,7 +98,7 @@ export function Layout() {
       <div className={`shell${collapsed ? " collapsed" : ""}`}>
         <nav className="side" aria-label="Main">
           <div className="side-top">
-            <Link to={me?.role === "expert" ? "/jobs" : "/today"} className="logo-link" aria-label="Vayu, go to the start page">
+            <Link to={me?.role === "expert" ? "/jobs" : "/today"} className="logo-link" title="Go to the start page">
               <Logo markOnly={collapsed} />
             </Link>
             <button
