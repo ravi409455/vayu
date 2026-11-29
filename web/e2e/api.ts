@@ -8,6 +8,8 @@ export const tomorrow = () => new Date(Date.now() + (5.5 + 24) * 3600_000).toISO
 
 export const API = `${API_ROOT}/api/v1`;
 export const PASSWORD = "Passw0rd-e2e";
+/** Where a check-in made straight through the API says it is: the location is required. */
+export const AT = { checkin_gps: { lat: 28.6139, lng: 77.209 } };
 
 export async function apiAs(username: string): Promise<APIRequestContext> {
   const ctx = await request.newContext({ baseURL: API + "/" });
@@ -252,7 +254,7 @@ export async function submittedJob(o: JobOptions): Promise<string> {
       data: {
         client_uuid: crypto.randomUUID(),
         inspection_type: o.type ?? "pdi",
-        start_answers: { selfie: [selfie] },
+        start_answers: { selfie: [selfie], ...AT },
         ...(o.at?.arrived ? { client_started_at: o.at.arrived } : {}),
       },
     }),
@@ -266,7 +268,7 @@ export async function submittedJob(o: JobOptions): Promise<string> {
     await expert.post(`bookings/${b.id}/submit`, {
       data: {
         client_submission_uuid: crypto.randomUUID(),
-        answers: { inspection, start: { selfie: [selfie] }, end: { taking_payment: false } },
+        answers: { inspection, start: { selfie: [selfie], ...AT }, end: { taking_payment: false } },
         ...(o.at?.ended ? { client_submitted_at: o.at.ended } : {}),
       },
     }),

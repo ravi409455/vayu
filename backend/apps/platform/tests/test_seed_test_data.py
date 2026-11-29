@@ -120,7 +120,7 @@ def test_it_fills_every_flow(settings, s3):  # noqa: F811
     text = "\n".join(p.extract_text() for p in pypdf.PdfReader(io.BytesIO(pdf)).pages)
     assert "QUICK PDI REPORT" in text and quick_done.booking_id in text
     assert "Front bumper" in text and "Engine noise" in text
-    assert "Photos of Issues" in named or "Photos of Issues" in plain       # its photos still are
+    assert any("Photos of Issues" in t for t in (named, plain, used_report))   # its photos are
     # a second run is allowed, bookings made by hand since are wiped with the rest
     Booking.objects.create(booking_id="BY-HAND", answers={}, inspection_type="pdi")
     call_command("seed_test_data", confirm="staging-1", password=PW)

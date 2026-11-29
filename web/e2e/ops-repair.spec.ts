@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { apiAs, JPEG, json, signIn, submittedJob, uploadFile, waitForReport } from "./api";
+import { apiAs, AT, JPEG, json, signIn, submittedJob, uploadFile, waitForReport } from "./api";
 
 // F-168: the two Ops journeys the review found untested: replace an expert's photo, and choose
 // which of two experts' inspections counts.
@@ -64,7 +64,7 @@ test("two experts submitted: Ops choose which inspection counts and the conflict
     const selfie = await uploadFile(who, b.id, "selfie", "photo", "image/jpeg", JPEG);
     await json(
       await who.post(`bookings/${b.id}/start`, {
-        data: { client_uuid: crypto.randomUUID(), inspection_type: "pdi", start_answers: { selfie: [selfie] } },
+        data: { client_uuid: crypto.randomUUID(), inspection_type: "pdi", start_answers: { selfie: [selfie], ...AT } },
       }),
     );
     return selfie;
@@ -75,7 +75,7 @@ test("two experts submitted: Ops choose which inspection counts and the conflict
         client_submission_uuid: crypto.randomUUID(),
         answers: {
           inspection: { chassis_no: "MA3YPKCSKTJ273129", door: "ok", odometer },
-          start: { selfie: [selfie] },
+          start: { selfie: [selfie], ...AT },
           end: { taking_payment: false },
         },
       },
@@ -138,7 +138,7 @@ test("a time stamped on an unchecked phone clock is marked on the booking and in
   const selfie = await uploadFile(ravi, b.id, "selfie", "photo", "image/jpeg", JPEG);
   await json(
     await ravi.post(`bookings/${b.id}/start`, {
-      data: { client_uuid: crypto.randomUUID(), inspection_type: "pdi", start_answers: { selfie: [selfie] }, unverified_time: true },
+      data: { client_uuid: crypto.randomUUID(), inspection_type: "pdi", start_answers: { selfie: [selfie], ...AT }, unverified_time: true },
     }),
   );
   expect((await json(await ops.get(`bookings/${b.id}`))).unverified_time).toBe(true);

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { expect, test } from "@playwright/test";
-import { apiAs, expertId, JPEG, json, signIn, uploadFile, WEBKIT_PRIVATE } from "./api";
+import { apiAs, AT, expertId, JPEG, json, signIn, uploadFile, WEBKIT_PRIVATE } from "./api";
 
 test.use({ permissions: ["geolocation"], geolocation: { latitude: 28.6139, longitude: 77.209 } });
 
@@ -34,7 +34,7 @@ test("opening a lead on the web keeps another device's unfinished upload", async
   const selfie = await uploadFile(phone, id, "selfie", "photo", "image/jpeg", JPEG);
   await json(
     await phone.post(`bookings/${id}/start`, {
-      data: { client_uuid: crypto.randomUUID(), inspection_type: "pdi", start_answers: { selfie: [selfie] } },
+      data: { client_uuid: crypto.randomUUID(), inspection_type: "pdi", start_answers: { selfie: [selfie], ...AT } },
     }),
   );
   const init = await json(
@@ -71,7 +71,7 @@ test("a submitted lead sends the file the browser kept, after a reload", async (
   const selfie = await uploadFile(phone, id, "selfie", "photo", "image/jpeg", JPEG);
   await json(
     await phone.post(`bookings/${id}/start`, {
-      data: { client_uuid: crypto.randomUUID(), inspection_type: "pdi", start_answers: { selfie: [selfie] } },
+      data: { client_uuid: crypto.randomUUID(), inspection_type: "pdi", start_answers: { selfie: [selfie], ...AT } },
     }),
   );
   const clientUuid = crypto.randomUUID();
@@ -95,7 +95,7 @@ test("a submitted lead sends the file the browser kept, after a reload", async (
         client_submission_uuid: crypto.randomUUID(),
         answers: {
           inspection: { chassis_no: "MA3YPKCSKTJ273129", door: "dent", door_photo: [init.id], odometer: 100 },
-          start: { selfie: [selfie] },
+          start: { selfie: [selfie], ...AT },
           end: { taking_payment: false },
         },
       },

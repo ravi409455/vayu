@@ -8,6 +8,8 @@ from apps.bookings.tests.test_submissions import ienv, started  # noqa: F401
 from apps.core.errors import CodedError
 from apps.media.tests.conftest import s3  # noqa: F401  (in-memory S3 for the selfie)
 
+AT = {"checkin_gps": {"lat": 28.6139, "lng": 77.209}}      # a check-in needs the place
+
 pytestmark = pytest.mark.django_db
 
 
@@ -46,7 +48,7 @@ def _checkin(ienv, booking, settings) -> dict:
     from apps.media.tests.conftest import jpeg, upload
 
     sid = upload(ienv.expert, booking["id"], jpeg(), settings, field_key="selfie").json()["id"]
-    return {"start_answers": {"selfie": [sid]}}
+    return {"start_answers": {"selfie": [sid], **AT}}
 
 
 def test_start_returns_the_start_and_end_forms_the_inspection_is_pinned_to(ienv, booking, settings):

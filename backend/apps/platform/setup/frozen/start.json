@@ -22,6 +22,14 @@
         "type": "photo"
        },
        {
+        "key": "wearing_carcid_tshirt",
+        "label": "Wearing CarCID T-shirt?",
+        "type": "yes_no",
+        "config": {},
+        "required": true,
+        "helper_text": ""
+       },
+       {
         "key": "checkin_gps",
         "label": "Current Location",
         "config": {

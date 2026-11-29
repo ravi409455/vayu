@@ -15,6 +15,8 @@ from apps.media.tests.conftest import s3  # noqa: F401  (autouse: in-memory S3)
 
 from .conftest import HOOK, make
 
+AT = {"checkin_gps": {"lat": 28.6139, "lng": 77.209}}      # a check-in needs the place
+
 pytestmark = pytest.mark.django_db
 EVENT = "checkin.completed"
 
@@ -52,7 +54,7 @@ def test_one_check_in_form_integration_gets_every_type_with_its_own_type(cenv, h
     assign(cenv, used)
     init, data = register(cenv, used)
     upload(cenv, init, data, settings)
-    r = start(cenv.expert, used, start_answers={"selfie": [init["id"]]}, inspection_type="used_car")
+    r = start(cenv.expert, used, start_answers={"selfie": [init["id"]], **AT}, inspection_type="used_car")
     assert r.status_code == 200, r.json()
     bodies = [b for b in sent(http) if b["event"] == EVENT]
     assert [b["job"]["type"] for b in bodies] == ["pdi", "used_car"]

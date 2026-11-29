@@ -65,14 +65,21 @@ CATEGORIES = {
 
 
 MONEY = {"final_amount", "advance_amount"}   # typed boxes on Clappia: money here
+# owner, 2026-11-29: not asked on our booking form (the expert is chosen by the Assign action)
+NOT_ASKED = {"assigned_expert", "obd_amount", "any_offer_given", "why_was_the_offer_given"}
 
 
 def booking() -> dict:
     spec = clappia.convert("booking_creation_3_0", ns="booking", system=BOOKING_SYSTEM)
     spec["pages"][0]["title"] = "Booking"
-    for f in spec["pages"][0]["sections"][0]["fields"]:
+    fields = spec["pages"][0]["sections"][0]["fields"]
+    fields[:] = [f for f in fields if f["key"] not in NOT_ASKED]
+    for f in fields:
         if f["key"] in MONEY:
             f["type"], f["config"] = "currency", {}
+        for o in f["config"].get("options", []):      # information only: no answer is a defect
+            for k in ("tone", "is_defect", "severity"):
+                o.pop(k, None)
     return spec
 
 
@@ -89,6 +96,10 @@ def start() -> dict:
         for s in p["sections"]:
             s["title"] = "Check-in"
             s["fields"] = [f for f in s["fields"] if f["key"] not in LATE]
+            at = next(n for n, f in enumerate(s["fields"]) if f["key"] == "selfie") + 1
+            s["fields"].insert(at, {"key": "wearing_carcid_tshirt", "type": "yes_no",   # ours
+                                    "label": "Wearing CarCID T-shirt?", "config": {},
+                                    "required": True, "helper_text": ""})
     return spec
 
 

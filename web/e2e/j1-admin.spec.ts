@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { apiAs, JPEG, json, signIn, uploadFile } from "./api";
+import { apiAs, AT, JPEG, json, signIn, uploadFile } from "./api";
 
 // no retry: the first try already made "Used car" in this database, so a retry can only fail on
 // "form with this key already exists" (after 90 s), hiding the first try's real error
@@ -137,7 +137,7 @@ test("J1: admin builds, publishes and maps a form, then previews its PDF", async
   const selfie = await uploadFile(expert, b.id, "selfie", "photo", "image/jpeg", JPEG);
   await json(
     await expert.post(`bookings/${b.id}/start`, {
-      data: { client_uuid: crypto.randomUUID(), inspection_type: "used_car", start_answers: { selfie: [selfie] } },
+      data: { client_uuid: crypto.randomUUID(), inspection_type: "used_car", start_answers: { selfie: [selfie], ...AT } },
     }),
   );
   await json(
@@ -146,7 +146,7 @@ test("J1: admin builds, publishes and maps a form, then previews its PDF", async
         client_submission_uuid: crypto.randomUUID(),
         answers: {
           inspection: { chassis_no: "MA3ABCDEFG123456", odometer: 12345 },
-          start: { selfie: [selfie] },
+          start: { selfie: [selfie], ...AT },
           end: { taking_payment: false },
         },
       },

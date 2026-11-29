@@ -29,6 +29,8 @@ from apps.forms.models import (
 )
 from apps.media.services import check_completion
 
+AT = {"checkin_gps": {"lat": 28.6139, "lng": 77.209}}      # a check-in needs the place
+
 PASSWORD = "Vayu-local-1"  # noqa: S105 - local demo password
 ALLOWED = ("vayu.settings.local", "vayu.settings.test", "vayu.settings.e2e")
 USERS = [("admin", Role.ADMIN, "Asha Admin", False), ("ops", Role.OPS, "Priya Ops", False),
@@ -242,11 +244,11 @@ class Command(BaseCommand):
                   "2026-11-24")
         services.assign(ops, b3, expert.id)
         selfie = self._selfie(b3, expert)          # the check-in selfie: the job starts with it
-        submissions.start(expert, b3, uuid.uuid4(), None, "pdi", None, {"selfie": [selfie]})
+        submissions.start(expert, b3, uuid.uuid4(), None, "pdi", None, {"selfie": [selfie], **AT})
         b3.refresh_from_db()
         submissions.submit(expert, b3, uuid.uuid4(), {   # the sample report AV66022, in full
             "inspection": self._pdi_answers(b3, expert, "MA1NS2NP1T2H75335", 39),
-            "start": {"selfie": [selfie]}, "end": {"taking_payment": False}})
+            "start": {"selfie": [selfie], **AT}, "end": {"taking_payment": False}})
         check_completion(b3.id)        # Completed: the PDF is made by the worker
         # a short job with every field type, for trying the app quickly
         tour = services.create(ops, {
@@ -338,7 +340,8 @@ class Command(BaseCommand):
 
         def start(b, expert, itype="pdi"):
             selfie = self._selfie(b, expert)       # a job only starts once the check-in is done
-            submissions.start(expert, b, uuid.uuid4(), None, itype, None, {"selfie": [selfie]})
+            submissions.start(expert, b, uuid.uuid4(), None, itype, None,
+                              {"selfie": [selfie], **AT})
             b.refresh_from_db()
             return selfie
 
@@ -346,7 +349,7 @@ class Command(BaseCommand):
             selfie = self._selfie(b, expert)
             submissions.submit(expert, b, uuid.uuid4(), {
                 "inspection": self._pdi_answers(b, expert, chassis, km, **overrides),
-                "start": {"selfie": [selfie]}, "end": {"taking_payment": False}})
+                "start": {"selfie": [selfie], **AT}, "end": {"taking_payment": False}})
 
         # waiting to be assigned
         make("DEMO-4", "Rohit Sharma", "delhi", "hyundai_creta", "2026-12-02", "ev")
@@ -374,7 +377,7 @@ class Command(BaseCommand):
             "inspection": self._pdi_answers(b, e1, "MA3IMRANQ0000010", 31800,
                                             door_driver_front="minor_scratches",
                                             expert_comments="Small scratch on the door."),
-            "start": {"selfie": [late]}, "end": {"taking_payment": False}})
+            "start": {"selfie": [late], **AT}, "end": {"taking_payment": False}})
         from apps.reports.models import Report
 
         Report.objects.update_or_create(booking=b, defaults={
@@ -400,7 +403,7 @@ class Command(BaseCommand):
             selfie = self._selfie(b, e1)
             submissions.submit(e1, b, uuid.uuid4(), {
                 "inspection": self._form_answers(b, e1, itype, km),
-                "start": {"selfie": [selfie]}, "end": {"taking_payment": False}})
+                "start": {"selfie": [selfie], **AT}, "end": {"taking_payment": False}})
             check_completion(b.id)
         # cancelled
         b = make("DEMO-13", "Lata Joshi", "delhi", "hyundai_creta", "2026-11-25")
@@ -420,7 +423,7 @@ class Command(BaseCommand):
         services.assign(ops, b, e1.id)
         services.change_type(ops, b, "used_car")
         submissions.start(e1, b, uuid.uuid4(), None, "pdi", None,
-                          {"selfie": [self._selfie(b, e1)]})
+                          {"selfie": [self._selfie(b, e1)], **AT})
 
     # ---------------------------------------------------------------- today's schedule
 
@@ -486,7 +489,8 @@ class Command(BaseCommand):
             if state == "planned":
                 continue
             selfie = self._selfie(b, expert)
-            submissions.start(expert, b, uuid.uuid4(), None, itype, None, {"selfie": [selfie]})
+            submissions.start(expert, b, uuid.uuid4(), None, itype, None,
+                              {"selfie": [selfie], **AT})
             b.refresh_from_db()
             began = h + off + rest[0] / 60          # checked in; tapped Start 5 minutes later
             if state != "arrived":
@@ -494,7 +498,7 @@ class Command(BaseCommand):
             if state == "done":
                 submissions.submit(expert, b, uuid.uuid4(), {
                     "inspection": self._form_answers(b, expert, itype, 30000 + n * 1000),
-                    "start": {"selfie": [selfie]}, "end": {"taking_payment": False}})
+                    "start": {"selfie": [selfie], **AT}, "end": {"taking_payment": False}})
                 check_completion(b.id)
                 Inspection.objects.filter(booking=b, status="submitted").update(
                     submitted_at=at(began + 5 / 60 + rest[1] / 60))
