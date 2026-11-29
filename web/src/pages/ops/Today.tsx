@@ -240,6 +240,7 @@ export function Today() {
           <span className="legend next">Assigned</span>
           <span className="legend open">Unassigned</span>
           <span className="legend late">Started late</span>
+          {seesTiming && <span className="legend quick">Too quick</span>}
           <div className="sched-menu" ref={menuRef}>
             <button className="sm" aria-haspopup="listbox" aria-expanded={menu} onClick={() => setMenu(!menu)}>
               <Users size={14} aria-hidden /> {sel.length ? `${sel.length} expert${sel.length === 1 ? "" : "s"}` : "All experts"}{" "}
@@ -437,7 +438,7 @@ export function Today() {
                             <Link
                               key={b.id}
                               to={`/booking/${b.id}`}
-                              className={`job-block ${KIND[b.stage]}${sp.late ? " late" : ""}`}
+                              className={`job-block ${KIND[b.stage]}${sp.late ? " late" : ""}${b.timing?.quick ? " quick" : ""}`}
                               onMouseEnter={(e) => showTip(e.currentTarget, b, sp, l.name)}
                               onMouseLeave={() => setTip(null)}
                               onFocus={(e) => showTip(e.currentTarget, b, sp, l.name)}
@@ -484,7 +485,14 @@ export function Today() {
           <dl>
             <dt>Expert</dt>
             <dd>{tip.who === "Unassigned" ? "Not assigned yet" : tip.who}</dd>
-            {spanFacts(tip.sp, hoursOf(tip.b.answers.inspection_time), nowAt).map((f) => (
+            {spanFacts(
+              tip.sp,
+              hoursOf(tip.b.answers.inspection_time),
+              nowAt,
+              tip.b.timing?.quick && tip.b.timing.duration_minutes !== null
+                ? { took: tip.b.timing.duration_minutes, min: tip.b.timing.min_minutes }
+                : undefined,
+            ).map((f) => (
               <Fragment key={f.label}>
                 <dt>{f.label}</dt>
                 <dd className={f.bad ? "bad" : ""}>{f.value}</dd>

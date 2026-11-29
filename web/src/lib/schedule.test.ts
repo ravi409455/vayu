@@ -24,7 +24,13 @@ describe("where a box starts and ends", () => {
     expect(jobSpan(job("in_progress", "10:00", at(11, 30)), at(11, 31)).end).toBeCloseTo(11.5 + 0.25); // never thinner than a visible box
   });
   it("a finished job runs from its real start to the moment the expert submitted", () => {
-    expect(jobSpan(job("completed", "10:00", at(10), at(11, 15)), at(18))).toEqual({ start: 10, end: 11.25, kind: "finished", late: 0 });
+    expect(jobSpan(job("completed", "10:00", at(10), at(11, 15)), at(18))).toEqual({
+      start: 10,
+      end: 11.25,
+      kind: "finished",
+      late: 0,
+      finished: 11.25,
+    });
     expect(jobSpan(job("submitted", "10:00", at(10), at(10, 40)), at(18)).end).toBeCloseTo(10 + 40 / 60);
     expect(jobSpan(job("completed", "10:00", at(10)), at(18)).end).toBe(11); // no finish time known: an hour
   });
@@ -53,12 +59,24 @@ describe("overlapping boxes", () => {
 });
 
 describe("the hover", () => {
+  it("a 12-minute job gets a box you can see, but its hover keeps the real finish", () => {
+    const sp = jobSpan(job("completed", "10:30", at(10, 30), at(10, 42)), at(18));
+    expect(sp).toMatchObject({ start: 10.5, end: 10.75, finished: 10.7 });
+    expect(spanFacts(sp, 10.5, 18).slice(-2)).toEqual([
+      { label: "Finished", value: "10:42 am" },
+      { label: "Took", value: "12 min" },
+    ]);
+    expect(spanTitle(sp)).toBe("Started 10:30 am, finished 10:42 am (12 min)");
+  });
+
   it("says planned, running or finished with the real times, and how late", () => {
     expect(spanTitle({ start: 10, end: 11, kind: "planned", late: 0 })).toBe("Booked 10:00 am – 11:00 am (planned)");
     expect(spanTitle({ start: 10.5, end: 12, kind: "running", late: 30 })).toBe("Started 10:30 am, still going\nStarted 30 min late");
-    expect(spanTitle({ start: 10, end: 11.25, kind: "finished", late: 0 })).toBe("Started 10:00 am, finished 11:15 am (1 h 15 min)");
-    expect(spanTitle({ start: 10, end: 11, kind: "finished", late: 0 })).toContain("(1 h)");
-    expect(spanTitle({ start: 10, end: 10.5, kind: "finished", late: 0 })).toContain("(30 min)");
+    expect(spanTitle({ start: 10, end: 11.25, kind: "finished", late: 0, finished: 11.25 })).toBe(
+      "Started 10:00 am, finished 11:15 am (1 h 15 min)",
+    );
+    expect(spanTitle({ start: 10, end: 11, kind: "finished", late: 0, finished: 11 })).toContain("(1 h)");
+    expect(spanTitle({ start: 10, end: 10.5, kind: "finished", late: 0, finished: 10.5 })).toContain("(30 min)");
   });
 });
 
@@ -102,11 +120,19 @@ describe("the hover card lines", () => {
       { label: "Started", value: "10:30 am, 30 min late", bad: true },
       { label: "Now", value: "Still going, 1 h 30 min so far" },
     ]);
-    expect(spanFacts({ start: 10, end: 11.25, kind: "finished", late: 0 }, 10, 18).map((f) => f.value)).toEqual([
+    expect(spanFacts({ start: 10, end: 11.25, kind: "finished", late: 0, finished: 11.25 }, 10, 18).map((f) => f.value)).toEqual([
       "10:00 am",
       "10:00 am",
       "11:15 am",
       "1 h 15 min",
     ]);
+  });
+
+  it("marks a job the server called too quick, with its own minutes and the minimum", () => {
+    expect(spanFacts({ start: 10.5, end: 10.75, kind: "finished", late: 0 }, 10.5, 18, { took: 15, min: 40 }).at(-1)).toEqual({
+      label: "Took",
+      value: "15 min, too quick (under 40 min)",
+      bad: true,
+    });
   });
 });
