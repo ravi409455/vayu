@@ -23,6 +23,10 @@ export type User = {
   must_change_password: boolean;
   avatar_url?: string | null;
   last_login?: string | null;
+  /** experts only, and only for someone with users.travel (else absent): decimals as text */
+  home_lat?: string | null;
+  home_lng?: string | null;
+  travel_rate?: string | null;
 };
 export type Access = Record<string, Record<string, "hidden" | "view" | "edit">>;
 /** tone: the colour of this answer in the PDF report (green, amber, red, grey); unset = from the meaning. */
@@ -223,7 +227,8 @@ export type ApiKeyRow = {
   id: string;
   name: string;
   prefix: string;
-  scope: { forms: Record<string, string[]> };
+  /** users: may read the user list (experts' home and travel rate too) */
+  scope: { forms: Record<string, string[]>; users?: boolean };
   allow_delete: boolean;
   allowed_actions: KeyAction[];
   revoked_at: string | null;

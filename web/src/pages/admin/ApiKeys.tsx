@@ -24,15 +24,22 @@ export const KEY_ACTIONS: { key: KeyAction; label: string }[] = [
   { key: "reschedule", label: "Reschedule bookings" },
   { key: "change_type", label: "Change the inspection type" },
 ];
-type Edit = { id?: string; name: string; allow_delete: boolean; allowed_actions: KeyAction[]; scope: Record<string, string> };
-const NEW_KEY: Edit = { name: "", allow_delete: false, allowed_actions: [], scope: {} };
+type Edit = {
+  id?: string;
+  name: string;
+  allow_delete: boolean;
+  allowed_actions: KeyAction[];
+  scope: Record<string, string>;
+  users: boolean;
+};
+const NEW_KEY: Edit = { name: "", allow_delete: false, allowed_actions: [], scope: {}, users: false };
 
 export function ApiKeys() {
   const { say, fail } = useToast();
   const refresh = useRefresh();
   const apiKeys = useList<ApiKeyRow>(keys.apiKeys(), "api-keys");
   const forms = useList<FormSummary>(keys.forms(), "forms");
-  const eligible = (forms.data ?? []).filter((f) => f.type === "booking" || f.type === "custom");
+  const eligible = forms.data ?? []; // every form, the Check-in and Wrap-up ones too
   const [edit, setEdit] = useState<Edit | null>(null);
   const [shown, setShown] = useState<string | null>(null);
   const [revoking, setRevoking] = useState<ApiKeyRow | null>(null);
@@ -43,7 +50,12 @@ export function ApiKeys() {
         const fields = parseFields(v);
         if (fields.length > 0) forms[k] = fields; // no fields listed = the form is left out
       }
-      const body = { name: e.name, allow_delete: e.allow_delete, allowed_actions: e.allowed_actions, scope: { forms } };
+      const body = {
+        name: e.name,
+        allow_delete: e.allow_delete,
+        allowed_actions: e.allowed_actions,
+        scope: { forms, ...(e.users ? { users: true } : {}) },
+      };
       return e.id ? api<ApiKeyRow>(`api-keys/${e.id}`, { method: "PATCH", body }) : api<ApiKeyRow>("api-keys", { body });
     },
     onSuccess: (r) => {
@@ -115,9 +127,10 @@ export function ApiKeys() {
                 </td>
                 <td className="mono">vk_{k.prefix}_…</td>
                 <td className="small">
-                  {Object.entries(k.scope.forms)
-                    .map(([f, v]) => `${f}: ${v.join(", ")}`)
-                    .join(" · ")}
+                  {[
+                    ...Object.entries(k.scope.forms).map(([f, v]) => `${f}: ${v.join(", ")}`),
+                    ...(k.scope.users ? ["user list"] : []),
+                  ].join(" · ")}
                 </td>
                 <td>{when(k.last_used_at) || "never"}</td>
                 <td style={{ textAlign: "right" }}>
@@ -134,6 +147,7 @@ export function ApiKeys() {
                               allow_delete: k.allow_delete,
                               allowed_actions: k.allowed_actions ?? [],
                               scope: Object.fromEntries(Object.entries(k.scope.forms).map(([f, v]) => [f, v.join(", ")])),
+                              users: k.scope.users === true,
                             }),
                         },
                         { label: "Revoke…", danger: true, onClick: () => setRevoking(k) },
@@ -168,7 +182,9 @@ export function ApiKeys() {
               <button
                 className="primary"
                 onClick={() => save.mutate(edit)}
-                disabled={save.isPending || !edit.name || Object.values(edit.scope).every((v) => parseFields(v).length === 0)}
+                disabled={
+                  save.isPending || !edit.name || (!edit.users && Object.values(edit.scope).every((v) => parseFields(v).length === 0))
+                }
               >
                 Save
               </button>
@@ -192,6 +208,10 @@ export function ApiKeys() {
               />
             </Field>
           ))}
+          <label className="check">
+            <input type="checkbox" checked={edit.users} onChange={(e) => setEdit({ ...edit, users: e.target.checked })} /> Can read the user
+            list (names, roles, phones, and experts' home and travel rate)
+          </label>
           <label className="check">
             <input type="checkbox" checked={edit.allow_delete} onChange={(e) => setEdit({ ...edit, allow_delete: e.target.checked })} />{" "}
             Allow deleting bookings (audited)

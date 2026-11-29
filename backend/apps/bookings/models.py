@@ -134,6 +134,10 @@ class Inspection(models.Model):
     # check-in, or made before the event existed) and when it was sent
     checkin_due_at = models.DateTimeField(null=True, blank=True)
     checkin_sent_at = models.DateTimeField(null=True, blank=True)
+    # when this check-in happened (the booking's arrived_at as Start set it): kept per check-in,
+    # because the booking's own is cleared on release and overwritten by the next check-in; the
+    # outside API's date filter and last-of-day read it (docs/plan-expert-day-api.md)
+    checked_in_at = models.DateTimeField(null=True, blank=True, db_index=True)
 
     class Meta:
         ordering = ["created_at"]

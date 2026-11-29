@@ -254,6 +254,14 @@ def _admin_only(request, *roles) -> None:
         raise CodedError("ADMIN_ONLY", "Only an Admin can manage Admin users.", 403)
 
 
+def _travel_audit(request, user, before: dict) -> None:
+    """An expert's home or rate changed (or was cleared by a role change): who and when, never
+    the values."""
+    if any(getattr(user, k) != v for k, v in before.items()):
+        audit.record(request.user, "user.travel_change", "user", user.id,
+                     f"Changed the home or travel rate of {user.username}")
+
+
 class UserViewSet(viewsets.ModelViewSet):
     serializer_class = UserSerializer
     # users are never deleted (destroy answers 405); DELETE exists only for a user's picture
@@ -284,6 +292,7 @@ class UserViewSet(viewsets.ModelViewSet):
         user = serializer.save()
         audit.record(self.request.user, "user.create", "user", user.id,
                      f"Created user {user.username} ({user.role})")
+        _travel_audit(self.request, user, dict.fromkeys(services.TRAVEL))
 
     @transaction.atomic
     def perform_update(self, serializer):
@@ -299,7 +308,9 @@ class UserViewSet(viewsets.ModelViewSet):
             if not [a for a in admins if a.pk != user.pk]:
                 raise CodedError("LAST_ADMIN", "There must always be one active admin.", 400)
         was_role = user.role
+        travel = {k: getattr(user, k) for k in services.TRAVEL}
         user = serializer.save()
+        _travel_audit(self.request, user, travel)
         if user.role != was_role:            # the app's tokens carry the old role (F-056)
             services.revoke_devices(user)
         if was_active and not user.is_active:

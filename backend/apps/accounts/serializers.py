@@ -5,20 +5,35 @@ from rest_framework import serializers
 from apps.core.phone import InvalidPhone, normalize
 
 from .models import AuditLog, User
-from .services import validate_new_password
+from .services import TRAVEL, check_travel, may_see_travel, validate_new_password
 
 
 class UserSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, required=False)
     avatar_url = serializers.SerializerMethodField()
     phone = serializers.CharField(required=False, allow_blank=True)
+    home_lat = serializers.DecimalField(max_digits=9, decimal_places=6, min_value=-90,
+                                        max_value=90, required=False, allow_null=True)
+    home_lng = serializers.DecimalField(max_digits=9, decimal_places=6, min_value=-180,
+                                        max_value=180, required=False, allow_null=True)
+    travel_rate = serializers.DecimalField(max_digits=7, decimal_places=2, min_value=0,
+                                           max_value=10000, required=False, allow_null=True)
 
     class Meta:
         model = User
         fields = ["id", "username", "name", "email", "role", "is_active",
                   "must_change_password", "locked_until", "password", "phone", "avatar_url",
-                  "last_login"]
+                  "last_login", *TRAVEL]
         read_only_fields = ["must_change_password", "locked_until", "last_login"]
+
+    def get_fields(self):
+        """The travel fields only for a caller with users.travel: anyone else neither sees nor
+        sets them (sign-in replies have no request, so never)."""
+        fields = super().get_fields()
+        if not may_see_travel(self.context.get("request")):
+            for k in TRAVEL:
+                fields.pop(k, None)
+        return fields
 
     def get_avatar_url(self, obj) -> str | None:
         """Where this person's picture is served from (the version busts the browser's cache);
@@ -46,6 +61,11 @@ class UserSerializer(serializers.ModelSerializer):
         return value
 
     def validate(self, attrs):
+        if any(k in attrs for k in TRAVEL) or "role" in attrs:
+            attrs.update(check_travel(
+                attrs.get("role", getattr(self.instance, "role", None)),
+                {k: getattr(self.instance, k, None) for k in TRAVEL},
+                {k: attrs[k] for k in TRAVEL if k in attrs}))
         if self.instance is None:
             if "password" not in attrs:
                 raise serializers.ValidationError({"password": "This field is required."})
@@ -65,7 +85,8 @@ class MeSerializer(UserSerializer):
     """The signed-in person's own record: adds their saved theme."""
 
     class Meta(UserSerializer.Meta):
-        fields = [*UserSerializer.Meta.fields, "theme", "notify_prefs"]
+        fields = [*(f for f in UserSerializer.Meta.fields if f not in TRAVEL), "theme",
+                  "notify_prefs"]
         read_only_fields = [*UserSerializer.Meta.read_only_fields, "theme", "notify_prefs"]
 
 

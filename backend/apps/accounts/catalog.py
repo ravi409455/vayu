@@ -22,6 +22,7 @@ CATALOG: list[Perm] = [
     Perm("users.manage", "Users", "Create, edit, deactivate users and reset passwords",
          grantable=False),
     Perm("users.sign_out_devices", "Users", "Sign a user out of all devices"),
+    Perm("users.travel", "Users", "See expert home and travel rate"),
     Perm("roles.manage", "Users", "Edit role permissions", grantable=False),
     Perm("audit.view", "Settings", "View the configuration audit log"),
     # Admin-only by decision (2026-11-25): integrations and keys reach outside systems (F-054);

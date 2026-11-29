@@ -298,6 +298,8 @@ def _start(actor, b: Booking, client_uuid, client_started_at, inspection_type, a
                                      # checkin.completed waits for the check-in files until then
                                      checkin_due_at=(b.started_at + checkin.WAIT
                                                      if pinned["start"] is not None else None),
+                                     checked_in_at=(b.arrived_at if pinned["start"] is not None
+                                                    else None),
                                      # kept from now on: Ops see the arrival proof (F-241)
                                      answers={"start": checked_in} if checked_in else {})
     _changed(actor, b, changes)

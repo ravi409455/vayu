@@ -421,9 +421,8 @@ class Resolver:
             return None
         if name == "late_minutes":
             booked = timing.slot(self._booking())
-            # the phone's time, unless its clock is not trusted or it sent none (older app)
-            at = insp.client_started_at if insp.client_started_at and not insp.unverified_time \
-                else insp.created_at
+            # the check-in moment Start stored (timing.moment): the same minutes Ops see
+            at = insp.checked_in_at or insp.created_at
             return round((at - booked).total_seconds() / 60) if booked else None
         return {"expert": insp.expert.shown_name, "expert_phone": insp.expert.phone or None,
                 "time": insp.client_started_at.isoformat() if insp.client_started_at else None,

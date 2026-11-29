@@ -12,6 +12,29 @@ import { keys } from "../../api/keys";
 
 const ROLE: Record<string, string> = { admin: "Admin", ops: "Ops", expert: "Expert" };
 
+/** An expert's home as typed ("12.9716, 77.5946", as Google Maps copies it): the two numbers,
+ *  null for an empty box, or "bad". The server checks the ranges again. */
+export function parseHome(text: string): { lat: string; lng: string } | null | "bad" {
+  const t = text.trim();
+  if (!t) return null;
+  const m = /^(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)$/.exec(t);
+  if (!m) return "bad";
+  const [lat, lng] = [Number(m[1]), Number(m[2])];
+  if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return "bad";
+  return { lat: lat.toFixed(6), lng: lng.toFixed(6) };
+}
+export const homeText = (u: Partial<User>) => (u.home_lat && u.home_lng ? `${Number(u.home_lat)}, ${Number(u.home_lng)}` : "");
+const mapLink = (home: string) => `https://www.google.com/maps?q=${encodeURIComponent(home)}`;
+
+type Form = Partial<User> & { password?: string; home?: string };
+/** The travel fields to send: only for an expert, only when this person may see them. */
+function travelBody(f: Form, allowed: boolean) {
+  if (!allowed || f.role !== "expert") return {};
+  const home = parseHome(f.home ?? homeText(f));
+  const at = home && home !== "bad" ? home : null;
+  return { home_lat: at?.lat ?? null, home_lng: at?.lng ?? null, travel_rate: f.travel_rate?.toString().trim() || null };
+}
+
 /** What their phones last reported (server: users/{id}/phone): signed-in phones, and phones that
  * signed out still holding unsent work (signed_out_holding). */
 type PhoneState = {
@@ -53,12 +76,15 @@ export function Users() {
   const { say, fail } = useToast();
   const refresh = useRefresh();
   const users = useList<User>(keys.users(), "users");
-  const [form, setForm] = useState<(Partial<User> & { password?: string }) | null>(null);
+  const [form, setForm] = useState<Form | null>(null);
   const [reset, setReset] = useState<User | null>(null);
   const [pw, setPw] = useState("");
   const [signOut, setSignOut] = useState<User | null>(null);
   const [deactivate, setDeactivate] = useState<User | null>(null);
   const manage = can("users.manage");
+  const travel = can("users.travel");
+  const typedHome = form ? (form.home ?? homeText(form)) : "";
+  const home = parseHome(typedHome);
   const [q, setQ] = useState("");
   const [role, setRole] = useState<"" | "admin" | "ops" | "expert">("");
   const [showOff, setShowOff] = useState(false);
@@ -72,10 +98,13 @@ export function Users() {
   );
 
   const save = useMutation({
-    mutationFn: (u: Partial<User> & { password?: string }) =>
-      u.id
-        ? api(`users/${u.id}`, { method: "PATCH", body: { name: u.name, email: u.email, role: u.role, phone: u.phone ?? "" } })
-        : api("users", { body: u }),
+    mutationFn: (f: Form) => {
+      const { home: _typed, ...u } = f; // the typed text: sent as the two numbers
+      const t = travelBody(f, travel);
+      return u.id
+        ? api(`users/${u.id}`, { method: "PATCH", body: { name: u.name, email: u.email, role: u.role, phone: u.phone ?? "", ...t } })
+        : api("users", { body: { ...u, ...t } });
+    },
     onSuccess: () => {
       setForm(null);
       say("Saved.");
@@ -175,6 +204,15 @@ export function Users() {
                       <div className="cell-sub mono">
                         {u.username}
                         {u.email ? ` · ${u.email}` : ""}
+                        {travel && u.role === "expert" && u.travel_rate ? ` · ₹${Number(u.travel_rate)}/km` : ""}
+                        {travel && u.role === "expert" && homeText(u) && (
+                          <>
+                            {" · "}
+                            <a href={mapLink(homeText(u))} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>
+                              Home
+                            </a>
+                          </>
+                        )}
                       </div>
                     </span>
                   </span>
@@ -224,7 +262,9 @@ export function Users() {
               <button onClick={() => setForm(null)}>Cancel</button>
               <button
                 className="primary"
-                disabled={!form.name || (!form.username && !form.id) || save.isPending}
+                disabled={
+                  !form.name || (!form.username && !form.id) || save.isPending || (travel && form.role === "expert" && home === "bad")
+                }
                 onClick={() => save.mutate(form)}
               >
                 Save
@@ -268,6 +308,40 @@ export function Users() {
               <option value="admin">Admin</option>
             </select>
           </Field>
+          {travel && form.role === "expert" && (
+            <>
+              <Field
+                label="Home location"
+                help={
+                  home === "bad"
+                    ? "Type it as latitude, longitude, for example 12.9716, 77.5946."
+                    : "Where their working day starts and ends, for the travel allowance. Copy it from Google Maps."
+                }
+              >
+                <div className="bar">
+                  <input
+                    aria-label="Home location"
+                    placeholder="12.9716, 77.5946"
+                    value={typedHome}
+                    onChange={(e) => setForm({ ...form, home: e.target.value })}
+                  />
+                  {home && home !== "bad" && (
+                    <a href={mapLink(typedHome)} target="_blank" rel="noreferrer">
+                      Open in Google Maps
+                    </a>
+                  )}
+                </div>
+              </Field>
+              <Field label="Travel rate (₹ per km)">
+                <input
+                  aria-label="Travel rate"
+                  inputMode="decimal"
+                  value={form.travel_rate ?? ""}
+                  onChange={(e) => setForm({ ...form, travel_rate: e.target.value })}
+                />
+              </Field>
+            </>
+          )}
           {!form.id && (
             <Field label="First password" help="They must change it when they first sign in.">
               <input type="password" value={form.password ?? ""} onChange={(e) => setForm({ ...form, password: e.target.value })} />
