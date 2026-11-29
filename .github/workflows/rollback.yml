@@ -1,0 +1,49 @@
+name: rollback
+# The rollback button: Actions → rollback → Run workflow → staging or production → Run.
+# The server goes back ONE version from the one live now (infra/deploy.sh rollback-previous reads
+# the list of versions it has run). Run it again to go back one more. Only the code goes back; the
+# database stays (every migration works with the previous release, docs/plan-deploy.md §1a).
+# Production still waits for the owner's Approve. To go forward again: merge a fix, or
+# Actions → deploy → Run workflow with the newest commit id.
+run-name: Rollback ${{ inputs.target }} one version
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Which server goes back one version
+        type: choice
+        options: [staging, production]
+        default: staging
+permissions: {contents: read}
+
+jobs:
+  rollback:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: {name: "${{ inputs.target }}"}     # production: waits for the owner's Approve
+    # the same queue as that server's deploys: never two at once on one server
+    concurrency: {group: "deploy-${{ inputs.target }}", cancel-in-progress: false}
+    steps:
+      - name: roll back one version over SSH (the key can only run infra/deploy.sh)
+        env:
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+          TARGET: ${{ inputs.target }}
+        run: |
+          [[ -n "$SSH_HOST" ]] || { echo "::error::no $TARGET server yet (environment $TARGET has no SSH_HOST)"; exit 1; }
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/key && chmod 600 ~/.ssh/key
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          rc=0
+          ssh -i ~/.ssh/key -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ServerAliveInterval=30 \
+            "deploy@$SSH_HOST" rollback-previous > out.txt 2>&1 || rc=$?   # no pipe: rc is ssh's own
+          cat out.txt
+          what=$(grep -m1 '^== rollback:' out.txt | sed 's/^== rollback: //')
+          if [ "$rc" = 0 ]; then
+            echo "### ✓ $TARGET rolled back: ${what:-see the log}" >> "$GITHUB_STEP_SUMMARY"
+            echo "Again = one more version back. Forward = merge a fix, or Actions → deploy → Run workflow with the newest commit id." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "### ✗ $TARGET rollback failed${what:+ ($what)}: see the log of this job" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi

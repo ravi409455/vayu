@@ -3,7 +3,8 @@ name: deploy
 #   CI passes on main → build the API and web images ONCE, labelled with the commit id →
 #   staging deploys by itself → production waits for the owner's Approve (environment
 #   "production" has a required reviewer) and deploys the SAME images.
-# Rollback: Actions → deploy → Run workflow → the full commit id to go back to (must be on main;
+# Rollback: Actions → rollback → Run workflow → staging or production (one version back, no
+# commit id). Or Actions → deploy → Run workflow → the full commit id to go to (must be on main;
 # its images are reused, never rebuilt). "Actions → staging → up" starts this the same way, for the
 # newest built commit of main, once staging is back.
 # The newest merge always deploys, whatever files it changed. When merges come close together,
@@ -197,6 +198,7 @@ jobs:
             || { echo "::error::Deploy to $WHERE failed: the server is on (its name has a real address) but the deploy did not finish. See the log of this job."
                  echo "### ✗ $WHERE: deploy of ${SHA::7} failed (see the log of this job)" >> "$GITHUB_STEP_SUMMARY"; exit 1; }
           echo "### ✓ $WHERE: ${SHA::7} is live on $url" >> "$GITHUB_STEP_SUMMARY"
+          echo "To undo: Actions → **rollback** → Run workflow → $WHERE (goes back one version)." >> "$GITHUB_STEP_SUMMARY"
 
   production:
     needs: [build, staging]
