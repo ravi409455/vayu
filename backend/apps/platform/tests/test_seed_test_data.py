@@ -183,3 +183,20 @@ def test_today_looks_like_a_real_day_whenever_it_is_seeded(settings, s3, clock):
                                                  "23:50": (9, 0)}[clock]
         assert Booking.objects.filter(timing.quick_q(timing.config())).count() == 1   # "too quick"
         assert Booking.objects.filter(late_minutes__gte=45).count() == 1   # and one late start
+
+
+def test_the_wipe_keeps_published_app_builds(settings, s3):  # noqa: F811
+    """A reseed must not take the app off the welcome page: release rows and app/ files stay."""
+    from apps.media import storage
+    from apps.notify.models import AppRelease
+    from apps.platform.setup import testdata
+
+    AppRelease.objects.create(version_code=101, version_name="0.5.6", file_key="app/vayu-101.apk",
+                              size=3, sha256="0" * 64, notes="x")
+    c = storage.client()
+    for key in ("app/vayu-101.apk", "media/photo.jpg"):
+        c.put_object(Bucket=settings.S3_BUCKET, Key=key, Body=b"abc")
+    testdata.wipe()
+    assert list(AppRelease.objects.values_list("version_code", flat=True)) == [101]
+    keys = {o["Key"] for o in c.list_objects_v2(Bucket=settings.S3_BUCKET).get("Contents", [])}
+    assert keys == {"app/vayu-101.apk"}
