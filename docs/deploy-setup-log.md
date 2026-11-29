@@ -676,6 +676,12 @@ previous commit `1a7427d` (no migrations between it and `dd01d41`, so safe): bui
 existed), staging step 71 s, staging ran `1a7427d`, health ok. Then forward with `dd01d41`: build
 14 s, staging 65 s, health ok, app download still 302. Each run's production step was cancelled.
 Rollback is about **2½ minutes from the button to healthy**.
+**Rollback button ✅ (PR 84, 2026-11-29):** staging's first deploy with the new `deploy.sh` (by
+hand, `fdb9954`, because `main`'s CI was red on a coverage gate) started `.history`. Then
+Actions → **rollback** → staging: `fdb9954 → 21e9745` in 72 s, health ok, summary line ✓. Forward
+again by hand with `fdb9954`: health ok. Production steps of both by-hand runs cancelled.
+Found: `media 0011_zip_with_hidden` adds a NOT NULL boolean with no database default, so code
+older than it cannot create a ZIP while rolled back past it (fix: `db_default=False`).
 Still open before staging is "done": 6.2 one full phone inspection (photos + video → PDF → QR),
 6.12 install from the welcome page on a phone.
 ## Phase 5 · Backups and alerts 🔄
