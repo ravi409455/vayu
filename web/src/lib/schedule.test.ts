@@ -109,4 +109,12 @@ describe("the hover card lines", () => {
       "1 h 15 min",
     ]);
   });
+
+  it("marks a job the server called too quick, with its own minutes and the minimum", () => {
+    expect(spanFacts({ start: 10.5, end: 10.75, kind: "finished", late: 0 }, 10.5, 18, { took: 15, min: 40 }).at(-1)).toEqual({
+      label: "Took",
+      value: "15 min, too quick (under 40 min)",
+      bad: true,
+    });
+  });
 });

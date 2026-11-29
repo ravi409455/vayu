@@ -3614,9 +3614,21 @@ input.switch:focus-visible {
 .job-block.late {
   box-shadow: inset 4px 0 0 var(--warn);
 } /* one rule: a timing flag is a warning, orange everywhere */
+.job-block.quick {
+  box-shadow: inset -4px 0 0 var(--warn);
+} /* too quick: the bar on the finishing (right) edge */
+.job-block.late.quick {
+  box-shadow:
+    inset 4px 0 0 var(--warn),
+    inset -4px 0 0 var(--warn);
+}
 .legend.late::before {
   border-color: var(--warn);
   background: var(--warn);
+}
+.legend.quick::before {
+  border-color: var(--warn);
+  border-width: 1px 4px 1px 1px;
 }
 /* chart: reference categorical palette (validated on our light and dark surfaces) */
 :root {
