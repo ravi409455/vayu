@@ -56,6 +56,11 @@ class User(AbstractBaseUser):
     avatar_version = models.PositiveIntegerField(default=0)
     # Ops mute switches {"submitted": false, ...}; a missing key means on (see apps/notify)
     notify_prefs = models.JSONField(default=dict, blank=True)
+    # experts only, for the travel allowance an outside program works out (permission
+    # users.travel; docs/plan-expert-day-api.md): home as coordinates, and ₹ per km
+    home_lat = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    home_lng = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    travel_rate = models.DecimalField(max_digits=7, decimal_places=2, null=True, blank=True)
 
     USERNAME_FIELD = "username"
     REQUIRED_FIELDS = ["name"]

@@ -318,7 +318,8 @@ PUBLIC_OR_AUTHENTICATED_ONLY = {"HealthView", "LoginView", "DeviceCheckedRefresh
                                 "AppDownloadView",
                                 # API-key views: authorised by the key and its scope
                                 "Bookings", "BookingDetail", "BulkBookings", "FormAssetShow",
-                                "BookingInspection", "BookingAction"}
+                                "BookingInspection", "BookingAction", "Forms", "Submissions",
+                                "Users"}
 
 
 def _all_views():

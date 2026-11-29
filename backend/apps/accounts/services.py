@@ -20,6 +20,34 @@ from apps.core.errors import CodedError
 
 from .models import Device, User
 
+# an expert's home and travel rate: seen and changed only with users.travel (never by the expert
+# on their own profile, never in sign-in replies)
+TRAVEL = ("home_lat", "home_lng", "travel_rate")
+
+
+def may_see_travel(request: Any) -> bool:
+    from .permissions import scope_for
+
+    user = getattr(request, "user", None)
+    return bool(user is not None and user.is_authenticated
+                and scope_for(user, "users.travel", request))
+
+
+def check_travel(role: str, current: dict[str, Any], given: dict[str, Any]) -> dict[str, Any]:
+    """The travel fields to save. Only an expert has them (a role change clears them); home is
+    both coordinates or neither."""
+    from .models import Role
+
+    if role != Role.EXPERT:
+        if any(v is not None for v in given.values()):
+            raise ValidationError({"home_lat": "Only an expert has a home location and travel "
+                                               "rate."})
+        return dict.fromkeys(TRAVEL)
+    values = {**current, **given}
+    if (values.get("home_lat") is None) != (values.get("home_lng") is None):
+        raise ValidationError({"home_lat": "Give both coordinates of the home, or neither."})
+    return values
+
 
 def validate_new_password(password: str, username: str) -> None:
     if password.lower() == username.lower():

@@ -1,7 +1,7 @@
 """URLs of the integrations API (webhooks, API keys, the /ext API for keys, API docs)."""
 from django.urls import path
 
-from . import ext_views, views
+from . import ext_read, ext_views, views
 
 urlpatterns = [
     path("integrations", views.IntegrationList.as_view()),
@@ -18,6 +18,9 @@ urlpatterns = [
     path("schema", views.SchemaView.as_view(), name="schema"),
     path("docs", views.DocsView.as_view(url_name="schema")),
     # the REST API for other systems (API key authentication)
+    path("ext/forms", ext_read.Forms.as_view()),
+    path("ext/forms/<int:pk>/submissions", ext_read.Submissions.as_view()),
+    path("ext/users", ext_read.Users.as_view()),
     path("ext/bookings", ext_views.Bookings.as_view()),
     path("ext/bookings/bulk", ext_views.BulkBookings.as_view()),
     path("ext/bookings/<str:ref>", ext_views.BookingDetail.as_view()),

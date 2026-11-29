@@ -84,6 +84,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `INVALID_PERMISSION` | 400 | Unknown permission '…'. |
 | `INVALID_PERMISSIONS` | 400 | permissions must be an object. |
 | `INVALID_QUERY` | 400 | have and drafts must be version ids, since a date-time. |
+| `INVALID_RANGE` | 400 | to must be on or after from, at most … days. |
 | `INVALID_RATING_CONFIG` | 400 | … |
 | `INVALID_REASON` | 400 | Choose a reschedule reason from the list. |
 | `INVALID_REORDER` | 400 | Send pages, sections and/or fields. |
@@ -140,7 +141,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `OPS_UPLOAD_BLOCKED` | 403 | Admin has blocked uploads by Ops on '…'. |
 | `OPS_UPLOAD_NOT_ALLOWED` | 403 | Ops can add only photos, videos and files. |
 | `OUT_OF_RANGE` | 400 | The start must be after the check-in and before the wrap-up was sent. |
-| `OUT_OF_SCOPE` | 403 | This key may not use that form. |
+| `OUT_OF_SCOPE` | 403 | This key may not read the user list. |
 | `PARSE_ERROR` | 400 | The body is not valid JSON (or not a JSON object). |
 | `PASSWORD_CHANGE_REQUIRED` | 403 | You must change your password first. |
 | `PATH_VALUE_EMPTY` | 400 | … is empty for this booking, so the URL cannot be built. |
