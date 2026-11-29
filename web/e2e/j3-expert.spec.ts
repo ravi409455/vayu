@@ -93,7 +93,7 @@ test("J3: expert completes a full inspection on the web", async ({ page }) => {
   expect(report.filename).toBe("J3-1PDI.pdf");
 });
 
-test("J3b: GPS denied shows 'GPS unavailable' and does not block the job", async ({ browser }) => {
+test("J3b: GPS denied shows 'GPS unavailable' and the check-in cannot go on", async ({ browser }) => {
   const id = await assignedJob("J3-2");
   const ctx = await browser.newContext({ baseURL: WEB, permissions: [] });
   const page = await ctx.newPage();
@@ -103,8 +103,9 @@ test("J3b: GPS denied shows 'GPS unavailable' and does not block the job", async
   await expect(page.getByRole("status").filter({ hasText: "GPS unavailable" })).toBeVisible(); // asked by itself, refused
   await page.getByTestId("camera-selfie").setInputFiles(file("selfie.jpg")); // the selfie is still required
   await expect(page.getByTestId("media-item")).toHaveCount(1);
-  await page.getByRole("button", { name: "Next" }).click(); // GPS refusal does not block
-  await expect(page.getByText(/Step 2 of/)).toBeVisible();
+  await page.getByRole("button", { name: "Next" }).click(); // the location is required too
+  await expect(page.getByRole("alert")).toContainText("Your location");
+  await expect(page.getByText(/Step 1 of/)).toBeVisible();
   await ctx.close();
 });
 
