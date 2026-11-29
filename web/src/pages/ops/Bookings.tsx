@@ -263,7 +263,12 @@ export function Bookings() {
             </option>
           ))}
         </select>
-        <select aria-label="Stage" className={shown.stage ? "set" : ""} value={shown.stage} onChange={(e) => widen({ stage: e.target.value })}>
+        <select
+          aria-label="Stage"
+          className={shown.stage ? "set" : ""}
+          value={shown.stage}
+          onChange={(e) => widen({ stage: e.target.value })}
+        >
           <option value="">Stage</option>
           {Object.entries(STAGE_LABEL).map(([k, l]) => (
             <option key={k} value={k}>
