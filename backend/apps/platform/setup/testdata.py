@@ -340,7 +340,7 @@ class Builder:
         arrived = min(arrived, now - wait - timedelta(minutes=(minutes or 0) + 1))
         b.started_at = b.arrived_at = arrived
         b.began_at = arrived + wait if minutes is not None else None
-        b.ended_at = b.began_at + timedelta(minutes=minutes) if b.began_at else None
+        b.ended_at = b.began_at + timedelta(minutes=minutes) if b.began_at and minutes else None
         if b.ended_at:
             Inspection.objects.filter(booking=b, status="submitted").update(submitted_at=b.ended_at)
         timing.stamp_late(b)
