@@ -210,7 +210,7 @@ export function ApiKeys() {
           ))}
           <label className="check">
             <input type="checkbox" checked={edit.users} onChange={(e) => setEdit({ ...edit, users: e.target.checked })} /> Can read the user
-            list (names, roles, phones, and experts' home and travel rate)
+            list (with phones, and experts' home and travel rate)
           </label>
           <label className="check">
             <input type="checkbox" checked={edit.allow_delete} onChange={(e) => setEdit({ ...edit, allow_delete: e.target.checked })} />{" "}
