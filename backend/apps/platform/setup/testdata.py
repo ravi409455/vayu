@@ -85,12 +85,19 @@ def check_can_wipe(confirm: str) -> None:
 
 
 def wipe() -> None:
-    """Empty the database and the file store, then put back what migrations seeded."""
+    """Empty the database and the file store, then put back what migrations seeded. Published
+    Android builds (rows and their `app/` files) survive: they are not test data, and the welcome
+    page and the phones' update offer need them."""
+    from apps.notify.models import AppRelease
+
+    releases = list(AppRelease.objects.all())
     call_command("flush", interactive=False, verbosity=0)
+    AppRelease.objects.bulk_create(releases)
     client = storage.client()
     for page in client.get_paginator("list_objects_v2").paginate(Bucket=settings.S3_BUCKET):
         for o in page.get("Contents", []):
-            client.delete_object(Bucket=settings.S3_BUCKET, Key=o["Key"])
+            if not o["Key"].startswith("app/"):
+                client.delete_object(Bucket=settings.S3_BUCKET, Key=o["Key"])
     from apps.accounts.catalog import DEFAULTS
     from apps.accounts.models import RolePermission
 
