@@ -290,9 +290,9 @@ private fun offBy(m: Int?): String = when { m == null -> ""; m < 0 -> "${fmtMinu
  */
 fun timeRows(b: Bk, now: java.time.Instant): List<List<String>> {
     val m = b.t.timing ?: `in`.carcid.vayu.core.ops.Timing()
-    val arrived = b.t.arrivedAt ?: m.arrivedAt ?: return emptyList()
+    val arrived = b.t.arrivedAt ?: return emptyList()
     val at = instantOf(arrived) ?: return emptyList()
-    val began = b.t.beganAt ?: m.beganAt
+    val began = b.t.beganAt
     val waited = java.time.Duration.between(at, instantOf(began) ?: now).toMinutes().toInt()
     val late = m.lateMinutes ?: bookedAt(b)?.let { java.time.Duration.between(it, at).toMinutes().toInt() }
     return listOfNotNull(

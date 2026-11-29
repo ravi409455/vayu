@@ -27,7 +27,7 @@ export function TimingCard({
   const [reviewing, setReviewing] = useState("");
   const [correcting, setCorrecting] = useState(false);
   const t = booking.timing;
-  if (!t) return null; // Experts never see timing
+  if (!t || booking.stage === "cancelled") return null; // Experts never see timing; nothing to time
   const a = booking.answers;
   const flags = timingFlags(t);
   const open = (flag: Flag) => {
@@ -77,9 +77,9 @@ export function TimingCard({
     { label: "Booked", time: fmtSlot(a.inspection_date, a.inspection_time) || null, mark: "done" },
     {
       label: "Arrived",
-      time: t.arrived_at ? fmtClock(t.arrived_at) : null,
-      mark: !t.arrived_at ? "todo" : open("late") ? "bad" : t.late ? "done" : "ok",
-      notes: t.arrived_at && (
+      time: booking.arrived_at ? fmtClock(booking.arrived_at) : null,
+      mark: !booking.arrived_at ? "todo" : open("late") ? "bad" : t.late ? "done" : "ok",
+      notes: booking.arrived_at && (
         <>
           {lateWords && <span className={t.late ? (open("late") ? "bad-text" : "") : "ok-text"}>{lateWords}</span>}
           {t.late && review("late")}
@@ -88,15 +88,15 @@ export function TimingCard({
       gap:
         t.wait_minutes != null
           ? `waited ${fmtMinutes(t.wait_minutes)}`
-          : t.arrived_at && !t.began_at && booking.stage === "in_progress"
+          : booking.arrived_at && !booking.began_at && booking.stage === "in_progress"
             ? "waiting"
             : null,
     },
     {
       label: "Started",
-      time: t.began_at ? fmtClock(t.began_at) : null,
-      mark: t.began_at ? "done" : "todo",
-      notes: t.began_at && can("bookings.review_timing") && (
+      time: booking.began_at ? fmtClock(booking.began_at) : null,
+      mark: booking.began_at ? "done" : "todo",
+      notes: booking.began_at && can("bookings.review_timing") && (
         <button className="link" onClick={() => setCorrecting(true)}>
           Correct time
         </button>
@@ -167,7 +167,7 @@ export const fromLocal = (v: string) => `${v}:00+05:30`;
 /** Admin / Ops: set when the inspection really began (between check-in and wrap-up), with a reason. */
 export function CorrectStart({ booking, onClose, onDone }: { booking: Booking; onClose: () => void; onDone: () => void }) {
   const t = booking.timing;
-  const [at, setAt] = useState(toLocal(t?.began_at));
+  const [at, setAt] = useState(toLocal(booking.began_at));
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -201,7 +201,7 @@ export function CorrectStart({ booking, onClose, onDone }: { booking: Booking; o
       }
     >
       <p className="muted small">
-        Checked in {fmtClock(t?.arrived_at) || "—"} · finished {fmtClock(t?.ended_at) || "not yet"}
+        Checked in {fmtClock(booking.arrived_at) || "—"} · finished {fmtClock(t?.ended_at) || "not yet"}
       </p>
       <Field label="Started at">
         <input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} />

@@ -34,7 +34,8 @@ def period_label(d: date, group: str) -> str:
     return f"{iso.year}-W{iso.week:02d}"
 
 
-STAGE_LABELS = {"draft": "Unassigned", "assigned": "Assigned", "in_progress": "In progress",
+STAGE_LABELS = {"draft": "Unassigned", "assigned": "Assigned", "checked_in": "Checked in",
+                "in_progress": "In progress",
                 "submitted": "Uploading", "completed": "Completed", "cancelled": "Cancelled"}
 
 
@@ -76,7 +77,9 @@ def volume_rows(group: str, by: str, date_from: date | None, date_to: date | Non
     if date_to:
         qs = qs.filter(inspection_date__lte=date_to)
     counts: Counter = Counter()
-    for day, key in qs.values_list("inspection_date", DIMENSIONS[by]):
+    for day, key, began in qs.values_list("inspection_date", DIMENSIONS[by], "began_at"):
+        if by == "stage" and key == "in_progress" and began is None:
+            key = "checked_in"                  # arrived, Start inspection not tapped yet
         counts[(period_label(day, group), "" if key is None else str(key))] += 1
     return [{"period": p, "key": k, "count": n} for (p, k), n in sorted(counts.items())]
 

@@ -317,11 +317,11 @@ def begin(actor, b: Booking, client_began_at, unverified_time: bool = False) -> 
     """The expert tapped "Start inspection" (checked in -> in progress). Safe to repeat: the first
     tap that reaches the server counts. Sent at once, or when the phone is back online."""
     b = _lock(b)
+    if b.began_at is not None:                      # a retry, or the wrap-up got here first
+        return b
+    if b.stage != "in_progress":
+        raise fail("NOT_CHECKED_IN", "Check in first, then start the inspection.", 409)
     insp = Inspection.objects.filter(booking=b, expert=actor, status="draft").last()
-    if b.began_at is not None or (insp is None and b.stage != "in_progress"):
-        if b.began_at is None and b.stage not in ("submitted", "completed"):
-            raise fail("NOT_CHECKED_IN", "Check in first, then start the inspection.", 409)
-        return b                                    # a retry, or the wrap-up got here first
     if insp is None or b.assigned_expert_id != actor.pk:
         raise fail("NOT_ASSIGNED", "This lead is no longer assigned to you.", 409)
     b.began_at = timing.moment(client_began_at, timezone.now(), unverified_time,

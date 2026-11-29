@@ -46,9 +46,7 @@ data class Alert(val code: String = "", val detail: String = "", val at: String 
 /** Arrived late / too quick (Admin and Ops only); names and times of who marked them reviewed. */
 @Serializable
 data class Timing(
-    /** Check-in sent, Start inspection tapped, wrap-up sent (null until each happens). */
-    @SerialName("arrived_at") val arrivedAt: String? = null,
-    @SerialName("began_at") val beganAt: String? = null,
+    /** Wrap-up sent (null until then); check-in and Start inspection are on the booking itself. */
     @SerialName("ended_at") val endedAt: String? = null,
     /** Check-in to Start inspection. */
     @SerialName("wait_minutes") val waitMinutes: Int? = null,

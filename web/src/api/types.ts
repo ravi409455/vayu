@@ -150,8 +150,6 @@ export type Booking = {
     duration_minutes: number | null;
     /** check-in -> Start inspection: shown, never flagged */
     wait_minutes?: number | null;
-    arrived_at?: string | null;
-    began_at?: string | null;
     ended_at?: string | null;
     late: boolean;
     quick: boolean;

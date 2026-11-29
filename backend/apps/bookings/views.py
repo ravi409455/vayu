@@ -238,7 +238,7 @@ class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
         """Correct when the inspection began ({"began_at": iso, "reason": text}): between the
         check-in and the wrap-up; the reason is kept in the booking's history."""
         return self._out(services.correct_start(request.user, self.get_object(),
-                                                request.data.get("began_at"),
+                                                _when(request.data.get("began_at"), "began_at"),
                                                 request.data.get("reason")))
 
     @action(detail=True, methods=["post"], url_path="clear-alert")

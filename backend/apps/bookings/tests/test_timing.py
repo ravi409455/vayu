@@ -191,8 +191,10 @@ def test_check_in_then_start_tap_then_wrap_up(ienv, booking, monkeypatch):
     assert submit(ienv.expert, booking, GOOD, client_submitted_at=ended.isoformat()).status_code == 200
     b.refresh_from_db()
     assert (b.ended_at, b.duration_minutes) == (ended, 35)
-    t = ienv.ops.get(f"/api/v1/bookings/{booking['id']}").json()["timing"]
-    assert t["wait_minutes"] == 10 and t["began_at"] and t["arrived_at"] and t["ended_at"]
+    row = ienv.ops.get(f"/api/v1/bookings/{booking['id']}").json()
+    assert row["began_at"] and row["arrived_at"]            # on the booking, once
+    assert row["timing"]["wait_minutes"] == 10 and row["timing"]["ended_at"]
+    assert "began_at" not in row["timing"]
 
 
 def test_start_tap_is_refused_before_check_in_and_for_another_expert(ienv, booking):
@@ -259,3 +261,22 @@ def test_old_bookings_get_their_three_times(booking):
     import_module("apps.bookings.migrations.0016_start_tap").backfill(apps, None)
     b = Booking.objects.get(pk=booking["id"])
     assert (b.arrived_at, b.began_at, b.ended_at) == (started, started, started + timedelta(minutes=75))
+
+
+def test_dashboard_by_stage_counts_checked_in_apart(ienv, booking):
+    from apps.bookings.dashboards import STAGE_LABELS, volume_rows
+
+    assign(ienv, booking)
+    start(ienv.expert, booking, client_started_at=timezone.now().isoformat())
+    assert [r["key"] for r in volume_rows("day", "stage", None, None)] == ["checked_in"]
+    assert STAGE_LABELS["checked_in"] == "Checked in"
+    begin(ienv.expert, booking)
+    assert [r["key"] for r in volume_rows("day", "stage", None, None)] == ["in_progress"]
+
+
+def test_a_cancelled_or_unstarted_lead_cannot_take_the_start_tap(ienv, booking):
+    assign(ienv, booking)
+    assert begin(ienv.expert, booking).json()["code"] == "NOT_CHECKED_IN"
+    r = ienv.ops.post(f"/api/v1/bookings/{booking['id']}/start-time", {"began_at": "x", "reason": "y"},
+                      format="json")
+    assert r.json()["code"] == "INVALID"                    # not a date-time: refused, never a 500

@@ -1,6 +1,6 @@
 """Booking rules: create, edit (with the stale-edit guard), assign, reschedule, cancel,
 force-release, change type and delete. Each change is stamped, audited and emitted as an event."""
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 from django.db import IntegrityError, transaction
@@ -248,24 +248,16 @@ def review_timing(actor: Any, b: Booking, flag: Any) -> Booking:
 
 
 @transaction.atomic
-def correct_start(actor: Any, b: Booking, at: Any, reason: Any) -> Booking:
+def correct_start(actor: Any, b: Booking, when: datetime | None, reason: Any) -> Booking:
     """Ops set when the inspection really began (an early or forgotten "Start inspection").
     Between check-in and the wrap-up; the reason goes into the booking's history."""
-    from django.utils.dateparse import parse_datetime
-
     from . import timing
 
     reason = reason.strip() if isinstance(reason, str) else ""
     if not reason:
         raise fail("REASON_REQUIRED", "Say why the start time is being corrected.")
-    try:
-        when = parse_datetime(at) if isinstance(at, str) else None
-    except ValueError:
-        when = None
     if when is None:
         raise fail("INVALID", "Give the start time as a date and time.")
-    if timezone.is_naive(when):
-        when = timezone.make_aware(when)
     b = _lock(b)
     if b.began_at is None:
         raise fail("NOT_STARTED", "The inspection hasn't started yet.", 409)

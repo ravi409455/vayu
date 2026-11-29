@@ -358,7 +358,7 @@ private fun hhmm(iso: String?): String = instantOf(iso)?.atZone(java.time.ZoneId
 fun attention(day: List<Bk>, now: java.time.Instant): List<Need> = day.flatMap { b ->
     val m = b.t.timing
     val open = b.flags.filter { it.reviewedAt.isBlank() }.map { it.flag }
-    val arrived = b.t.arrivedAt ?: m?.arrivedAt
+    val arrived = b.t.arrivedAt
     listOfNotNull(
         Need("l" + b.id, b.id, Tone.BAD, "${b.code}: arrived late", "Arrived late", instantOf(arrived),
             "check-in ${hhmm(arrived)} · booked ${b.time.trimStart('0').ifEmpty { b.time }}", fmtMinutes(m?.lateMinutes)).takeIf { "late" in open },

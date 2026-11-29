@@ -52,13 +52,12 @@ const booking = (over: Partial<NonNullable<Booking["timing"]>> = {}, b: Partial<
     stage: "submitted",
     inspection_type: "pdi",
     answers: { inspection_date: "2026-11-29", inspection_time: "11:00" },
+    arrived_at: "2026-11-29T05:52:00Z",
     began_at: "2026-11-29T06:00:00Z",
     timing: {
       late_minutes: 22,
       duration_minutes: 35,
       wait_minutes: 8,
-      arrived_at: "2026-11-29T05:52:00Z",
-      began_at: "2026-11-29T06:00:00Z",
       ended_at: "2026-11-29T06:35:00Z",
       late: true,
       quick: true,
@@ -113,7 +112,7 @@ describe("the booking's timing line", () => {
     shell(
       <TimingCard
         booking={booking(
-          { late: false, quick: false, late_minutes: -5, began_at: null, ended_at: null, wait_minutes: null, duration_minutes: null },
+          { late: false, quick: false, late_minutes: -5, ended_at: null, wait_minutes: null, duration_minutes: null },
           { unverified_time: true, began_at: null, stage: "in_progress" },
         )}
         typeLabel={String}
@@ -136,7 +135,7 @@ describe("the booking's timing line", () => {
     const empty = { late: false, quick: false, late_minutes: null, duration_minutes: null, wait_minutes: null };
     const { unmount } = shell(
       <TimingCard
-        booking={booking({ ...empty, arrived_at: null, began_at: null, ended_at: null }, { stage: "assigned", began_at: null })}
+        booking={booking({ ...empty, ended_at: null }, { stage: "assigned", arrived_at: null, began_at: null })}
         typeLabel={String}
         onChanged={() => {}}
       />,
@@ -155,6 +154,11 @@ describe("the booking's timing line", () => {
     expect(again).toHaveTextContent("Reviewed · Asha");
     expect(again.querySelectorAll(".tl-bad")).toHaveLength(0);
     expect(within(again).queryByText("Needs review")).toBeNull();
+  });
+  it("is left out on a cancelled booking", () => {
+    serve({});
+    const { container } = shell(<TimingCard booking={booking({}, { stage: "cancelled" })} typeLabel={String} onChanged={() => {}} />);
+    expect(container.querySelector(".timing-card")).toBeNull();
   });
   it("Correct time sends the new start and the reason, and shows the server's refusal", async () => {
     let refuse = true;

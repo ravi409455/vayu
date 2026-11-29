@@ -73,9 +73,8 @@ def flags(b, cfg: dict) -> dict:
     quick = b.duration_minutes is not None and b.duration_minutes < need
     wait = (_minutes(b.began_at - b.arrived_at) if b.arrived_at and b.began_at else None)
     return {"late_minutes": b.late_minutes, "duration_minutes": b.duration_minutes,
-            "wait_minutes": wait,
-            **{k: (getattr(b, k).isoformat() if getattr(b, k) else None)
-               for k in ("arrived_at", "began_at", "ended_at")},
+            # arrived_at / began_at are on the booking itself (everyone sees those)
+            "wait_minutes": wait, "ended_at": b.ended_at.isoformat() if b.ended_at else None,
             "late": late, "quick": quick, "min_minutes": need,
             "grace_minutes": cfg["late_grace_minutes"],
             **{f"{f}_reviewed_{k}": _reviewed(b, f, k)

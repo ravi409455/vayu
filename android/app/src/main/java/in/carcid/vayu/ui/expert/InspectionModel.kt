@@ -54,10 +54,14 @@ class InspectionModel(
         /** Open the job's draft, creating it (pinning today's forms) on first Start. */
         fun begin(drafts: DraftStore, job: Job, verified: Boolean, bookingAnswers: Map<String, Any?> = emptyMap()): Draft =
             drafts.also { it.setAsideDamaged(job.id) }.get(job.id)
-                ?.let { d -> if ((bookingAnswers.isEmpty() || d.bookingAnswers == bookingAnswers) && (d.beganAt != null || job.beganAt == null)) d
-                    else drafts.update(job.id) { it.copy(bookingAnswers = bookingAnswers.ifEmpty { it.bookingAnswers },
-                        // Start inspection was tapped on another phone: the pages are open here too
-                        beganAt = it.beganAt ?: job.beganAt, beginSent = it.beginSent || job.beganAt != null) }!! }
+                ?.let { d ->
+                    val answers = bookingAnswers.ifEmpty { d.bookingAnswers }
+                    // Start inspection tapped on another phone: the pages are open here too
+                    val tappedElsewhere = d.beganAt == null && job.beganAt != null
+                    if (answers == d.bookingAnswers && !tappedElsewhere) d
+                    else drafts.update(job.id) { it.copy(bookingAnswers = answers, beganAt = it.beganAt ?: job.beganAt,
+                        beginSent = it.beginSent || tappedElsewhere) }!!
+                }
                 ?: drafts.save(Draft(
             bookingId = job.id, code = job.bookingId, customer = job.customer, versions = job.versions,
             inspectionType = job.typeKey, unverifiedTime = !verified, bookingAnswers = bookingAnswers,
