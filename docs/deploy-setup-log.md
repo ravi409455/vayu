@@ -649,6 +649,28 @@ After the security review of that change:
 - only merges to `main` write the build cache.
 How to notice next time: `ssh deploy@<staging> cat /srv/vayu/.deployed` should equal the newest
 commit on `main` after each deploy run.
+
+### 4.2 · Staging readiness review (2026-11-29, owner + Claude)
+Checked live: staging on `main` `dd01d41`, health ok, 8 containers up, disk 13%, nightly backup
+ran ok (20:30 UTC), heartbeats and `CSP_HEADER` (enforced) set, certificate to 2027-02-25.
+Found and fixed:
+- Ruleset `main protect` had been **disabled** since 2026-11-27 11:35 IST: set back to active.
+- Two deploy runs waiting for production Approve (27 and 28 Nov): cancelled.
+- Staging had **no published app**: the first publish from GitHub (0.5.6, 101, 28 Nov 03:45 UTC)
+  worked, then a `seed_test_data` run (10:33 UTC) wiped it (database flush + bucket emptied).
+  Fix in this PR: the wipe keeps release rows and `app/` files. Published again from GitHub:
+  **0.5.7 (102)**, staging's download = the GitHub release file (SHA-256 `1bf91eac…`). The publish
+  button is proven end to end ✅.
+Owner's answers: 6.1 web flow ✅; Phase token `vayu-staging-server` never expires; Better Stack
+every 3 min is fine for production; **production starts on $18 (2 vCPU / 2 GB)** and moves to $24
+if the memory or load alert fires; staging stays up for now.
+**Rollback rehearsal ✅ (4.2 / 6.9, 2026-11-29):** Actions → deploy → Run workflow with the
+previous commit `1a7427d` (no migrations between it and `dd01d41`, so safe): build 69 s (images
+existed), staging step 71 s, staging ran `1a7427d`, health ok. Then forward with `dd01d41`: build
+14 s, staging 65 s, health ok, app download still 302. Each run's production step was cancelled.
+Rollback is about **2½ minutes from the button to healthy**.
+Still open before staging is "done": 6.2 one full phone inspection (photos + video → PDF → QR),
+6.12 install from the welcome page on a phone.
 ## Phase 5 · Backups and alerts 🔄
 
 ### 5.1 · Watching the server's resources (owner asked 2026-11-26)
