@@ -37,7 +37,8 @@ jobs:
           printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
           rc=0
           ssh -i ~/.ssh/key -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ServerAliveInterval=30 \
-            "deploy@$SSH_HOST" rollback-previous 2>&1 | tee out.txt || rc=$?
+            "deploy@$SSH_HOST" rollback-previous > out.txt 2>&1 || rc=$?   # no pipe: rc is ssh's own
+          cat out.txt
           what=$(grep -m1 '^== rollback:' out.txt | sed 's/^== rollback: //')
           if [ "$rc" = 0 ]; then
             echo "### ✓ $TARGET rolled back: ${what:-see the log}" >> "$GITHUB_STEP_SUMMARY"
