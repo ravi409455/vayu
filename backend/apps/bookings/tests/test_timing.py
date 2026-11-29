@@ -280,3 +280,11 @@ def test_a_cancelled_or_unstarted_lead_cannot_take_the_start_tap(ienv, booking):
     r = ienv.ops.post(f"/api/v1/bookings/{booking['id']}/start-time", {"began_at": "x", "reason": "y"},
                       format="json")
     assert r.json()["code"] == "INVALID"                    # not a date-time: refused, never a 500
+    start(ienv.expert, booking, client_started_at=timezone.now().isoformat())
+    r = ienv.ops.post(f"/api/v1/bookings/{booking['id']}/start-time",
+                      {"began_at": timezone.now().isoformat(), "reason": "y"}, format="json")
+    assert r.json()["code"] == "NOT_STARTED"                # checked in, no Start tap yet
+    from apps.bookings.models import Inspection
+
+    Inspection.objects.filter(booking_id=booking["id"]).delete()   # its draft is gone
+    assert begin(ienv.expert, booking).json()["code"] == "NOT_ASSIGNED"
