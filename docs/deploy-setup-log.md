@@ -676,6 +676,11 @@ previous commit `1a7427d` (no migrations between it and `dd01d41`, so safe): bui
 existed), staging step 71 s, staging ran `1a7427d`, health ok. Then forward with `dd01d41`: build
 14 s, staging 65 s, health ok, app download still 302. Each run's production step was cancelled.
 Rollback is about **2½ minutes from the button to healthy**.
+**Ready for the owner's phone tests (2026-11-30):** staging on `main` `93d6938`, health ok.
+Reseeded with the new test data (41 bookings, none in progress, 10 logins; app kept). Main's gate
+broke twice on merges and was fixed (PR 66 coverage, PR 90 check-in test). The first publish of
+0.5.8 failed (`notify_apprelease_pkey`: the reseed put kept builds back with old ids after flush
+reset the counter); counter reset on staging, fix in PR 91, then **0.5.8 (104)** published ✅.
 Still open before staging is "done": 6.2 one full phone inspection (photos + video → PDF → QR),
 6.12 install from the welcome page on a phone.
 ## Phase 5 · Backups and alerts 🔄
