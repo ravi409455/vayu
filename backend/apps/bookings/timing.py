@@ -1,6 +1,10 @@
-"""Started late / finished too quickly. The raw minutes are stored on the booking when the
-server gets Start and Submit (server clock only); the limits come from the "timing" setting at
-read time, so changing a limit re-flags old jobs at once."""
+"""Arrived late / finished too quickly (owner, 2026-11-29).
+
+Three times are kept on the booking: arrived (check-in sent), began ("Start inspection" tapped)
+and ended (wrap-up sent). Each is the phone's own time, or the server's when the phone's clock
+was not checked or it sent none, never later than the server got it and never before the time
+before it. Late = arrived after the booked time; too quick = began -> ended. The limits come from
+the "timing" setting at read time, so changing a limit re-flags old jobs at once."""
 from datetime import datetime
 
 from django.db.models import Q
@@ -23,15 +27,24 @@ def _minutes(delta) -> int:
     return round(delta.total_seconds() / 60)
 
 
+def moment(phone: datetime | None, server: datetime, unverified: bool,
+           after: datetime | None = None) -> datetime:
+    """The time a step happened: the phone's unless its clock is untrusted or it sent none; never
+    after the server got it, never before [after] (the step before)."""
+    at = server if unverified or phone is None else min(phone, server)
+    return max(at, after) if after is not None else at
+
+
 def stamp_late(b) -> None:
-    """At Start: minutes after the booked time (negative = early); None if either is unknown."""
+    """At check-in: minutes after the booked time (negative = early); None if either is unknown."""
     booked = slot(b)
-    b.late_minutes = _minutes(b.started_at - booked) if b.started_at and booked else None
+    b.late_minutes = _minutes(b.arrived_at - booked) if b.arrived_at and booked else None
 
 
-def stamp_duration(b, submitted_at) -> None:
-    """At Submit: minutes from the server's Start to its Submit; None if Start never arrived."""
-    b.duration_minutes = _minutes(submitted_at - b.started_at) if b.started_at else None
+def stamp_duration(b) -> None:
+    """Minutes from "Start inspection" to the wrap-up; None until both are known."""
+    b.duration_minutes = (_minutes(b.ended_at - b.began_at)
+                          if b.began_at and b.ended_at else None)
 
 
 def config() -> dict:
@@ -58,7 +71,11 @@ def flags(b, cfg: dict) -> dict:
     late = b.late_minutes is not None and b.late_minutes > cfg["late_grace_minutes"]
     need = min_for(b.inspection_type, cfg)
     quick = b.duration_minutes is not None and b.duration_minutes < need
+    wait = (_minutes(b.began_at - b.arrived_at) if b.arrived_at and b.began_at else None)
     return {"late_minutes": b.late_minutes, "duration_minutes": b.duration_minutes,
+            "wait_minutes": wait,
+            **{k: (getattr(b, k).isoformat() if getattr(b, k) else None)
+               for k in ("arrived_at", "began_at", "ended_at")},
             "late": late, "quick": quick, "min_minutes": need,
             "grace_minutes": cfg["late_grace_minutes"],
             **{f"{f}_reviewed_{k}": _reviewed(b, f, k)

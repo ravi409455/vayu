@@ -55,8 +55,8 @@ describe("overlapping boxes", () => {
 describe("the hover", () => {
   it("says planned, running or finished with the real times, and how late", () => {
     expect(spanTitle({ start: 10, end: 11, kind: "planned", late: 0 })).toBe("Booked 10:00 am – 11:00 am (planned)");
-    expect(spanTitle({ start: 10.5, end: 12, kind: "running", late: 30 })).toBe("Started 10:30 am, still going\nStarted 30 min late");
-    expect(spanTitle({ start: 10, end: 11.25, kind: "finished", late: 0 })).toBe("Started 10:00 am, finished 11:15 am (1 h 15 min)");
+    expect(spanTitle({ start: 10.5, end: 12, kind: "running", late: 30 })).toBe("Arrived 10:30 am, still going\nArrived 30 min late");
+    expect(spanTitle({ start: 10, end: 11.25, kind: "finished", late: 0 })).toBe("Arrived 10:00 am, finished 11:15 am (1 h 15 min)");
     expect(spanTitle({ start: 10, end: 11, kind: "finished", late: 0 })).toContain("(1 h)");
     expect(spanTitle({ start: 10, end: 10.5, kind: "finished", late: 0 })).toContain("(30 min)");
   });
@@ -99,7 +99,7 @@ describe("the hover card lines", () => {
   it("show the real start, how late, and how long it took or has been going", () => {
     expect(spanFacts({ start: 10.5, end: 12, kind: "running", late: 30 }, 10, 12)).toEqual([
       { label: "Booked", value: "10:00 am" },
-      { label: "Started", value: "10:30 am, 30 min late", bad: true },
+      { label: "Arrived", value: "10:30 am, 30 min late", bad: true },
       { label: "Now", value: "Still going, 1 h 30 min so far" },
     ]);
     expect(spanFacts({ start: 10, end: 11.25, kind: "finished", late: 0 }, 10, 18).map((f) => f.value)).toEqual([

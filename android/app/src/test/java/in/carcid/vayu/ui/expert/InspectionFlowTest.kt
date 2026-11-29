@@ -49,31 +49,105 @@ class InspectionFlowTest {
     private var kicks = 0
     private val model = InspectionModel(drafts, jobs, BOOKING, { now }, { kicks++ })
 
-    private fun show(theme: ThemeMode = ThemeMode.LIGHT) {
-        InspectionModel.begin(drafts, jobs.jobs().single(), verified = true)
+    private val zone: java.util.TimeZone = java.util.TimeZone.getDefault()
+    // "started 3:28 pm" reads the same on every machine
+    @org.junit.Before fun india() = java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Asia/Kolkata"))
+    @org.junit.After fun back() = java.util.TimeZone.setDefault(zone)
+
+    private fun show(theme: ThemeMode = ThemeMode.LIGHT, started: Boolean = false, store: JobStore = jobs, startNow: Boolean = false) {
+        InspectionModel.begin(drafts, store.jobs().single(), verified = true)
+        // checked in and Start inspection tapped (both on the server): the inspection pages are open
+        if (started) drafts.update(BOOKING) { it.copy(startedAt = "2026-11-24T15:20:00+05:30", startSent = true, beganAt = "2026-11-24T15:28:00+05:30", beginSent = true) }
+        val m = InspectionModel(drafts, store, BOOKING, { now }, { kicks++ })
         compose.setContent {
             VayuTheme(theme) {
-                InspectionScreen(InspectionEnv(model, drafts, "Ravi Expert", true, { now }, jobs::list, jobs.types(), { null }), onClose = {})
+                InspectionScreen(InspectionEnv(m, drafts, "Ravi Expert", true, { now }, store::list, store.types(), { null }, job = store.jobs().single()),
+                    onClose = {}, startNow = startNow)
             }
         }
     }
 
     private fun shot(name: String) = compose.onNode(isRoot()).captureRoboImage("src/test/screenshots/$name.png", roborazziOptions = options)
 
-    @Test fun theCheckInStartsTheJobOnlyWhenComplete() {
+    @Test fun sendCheckInIsTheArrivalAndOpensReadyToStart() {
         show()
         compose.onNodeWithText("Not started yet", substring = true).assertDoesNotExist()   // everyone knows; no banner
         shot("check_in")
+        compose.onNodeWithText("Send check-in").performClick()                 // something still missing: not sent
+        compose.onNode(hasText("Finish this page first", substring = true)).assertIsDisplayed()
         assertNull(model.draft.startedAt)
         compose.onNodeWithText("Car").performClick()
         compose.waitForIdle()
-        assertNotNull(model.draft.startedAt)                       // complete: stamped and queued for sending
-        assertTrue(kicks > 0)
+        assertNull("complete is not sent: the expert sends it", model.draft.startedAt)
         assertTrue(model.draft.answer("start", "checkin_time") is String)   // automatic time recorded
+        compose.onNodeWithText("Send check-in").performClick()
+        compose.waitForIdle()
+        assertEquals("2026-11-24T15:28:00+05:30", model.draft.startedAt)   // stamped and queued for sending
+        assertNull(model.draft.beganAt)
+        assertTrue(kicks > 0)
+        compose.onNodeWithText("Ready to start").assertIsDisplayed()
+        compose.onNodeWithText("Checked in · 3:28\u00A0pm").assertIsDisplayed()
+        compose.onNodeWithText("2 min early").assertIsDisplayed()              // booked 3:30 pm
+        compose.onNodeWithText("Opens when you start").assertIsDisplayed()
+        compose.onNodeWithText("WhatsApp").assertIsDisplayed()
+        compose.mainClock.advanceTimeBy(4_000)
+        compose.onNodeWithText("Waiting for signal").assertIsDisplayed()       // the start is still on the phone
+        shot("ready_to_start")
+    }
+
+    @Test fun startInspectionAsksOnceThenOpensTheFirstInspectionPage() {
+        show()
+        drafts.update(BOOKING) { it.copy(answers = mapOf("start" to mapOf("travel" to "car")), startedAt = "2026-11-24T15:20:00+05:30", startSent = true) }
+        compose.onNodeWithText("Start inspection").performClick()
+        compose.onNodeWithText("Customer and car ready?").assertIsDisplayed()
+        compose.onNodeWithText("The inspection time starts now (3:28\u00A0pm). You can't undo this.").assertIsDisplayed()
+        compose.onNodeWithText("Not yet").performClick()
+        compose.waitForIdle()
+        assertNull(model.draft.beganAt)                                         // nothing started
+        compose.onNodeWithText("Ready to start").assertIsDisplayed()
+        compose.onNodeWithText("Start inspection").performClick()
+        compose.onNodeWithText("Start now").performClick()
+        compose.waitForIdle()
+        assertEquals("2026-11-24T15:28:00+05:30", model.draft.beganAt)
+        assertEquals(false, model.draft.unverifiedTime)
+        compose.onNodeWithText("Chassis number").assertIsDisplayed()           // inspection page 1
+        compose.onNodeWithText("DEMO-2 · started 3:28\u00A0pm").assertIsDisplayed()
+        // offline: the tap waits on the phone, and the page says Ops hear of it later
+        compose.mainClock.advanceTimeBy(4_000)
+        compose.onNodeWithText("No signal. Started at 3:28\u00A0pm. Ops are told when the phone is back online.").assertIsDisplayed()
+        drafts.update(BOOKING) { it.copy(beginSent = true) }
+        compose.waitForIdle()
+        compose.onNode(hasText("No signal.", substring = true)).assertDoesNotExist()
+    }
+
+    @Test fun beforeTheStartTapTheInspectionPagesStayShut() {
+        show()
+        model.set("start", "travel", "car")
+        drafts.update(BOOKING) { it.copy(step = 2) }                          // an old step can't jump past the check-in
+        compose.waitForIdle()
+        compose.onNodeWithText("Send check-in").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Page 1 of 5, open the page list").performClick()
+        compose.onNodeWithText("Send the check-in to open the other pages.").assertIsDisplayed()
+        compose.onNodeWithText("Exterior").performClick()                      // locked: nothing opens
+        compose.waitForIdle()
+        assertEquals(2, model.draft.step)
+        assertTrue(compose.onAllNodesWithContentDescription("locked").fetchSemanticsNodes().size >= 4)
+        assertNull(model.draft.beganAt)
+    }
+
+    /** A type with no check-in form: Start now on the lead is the arrival and the start, then page 1 opens. */
+    @Test fun withNoCheckInStartNowIsTheArrivalAndTheStart() {
+        val bare = JobStore(File(root, "bare.json")).apply { apply(payload(job(BOOKING, start = null, end = 9, code = "DEMO-2"), forms = Fixtures.FORMS), 0) }
+        show(store = bare, startNow = true)
+        compose.waitForIdle()
+        val d = drafts.get(BOOKING)!!
+        assertEquals("2026-11-24T15:28:00+05:30", d.beganAt)
+        assertEquals(d.beganAt, d.startedAt)
+        compose.onNodeWithText("Chassis number").assertIsDisplayed()
     }
 
     @Test fun aGatePageHoldsTheExpertUntilItIsDone() {
-        show()
+        show(started = true)
         compose.onNodeWithText("Car").performClick()
         compose.onNodeWithText("Next · Vehicle").performClick()
         compose.onNodeWithText("Next · Exterior").performClick()
@@ -88,7 +162,7 @@ class InspectionFlowTest {
     }
 
     @Test fun aDefectOpensItsFollowUpAndTheLayoutsFollowTheRule() {
-        show()
+        show(started = true)
         model.set("start", "travel", "car")
         model.set("inspection", "chassis_no", "MA3YPKCSKTJ273129"); model.set("inspection", "odometer", 12450.0)
         model.go(2, model.steps(model.filled()!!)[2])
@@ -117,7 +191,7 @@ class InspectionFlowTest {
     }
 
     @Test fun lockedPagesSayWhyAtTheTopAndShowALock() {
-        show()
+        show(started = true)
         model.set("start", "travel", "car")
         compose.onNodeWithContentDescription("Page 1 of 5, open the page list").performClick()
         val why = compose.onNodeWithText("Finish Vehicle to open the other pages.").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
@@ -127,7 +201,7 @@ class InspectionFlowTest {
     }
 
     @Test fun reviewListsWhatIsMissingThenSubmitLocksTheAnswers() {
-        show()
+        show(started = true)
         model.set("start", "travel", "car")
         val steps = model.steps(model.filled()!!)
         model.go(steps.lastIndex, steps.last())

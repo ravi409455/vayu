@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { User } from "../../../api/types";
-import { fmtSlot, fmtStamp } from "../../../lib/format";
+import { fmtClock, fmtSlot, fmtStamp } from "../../../lib/format";
 import { InfoTip } from "../../../ui/InfoTip";
 import { mediaUrl } from "../../../ui/MediaThumb";
 import type { Activity } from "./parts";
@@ -47,12 +47,17 @@ export function activityText(
       why ? ` · ${why}` : ""
     }${c?.note ? ` · "${String(c.note)}"` : ""}`;
   }
-  if (r.kind === "late_reviewed") return `Late start reviewed by ${by}`;
+  if (r.kind === "late_reviewed") return `Late arrival reviewed by ${by}`;
+  if (r.kind === "start_corrected") {
+    const why = c?.reason as unknown as string | undefined;
+    return `Start time corrected ${fmtClock(c?.began_at?.[0])} → ${fmtClock(c?.began_at?.[1])} by ${by}${why ? ` · Reason: ${why}` : ""}`;
+  }
   if (r.kind === "quick_reviewed") return `Quick finish reviewed by ${by}`;
   const stage = c.stage?.[1];
   if (stage === "completed") return "Completed: every file uploaded";
   if (stage === "submitted") return `Submitted by ${by}`;
-  if (stage === "in_progress") return `Started by ${by}`;
+  if (stage === "in_progress") return `Checked in by ${by}`;
+  if (c.began_at && !c.began_at[0]) return `Inspection started ${fmtClock(c.began_at[1])}`;
   if (stage === "cancelled") return `Cancelled by ${by}`;
   if (stage === "assigned" && c.stage?.[0] === "in_progress") return `Force-released by ${by}`;
   if (c.assigned_expert) return `${c.assigned_expert[0] ? "Reassigned" : "Assigned"} to ${expertName(c.assigned_expert[1])} by ${by}`;
@@ -63,7 +68,7 @@ export function activityText(
 }
 
 // already said by the line itself, or bookkeeping rather than an answer
-const NOT_DETAIL = new Set(["stage", "conflict", "alert", "revision", "how", "missing", "media"]);
+const NOT_DETAIL = new Set(["stage", "conflict", "alert", "revision", "how", "missing", "media", "began_at", "reason"]);
 const NO_DETAIL_KINDS = new Set([
   "key_checks_changed",
   "report_downloaded",
@@ -71,6 +76,7 @@ const NO_DETAIL_KINDS = new Set([
   "alert_cleared",
   "late_reviewed",
   "quick_reviewed",
+  "start_corrected",
 ]);
 
 /** "Customer phone: 98… → 97…", one line per changed value (only values this person may see). */

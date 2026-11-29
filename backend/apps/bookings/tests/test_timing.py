@@ -45,16 +45,30 @@ def _booking(env, **cols):
     return b
 
 
-def test_stamps_from_the_booked_time_and_the_server_clock(booking):
+def test_late_is_from_the_check_in_and_quick_from_the_start_tap(booking):
     b = Booking.objects.get(pk=booking["id"])
-    b.started_at = timezone.make_aware(datetime(2026, 10, 14, 16, 10))
+    b.arrived_at = timezone.make_aware(datetime(2026, 10, 14, 15, 40))   # booked 15:30
+    b.began_at = b.arrived_at + timedelta(minutes=30)                    # waited for the car
+    b.ended_at = b.began_at + timedelta(minutes=25)
     timing.stamp_late(b)
-    timing.stamp_duration(b, b.started_at + timedelta(minutes=25))
-    assert (b.late_minutes, b.duration_minutes) == (40, 25)
-    b.started_at = None                                      # Start never reached the server
+    timing.stamp_duration(b)
+    assert (b.late_minutes, b.duration_minutes) == (10, 25)
+    assert timing.flags(b, timing.config())["wait_minutes"] == 30
+    b.arrived_at = b.began_at = None                         # nothing reached the server
     timing.stamp_late(b)
-    timing.stamp_duration(b, timezone.now())
+    timing.stamp_duration(b)
     assert (b.late_minutes, b.duration_minutes) == (None, None)
+
+
+def test_moment_trusts_the_phone_only_when_its_clock_was_checked():
+    server = timezone.make_aware(datetime(2026, 10, 14, 16, 0))
+    phone = server - timedelta(minutes=20)                   # sent later, when signal came back
+    assert timing.moment(phone, server, False) == phone
+    assert timing.moment(phone, server, True) == server      # unchecked clock: the server's
+    assert timing.moment(None, server, False) == server      # older app: no time sent
+    assert timing.moment(server + timedelta(hours=1), server, False) == server   # never future
+    assert timing.moment(phone, server, False, after=server) == server  # never before the step
+
 
 
 def test_flags_follow_the_limits_per_type(env, booking):
@@ -109,7 +123,7 @@ def test_late_and_quick_are_reviewed_apart(env, booking):
 
 def test_start_and_submit_stamp_the_minutes(ienv, booking):
     assign(ienv, booking)
-    assert start(ienv.expert, booking).status_code == 200
+    assert start(ienv.expert, booking, client_started_at=timezone.now().isoformat()).status_code == 200
     b = Booking.objects.get(pk=booking["id"])
     assert b.late_minutes is not None and b.late_minutes > 15   # booked weeks ago
     assert submit(ienv.expert, booking, GOOD).status_code == 200
@@ -126,3 +140,105 @@ def test_force_release_clears_the_late_flag_and_its_review(ienv, booking):
     assert ienv.ops.post(url + "/force-release").status_code == 200
     t = ienv.ops.get(url).json()["timing"]
     assert t["late_minutes"] is None and t["late_reviewed_at"] is None   # the next start is judged afresh
+
+
+# ---------------------------------------------------------------- the "Start inspection" tap
+
+def _made_yesterday(b):
+    """Times before the booking existed are not believed: make it older than the test times."""
+    Booking.objects.filter(pk=b["id"]).update(created_at=timezone.now() - timedelta(days=1))
+
+
+def begin(client, b, **extra):
+    return client.post(f"/api/v1/bookings/{b['id']}/begin", extra, format="json")
+
+
+def _ids(env, stage):
+    return [b["booking_id"] for b in env.ops.get(f"/api/v1/bookings?stage={stage}").json()["results"]]
+
+
+def test_check_in_then_start_tap_then_wrap_up(ienv, booking, monkeypatch):
+    from apps.core import events
+
+    _made_yesterday(booking)
+    sent: list[str] = []
+    real = events.emit
+
+    def emit(name, **kw):
+        sent.append(name)
+        real(name, **kw)
+
+    monkeypatch.setattr(events, "emit", emit)
+    assign(ienv, booking)
+    now = timezone.now().replace(microsecond=0)
+    arrived = now - timedelta(minutes=50)
+    assert start(ienv.expert, booking, client_started_at=arrived.isoformat()).status_code == 200
+    b = Booking.objects.get(pk=booking["id"])
+    assert b.arrived_at == arrived and b.began_at is None    # checked in, not started
+    assert "inspection.started" not in sent
+    assert _ids(ienv, "checked_in") == ["SA37926"] and _ids(ienv, "in_progress") == []
+    assert ienv.ops.get(f"/api/v1/bookings/{booking['id']}").json()["began_at"] is None
+    began = now - timedelta(minutes=40)                      # waited 10 minutes for the car
+    r = begin(ienv.expert, booking, client_began_at=began.isoformat())
+    assert r.status_code == 200 and r.json()["booking"]["began_at"] is not None
+    assert "inspection.started" in sent
+    assert _ids(ienv, "checked_in") == [] and _ids(ienv, "in_progress") == ["SA37926"]
+    # a repeat (the phone retried) changes nothing
+    assert begin(ienv.expert, booking, client_began_at=now.isoformat()).status_code == 200
+    b.refresh_from_db()
+    assert b.began_at == began
+    ended = now - timedelta(minutes=5)
+    assert submit(ienv.expert, booking, GOOD, client_submitted_at=ended.isoformat()).status_code == 200
+    b.refresh_from_db()
+    assert (b.ended_at, b.duration_minutes) == (ended, 35)
+    t = ienv.ops.get(f"/api/v1/bookings/{booking['id']}").json()["timing"]
+    assert t["wait_minutes"] == 10 and t["began_at"] and t["arrived_at"] and t["ended_at"]
+
+
+def test_start_tap_is_refused_before_check_in_and_for_another_expert(ienv, booking):
+    assign(ienv, booking)
+    r = begin(ienv.expert, booking)
+    assert r.status_code == 409 and r.json()["code"] == "NOT_CHECKED_IN"
+    assert begin(ienv.ops, booking).status_code == 403       # experts only
+
+
+def test_an_unchecked_phone_clock_uses_the_servers_time(ienv, booking):
+    assign(ienv, booking)
+    assert start(ienv.expert, booking, client_started_at=timezone.now().isoformat()).status_code == 200
+    long_ago = (timezone.now() - timedelta(hours=3)).isoformat()
+    assert begin(ienv.expert, booking, client_began_at=long_ago, unverified_time=True).status_code == 200
+    b = Booking.objects.get(pk=booking["id"])
+    assert b.began_at and timezone.now() - b.began_at < timedelta(minutes=1) and b.unverified_time
+
+
+def test_no_start_tap_counts_from_the_check_in(ienv, booking):
+    """An older app (or a tap that never arrived) still gets a duration: from the check-in."""
+    assign(ienv, booking)
+    assert start(ienv.expert, booking, client_started_at=timezone.now().isoformat()).status_code == 200
+    assert submit(ienv.expert, booking, GOOD).status_code == 200
+    b = Booking.objects.get(pk=booking["id"])
+    assert b.began_at == b.arrived_at and b.duration_minutes == 0
+
+
+def test_ops_correct_the_start_time_with_a_reason(ienv, booking):
+    _made_yesterday(booking)
+    assign(ienv, booking)
+    now = timezone.now().replace(microsecond=0)
+    start(ienv.expert, booking, client_started_at=(now - timedelta(minutes=60)).isoformat())
+    begin(ienv.expert, booking, client_began_at=(now - timedelta(minutes=55)).isoformat())
+    submit(ienv.expert, booking, GOOD, client_submitted_at=(now - timedelta(minutes=5)).isoformat())
+    url = f"/api/v1/bookings/{booking['id']}/start-time"
+    fixed = (now - timedelta(minutes=30)).isoformat()
+    assert ienv.ops.post(url, {"began_at": fixed}, format="json").json()["code"] == "REASON_REQUIRED"
+    early = (now - timedelta(minutes=90)).isoformat()                       # before check-in
+    r = ienv.ops.post(url, {"began_at": early, "reason": "x"}, format="json")
+    assert r.json()["code"] == "OUT_OF_RANGE"
+    assert ienv.expert.post(url, {"began_at": fixed, "reason": "x"}, format="json").status_code == 403
+    r = ienv.ops.post(url, {"began_at": fixed, "reason": "Tapped before the customer came"},
+                      format="json")
+    assert r.status_code == 200 and r.json()["timing"]["duration_minutes"] == 25
+    row = next(a for a in ienv.ops.get(f"/api/v1/bookings/{booking['id']}/activity").json()
+               if a["kind"] == "start_corrected")
+    assert row["changes"]["reason"] == "Tapped before the customer came"
+    kinds = [a["kind"] for a in ienv.expert.get(f"/api/v1/bookings/{booking['id']}/activity").json()]
+    assert "start_corrected" not in kinds                    # Ops' business, like the reviews

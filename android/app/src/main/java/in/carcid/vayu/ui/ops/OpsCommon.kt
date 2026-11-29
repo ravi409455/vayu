@@ -81,20 +81,23 @@ class Bk(val o: JsonObject) {
     val time get() = a("inspection_time").take(5)
     val typeRejected: String? get() = t.alerts.firstOrNull { it.code == "TYPE_CHANGE_REJECTED" }?.detail
     val live get() = stage !in setOf("completed", "cancelled")
-    /** Started late / too quick; only Admin and Ops get "timing" (web: timingFlags). */
+    /** The stage as people say it: in progress before Start inspection is "checked_in" (web: stageKey). */
+    val stageKey: String get() = if (stage == "in_progress" && t.beganAt == null) "checked_in" else stage
+    /** Arrived late / too quick; only Admin and Ops get "timing" (web: timingFlags). */
     val flags: List<TimingFlag> get() {
         val m = t.timing ?: return emptyList()
         fun n(v: Int?) = v?.toString().orEmpty()
         return listOfNotNull(
-            TimingFlag("late", "Started ${fmtMinutes(m.lateMinutes)} late", "Limit: start within ${n(m.graceMinutes)} min of the booked time.",
-                m.lateReviewedBy.orEmpty(), m.lateReviewedAt.orEmpty()).takeIf { m.late },
+            TimingFlag("late", "Arrived ${fmtMinutes(m.lateMinutes)} late", "Limit: check in within ${n(m.graceMinutes)} min of the booked time.",
+                m.lateReviewedBy.orEmpty(), m.lateReviewedAt.orEmpty(), "Arrived late").takeIf { m.late },
             TimingFlag("quick", "Took ${fmtMinutes(m.durationMinutes)} (min ${n(m.minMinutes)})", "Limit: take at least ${n(m.minMinutes)} min.",
-                m.quickReviewedBy.orEmpty(), m.quickReviewedAt.orEmpty()).takeIf { m.quick })
+                m.quickReviewedBy.orEmpty(), m.quickReviewedAt.orEmpty(), "Too quick").takeIf { m.quick })
     }
 }
 
-/** One timing problem on a job; [reviewedAt] blank until someone marks it reviewed. */
-data class TimingFlag(val flag: String, val words: String, val limit: String, val reviewedBy: String, val reviewedAt: String)
+/** One timing problem on a job; [reviewedAt] blank until someone marks it reviewed; [short] is its pill. */
+data class TimingFlag(val flag: String, val words: String, val limit: String, val reviewedBy: String, val reviewedAt: String,
+                      val short: String = words)
 
 /** 40 -> "40 min", 125 -> "2 h 5 min", 7125 -> "4 days 22 h" (web: fmtMinutes). */
 fun fmtMinutes(m: Int?): String = when {
@@ -105,13 +108,14 @@ fun fmtMinutes(m: Int?): String = when {
 }
 
 /** One set of short words for a booking's stage, the same as the web app's. */
-val STAGE_WORDS = linkedMapOf("draft" to "Unassigned", "assigned" to "Assigned", "in_progress" to "In progress",
+val STAGE_WORDS = linkedMapOf("draft" to "Unassigned", "assigned" to "Assigned", "checked_in" to "Checked in", "in_progress" to "In progress",
     "submitted" to "Uploading", "completed" to "Completed", "cancelled" to "Cancelled")
 
 fun opsStatus(b: Bk): Pair<String, Tone> = when {
     b.conflict.isNotEmpty() -> "Conflict" to Tone.BAD
     b.stage == "draft" -> "Unassigned" to Tone.WARN
     b.stage == "assigned" -> "Assigned" to Tone.NEUTRAL
+    b.stageKey == "checked_in" -> "Checked in" to Tone.OK
     b.stage == "in_progress" -> "In progress" to Tone.INFO
     b.stage == "submitted" -> "Uploading" to Tone.WARN
     b.stage == "completed" -> "Completed" to Tone.OK

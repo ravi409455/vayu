@@ -42,7 +42,7 @@ class NeedsYouTest {
     private val problems = listOf(
         Need("s8", "b8", Tone.BAD, "Photos stuck: DEMO-8", "Stuck uploads", at(25, 18, 2)),
         Need("c14", "b14", Tone.BAD, "Two experts inspected DEMO-14", "Conflicts", at(26, 10, 40)),
-        Need("l7", "b7", Tone.WARN, "DEMO-7: started 28 min late", "Started late", at(24, 15, 58)),
+        Need("l7", "b7", Tone.WARN, "DEMO-7: arrived 28 min late", "Arrived late", at(24, 15, 58)),
         Need("p10", "b10", Tone.BAD, "Report failed for DEMO-10", "Reports", at(26, 9, 15)),
         Need("x", "b2", Tone.WARN, "No report for DEMO-2", "Reports", null),
     )
@@ -55,7 +55,7 @@ class NeedsYouTest {
             compose.onNodeWithText(t).assertExists()
         assertEquals(2, compose.onAllNodesWithText("Reports").fetchSemanticsNodes().size)
         // newest first: today's 10:40 before 9:15, then yesterday, then 24 Nov, then the one with no time
-        val order = listOf("Two experts inspected DEMO-14", "Report failed for DEMO-10", "Photos stuck: DEMO-8", "DEMO-7: started 28 min late", "No report for DEMO-2")
+        val order = listOf("Two experts inspected DEMO-14", "Report failed for DEMO-10", "Photos stuck: DEMO-8", "DEMO-7: arrived 28 min late", "No report for DEMO-2")
         val tops = order.map { compose.onNodeWithText(it).fetchSemanticsNode().positionInRoot.y }
         assertEquals(tops.sorted(), tops)
         compose.onNode(isRoot()).captureRoboImage("src/test/screenshots/needs_you_problems.png", roborazziOptions = options)

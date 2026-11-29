@@ -311,10 +311,13 @@ class Builder:
         b.refresh_from_db()
         Inspection.objects.filter(booking=b, status="submitted").update(
             submitted_at=began + timedelta(minutes=minutes))
-        b.started_at = began
+        # checked in 10 minutes before the customer was ready
+        b.started_at = b.arrived_at = began - timedelta(minutes=10)
+        b.began_at, b.ended_at = began, began + timedelta(minutes=minutes)
         timing.stamp_late(b)
-        timing.stamp_duration(b, began + timedelta(minutes=minutes))
-        b.save(update_fields=["started_at", "late_minutes", "duration_minutes"])
+        timing.stamp_duration(b)
+        b.save(update_fields=["started_at", "arrived_at", "began_at", "ended_at",
+                              "late_minutes", "duration_minutes"])
         return b
 
 
@@ -372,7 +375,7 @@ def build_days(bl: Builder) -> dict[str, list[str]]:
     b = bl.booking(today, hhmm(max(8, now_h - 0.5)), "used_car")
     services.assign(bl.ops, b, me.id)
     bl.start(b, me)
-    note("expert: in progress", b)
+    note("expert: checked in, not started", b)
     for off, itype in ((1.5, "ev"), (3.5, "pdi")):
         b = bl.booking(today, hhmm(min(22, now_h + off)), itype)
         services.assign(bl.ops, b, me.id)

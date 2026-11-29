@@ -30,7 +30,8 @@ fun transient(e: ApiError) = e.code == ApiError.NETWORK || e.status >= 500 || e.
 
 /**
  * Sends what the phone holds, in an order that never waits on big files: register every file
- * (the server's id goes into the answers), send the start with its check-in, send the submit,
+ * (the server's id goes into the answers), send the start with its check-in, the Start
+ * inspection tap (begin), the submit,
  * then upload the bytes, then wait for the server to check them. Every step is safe to repeat
  * (client UUIDs), so a run can stop anywhere.
  */
@@ -93,6 +94,8 @@ class Outbox(
         if (draft(id).reconcile) { reconcile(id); register(id) }
         if (draft(id).problemCode == JOB_CLOSED) return true
         sendStart(id)
+        if (draft(id).problemCode == JOB_CLOSED) return true
+        sendBegin(id)
         if (draft(id).problemCode == JOB_CLOSED) return true
         sendSubmit(id)
         upload(id)
@@ -229,16 +232,35 @@ class Outbox(
         }
     }
 
+    /** The Start inspection tap, once the check-in is on the server (it needs the check-in first). */
+    private suspend fun sendBegin(id: String) {
+        val d = draft(id)
+        // after the submit it is moot: the server took the start from the check-in
+        if (d.beganAt == null || d.beginSent || !d.startSent || d.submitSent) return
+        try {
+            api.begin(id, d.beganAt, d.unverifiedTime)
+            drafts.update(id) { it.copy(beginSent = true, problem = null, problemCode = null) }
+        } catch (e: ApiError) {
+            if (transient(e)) throw e
+            // any refusal (taken away, check-in released): said on the draft, never tried again, so the
+            // submit still goes and the server counts the start from the check-in
+            note(id, e)
+            drafts.update(id) { it.copy(beginSent = true) }
+        }
+    }
+
     private suspend fun sendSubmit(id: String) {
         val d = draft(id)
         if (d.submittedAt == null || d.submitSent) return
-        // the start must have reached the server, unless the job was taken away or cancelled meanwhile
-        // (then the submit goes alone and the server records the conflict for Ops)
-        if (!d.startSent && d.problemCode !in setOf("NOT_ASSIGNED", "INVALID_STAGE")) return
+        // the start (and the Start tap) must have reached the server, unless the job was taken away or
+        // cancelled meanwhile (then the submit goes alone and the server records the conflict for Ops)
+        val alone = d.problemCode in setOf("NOT_ASSIGNED", "INVALID_STAGE")
+        if (!d.startSent && !alone) return
+        if (d.beganAt != null && !d.beginSent && !alone) return
         val filled = filledOf(d) ?: return
         val parts = PARTS.associateWith { outgoing(d, filled, it) ?: return }
         try {
-            api.submit(id, d.submitUuid, d.versions["inspection"], JsonObject(parts), d.unverifiedTime)
+            api.submit(id, d.submitUuid, d.versions["inspection"], JsonObject(parts), d.unverifiedTime, d.submittedAt)
             drafts.update(id) { it.copy(submitSent = true, problem = null, problemCode = null, fieldErrors = emptyMap()) }
         } catch (e: ApiError) {
             if (transient(e)) throw e

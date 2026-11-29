@@ -125,7 +125,7 @@ fun DashboardScreen(env: OpsEnv, needs: Int, onBell: () -> Unit, onProfile: () -
         .value?.data?.rows().orEmpty().let(VolumeRow::list)
     val splitRows = VolumeRow.list(rememberLoad(env, "dashboards/volume?group=month&by=$split&date_from=$from&date_to=$to").value?.data?.rows().orEmpty())
     val dates = mapOf("date_from" to from.toString(), "date_to" to to.toString())
-    // started late / too quick only for those who may see timing flags (the server leaves them out too)
+    // arrived late / too quick only for those who may see timing flags (the server leaves them out too)
     val timing = env.can("bookings.review_timing")
     fun n(v: Number?) = v?.toDouble()
     fun label(k: String) = when (split) {
@@ -169,7 +169,7 @@ fun DashboardScreen(env: OpsEnv, needs: Int, onBell: () -> Unit, onProfile: () -
                     change(n(now?.avgMinutes), n(before?.avgMinutes), " min").copy(good = null)) { onOpenList(dates + ("stage" to "completed")) },
             ) + if (!timing) emptyList() else listOf(
                 TileData("On time", n(now?.onTime)?.let { "${it.toInt()}%" } ?: "—", change(n(now?.onTime), n(before?.onTime), " pts")) { onOpenList(dates) },
-                TileData("Started late", (now?.late?.toString() ?: ""), change(n(now?.late), n(before?.late), moreIsBetter = false),
+                TileData("Arrived late", (now?.late?.toString() ?: ""), change(n(now?.late), n(before?.late), moreIsBetter = false),
                     bad = (n(now?.late) ?: 0.0) > 0) { onOpenList(dates + ("timing" to "late")) },
                 TileData("Too quick", (now?.quick?.toString() ?: ""), change(n(now?.quick), n(before?.quick), moreIsBetter = false),
                     bad = (n(now?.quick) ?: 0.0) > 0) { onOpenList(dates + ("timing" to "quick")) },

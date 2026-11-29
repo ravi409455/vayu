@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router-dom";
 import { answerErrors, api, ApiError, explain } from "../../api/client";
-import { STAGE_LABEL, STAGE_TONE, useLabels, useTypeLabels } from "../../api/labels";
+import { shownStage, STAGE_LABEL, STAGE_TONE, useLabels, useTypeLabels } from "../../api/labels";
 import type { Booking } from "../../api/types";
 import { useRefresh } from "../../api/hooks";
 import { missingFields, pageGaps, submittable, type Answers } from "../../lib/formSpec";
@@ -144,7 +144,7 @@ export function Job() {
         <>
           <div className="bar">
             <h1 className="grow">{String(b.answers.customer_name ?? "")}</h1>
-            <Pill tone={STAGE_TONE[b.stage]}>{STAGE_LABEL[b.stage] ?? b.stage}</Pill>
+            <Pill tone={STAGE_TONE[shownStage(b)]}>{STAGE_LABEL[shownStage(b)] ?? b.stage}</Pill>
           </div>
           <div className="card">
             <dl className="details">

@@ -131,6 +131,10 @@ export type Booking = {
   answers: Record<string, unknown>;
   row_version: number;
   started_at: string | null;
+  /** when the expert checked in; null before */
+  arrived_at?: string | null;
+  /** when the expert tapped "Start inspection"; null while only checked in */
+  began_at?: string | null;
   finished_at?: string | null;
   cancel_reason: string;
   last_edited_by: string | null;
@@ -140,10 +144,15 @@ export type Booking = {
   alerts?: { code: string; detail: string; at: string }[];
   /** a time on it was stamped by a phone whose clock was not checked with the server that day (F-222) */
   unverified_time?: boolean;
-  /** Admin / Ops only: started late, finished too quickly (server clock, minutes). */
+  /** Admin / Ops only: arrived late (check-in), finished too quickly (Start inspection -> wrap-up). */
   timing?: {
     late_minutes: number | null;
     duration_minutes: number | null;
+    /** check-in -> Start inspection: shown, never flagged */
+    wait_minutes?: number | null;
+    arrived_at?: string | null;
+    began_at?: string | null;
+    ended_at?: string | null;
     late: boolean;
     quick: boolean;
     min_minutes: number;

@@ -285,6 +285,10 @@ def _start(actor, b: Booking, client_uuid, client_started_at, inspection_type, a
         checked_in = _clean_all(b, {**pinned, "inspection": None, "end": None},
                                 {"start": start_answers or {}})["start"]
     b.stage, b.started_at = "in_progress", timezone.now()
+    # checked in, not started: the inspection begins at the expert's "Start inspection" (begin)
+    b.arrived_at = timing.moment(client_started_at, b.started_at, unverified_time,
+                                 after=b.created_at - CLOCK_ALLOWANCE)
+    b.began_at = b.ended_at = b.duration_minutes = None
     timing.stamp_late(b)
     insp = Inspection.objects.create(booking=b, expert=actor, form_version=pinned["inspection"],
                                      start_version=pinned["start"], end_version=pinned["end"],
@@ -300,13 +304,34 @@ def _start(actor, b: Booking, client_uuid, client_started_at, inspection_type, a
     if unverified_time:
         mark_unverified_time(b, insp)
         b.unverified_time = True
-    events.emit("inspection.started", booking=str(b.id), inspection=str(insp.id))
     if insp.checkin_due_at is not None:
         from .tasks import checkin_check  # the worker decides; Start only queues it (~1 ms)
 
         insp_id = str(insp.id)
         core_tasks.after_commit(lambda: checkin_check.delay(insp_id, True))
     return b, insp
+
+
+@transaction.atomic
+def begin(actor, b: Booking, client_began_at, unverified_time: bool = False) -> Booking:
+    """The expert tapped "Start inspection" (checked in -> in progress). Safe to repeat: the first
+    tap that reaches the server counts. Sent at once, or when the phone is back online."""
+    b = _lock(b)
+    insp = Inspection.objects.filter(booking=b, expert=actor, status="draft").last()
+    if b.began_at is not None or (insp is None and b.stage != "in_progress"):
+        if b.began_at is None and b.stage not in ("submitted", "completed"):
+            raise fail("NOT_CHECKED_IN", "Check in first, then start the inspection.", 409)
+        return b                                    # a retry, or the wrap-up got here first
+    if insp is None or b.assigned_expert_id != actor.pk:
+        raise fail("NOT_ASSIGNED", "This lead is no longer assigned to you.", 409)
+    b.began_at = timing.moment(client_began_at, timezone.now(), unverified_time,
+                               after=b.arrived_at)
+    _changed(actor, b, {"began_at": [None, b.began_at.isoformat()]})
+    if unverified_time:
+        mark_unverified_time(b, insp)
+        b.unverified_time = True
+    events.emit("inspection.started", booking=str(b.id), inspection=str(insp.id))
+    return b
 
 
 def stamp_auto(version: FormVersion | None, answers: dict) -> dict:
@@ -377,9 +402,12 @@ def mark_unverified_time(b: Booking, insp: Inspection) -> None:
     Booking.objects.filter(pk=b.pk).update(unverified_time=True)
 
 
-def submit(actor, b: Booking, submission_uuid, answers: dict, form_version_id=None):
+def submit(actor, b: Booking, submission_uuid, answers: dict, form_version_id=None,
+           client_submitted_at=None, unverified_time: bool = False):
+    """[client_submitted_at]: when the expert sent the wrap-up, on the phone's clock."""
     try:
-        return _submit(actor, b, submission_uuid, answers, form_version_id)
+        return _submit(actor, b, submission_uuid, answers, form_version_id, client_submitted_at,
+                       unverified_time)
     except _OldVersion:
         _refuse_old(b)
     except CodedError as e:                  # error codes only, never the answers
@@ -390,7 +418,8 @@ def submit(actor, b: Booking, submission_uuid, answers: dict, form_version_id=No
 
 
 @transaction.atomic
-def _submit(actor, b: Booking, submission_uuid, answers: dict, form_version_id):
+def _submit(actor, b: Booking, submission_uuid, answers: dict, form_version_id,
+            client_submitted_at=None, unverified_time: bool = False):
     check_shape(answers)
     b = _lock(b)
     done = Inspection.objects.filter(client_submission_uuid=submission_uuid).first()
@@ -441,7 +470,7 @@ def _submit(actor, b: Booking, submission_uuid, answers: dict, form_version_id):
     insp.client_submission_uuid = submission_uuid
     insp.save()
     scoring.recompute(insp)
-    _advance(actor, b, insp)
+    _advance(actor, b, insp, client_submitted_at, unverified_time)
     events.emit("inspection.submitted", booking=str(b.id), inspection=str(insp.id))
     from apps.media.services import check_completion
 
@@ -450,7 +479,8 @@ def _submit(actor, b: Booking, submission_uuid, answers: dict, form_version_id):
     return b, insp
 
 
-def _advance(actor, b: Booking, insp: Inspection) -> None:
+def _advance(actor, b: Booking, insp: Inspection, client_submitted_at=None,
+             unverified_time: bool = False) -> None:
     changes: dict = {}
     if b.stage == "cancelled":
         pass                                          # kept on the cancelled booking
@@ -478,7 +508,11 @@ def _advance(actor, b: Booking, insp: Inspection) -> None:
         b.released_draft_expected = False
         changes = {"stage": [b.stage, "submitted"]}
         b.stage = "submitted"
-        timing.stamp_duration(b, insp.submitted_at)
+        if b.began_at is None:        # no "Start inspection" reached us: it began at check-in
+            b.began_at = b.arrived_at
+        b.ended_at = timing.moment(client_submitted_at, insp.submitted_at or timezone.now(),
+                                   unverified_time or insp.unverified_time, after=b.began_at)
+        timing.stamp_duration(b)
     b.chassis_no = (insp.answers.get("inspection") or {}).get("chassis_no", "")
     _changed(actor, b, changes or {"inspection": [None, str(insp.id)]})
 

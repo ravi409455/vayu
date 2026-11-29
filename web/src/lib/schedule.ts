@@ -11,7 +11,7 @@ export type Span = {
   start: number;
   end: number;
   kind: "planned" | "running" | "finished";
-  late: number; // minutes after the booked time it really started; 0 = not late
+  late: number; // minutes after the booked time the expert checked in; 0 = not late
 };
 
 export const hoursOf = (t: unknown): number | null => {
@@ -85,9 +85,9 @@ export function spanTitle(s: Span): string {
     s.kind === "planned"
       ? `Booked ${hm(s.start)} – ${hm(s.end)} (planned)`
       : s.kind === "running"
-        ? `Started ${hm(s.start)}, still going`
-        : `Started ${hm(s.start)}, finished ${hm(s.end)} (${length(s.end - s.start)})`;
-  return s.late ? `${text}\nStarted ${s.late} min late` : text;
+        ? `Arrived ${hm(s.start)}, still going`
+        : `Arrived ${hm(s.start)}, finished ${hm(s.end)} (${length(s.end - s.start)})`;
+  return s.late ? `${text}\nArrived ${s.late} min late` : text;
 }
 
 export const WINDOW_HOURS = 3;
@@ -125,7 +125,7 @@ export function spanFacts(s: Span, booked: number | null, nowAt: number): Fact[]
   }
   const out: Fact[] = [];
   if (booked !== null) out.push({ label: "Booked", value: hm(booked) });
-  out.push({ label: "Started", value: s.late ? `${hm(s.start)}, ${s.late} min late` : hm(s.start), bad: s.late > 0 });
+  out.push({ label: "Arrived", value: s.late ? `${hm(s.start)}, ${s.late} min late` : hm(s.start), bad: s.late > 0 });
   if (s.kind === "running") out.push({ label: "Now", value: `Still going, ${length(Math.max(0, nowAt - s.start))} so far` });
   else out.push({ label: "Finished", value: hm(s.end) }, { label: "Took", value: length(s.end - s.start) });
   return out;

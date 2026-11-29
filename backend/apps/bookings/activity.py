@@ -9,10 +9,12 @@ from .models import BookingActivity
 # kept as they are (the screens read them); every other changed value is kept short by _short and,
 # like these, shown only to people who may see that field
 SAFE_KEYS = {"alert", "stage", "assigned_expert", "inspection_date", "inspection_time",
-             "inspection_type", "conflict", "media", "revision", "how", "missing"}
+             "inspection_type", "conflict", "media", "revision", "how", "missing", "began_at",
+             "reason"}
 # not form answers: always visible ("missing": how many files a job was finished without)
-COLUMNS = {"alert", "stage", "conflict", "revision", "how", "missing"}
-TIMING_KINDS = ("late_reviewed", "quick_reviewed")   # Admin / Ops only, never Experts
+COLUMNS = {"alert", "stage", "conflict", "revision", "how", "missing", "began_at", "reason"}
+# Admin / Ops only, never Experts
+TIMING_KINDS = ("late_reviewed", "quick_reviewed", "start_corrected")
 REPORT_KINDS = ("report_downloaded", "report_shared")   # who passed the report on: not Experts
 # Ops' review of an inspection: experts never see or set ratings (REQUIREMENTS §5.4, F-237)
 REVIEW_KINDS = ("ratings_changed", "key_checks_changed", "alert_cleared")

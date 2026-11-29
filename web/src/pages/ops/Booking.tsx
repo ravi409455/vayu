@@ -5,13 +5,13 @@ import { useNavigate, useParams } from "react-router-dom";
 import { answerErrors, api, ApiError, explain } from "../../api/client";
 import { fetchAll, useList, useRefresh } from "../../api/hooks";
 import { keys } from "../../api/keys";
-import { STAGE_LABEL, STAGE_TONE, useLabels, useTypeLabels } from "../../api/labels";
+import { shownStage, STAGE_LABEL, STAGE_TONE, useLabels, useTypeLabels } from "../../api/labels";
 import type { Booking, Inspection, User } from "../../api/types";
 import { useAuth } from "../../auth";
 import { allowedActions } from "../../lib/actions";
 import type { Answers } from "../../lib/formSpec";
 import { fmtPhone, fmtSlot, fmtStamp, mapsUrl } from "../../lib/format";
-import { FLAG_NAME, timingFlags } from "../../lib/timing";
+import { timingFlags } from "../../lib/timing";
 import { usePinnedTrees, useTrees } from "../../lib/useTrees";
 import { Avatar } from "../../ui/Avatar";
 import { FormRenderer } from "../../ui/FormRenderer";
@@ -26,6 +26,7 @@ import { InspectionTab } from "./booking/InspectionTab";
 import { MediaTab } from "./booking/MediaTab";
 import { ReportTab, useReport } from "./booking/ReportTab";
 import { ReviewTab } from "./booking/ReviewTab";
+import { TimingCard } from "./booking/TimingCard";
 import { WaitingFiles } from "./booking/WaitingFiles";
 import { type Activity, idsOf, labelOf, mediaFields, type Part } from "./booking/parts";
 
@@ -100,7 +101,6 @@ function Detail({ id }: { id: string }) {
   });
   const [tab, setTab] = useState<Tab | null>(null);
   const [action, setAction] = useState<null | ActionKind>(null);
-  const [reviewing, setReviewing] = useState("");
   const [rail, setRail] = useState(() => {
     try {
       return localStorage.getItem("vayu:booking-rail") !== "hidden";
@@ -149,7 +149,7 @@ function Detail({ id }: { id: string }) {
             {a.car_make_model ? <span className="muted"> · {car(a.car_make_model)}</span> : null}
           </h1>
           <div className="chips">
-            <Pill tone={STAGE_TONE[booking.stage]}>{STAGE_LABEL[booking.stage] ?? booking.stage}</Pill>
+            <Pill tone={STAGE_TONE[shownStage(booking)]}>{STAGE_LABEL[shownStage(booking)] ?? booking.stage}</Pill>
             {booking.conflict && <Pill tone="bad">Conflict: two experts</Pill>}
             {booking.unverified_time && (
               <span title="The phone's clock was not checked with the server that day, so the times it stamped may be off.">
@@ -196,50 +196,7 @@ function Detail({ id }: { id: string }) {
           {x.detail} <span className="muted small">{fmtStamp(x.at)}</span>
         </div>
       ))}
-      {timingFlags(booking.timing).map((f) => (
-        <div
-          key={f.flag}
-          className="banner warn"
-          role="status"
-          aria-label={FLAG_NAME[f.flag]}
-          style={{ display: "flex", gap: 12, alignItems: "center" }}
-        >
-          <span className="grow">
-            {f.words}.{" "}
-            {f.reviewedAt ? (
-              <span className="muted small">
-                Reviewed by {f.reviewedBy} · {fmtStamp(f.reviewedAt)}
-              </span>
-            ) : (
-              <span className="muted small">
-                {f.flag === "late"
-                  ? `Limit: start within ${booking.timing?.grace_minutes} min of the booked time.`
-                  : `Limit: take at least ${booking.timing?.min_minutes} min.`}
-              </span>
-            )}
-          </span>
-          {!f.reviewedAt && can("bookings.review_timing") && (
-            <button
-              className="sm"
-              disabled={reviewing === f.flag}
-              onClick={async () => {
-                setReviewing(f.flag);
-                try {
-                  await api(`bookings/${booking.id}/timing-review`, { body: { flag: f.flag } });
-                  say("Marked reviewed.");
-                  void reload();
-                } catch (e) {
-                  fail(e);
-                } finally {
-                  setReviewing("");
-                }
-              }}
-            >
-              Mark reviewed
-            </button>
-          )}
-        </div>
-      ))}
+      <TimingCard booking={booking} typeLabel={typeLabel} onChanged={reload} />
       {booking.conflict && <ConflictBanner booking={booking} insps={insps.data ?? []} experts={experts.data ?? []} onResolved={reload} />}
       {booking.stage === "submitted" && can("media.manage") && (
         <WaitingFiles booking={booking} fields={mediaFields(pinned)} expert={expert?.name || expert?.username || ""} onFinished={reload} />

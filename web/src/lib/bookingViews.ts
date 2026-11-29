@@ -6,7 +6,8 @@ import { keys } from "../api/keys";
 import type { Booking } from "../api/types";
 import { addDays, today } from "./format";
 
-export type View = "today" | "unassigned" | "in_progress" | "uploading" | "upcoming" | "completed" | "late" | "quick" | "all";
+export type View =
+  "today" | "unassigned" | "checked_in" | "in_progress" | "uploading" | "upcoming" | "completed" | "late" | "quick" | "all";
 
 /** What each saved view asks the server for (on top of the person's own filters). */
 export function viewQuery(view: View, now = new Date()): Record<string, string> {
@@ -16,6 +17,8 @@ export function viewQuery(view: View, now = new Date()): Record<string, string> 
       return { date_from: t, date_to: t, order: "schedule" };
     case "unassigned":
       return { stage: "draft", order: "schedule" };
+    case "checked_in": // in progress on the server, "Start inspection" not tapped yet
+      return { stage: "checked_in", order: "schedule" };
     case "in_progress":
       return { stage: "in_progress", order: "schedule" };
     case "uploading":

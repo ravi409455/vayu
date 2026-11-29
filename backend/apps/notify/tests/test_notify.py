@@ -73,6 +73,8 @@ def test_ops_hear_progress_and_can_mute_all_but_problems(ienv, booking):
     muted.save()
     assign(ienv, booking)
     assert start(ienv.expert, booking).status_code in (200, 201)
+    assert ienv.expert.post(f"/api/v1/bookings/{booking['id']}/begin", {},
+                            format="json").status_code == 200       # the Start tap
     assert submit(ienv.expert, booking).status_code == 200
     assert {"Inspection started · SA37926", "Inspection submitted · SA37926"} <= set(titles(ienv.ops))
     assert not Notification.objects.filter(user=muted).exists()

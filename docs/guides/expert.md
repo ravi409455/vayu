@@ -11,15 +11,18 @@ assigned to you, moved, cancelled, given to someone else, or when its details ch
 
 ## Doing an inspection
 
-1. Open the lead, check the summary, press **Start**.
+1. Open the lead, check the summary, press **Check in** when you reach the place.
 2. **Arrival**: your location and the time are taken by themselves; answer where you came from and
-   take the arrival selfie.
-3. Go through the steps with **Next** / **Back** (or jump to a step from the list). Every answer
+   take the arrival selfie, then **Send check-in**.
+3. Wait for the customer and the car. When they are ready, press **Start inspection** and confirm.
+   This is when your inspection time starts, and it cannot be undone. (An inspection without a
+   check-in starts here straight away.) The inspection pages open only after this.
+4. Go through the steps with **Next** / **Back** (or jump to a step from the list). Every answer
    starts empty. Some questions appear only after an earlier answer.
-4. **Photos and videos**: tap the camera for each one, up to the number the question allows. Photos
+5. **Photos and videos**: tap the camera for each one, up to the number the question allows. Photos
    taken in the app get a stamp (Booking ID, your name, time, location). You can look at a photo
    full screen, delete it and take it again before you submit.
-5. The last steps are the wrap-up (payment questions, Google review), then **Submit**. A review
+6. The last steps are the wrap-up (payment questions, Google review), then **Submit**. A review
    screen lists anything required that is still empty; Submit waits until it is filled.
 
 After Submit your answers are locked. The lead shows **Uploading** until every file has reached the

@@ -12,8 +12,10 @@ unassigned), the schedule by expert with a line for now, and filters for status 
 
 - **Conflict** — two experts submitted the same booking: choose the inspection that counts.
 - **Photos stuck** — a file has not finished uploading for hours (checked every hour).
-- **Started late / Too quick** — a start long after the booked time, or a submit sooner than the
-  type's minimum time. Open the booking, look, press **Mark reviewed**.
+- **Arrived late / Too quick** — a check-in long after the booked time, or a wrap-up sooner than
+  the type's minimum after the expert tapped **Start inspection**. Open the booking, look, press
+  **Mark reviewed**. If the expert tapped Start too early, **Correct time** on the booking fixes
+  the start (give a reason; it goes into the history).
 - A type change the expert's phone refused, a PDF that failed, a report that is out of date, and
   times the phone could not check.
 
@@ -23,8 +25,8 @@ unassigned), the schedule by expert with a line for now, and filters for status 
 date and time, inspection type). The Booking ID must be new (case does not matter).
 
 **Find one** — the search box finds a Booking ID, a customer name, the last 4+ digits of a phone
-number, a chassis number or a car. Tabs: Today, Unassigned, In progress, Uploading, Upcoming,
-Completed, Started late, Too quick, All; plus filters (city, expert, type, stage, dates, and any
+number, a chassis number or a car. Tabs: Today, Unassigned, Checked in, In progress, Uploading,
+Upcoming, Completed, Arrived late, Too quick, All; plus filters (city, expert, type, stage, dates, and any
 answer: "Payment mode = Pay later", "not filled"). Switch between **List** and **Board**.
 
 **Assign an expert** — the **Assign expert** button in the row, or on the booking. Assigning again

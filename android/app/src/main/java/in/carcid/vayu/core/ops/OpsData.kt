@@ -24,7 +24,7 @@ data class Loaded(val data: JsonElement, val offline: Boolean, val savedAt: Long
  * Ops read what the server has; every answer is also kept (one file per address) so the screens
  * still open without signal, read-only, with "Offline · as of 10:42". Actions always need signal.
  */
-class OpsData(val api: Api, private val dir: File, private val clock: () -> Long = System::currentTimeMillis,
+class OpsData(val api: Api, private val dir: File, val clock: () -> Long = System::currentTimeMillis,
               /** Saved copies kept at most (each search or filter is one); the least recently saved go first. */
               private val keep: Int = 300) {
     private fun fileOf(path: String): File {

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api, type Page } from "../api/client";
-import { STAGE_LABEL } from "../api/labels";
+import { shownStage, STAGE_LABEL } from "../api/labels";
 import type { Booking } from "../api/types";
 import { useAuth } from "../auth";
 import { Avatar } from "./Avatar";
@@ -165,7 +165,7 @@ function GlobalSearch() {
             >
               <strong>{b.booking_id}</strong>
               <span className="grow ellipsis muted">{String(b.answers.customer_name ?? "")}</span>
-              <span className="chip">{STAGE_LABEL[b.stage] ?? b.stage}</span>
+              <span className="chip">{STAGE_LABEL[shownStage(b)] ?? b.stage}</span>
             </a>
           ))}
           {hits.length > 0 && (

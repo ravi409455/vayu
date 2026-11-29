@@ -66,7 +66,7 @@ export function useProblems() {
     queryKey: keys.problems("type"),
     queryFn: ({ signal }) => api<Page<Booking>>("bookings", { query: { problem: "type_change" }, signal }),
   });
-  // started late, and finished too quickly: two separate lists (last 7 days), each until someone marks it reviewed
+  // arrived late, and finished too quickly: two separate lists (last 7 days), each until someone marks it reviewed
   const t = today();
   const flagged = (flag: Flag) => ({
     ...opts,
@@ -138,7 +138,7 @@ export const NEED_KIND: Record<Need["kind"], string> = {
   conflict: "Conflicts",
   report: "Reports",
   type: "Type changes",
-  late: "Started late",
+  late: "Arrived late",
   quick: "Too quick",
   unverified: "Unverified times",
 };

@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { fetchAll } from "../../api/hooks";
-import { STAGE_LABEL, STAGE_TONE, useLabels, useTypeLabels } from "../../api/labels";
+import { shownStage, STAGE_LABEL, STAGE_TONE, useLabels, useTypeLabels } from "../../api/labels";
 import type { Booking } from "../../api/types";
 import { addDays, fmtDay, fmtPhone, fmtTime, mapsUrl, today } from "../../lib/format";
 import { Empty, LoadError, Pill, PageHeader } from "../../ui/kit";
@@ -165,7 +165,7 @@ export function MyJobs() {
                         {car(b.answers.car_make_model)} · {type(b.inspection_type)} · {city(b.answers.city)}
                       </span>
                     </span>
-                    <Pill tone={STAGE_TONE[b.stage]}>{STAGE_LABEL[b.stage] ?? b.stage}</Pill>
+                    <Pill tone={STAGE_TONE[shownStage(b)]}>{STAGE_LABEL[shownStage(b)] ?? b.stage}</Pill>
                   </Link>
                 ))}
               </div>
@@ -184,7 +184,7 @@ export function MyJobs() {
             </div>
             <h2 style={{ margin: "2px 0 4px" }}>{String(current.answers.customer_name ?? "")}</h2>
             <div className="chips" style={{ marginBottom: 10 }}>
-              <Pill tone={STAGE_TONE[current.stage]}>{STAGE_LABEL[current.stage] ?? current.stage}</Pill>
+              <Pill tone={STAGE_TONE[shownStage(current)]}>{STAGE_LABEL[shownStage(current)] ?? current.stage}</Pill>
               <span className="chip">
                 {fmtDay(current.answers.inspection_date)}, {fmtTime(current.answers.inspection_time)}
               </span>

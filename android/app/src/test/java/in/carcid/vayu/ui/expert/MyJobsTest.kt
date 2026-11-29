@@ -20,6 +20,7 @@ import `in`.carcid.vayu.core.sync.job
 import `in`.carcid.vayu.core.sync.payload
 import `in`.carcid.vayu.ui.AppViewModel
 import `in`.carcid.vayu.ui.components.Tone
+import `in`.carcid.vayu.core.draft.Draft
 import `in`.carcid.vayu.ui.theme.ThemeMode
 import `in`.carcid.vayu.ui.theme.VayuTheme
 import `in`.carcid.vayu.core.api.FakeServer
@@ -47,13 +48,19 @@ class MyJobsTest {
 
     private fun j(id: String, name: String, time: String, stage: String = "assigned", date: String = "2026-11-24") =
         Job(id, "DEMO-$id", stage, name, "+919876500000", "DEMO-$id demo street", "Pune", "Tata Nexon", "PDI",
-            date, time, assignedToMe = true, myDraft = null, versions = mapOf("inspection" to 7))
+            date, time, assignedToMe = true, myDraft = null, versions = mapOf("start" to 1, "inspection" to 7))
 
     private val jobs = listOf(
-        j("8", "Farhan Ali", "11:00", "in_progress"), j("2", "Arjun Mehta", "15:30"),
+        j("8", "Farhan Ali", "11:00", "in_progress").copy(arrivedAt = "2026-11-24T10:50:00+05:30", beganAt = "2026-11-24T11:04:00+05:30"),
+        j("2", "Arjun Mehta", "15:30"),
         j("15", "Neha Bhat", "17:00"), j("10", "Imran Qureshi", "09:30", "submitted"),
         j("21", "Kavya Rao", "10:00", date = "2026-11-26"), j("4", "Dev Malhotra", "12:00", "completed", "2026-11-22"),
     ).sortedWith(compareBy({ it.date }, { it.time }))
+
+    private val zone: java.util.TimeZone = java.util.TimeZone.getDefault()
+    // "Started 11:04 am" reads the same on every machine
+    @org.junit.Before fun india() = java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Asia/Kolkata"))
+    @org.junit.After fun back() = java.util.TimeZone.setDefault(zone)
 
     private fun show(state: JobsState, theme: ThemeMode = ThemeMode.LIGHT) = compose.setContent {
         VayuTheme(theme) { ExpertHome(me, state, today, {}, {}) }
@@ -177,7 +184,7 @@ class MyJobsTest {
         compose.onNodeWithText("DEMO-2").assertIsDisplayed()
         compose.onNodeWithText("Today, 3:30\u00A0pm").assertIsDisplayed()
         compose.onNodeWithText("Ready to work without signal").assertIsDisplayed()
-        compose.onNodeWithText("Start inspection").assertIsDisplayed()
+        compose.onNodeWithText("Check in").assertIsDisplayed()                 // Start inspection comes after the check-in
         compose.onNode(isRoot()).captureRoboImage("src/test/screenshots/job_detail.png", roborazziOptions = options)
         compose.onNodeWithContentDescription("Back to My leads").performClick()
         compose.onNodeWithText("Today · 4").assertIsDisplayed()
@@ -232,6 +239,36 @@ class MyJobsTest {
         compose.onAllNodes(hasText("Free up"))[1].performClick()                        // confirm in the dialog
         assertEquals(1, freed)
         compose.onNodeWithText("Nothing to remove right now.").assertIsDisplayed()
+    }
+
+    /** A type with no check-in form: Start inspection on the lead, asked once, counts as the arrival too. */
+    @Test fun withNoCheckInTheLeadStartsAfterOneQuestion() {
+        var started: Boolean? = null
+        compose.setContent { VayuTheme(ThemeMode.LIGHT) {
+            JobDetailScreen(j("7", "Neha Rao", "14:00").copy(versions = mapOf("start" to null, "inspection" to 7)), ready = true, today = today,
+                onBack = {}, onStart = { started = it }, now = { java.time.Instant.parse("2026-11-24T08:28:00Z") })
+        } }
+        compose.onNodeWithText("No check-in for this inspection. Tap Start when the customer and car are ready; it also counts as your arrival.").assertIsDisplayed()
+        compose.onNodeWithText("Start inspection").performClick()
+        compose.onNodeWithText("The inspection time starts now (1:58\u00A0pm). You can't undo this.").assertIsDisplayed()
+        compose.onNodeWithText("Not yet").performClick()
+        assertEquals(null, started)
+        compose.onNodeWithText("Start inspection").performClick()
+        compose.onNodeWithText("Start now").performClick()
+        assertEquals(true, started)
+    }
+
+    /** My leads: checked in is its own word until Start inspection; then the start time shows. */
+    @Test fun checkedInAndInProgressReadDifferently() {
+        val waiting = j("9", "Arjun Mehta", "11:00", "in_progress").copy(arrivedAt = "2026-11-24T10:05:00+05:30")
+        assertEquals("Checked in" to Tone.OK, statusOf(waiting))
+        assertEquals("In progress" to Tone.INFO, statusOf(waiting.copy(beganAt = "2026-11-24T10:58:00+05:30")))
+        val d = Draft("9", "DEMO-9", "Arjun Mehta", mapOf("start" to 1), "pdi", startedAt = "2026-11-24T10:05:00+05:30")
+        assertEquals("Checked in" to Tone.OK, statusOf(j("9", "x", "11:00"), d))
+        assertEquals("In progress" to Tone.INFO, statusOf(j("9", "x", "11:00"), d.copy(beganAt = "2026-11-24T10:58:00+05:30")))
+        show(JobsState(listOf(waiting, jobs.first { it.id == "8" })))
+        compose.onNodeWithText("Arrived 10:05\u00A0am · not started").assertIsDisplayed()
+        compose.onNodeWithText("Started 11:04\u00A0am").assertIsDisplayed()
     }
 
     @Test fun labelsAndTabs() {

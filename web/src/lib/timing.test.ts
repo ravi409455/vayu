@@ -20,11 +20,11 @@ const t = (over: Partial<NonNullable<Booking["timing"]>>) => ({
   ...over,
 });
 
-describe("started late / too quick", () => {
+describe("arrived late / too quick", () => {
   it("says each problem on its own, reviewed apart, and nothing when all is fine", () => {
     const both = timingFlags(t({ late: true, quick: true, late_reviewed_by: "ops", late_reviewed_at: "2026-11-24T10:00:00Z" }));
     expect(both.map((f) => [f.flag, f.words, f.reviewedBy])).toEqual([
-      ["late", "Started 40 min late", "ops"],
+      ["late", "Arrived 40 min late", "ops"],
       ["quick", "Took 25 min (min 45)", null],
     ]);
     expect(timingFlags(t({}))).toEqual([]);
