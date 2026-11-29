@@ -37,7 +37,11 @@ export function FormRenderer(p: RenderProps) {
           {p.pages === undefined && !onePage && <h2>{page.title}</h2>}
           {page.sections.map((s) => {
             const fields = s.fields.filter(
-              (f) => result.visible[f.key] && !(p.role === "expert" && (f.type === "derived" || f.type === "rating")),
+              (f) =>
+                result.visible[f.key] &&
+                // the expert is chosen with the Assign action, never asked on the booking form
+                !(p.kind === "booking" && f.key === "assigned_expert") &&
+                !(p.role === "expert" && (f.type === "derived" || f.type === "rating")),
             );
             if (fields.length === 0) return null;
             return (

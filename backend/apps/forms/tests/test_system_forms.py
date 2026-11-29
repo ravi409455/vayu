@@ -48,7 +48,7 @@ def test_the_start_and_end_forms_come_with_their_locked_fields(admin, start_form
     assert [p["title"] for p in t["pages"]] == ["Check-in"]
     assert t["pages"][0]["gate"] is True                     # check-in must be done first
     fields = {f["key"]: f for s in t["pages"][0]["sections"] for f in s["fields"]}
-    assert all(f["is_system"] for f in fields.values())
+    assert all(f["is_system"] and f["required"] for f in fields.values())   # owner, 2026-11-29
     assert set(fields) == {"checkin_gps", "checkin_time", "selfie"}
     assert fields["checkin_gps"]["config"] == {"auto": True}
     assert fields["checkin_time"]["config"] == {"auto": True}

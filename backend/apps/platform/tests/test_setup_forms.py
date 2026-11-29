@@ -274,7 +274,9 @@ def test_a_late_start_is_a_library_page_of_every_inspection_form_after_ops_pages
     from apps.forms.rules import evaluate_form, spec_from_version
 
     put_all(admin)
-    assert set(live_fields("start")) == {"selfie", "checkin_gps", "checkin_time"}
+    start = live_fields("start")                  # all of it required (owner, 2026-11-29)
+    assert set(start) == {"selfie", "wearing_carcid_tshirt", "checkin_gps", "checkin_time"}
+    assert all(f.required for f in start.values())
     paying = ("delay_amount", "delay_payment_mode", "delay_pay_qr", "delay_payment_screenshot")
     for key in ("pdi", "used_car", "ev"):
         v = Form.objects.get(key=key).versions.get(status="published")
@@ -374,3 +376,15 @@ def test_the_production_setup_never_imports_demo_code():
                      else [])
             module = getattr(node, "module", "") or ""
             assert not any("demo" in n for n in [module, *names]), path.name
+
+
+def test_booking_check_in_and_wrap_up_are_plain_information(admin):
+    """Owner, 2026-11-29: no answer on these three forms is a defect; the booking form asks no
+    OBD amount and nothing about offers."""
+    put_all(admin)
+    for key in ("booking", "start", "end"):
+        for f in live_fields(key).values():
+            assert not any(o.get("is_defect") or o.get("severity") or o.get("tone")
+                           for o in f.config.get("options", [])), (key, f.key)
+    assert not {"obd_amount", "any_offer_given", "why_was_the_offer_given"} & set(
+        live_fields("booking"))

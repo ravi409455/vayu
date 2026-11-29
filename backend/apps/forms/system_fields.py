@@ -31,9 +31,10 @@ SYSTEM_FIELDS: dict[str, list[dict]] = {
     # the check-in the expert does before the inspection
     "start": [
         {"section": "Check-in",
-         "key": "checkin_gps", "label": "Your location", "type": "gps", "config": {"auto": True}},
+         "key": "checkin_gps", "label": "Your location", "type": "gps", "required": True,
+         "config": {"auto": True}},
         {"section": "Check-in",
-         "key": "checkin_time", "label": "Date and time", "type": "datetime",
+         "key": "checkin_time", "label": "Date and time", "type": "datetime", "required": True,
          "config": {"auto": True}},
         {"section": "Check-in",
          "key": "selfie", "label": "Selfie at the car", "type": "photo", "required": True,

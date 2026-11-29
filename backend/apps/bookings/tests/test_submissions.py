@@ -12,6 +12,8 @@ from apps.media.tests.conftest import s3  # noqa: F401  (in-memory S3 for the se
 
 from .conftest import create
 
+AT = {"checkin_gps": {"lat": 28.6139, "lng": 77.209}}      # a check-in needs the place
+
 pytestmark = pytest.mark.django_db
 OPTS = [{"key": "ok", "label": "Ok"},
         {"key": "dent", "label": "Dent", "is_defect": True, "severity": "major"}]
@@ -446,20 +448,22 @@ def test_start_and_end_forms_are_validated_stored_and_access_controlled(ienv, bo
     _publish_with(admin, "end")
     assign(ienv, booking)
     selfie = upload(ienv.expert, booking["id"], jpeg(), settings, field_key="selfie").json()["id"]
-    assert start(ienv.expert, booking, start_answers={"selfie": [selfie]}).status_code == 400   # pay_mode missing
+    assert start(ienv.expert, booking, start_answers={"selfie": [selfie], **AT}).status_code == 400   # pay_mode missing
     assert Booking.objects.get(pk=booking["id"]).stage == "assigned"
-    assert start(ienv.expert, booking, start_answers={"selfie": [selfie], "pay_mode": "upi"}).status_code == 200
+    assert start(ienv.expert, booking, start_answers={"selfie": [selfie], "pay_mode": "upi",
+                                               **AT}).status_code == 200
     bad = submit(ienv.expert, booking, {**GOOD, "start": {}, "end": {}})
     assert bad.status_code == 400
-    assert set(bad.json()["errors"]) == {"pay_mode", "selfie", "taking_payment"}   # all required
+    assert set(bad.json()["errors"]) == {"pay_mode", "selfie", "checkin_gps",
+                                         "taking_payment"}   # all required
     sneaky = submit(ienv.expert, booking, {**GOOD, "start": {"pay_mode": "upi", "ops_only": "x"}})
     assert sneaky.status_code == 403 and sneaky.json()["keys"] == ["ops_only"]
-    ok = submit(ienv.expert, booking, {**GOOD, "start": {"pay_mode": "upi", "selfie": [selfie]},
+    ok = submit(ienv.expert, booking, {**GOOD, "start": {"pay_mode": "upi", "selfie": [selfie], **AT},
                                        "end": {"taking_payment": False}})
     assert ok.status_code == 200
     stored = ok.json()["inspection"]["answers"]
     assert stored["start"].pop("checkin_time").endswith("+05:30")     # stamped by the server
-    assert stored["start"] == {"pay_mode": "upi", "selfie": [selfie]}
+    assert stored["start"] == {"pay_mode": "upi", "selfie": [selfie], **AT}
     assert stored["end"] == {"taking_payment": False}
 
 
@@ -469,7 +473,7 @@ def test_a_form_the_inspection_does_not_use_takes_no_answers(ienv, booking, sett
     _publish_with(ienv.admin, "start")
     assign(ienv, booking)
     sid = upload(ienv.expert, booking["id"], jpeg(), settings, field_key="selfie").json()["id"]
-    start(ienv.expert, booking, start_answers={"selfie": [sid]})
+    start(ienv.expert, booking, start_answers={"selfie": [sid], **AT})
     Inspection.objects.update(start_version=None)               # this inspection skips the start form
     r = submit(ienv.expert, booking, {**GOOD, "start": {"selfie": []}, "end": {}})
     assert r.status_code == 400 and r.json()["errors"] == {"selfie": "NOT_USED"}

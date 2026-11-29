@@ -283,7 +283,8 @@ def _start(actor, b: Booking, client_uuid, client_started_at, inspection_type, a
         # a job is only "in progress" once the check-in is done (nothing changes if it is not)
         check_shape({"start": start_answers})
         checked_in = _clean_all(b, {**pinned, "inspection": None, "end": None},
-                                {"start": start_answers or {}})["start"]
+                                {"start": stamp_auto(pinned["start"], start_answers or {})}
+                                )["start"]
     b.stage, b.started_at = "in_progress", timezone.now()
     # checked in, not started: the inspection begins at the expert's "Start inspection" (begin)
     b.arrived_at = timing.moment(client_started_at, b.started_at, unverified_time,
