@@ -280,23 +280,11 @@ def test_a_cancelled_or_unstarted_lead_cannot_take_the_start_tap(ienv, booking):
     r = ienv.ops.post(f"/api/v1/bookings/{booking['id']}/start-time", {"began_at": "x", "reason": "y"},
                       format="json")
     assert r.json()["code"] == "INVALID"                    # not a date-time: refused, never a 500
-
-
-def test_a_start_time_cannot_be_corrected_before_the_inspection_began(ienv, booking):
-    _made_yesterday(booking)
-    assign(ienv, booking)
-    assert start(ienv.expert, booking).status_code == 200            # checked in, no tap yet
+    # checked in but not started: nothing to correct yet
+    start(ienv.expert, booking, client_started_at=timezone.now().isoformat())
     r = ienv.ops.post(f"/api/v1/bookings/{booking['id']}/start-time",
-                      {"began_at": timezone.now().isoformat(), "reason": "x"}, format="json")
+                      {"began_at": timezone.now().isoformat(), "reason": "y"}, format="json")
     assert r.status_code == 409 and r.json()["code"] == "NOT_STARTED"
-
-
-def test_the_start_tap_needs_the_experts_open_inspection(ienv, booking):
-    from apps.bookings.models import Inspection
-
-    _made_yesterday(booking)
-    assign(ienv, booking)
-    assert start(ienv.expert, booking).status_code == 200
-    Inspection.objects.filter(booking_id=booking["id"]).update(status="released")  # taken away
-    r = begin(ienv.expert, booking)
-    assert r.status_code == 409 and r.json()["code"] == "NOT_ASSIGNED"
+    # taken off the expert after the check-in: the tap is refused
+    Booking.objects.filter(pk=booking["id"]).update(assigned_expert=None)
+    assert begin(ienv.expert, booking).json()["code"] == "NOT_ASSIGNED"

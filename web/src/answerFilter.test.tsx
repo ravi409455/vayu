@@ -39,10 +39,10 @@ function serve(perms: Record<string, string>) {
   return calls;
 }
 
-function show() {
+function show(at = "/bookings?view=all") {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <MemoryRouter initialEntries={["/bookings?view=all"]}>
+      <MemoryRouter initialEntries={[at]}>
         <AuthProvider>
           <ToastProvider>
             <Bookings />
@@ -58,8 +58,8 @@ describe("filter bookings by an answer (generic: payments are ordinary fields)",
     const calls = serve({ "bookings.view": "all", "submissions.view": "all" });
     const u = userEvent.setup();
     show();
-    await screen.findByLabelText("Filter bookings");
-    expect(screen.queryByLabelText("Answer")).toBeNull(); // a type comes first
+    // always there; until a type is picked it only says to pick one
+    expect(await screen.findByRole("option", { name: /Pick a Type first/ })).toBeDisabled();
     await u.selectOptions(await screen.findByLabelText("Type"), "pdi");
     await u.selectOptions(await screen.findByLabelText("Answer"), "end.payment_verified");
     expect(calls.some((c) => c.includes("answer-fields?type=pdi"))).toBe(true);
@@ -90,5 +90,16 @@ describe("typing in the Bookings filter (F-085)", () => {
     await waitFor(() => expect(calls.some((c) => c.includes("search=Sharma"))).toBe(true));
     const partial = calls.filter((c) => /search=S(h|ha|har|harm)?(&|$)/.test(c));
     expect(partial).toEqual([]); // no request for "S", "Sh", … "Sharm"
+  });
+  it("shows every filter on every tab; changing what the tab fixes moves to All", async () => {
+    const calls = serve({ "bookings.view": "all", "submissions.view": "all" });
+    const u = userEvent.setup();
+    show("/bookings?view=unassigned");
+    const stage = await screen.findByLabelText("Stage");
+    expect(stage).toHaveValue("draft"); // the tab's own stage
+    expect(screen.getByLabelText("From")).toBeInTheDocument();
+    await u.selectOptions(stage, "completed");
+    await waitFor(() => expect(calls.some((c) => c.includes("stage=completed"))).toBe(true));
+    expect(screen.getByRole("tab", { name: /^All/ })).toHaveAttribute("aria-selected", "true");
   });
 });
