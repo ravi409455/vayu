@@ -145,7 +145,7 @@ test("a time stamped on an unchecked phone clock is marked on the booking and in
 
   await signIn(page, "ops");
   await page.goto(`/booking/${b.id}`);
-  await expect(page.getByText("Time not verified")).toBeVisible();
+  await expect(page.getByText("Time not verified", { exact: true })).toBeVisible();
   await page.goto("/problems");
   await expect(page.getByRole("list", { name: "Needs you" })).toContainText("OPS-U1: time not verified");
 });
