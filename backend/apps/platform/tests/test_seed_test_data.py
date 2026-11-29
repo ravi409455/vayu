@@ -148,16 +148,18 @@ def test_today_looks_like_a_real_day_whenever_it_is_seeded(settings, s3, clock):
         day: dict[str, list] = {}
         for b in Booking.objects.filter(inspection_date=today, assigned_expert__isnull=False) \
                 .exclude(stage="cancelled").select_related("assigned_expert"):
-            day.setdefault(b.assigned_expert.username, []).append(b)
+            when, expert = timing.slot(b), b.assigned_expert
+            assert when is not None and expert is not None
+            day.setdefault(expert.username, []).append((when, b.city))
             if b.stage == "assigned":
-                assert timing.slot(b) - now >= timedelta(minutes=55), (b.booking_id, clock)
+                assert when - now >= timedelta(minutes=55), (b.booking_id, clock)
             else:
                 assert b.stage == "completed", (b.booking_id, b.stage)
         for who, mine in day.items():
-            slots = sorted(timing.slot(b) for b in mine)
+            slots = sorted(when for when, _ in mine)
             gaps = [later - sooner for sooner, later in zip(slots, slots[1:], strict=False)]
             assert all(g >= timedelta(hours=2) for g in gaps), (who, clock, slots)
-            assert len({b.city for b in mine}) == 1, who
+            assert len({city for _, city in mine}) == 1, who
         done_today = Booking.objects.filter(inspection_date=today, stage="completed").count()
         to_come = Booking.objects.filter(inspection_date=today, stage__in=("assigned", "draft"))
         assert (done_today, to_come.count()) == {"06:00": (0, 11), "13:10": (5, 11),
