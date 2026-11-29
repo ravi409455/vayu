@@ -95,6 +95,8 @@ def wipe() -> None:
 
     releases = list(AppRelease.objects.all())
     call_command("flush", interactive=False, verbosity=0)
+    for r in releases:
+        r.pk = None                  # new ids: flush restarted the id counter at 1
     AppRelease.objects.bulk_create(releases)
     client = storage.client()
     for page in client.get_paginator("list_objects_v2").paginate(Bucket=settings.S3_BUCKET):

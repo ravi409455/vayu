@@ -200,3 +200,5 @@ def test_the_wipe_keeps_published_app_builds(settings, s3):  # noqa: F811
     assert list(AppRelease.objects.values_list("version_code", flat=True)) == [101]
     keys = {o["Key"] for o in c.list_objects_v2(Bucket=settings.S3_BUCKET).get("Contents", [])}
     assert keys == {"app/vayu-101.apk"}
+    AppRelease.objects.create(version_code=102, version_name="0.5.7", file_key="app/vayu-102.apk",
+                              size=3, sha256="1" * 64, notes="")    # the next publish still works
