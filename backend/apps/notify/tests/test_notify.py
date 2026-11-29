@@ -205,7 +205,7 @@ def test_late_start_once_per_job_using_the_settings_limit(env, booking):
     assert tasks.late_starts() == 1
     assert tasks.late_starts() == 0                   # once per job
     n = Notification.objects.get(kind="late", user=env.ops_user)
-    assert n.title == "Not started · SA37926"
+    assert n.title == "Not checked in · SA37926"
     assert n.body.endswith(booked.strftime("%-I:%M ") + ("am" if booked.hour < 12 else "pm"))
     old = Notification.objects.create(user=env.ops_user, kind="x", title="old")
     Notification.objects.filter(pk=old.pk).update(created_at=now - timedelta(days=31))

@@ -506,10 +506,12 @@ padlock (the https certificate is made by itself).
 ```bash
 ssh -o ServerAliveInterval=30 deploy@vayu-staging.carcid.in 'cd /srv/vayu && bash infra/secrets.sh >/dev/null && source infra/lib.sh && export VAYU_TAG=$(cat .deployed) P=$(envval STAGING_TESTER_PASSWORD) && compose exec -T -e P api sh -c "python manage.py seed_test_data --confirm staging-1 --password \"\$P\""'
 ```
-It sets up every form, report and list, logins `admin`, `ops`, `ops2`, `expert` … `expert7`
-(password: Phase `STAGING_TESTER_PASSWORD`) and 30 bookings in every stage. It refuses on
+It wipes the server (bookings made by hand too), then sets up every form, report and list, the
+logins `nitish` (Admin), `vikrant`, `rohan` (Ops), `priyanshu` and six more experts (password:
+Phase `STAGING_TESTER_PASSWORD`) and about 40 bookings: finished ones up to the moment of
+seeding, the rest of today and tomorrow still to do, none in progress. It refuses on
 production. Do not look at full process lists (`ps`, `docker top`) while it runs: the password is
-visible there. Check: sign in at https://vayu-staging.carcid.in as `ops`.
+visible there. Check: sign in at https://vayu-staging.carcid.in as `vikrant`.
 
 ---
 
@@ -521,8 +523,16 @@ release: open the run → **Review deployments** → production → **Approve**:
 production, after a database safety copy. Release outside 9 am–8 pm (each deploy restarts services
 for 10–20 s). If health fails after a deploy, the server puts the previous version back by itself.
 
-**Roll back.** Actions → deploy → **Run workflow** → the full commit id to go back to (the Actions
-history shows earlier ones). About 3 minutes; the images are reused. The database is not rolled back.
+**Roll back (the button).** Actions → **rollback** → **Run workflow** → pick `staging` or
+`production` → **Run workflow**. That server goes back **one version** from what is live (it keeps
+the list of versions it ran in `/srv/vayu/.history`); production first waits for your **Approve**.
+Press it again to go back one more. About 2½ minutes; the images are reused; the database is not
+rolled back. The run's summary says which version it went from and to. Every deploy's summary also
+reminds you: "To undo: Actions → rollback".
+To go **forward** again: merge the fix, or Actions → deploy → **Run workflow** → the newest commit id.
+To go to **one exact version**: Actions → deploy → **Run workflow** → its full commit id.
+The button needs at least two versions run by a deploy script that records them (from the deploy
+after PR "rollback button"); before that it says "no earlier version recorded": use the commit id way.
 
 **Change a setting or secret.** Change it in Phase → **Deploy** → Actions → deploy → Run workflow →
 the commit that is live now (`ssh deploy@<server> cat /srv/vayu/.deployed`).

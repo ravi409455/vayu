@@ -12,6 +12,7 @@ export type Span = {
   end: number;
   kind: "planned" | "running" | "finished";
   late: number; // minutes after the booked time the expert checked in; 0 = not late
+  finished?: number; // when it really finished (the box's end is padded so a short job stays visible)
 };
 
 export const hoursOf = (t: unknown): number | null => {
@@ -42,8 +43,9 @@ export function jobSpan(b: Job, now: Date, graceMinutes = LATE_GRACE_MINUTES): S
   }
   const late = booked !== null && started - booked > graceMinutes / 60 ? Math.round((started - booked) * 60) : 0;
   if (running) return { start: started, end: Math.max(ist(now).hours, started + MIN_HOURS), kind: "running", late };
-  const finished = clock(b.finished_at, day) ?? started + PLANNED_HOURS;
-  return { start: started, end: Math.max(finished, started + MIN_HOURS), kind: "finished", late };
+  const finished = clock(b.finished_at, day);
+  const end = Math.max(finished ?? started + PLANNED_HOURS, started + MIN_HOURS);
+  return { start: started, end, kind: "finished", late, ...(finished !== null && { finished }) };
 }
 
 export const DAY_START = 9,
@@ -86,7 +88,9 @@ export function spanTitle(s: Span): string {
       ? `Booked ${hm(s.start)} – ${hm(s.end)} (planned)`
       : s.kind === "running"
         ? `Arrived ${hm(s.start)}, still going`
-        : `Arrived ${hm(s.start)}, finished ${hm(s.end)} (${length(s.end - s.start)})`;
+        : s.finished === undefined
+          ? `Arrived ${hm(s.start)}, finished`
+          : `Arrived ${hm(s.start)}, finished ${hm(s.finished)} (${length(s.finished - s.start)})`;
   return s.late ? `${text}\nArrived ${s.late} min late` : text;
 }
 
@@ -114,7 +118,8 @@ export function rangeLabel(start: number): string {
 export type Fact = { label: string; value: string; bad?: boolean };
 
 /** The lines of the hover card: what was booked, when it really began and ended, how long it took. */
-export function spanFacts(s: Span, booked: number | null, nowAt: number): Fact[] {
+/** [quick]: the server says it was too quick (its own minutes and the minimum), Admin / Ops only. */
+export function spanFacts(s: Span, booked: number | null, nowAt: number, quick?: { took: number; min: number }): Fact[] {
   if (s.kind === "planned") {
     return [
       { label: "Booked", value: `${hm(s.start)} – ${hm(s.end)} (planned)` },
@@ -127,6 +132,12 @@ export function spanFacts(s: Span, booked: number | null, nowAt: number): Fact[]
   if (booked !== null) out.push({ label: "Booked", value: hm(booked) });
   out.push({ label: "Arrived", value: s.late ? `${hm(s.start)}, ${s.late} min late` : hm(s.start), bad: s.late > 0 });
   if (s.kind === "running") out.push({ label: "Now", value: `Still going, ${length(Math.max(0, nowAt - s.start))} so far` });
-  else out.push({ label: "Finished", value: hm(s.end) }, { label: "Took", value: length(s.end - s.start) });
+  else
+    out.push(
+      { label: "Finished", value: s.finished === undefined ? "—" : hm(s.finished) },
+      quick
+        ? { label: "Took", value: `${length(quick.took / 60)}, too quick (under ${quick.min} min)`, bad: true }
+        : { label: "Took", value: s.finished === undefined ? "—" : length(s.finished - s.start) },
+    );
   return out;
 }

@@ -1,4 +1,4 @@
-"""Celery jobs: push new bell rows to phones, and warn Ops about late starts."""
+"""Celery jobs: push new bell rows to phones, and warn Ops about late arrivals (not checked in)."""
 import logging
 from datetime import timedelta
 
@@ -64,7 +64,7 @@ def late_starts() -> int:
         if booked is None or now <= booked + grace:
             continue
         mins = round((now - booked).total_seconds() / 60)
-        to_ops(b, "late", f"Not started · {b.booking_id}",
+        to_ops(b, "late", f"Not checked in · {b.booking_id}",
                f"{mins} min past {_when(None, b.answers.get('inspection_time'))}")
         count += 1
     return count

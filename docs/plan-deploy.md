@@ -374,8 +374,9 @@ works because this server's kind is `test`.
 4. **Production waits** for you. GitHub shows "Review deployments" → you check staging → press
    **Approve**. The workflow then takes a database dump (safety copy), and does the same steps
    on production with the **same images** that staging just proved.
-5. **Rollback of code**: Actions → Deploy → **Run workflow** → type the previous commit id →
-   Approve. Code goes back in about 3 minutes; the database is left as it is (rule 1 makes that safe
+5. **Rollback of code**: Actions → **rollback** → Run workflow → staging or production (one
+   version back, no commit id; owner's ask 2026-11-29) → Approve for production. Or Actions →
+   deploy → Run workflow → an exact commit id. Code goes back in about 3 minutes; the database is left as it is (rule 1 makes that safe
    for one release back).
 6. **When a database change itself was wrong** (rare, and the only case where data goes back):
    stop the services, restore the dump taken in step 4 (or "restore to a point in time", §5.3),
