@@ -558,6 +558,9 @@ Test logins on https://vayu-staging.carcid.in (password: Phase `STAGING_TESTER_P
 | `ops`, `ops2` | Ops |
 | `expert`, `expert2` … `expert7` | Expert |
 
+(From the seed rework of 2026-11-29 on, once it is deployed and seeded: `nitish` Admin; `vikrant`,
+`rohan` Ops; `priyanshu`, `suresh`, `anjali`, `imran`, `divya`, `karthik`, `pooja` Expert.)
+
 Result (it took about 20 minutes, mostly uploading the test photos to R2):
 
 | What | Count |
@@ -567,6 +570,10 @@ Result (it took about 20 minutes, mostly uploading the test photos to R2):
 | Bookings | 30: draft 3, assigned 5, in progress 3, submitted 2, completed 16, cancelled 1 |
 | PDF reports | 16 (one per completed booking) |
 | Photos | 1,685 verified in R2; 5 left "uploading" on purpose (the stuck-upload screen) |
+
+Run again 2026-11-28 15:37–16:14 IST for a demo (same command, commit `dd01d41`): 30 bookings,
+1,685 photos verified, 5 left "uploading" on purpose; the 16 reports were made by the worker in
+about 5 minutes after it ended.
 
 Sign-in checked: `ops` and `expert` sign in; `admin` is refused by the phone app on purpose (Admins
 use the web portal).

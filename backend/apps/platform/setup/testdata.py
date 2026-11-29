@@ -1,9 +1,11 @@
-"""Test data for outside testers: a wiped server, the real setup, three tester logins and a small
-team, and bookings for the last 3 days and today that cover every flow. Every booking made here
-is "TST-…", so a later wipe can tell test data from real data. Answers are filled from each
-form's own questions and rules: mostly fine, with a few problems, like a real day."""
+"""Test data for outside testers: a wiped server, the real setup, a small team with real-looking
+names, and bookings for the last 3 days, today and tomorrow. Booking IDs look like the real
+ones: two letters of the customer's name and the last 5 digits of their phone. Answers are
+filled from each form's own questions and rules: mostly fine, with a few problems, like a real
+day."""
 import hashlib
 import io
+import math
 import random
 import uuid
 from datetime import datetime, time, timedelta
@@ -23,14 +25,21 @@ from apps.media import storage
 from apps.media.models import MediaAsset
 from apps.media.services import check_completion
 
-PREFIX = "TST-"
-PHOTOS = Path(__file__).parent / "photos"     # stock car photos, when present (else drawn ones)
-TESTERS = [("admin", Role.ADMIN, "Test Admin"), ("ops", Role.OPS, "Test Ops"),
-           ("expert", Role.EXPERT, "Test Expert")]
-TEAM = [("ops2", Role.OPS, "Rohan Mehta"), ("expert2", Role.EXPERT, "Suresh Patil"),
-        ("expert3", Role.EXPERT, "Anjali Reddy"), ("expert4", Role.EXPERT, "Imran Sheikh"),
-        ("expert5", Role.EXPERT, "Divya Nair"), ("expert6", Role.EXPERT, "Karthik Iyer"),
-        ("expert7", Role.EXPERT, "Pooja Chauhan")]
+# car photos named by the question they answer, "<field key>-<n>.jpg"; a question with none of
+# its own gets the others in turn; with no folder at all, drawn ones
+PHOTOS = Path(__file__).parent / "photos"
+# (the name the code below calls them by, login, role, shown name): the first three are fixed by
+# the owner; logins are first names
+TEAM = [("admin", "nitish", Role.ADMIN, "Nitish Yadav"), ("ops", "vikrant", Role.OPS, "Vikrant"),
+        ("expert", "priyanshu", Role.EXPERT, "Priyanshu"),
+        ("ops2", "rohan", Role.OPS, "Rohan Mehta"),
+        ("expert2", "suresh", Role.EXPERT, "Suresh Patil"),
+        ("expert3", "anjali", Role.EXPERT, "Anjali Reddy"),
+        ("expert4", "imran", Role.EXPERT, "Imran Sheikh"),
+        ("expert5", "divya", Role.EXPERT, "Divya Nair"),
+        ("expert6", "karthik", Role.EXPERT, "Karthik Iyer"),
+        ("expert7", "pooja", Role.EXPERT, "Pooja Chauhan")]
+STREETS = ["MG Road", "Station Road", "Link Road", "Park Street", "Ring Road", "Lake View Road"]
 CUSTOMERS = ["Aarav Kapoor", "Bhavna Rao", "Chetan Pawar", "Disha Malik", "Eshan Arora",
              "Fatima Syed", "Girish Nair", "Hema Pillai", "Irfan Mirza", "Jaya Kamat",
              "Kabir Sethi", "Leena Dsouza", "Mohan Rathi", "Nisha Gill", "Omkar Jadhav",
@@ -66,8 +75,8 @@ def remember_kind() -> None:
 
 
 def check_can_wipe(confirm: str) -> None:
-    """The guards: a test or local server (by its settings and by what its database says), its
-    name typed back, and no bookings that test data did not make."""
+    """The guards: a test or local server (by its settings and by what its database says) and
+    its name typed back. Bookings testers made by hand are wiped too (owner, 2026-11-29)."""
     kind = stored_kind()
     if settings.SERVER_KIND not in WIPEABLE or (kind is not None and kind not in WIPEABLE):
         raise Guard(f"This server is '{kind or settings.SERVER_KIND}'. Test data only goes on a "
@@ -76,12 +85,6 @@ def check_can_wipe(confirm: str) -> None:
         raise Guard("Type this server's name to confirm the wipe: --confirm "
                     f"{settings.SERVER_NAME or '<VAYU_SERVER_NAME is not set>'}. "
                     "Nothing was changed.")
-    real = Booking.objects.exclude(booking_id__startswith=PREFIX)
-    if real.exists():                                     # on every kind of server (F-213)
-        example = real.first()
-        raise Guard(f"{real.count()} bookings here were not made by the test data "
-                    f"(e.g. {example.booking_id if example else '?'}). They may be real: nothing "
-                    "was wiped.")
 
 
 def wipe() -> None:
@@ -110,19 +113,21 @@ def wipe() -> None:
 
 def make_users(password: str) -> dict[str, User]:
     out = {}
-    for n, (username, role, name) in enumerate([*TESTERS, *TEAM]):
-        u = User.objects.create_user(username=username, password=password, role=role, name=name,
-                                     phone=f"98000000{n:02d}", must_change_password=False)
-        out[username] = u
+    for n, (key, username, role, name) in enumerate(TEAM):
+        out[key] = User.objects.create_user(
+            username=username, password=password, role=role, name=name,
+            phone=f"98201{43017 + n * 1373}", must_change_password=False)
     return out
 
 
 # ---------------------------------------------------------------- pictures
 
-def _picture(caption: str, n: int) -> bytes:
-    files = sorted(PHOTOS.glob("*.jpg")) if PHOTOS.exists() else []
+def _picture(caption: str, n: int, field_key: str = "", nth: int = 1) -> bytes:
+    own = [f for f in (PHOTOS / f"{field_key}-{nth}.jpg", PHOTOS / f"{field_key}-1.jpg")
+           if f.exists()]
+    files = own or (sorted(PHOTOS.glob("*.jpg")) if PHOTOS.exists() else [])
     if files:
-        return files[n % len(files)].read_bytes()
+        return files[0 if own else n % len(files)].read_bytes()
     from PIL import Image, ImageDraw
 
     shade = 80 + (n * 37) % 120
@@ -140,12 +145,15 @@ def _picture(caption: str, n: int) -> bytes:
 class Pictures:
     def __init__(self):
         self.n = 0
+        self.nth: dict[tuple, int] = {}            # (booking, field) -> photos given so far
 
     def add(self, booking: Booking, who: User, field_key: str, caption: str,
             kind: str = "photo") -> str:
         """A verified file on the booking, as if the phone had sent it."""
         self.n += 1
-        data = _picture(caption, self.n) if kind == "photo" else b"\x00\x00\x00\x18ftypmp42"
+        nth = self.nth[booking.id, field_key] = self.nth.get((booking.id, field_key), 0) + 1
+        data = (_picture(caption, self.n, field_key, nth) if kind == "photo"
+                else b"\x00\x00\x00\x18ftypmp42")
         ctype = "image/jpeg" if kind == "photo" else "video/mp4"
         a = MediaAsset(client_uuid=uuid.uuid4(), booking=booking, uploaded_by=who,
                        field_key=field_key, kind=kind, content_type=ctype, size=len(data),
@@ -267,11 +275,14 @@ class Builder:
 
     def booking(self, day, at: str, itype: str, **extra) -> Booking:
         self.n += 1
-        ref = f"{PREFIX}{1000 + self.n}"
+        name = CUSTOMERS[self.n % len(CUSTOMERS)]
+        phone = (("98201", "99675", "90041", "98860")[self.n % 4]
+                 + f"{(41237 + self.n * 7919) % 100000:05d}")
+        ref = f"{name[:2].upper()}{phone[-5:]}"            # as Ops type real ones: AA30001
         city = self.cities[self.n % len(self.cities)]
         answers = fill(live("booking"), "booking", None, None, self.rng, None, overrides={
-            "booking_id": ref, "customer_name": CUSTOMERS[self.n % len(CUSTOMERS)],
-            "customer_phone": f"98765{30000 + self.n}", "address": f"{ref}, MG Road",
+            "booking_id": ref, "customer_name": name, "customer_phone": phone,
+            "address": f"{12 + self.n * 3}, {STREETS[self.n % len(STREETS)]}",
             "city": city, "car_make_model": self.cars[self.n % len(self.cars)],
             "inspection_type": itype, "inspection_date": day.isoformat(),
             "inspection_time": at, **extra})
@@ -315,12 +326,21 @@ class Builder:
         """A finished inspection that began at `began` and took `minutes`."""
         start = self.start(b, expert)
         self.submit(b, expert, start, **kw)
+        return self.stamp(b, began, minutes)
+
+    def stamp(self, b: Booking, began, minutes: int | None = None) -> Booking:
+        """The clock of a seeded booking: started at `began`, and when `minutes` is given, sent
+        in that long after. Nothing lands in the future: seeded too early in the day for that,
+        the start moves back and the work keeps its length (cut short it would be flagged "too
+        quick"). Without this every seeded Start and Submit says "just now"."""
         b.refresh_from_db()
-        Inspection.objects.filter(booking=b, status="submitted").update(
-            submitted_at=began + timedelta(minutes=minutes))
-        b.started_at = began
+        now = timezone.now()
+        b.started_at = began = min(began, now - timedelta(minutes=(minutes or 0) + 1))
         timing.stamp_late(b)
-        timing.stamp_duration(b, began + timedelta(minutes=minutes))
+        if minutes is not None:
+            ended = began + timedelta(minutes=minutes)
+            Inspection.objects.filter(booking=b, status="submitted").update(submitted_at=ended)
+            timing.stamp_duration(b, ended)
         b.save(update_fields=["started_at", "late_minutes", "duration_minutes"])
         return b
 
@@ -340,19 +360,25 @@ TYPES = ["pdi", "used_car", "ev"]
 
 
 def field_tour(admin) -> None:
-    """The Field tour form (every field type once, demo_forms): test servers only. Publishing it
-    adds "Field tour" to the booking's inspection types."""
+    """The testers' own forms (demo_forms), test servers only: Field tour (every field type
+    once; no seeded bookings, a tester books one to try it) and Quick PDI (two pages of five
+    checks, with a report). Publishing them adds both to the booking's inspection types."""
     from apps.platform import demo_forms
 
     from . import reports
 
     demo_forms.build_field_tour(admin, reports.brand(admin)[0])
+    demo_forms.build_quick_pdi(admin)
 
 
 def build_days(bl: Builder) -> dict[str, list[str]]:
-    """The scenarios. Returns {what: [booking refs]} for the summary."""
+    """The scenarios. Returns {what: [booking IDs]} for the summary. Nothing is left in progress
+    (owner, 2026-11-29): a seeded "in progress" ages on Ops' Today page and looks stuck for hours.
+    Today holds only what could have happened by now: work finished between 09:00 and the moment
+    of seeding, and bookings still to come."""
     u, today = bl.u, timezone.localdate()
     now_h = timezone.localtime().hour + timezone.localtime().minute / 60
+    yesterday, tomorrow = today - timedelta(days=1), today + timedelta(days=1)
     out: dict[str, list[str]] = {}
 
     def note(what, b):
@@ -360,90 +386,79 @@ def build_days(bl: Builder) -> dict[str, list[str]]:
         return b
 
     experts = [u[k] for k in ("expert", "expert2", "expert3", "expert4", "expert5", "expert6")]
+    # one expert works one city (nobody drives Faridabad -> Hyderabad between two bookings)
+    home = {e.id: bl.cities[i % len(bl.cities)] for i, e in enumerate([*experts, u["expert7"]])}
+
+    def booked(day, hour: float, itype: str, who: str | None = None) -> Booking:
+        e = u[who] if who else None
+        b = bl.booking(day, hhmm(hour), itype, **({"city": home[e.id]} if e else {}))
+        if e:
+            services.assign(bl.ops, b, e.id)
+        return b
+
+    def finished(what, who, hour, itype, minutes, *, late=0.0, day=None, or_on=None, **kw):
+        """Done on `day`; with no `day`, today when `hour` is already over, else on `or_on`,
+        else left out: nothing is shown finished before it could have happened."""
+        if day is None:
+            day = today if hour + late + minutes / 60 + 0.1 <= now_h else or_on
+        if day is None:
+            return
+        b = booked(day, hour, itype, who)
+        note(what, bl.done(b, u[who], at_hour(day, hour + late), minutes, **kw))
+
     # ---- last 3 days: finished inspections with PDFs, some reviewed by Ops
     for back in (3, 2, 1):
         day = today - timedelta(days=back)
         for k in range(4):
             itype = TYPES[(back + k) % 3]
-            b = bl.booking(day, hhmm(9.5 + 2 * k), itype)
             e = experts[(back + k) % len(experts)]
+            b = bl.booking(day, hhmm(9.5 + 2 * k), itype, city=home[e.id])
             services.assign(bl.ops, b, e.id)
             note(f"completed {back} day(s) ago", bl.done(
                 b, e, at_hour(day, 9.5 + 2 * k + (0.6 if k == 1 else 0)), 70 + 10 * k,
                 defects=0.12 if k % 2 else 0.04))
-    # ---- today: the tester expert's day
-    me = u["expert"]
-    b = bl.booking(today, hhmm(max(8, now_h - 4)), "pdi")
-    services.assign(bl.ops, b, me.id)
-    note("expert: done today", bl.done(b, me, at_hour(today, max(8, now_h - 4)), 75))
-    b = bl.booking(today, hhmm(max(8, now_h - 0.5)), "used_car")
-    services.assign(bl.ops, b, me.id)
-    bl.start(b, me)
-    note("expert: in progress", b)
-    for off, itype in ((1.5, "ev"), (3.5, "pdi")):
-        b = bl.booking(today, hhmm(min(22, now_h + off)), itype)
-        services.assign(bl.ops, b, me.id)
-        note("expert: to start", b)
-    for off, itype in ((1, "used_car"),):
-        b = bl.booking(today + timedelta(days=1), hhmm(10 + off), itype)
-        services.assign(bl.ops, b, me.id)
-        note("expert: tomorrow", b)
-    if Form.objects.filter(key="tour").exists():
-        b = bl.booking(today, hhmm(min(22, now_h + 0.5)), "tour")
-        services.assign(bl.ops, b, me.id)
-        note("expert: field tour (every field type)", b)
-    # ---- today: Ops' queue
-    for off, itype in ((1, "pdi"), (2.5, "used_car"), (4, "ev")):
-        note("ops: unassigned today", bl.booking(today, hhmm(min(22, now_h + off)), itype))
-    b = bl.booking(today, hhmm(min(22, now_h + 2)), "pdi")
-    services.assign(bl.ops, b, u["expert3"].id)
+    # ---- yesterday: sent in, some files never arrived (an old case: it does not age on Today)
+    finished("ops: waiting for files (can finish)", "expert5", 11, "pdi", 80,
+             day=yesterday, hold=("optional",))
+    finished("ops: waiting for files (required one missing)", "expert7", 11, "used_car", 85,
+             day=yesterday, hold=("optional", "required"))
+    # ---- today so far (yesterday, when seeded too early in the day for them)
+    finished("ops: started late", "expert4", 9, "pdi", 70, late=0.75, or_on=yesterday)
+    finished("ops: too quick", "expert6", 10.5, "used_car", 12, or_on=yesterday)
+    for who, hour, itype, minutes in (
+            ("expert", 9, "pdi", 75), ("expert2", 9.5, "used_car", 80), ("expert3", 10, "ev", 70),
+            ("expert", 12, "used_car", 80), ("expert5", 13, "pdi", 75),
+            ("expert2", 14, "ev", 70), ("expert3", 15, "used_car", 80)):
+        finished("completed today", who, hour, itype, minutes)
+    # ---- the rest of today: from an hour from now, never before 09:00, nothing after 20:00
+    base = max(9.0, math.ceil((now_h + 1) * 2) / 2)           # the next half hour
+    for off, itype, to in ((0, "pdi", "expert"), (0.5, "used_car", "expert2"),
+                            (1, "ev", "expert3"), (1.5, "pdi", "expert4"),
+                            (2, "used_car", "expert5"), (2.5, "ev", "expert"),
+                            (3, "pdi", "expert6"), (3.5, "used_car", "expert2"),
+                            (1.5, "pdi", None), (3, "used_car", None), (4.5, "ev", None)):
+        if base + off <= 20:
+            note(f"today: {'assigned' if to else 'unassigned'}",
+                 booked(today, base + off, itype, to))
+    b = booked(today, min(20.0, base + 2), "pdi", "expert3")
     services.reschedule(bl.ops, b, (today + timedelta(days=2)).isoformat(), "11:00",
                         "customer_request")
     note("ops: rescheduled", b)
-    b = bl.booking(today, hhmm(min(22, now_h + 3)), "ev")
-    services.assign(bl.ops, b, u["expert4"].id)
+    b = booked(today, min(20.0, base + 3.5), "ev", "expert4")
     services.cancel(bl.ops, b, "customer_cancelled")
     note("ops: cancelled", b)
-    b = bl.booking(today, hhmm(max(8, now_h - 1)), "pdi")
-    services.assign(bl.ops, b, u["expert5"].id)
-    services.change_type(bl.ops, b, "used_car")
-    submissions.start(u["expert5"], b, uuid.uuid4(), None, "pdi", None,
-                      bl._start_answers(b, u["expert5"]))
-    note("ops: type change rejected", b)
-    b = bl.booking(today, hhmm(max(8, now_h - 3)), "used_car")
-    services.assign(bl.ops, b, u["expert2"].id)
-    s1 = bl.start(b, u["expert2"])
-    services.force_release(bl.ops, b)
-    services.assign(bl.ops, b, u["expert6"].id)
-    s2 = bl.start(b, u["expert6"])
-    bl.submit(b, u["expert6"], s2)
-    bl.submit(b, u["expert2"], s1)
-    note("ops: conflict (two experts)", b)
-    b = bl.booking(today, hhmm(max(8, now_h - 2)), "ev")
-    services.assign(bl.ops, b, u["expert3"].id)
-    bl.start(b, u["expert3"])
-    stuck = MediaAsset(client_uuid=uuid.uuid4(), booking=b, uploaded_by=u["expert3"],
-                       field_key="selfie", kind="photo", content_type="image/jpeg", size=250_000,
-                       sha256=hashlib.sha256(b"stuck").hexdigest(), status="uploading")
-    stuck.key = f"bookings/{b.id}/{stuck.id}"
-    stuck.save()
-    MediaAsset.objects.filter(pk=stuck.pk).update(created_at=timezone.now() - timedelta(hours=9))
-    note("ops: stuck upload", b)
-    b = bl.booking(today, hhmm(max(8, now_h - 2.5)), "pdi")
-    services.assign(bl.ops, b, u["expert5"].id)
-    bl.submit(b, u["expert5"], bl.start(b, u["expert5"]), hold=("optional",))
-    note("ops: waiting for files (can finish)", b)
-    b = bl.booking(today, hhmm(max(8, now_h - 2.5)), "used_car")
-    services.assign(bl.ops, b, u["expert7"].id)
-    bl.submit(b, u["expert7"], bl.start(b, u["expert7"]), hold=("optional", "required"))
-    note("ops: waiting for files (required one missing)", b)
-    b = bl.booking(today, hhmm(max(8, now_h - 5)), "pdi")
-    services.assign(bl.ops, b, u["expert4"].id)
-    note("ops: started late", bl.done(b, u["expert4"], at_hour(today, max(8, now_h - 5) + 0.75),
-                                      70))
-    b = bl.booking(today, hhmm(max(8, now_h - 6)), "used_car")
-    services.assign(bl.ops, b, u["expert6"].id)
-    note("ops: too quick", bl.done(b, u["expert6"], at_hour(today, max(8, now_h - 6)), 12))
+    # ---- tomorrow
+    for hour, itype, to in ((10, "used_car", "expert"), (10, "pdi", "expert2"),
+                             (11.5, "ev", "expert3"), (14, "used_car", "expert4"),
+                             (11, "pdi", None), (15, "ev", None)):
+        note(f"tomorrow: {'assigned' if to else 'unassigned'}", booked(tomorrow, hour, itype, to))
+    if Form.objects.filter(key="quick_pdi").exists():     # a whole inspection in two minutes
+        for hour in (13, 15, 17):
+            note("quick pdi: to do", booked(tomorrow, hour, "quick_pdi", "expert"))
+        note("quick pdi: unassigned", booked(tomorrow, 12, "quick_pdi"))
+        finished("quick pdi: completed", "expert", 16, "quick_pdi", 35, day=yesterday)
+        finished("quick pdi: completed", "expert2", 16, "quick_pdi", 40, day=yesterday,
+                 defects=0.5)
     return out
 
 

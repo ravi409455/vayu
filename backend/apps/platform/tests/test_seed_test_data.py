@@ -10,17 +10,14 @@ pytestmark = pytest.mark.django_db(transaction=True, serialized_rollback=True)
 PW = "Tester-pass-123"
 
 
-def test_it_refuses_on_production_without_the_name_or_with_real_bookings(settings, s3):  # noqa: F811
+def test_it_refuses_on_production_or_without_the_name(settings, s3):  # noqa: F811
     settings.SERVER_KIND = "production"
     with pytest.raises(CommandError, match="production"):
         call_command("seed_test_data", confirm="local", password=PW)
     settings.SERVER_KIND, settings.SERVER_NAME = "test", "staging-1"
+    Booking.objects.create(booking_id="AV66022", answers={}, inspection_type="pdi")
     with pytest.raises(CommandError, match="name"):
         call_command("seed_test_data", confirm="wrong", password=PW)
-    from apps.bookings.tests.conftest import create  # noqa: F401
-    Booking.objects.create(booking_id="AV66022", answers={}, inspection_type="pdi")
-    with pytest.raises(CommandError, match="real"):
-        call_command("seed_test_data", confirm="staging-1", password=PW)
     assert Booking.objects.filter(booking_id="AV66022").exists()        # nothing wiped
 
 
@@ -28,15 +25,27 @@ def test_it_fills_every_flow(settings, s3):  # noqa: F811
     settings.SERVER_KIND, settings.SERVER_NAME = "test", "staging-1"
     call_command("seed_test_data", confirm="staging-1", password=PW)
     stages = {b.booking_id: b.stage for b in Booking.objects.all()}
-    assert all(k.startswith("TST-") for k in stages)
-    for stage in ("draft", "assigned", "in_progress", "completed", "cancelled"):
+    import re
+
+    assert all(re.fullmatch(r"[A-Z]{2}\d{5}", k) for k in stages), sorted(stages)
+    for stage in ("draft", "assigned", "submitted", "completed", "cancelled"):
         assert stage in stages.values(), stage
-    assert Booking.objects.exclude(conflict={}).exists() or Booking.objects.filter(
-        conflict__isnull=False).exists()
+    assert "in_progress" not in stages.values()             # testers start their own
     from apps.accounts.models import User
 
-    assert User.objects.get(username="expert").check_password(PW)
-    assert Booking.objects.filter(inspection_type="tour", assigned_expert__username="expert").exists()
+    assert {u.username: u.name for u in User.objects.filter(
+        username__in=("nitish", "vikrant", "priyanshu"))} == {
+            "nitish": "Nitish Yadav", "vikrant": "Vikrant", "priyanshu": "Priyanshu"}
+    assert all(u.check_password(PW) for u in User.objects.all()) and User.objects.count() == 10
+    assert not Booking.objects.filter(inspection_type="tour").exists()    # the form, no bookings
+    quick = Booking.objects.filter(inspection_type="quick_pdi")
+    assert sorted(quick.values_list("stage", flat=True)) == \
+        ["assigned"] * 3 + ["completed"] * 2 + ["draft"]
+    from apps.forms.models import Field, Form, Page
+
+    pages = Page.objects.filter(version__form__key="quick_pdi").order_by("order")
+    assert [Field.objects.filter(section__page=p, is_system=False).count() for p in pages] == [5, 5]
+    assert Form.objects.filter(key="tour").exists()
     from apps.media.services import missing_files
 
     waiting = [missing_files(b) for b in Booking.objects.filter(stage="submitted")]
@@ -59,8 +68,10 @@ def test_it_fills_every_flow(settings, s3):  # noqa: F811
 
     from apps.reports.tasks import build_pdf, published_template
 
-    def report_text(ref: str) -> str:
-        b = Booking.objects.get(booking_id=ref)
+    oldest = list(Booking.objects.filter(stage="completed").order_by("created_at")[:9])
+
+    def report_text(nth: int) -> str:
+        b = oldest[nth - 1]                                   # the nth booking the seed made
         insp = b.counted_inspection()
         assert insp is not None
         template = published_template(b, insp)
@@ -68,13 +79,13 @@ def test_it_fills_every_flow(settings, s3):  # noqa: F811
         pdf, _ = build_pdf(b, insp, template, "tok", 1)
         return "\n".join(p.extract_text() for p in pypdf.PdfReader(io.BytesIO(pdf)).pages)
 
-    named = report_text("TST-1001")
+    named = report_text(1)
     assert "Additional key checks" in named and "Service history" in named
     assert "Verified, 3 services" in named and "Clean car overall" in named
     assert "Key Check 3" not in named                       # an unnamed pair prints nothing
-    for text in (named, used_report := report_text("TST-1002")):   # a late start is not printed
+    for text in (named, used_report := report_text(2)):   # a late start is not printed
         assert "Inspection Delay" not in text and "45 Minutes Delayed" not in text
-    plain = report_text("TST-1009")
+    plain = report_text(9)
     assert "Additional key checks" not in plain and "Key Check 1" not in plain
     assert "Mfg. Date" in named and "March 2026" in named            # on the cover (PDI, EV)
     assert "Estimated Price" in used_report and "12,50,000" in used_report
@@ -95,35 +106,83 @@ def test_it_fills_every_flow(settings, s3):  # noqa: F811
         assert made is not None
         src = context.Source(done, made, revision=1, token="t")
         counts.setdefault(done.inspection_type, set()).add(src.values()["sys"]["points"])
-    assert counts == {"pdi": {"335"}, "used_car": {"349"}, "ev": {"302"}}, counts
+    assert counts == {"pdi": {"335"}, "used_car": {"349"}, "ev": {"302"}, "quick_pdi": {"11"}}, counts
     # the expert's own summary text is never printed (as in Clappia): only Ops' comment is
     assert "Expert comments" in named and "Minor issues noted" not in named
     assert "Expert comments" not in plain and "Minor issues noted" not in plain
+    quick_done = quick.filter(stage="completed").first()            # Quick PDI has its own report
+    assert quick_done is not None
+    made = quick_done.counted_inspection()
+    assert made is not None
+    template = published_template(quick_done, made)
+    assert template is not None
+    pdf, _ = build_pdf(quick_done, made, template, "tok", 1)
+    text = "\n".join(p.extract_text() for p in pypdf.PdfReader(io.BytesIO(pdf)).pages)
+    assert "QUICK PDI REPORT" in text and quick_done.booking_id in text
+    assert "Front bumper" in text and "Engine noise" in text
     assert "Photos of Issues" in named or "Photos of Issues" in plain       # its photos still are
-    # a second run on the same (test-made) data is allowed and starts clean
+    # a second run is allowed, bookings made by hand since are wiped with the rest
+    Booking.objects.create(booking_id="BY-HAND", answers={}, inspection_type="pdi")
     call_command("seed_test_data", confirm="staging-1", password=PW)
+    assert not Booking.objects.filter(booking_id="BY-HAND").exists()
 
 
 def test_a_local_settings_flag_never_wipes_a_production_database(settings, s3):  # noqa: F811
-    """F-213: the database says what server it is (written by setup_platform), and bookings
-    test data did not make stop the wipe on every kind of server."""
+    """F-213: the database says what server it is (written by setup_platform)."""
     from apps.core.models import Setting
 
     Setting.objects.create(key="server", value={"kind": "production", "name": "prod"})
     settings.SERVER_KIND, settings.SERVER_NAME = "local", "local"      # the wrong --settings
     with pytest.raises(CommandError, match="production"):
         call_command("seed_test_data", confirm="local", password=PW)
-    Setting.objects.filter(key="server").delete()
-    Booking.objects.create(booking_id="REAL-1", answers={}, inspection_type="pdi")
-    with pytest.raises(CommandError, match="real"):
-        call_command("seed_test_data", confirm="local", password=PW)    # local kind too
-    assert Booking.objects.filter(booking_id="REAL-1").exists()
 
 
 def test_e2e_reset_only_wipes_an_e2e_database(settings):
     settings.SETTINGS_MODULE = "vayu.settings.e2e"
     with pytest.raises(CommandError, match="e2e database"):
         call_command("e2e_reset")                    # the test database is no e2e one
+
+
+@pytest.mark.parametrize("clock", ["06:00", "13:10", "23:50"])
+def test_today_looks_like_a_real_day_whenever_it_is_seeded(settings, s3, clock):  # noqa: F811
+    """Owner, 2026-11-29: nothing in progress, nothing finished before it could have happened,
+    no expert in two places at once, one city per expert, what is left of today still to come."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+    from freezegun import freeze_time
+
+    from apps.bookings import timing
+    from apps.bookings.models import Inspection
+
+    settings.SERVER_KIND, settings.SERVER_NAME = "test", "staging-1"
+    with freeze_time(f"2026-11-28 {clock}:00+05:30", tick=True):
+        call_command("seed_test_data", confirm="staging-1", password=PW)
+        now, today = timezone.now(), timezone.localdate()
+        assert not Booking.objects.filter(stage="in_progress").exists()
+        assert not Booking.objects.filter(started_at__gt=now).exists()
+        assert not Inspection.objects.filter(submitted_at__gt=now).exists()
+        day: dict[str, list] = {}
+        for b in Booking.objects.filter(inspection_date=today, assigned_expert__isnull=False) \
+                .exclude(stage="cancelled").select_related("assigned_expert"):
+            when, expert = timing.slot(b), b.assigned_expert
+            assert when is not None and expert is not None
+            day.setdefault(expert.username, []).append((when, b.city))
+            if b.stage == "assigned":
+                assert when - now >= timedelta(minutes=55), (b.booking_id, clock)
+            else:
+                assert b.stage == "completed", (b.booking_id, b.stage)
+        for who, mine in day.items():
+            slots = sorted(when for when, _ in mine)
+            gaps = [later - sooner for sooner, later in zip(slots, slots[1:], strict=False)]
+            assert all(g >= timedelta(hours=2) for g in gaps), (who, clock, slots)
+            assert len({city for _, city in mine}) == 1, who
+        done_today = Booking.objects.filter(inspection_date=today, stage="completed").count()
+        to_come = Booking.objects.filter(inspection_date=today, stage__in=("assigned", "draft"))
+        assert (done_today, to_come.count()) == {"06:00": (0, 11), "13:10": (5, 11),
+                                                 "23:50": (9, 0)}[clock]
+        assert Booking.objects.filter(timing.quick_q(timing.config())).count() == 1   # "too quick"
+        assert Booking.objects.filter(late_minutes__gte=45).count() == 1   # and one late start
 
 
 def test_the_wipe_keeps_published_app_builds(settings, s3):  # noqa: F811
