@@ -354,7 +354,10 @@ export function Bookings() {
     many(v)
       .map((x) => find(x) ?? x)
       .join(", ");
+  const tab = VIEWS.find((v) => v.id === view);
   const applied = [
+    // the tab is a status filter too (Unassigned, Upcoming...): its × goes back to All
+    view !== "all" && tab && { key: "tab", label: tab.label, clear: () => pick("all") },
     f.search && { key: "search", label: `“${f.search}”`, clear: () => set({ search: "" }) },
     f.city && { key: "city", label: words(f.city, (x) => cities.data?.find((c) => c.key === x)?.label), clear: () => set({ city: "" }) },
     f.type && {
@@ -386,7 +389,7 @@ export function Bookings() {
       clear: () => set({ answers: [] }),
     },
   ].filter((a): a is { key: string; label: string; clear: () => void } => !!a && !!a.label);
-  const everything = useCount(viewQuery(view)); // the tab with no filters at all
+  const everything = useCount({}); // every booking, no tab, no filter: "Showing 3 of 37"
   const menu = (b: Booking) => {
     const allowed = allowedActions(b, can);
     return [
@@ -558,7 +561,13 @@ export function Bookings() {
               </button>
             </span>
           ))}
-          <button className="link" onClick={() => setF({ ...EMPTY, when: "any" })}>
+          <button
+            className="link"
+            onClick={() => {
+              setF({ ...EMPTY, when: "any" });
+              pick("all"); // the tab is a filter too
+            }}
+          >
             Clear all
           </button>
         </div>

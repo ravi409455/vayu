@@ -206,6 +206,20 @@ describe("typing in the Bookings filter (F-085)", () => {
     expect(screen.queryByRole("status", { name: "Filters on" })).toBeNull();
     await waitFor(() => expect(calls.at(-1)).not.toMatch(/type=|date_from/));
   });
+  it("a tab shows in the filters line as a chip; its × goes back to All", async () => {
+    serve({ "bookings.view": "all" });
+    const u = userEvent.setup();
+    show("/bookings?view=unassigned&all=1");
+    const line = await screen.findByRole("status", { name: "Filters on" });
+    expect(line).toHaveTextContent(/Unassigned/);
+    await u.click(screen.getByRole("button", { name: "Remove Unassigned" }));
+    expect(screen.getByRole("tab", { name: /^All/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("button", { name: "Remove Unassigned" })).toBeNull();
+    // Clear all clears the tab too
+    await u.click(screen.getByRole("tab", { name: /^Uploading/ }));
+    await u.click(screen.getByRole("button", { name: "Clear all" }));
+    expect(screen.getByRole("tab", { name: /^All/ })).toHaveAttribute("aria-selected", "true");
+  });
   it("an old Today link opens All with the Date on Today", async () => {
     serve({ "bookings.view": "all" });
     show("/bookings?view=today");
