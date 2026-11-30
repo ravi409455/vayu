@@ -44,7 +44,6 @@ def _same_origin(request) -> None:
     Origin on every cross-site POST; an app or a script sends none."""
     from urllib.parse import urlparse
 
-    from django.conf import settings
 
     origin = request.headers.get("Origin")
     if origin and urlparse(origin).netloc != request.get_host() and origin not in getattr(
@@ -221,8 +220,10 @@ class HeartbeatView(APIView):
         if isinstance(version, str) and version.strip():      # optional; kept for metrics (F-247)
             seen["app_version"] = version.strip()[:32]
         Device.objects.filter(pk=device_id).update(**seen)
+        from apps.notify.models import min_app_version
+
         return Response({"server_time": timezone.now(),
-                         "min_app_version": settings.MIN_APP_VERSION})
+                         "min_app_version": min_app_version()})
 
 
 class ChangePasswordView(APIView):

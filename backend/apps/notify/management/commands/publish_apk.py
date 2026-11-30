@@ -16,8 +16,10 @@ class Command(BaseCommand):
         parser.add_argument("--version-code", type=int, required=True)
         parser.add_argument("--version-name", required=True)
         parser.add_argument("--notes", default="", help="What's new, one change per line")
+        parser.add_argument("--required", action="store_true",
+                            help="older apps may finish started work but not start a new lead")
 
-    def handle(self, apk, version_code, version_name, notes, **_):
+    def handle(self, apk, version_code, version_name, notes, required=False, **_):
         if not os.path.isfile(apk) or not apk.endswith(".apk"):
             raise CommandError(f"Not an APK file: {apk}")
         latest = AppRelease.objects.order_by("-version_code").first()
@@ -31,9 +33,12 @@ class Command(BaseCommand):
         storage.upload_file(apk, key, "application/vnd.android.package-archive")
         AppRelease.objects.create(version_code=version_code, version_name=version_name,
                                   file_key=key, size=os.path.getsize(apk),
-                                  sha256=digest.hexdigest(), notes=notes.replace("\\n", "\n"))
+                                  sha256=digest.hexdigest(), notes=notes.replace("\\n", "\n"),
+                                  required=required)
         from apps.accounts import audit
 
         audit.record(None, "app.publish", "app_release", version_code,         # F-232
-                     f"Published Vayu {version_name} ({version_code})")
-        self.stdout.write(f"Published Vayu {version_name} ({version_code}).")
+                     f"Published Vayu {version_name} ({version_code})"
+                     + (", a required update" if required else ""))
+        self.stdout.write(f"Published Vayu {version_name} ({version_code})"
+                          + (": a required update." if required else "."))

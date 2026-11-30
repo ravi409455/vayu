@@ -3,7 +3,6 @@ import logging
 from datetime import timedelta
 from typing import NoReturn
 
-from django.conf import settings
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -198,9 +197,9 @@ def _before_too_old(at) -> bool:
     allowed app."""
     # ponytail: the first qualifying build's upload time is a lower bound for when the minimum
     # rose (that moment is not recorded); record it if work started in between gets refused
-    from apps.notify.models import AppRelease
+    from apps.notify.models import AppRelease, min_app_version
 
-    first = (AppRelease.objects.filter(version_code__gte=settings.MIN_APP_VERSION)
+    first = (AppRelease.objects.filter(version_code__gte=min_app_version())
              .order_by("created_at").values_list("created_at", flat=True).first())
     return first is not None and at < first
 
@@ -244,7 +243,9 @@ def _start(actor, b: Booking, client_uuid, client_started_at, inspection_type, a
         return b, existing
     # the phone's clock is trusted only back to when the booking existed: nobody started it before
     at = max(client_started_at or timezone.now(), b.created_at - CLOCK_ALLOWANCE)
-    too_old = app_version is not None and app_version < settings.MIN_APP_VERSION
+    from apps.notify.models import min_app_version
+
+    too_old = app_version is not None and app_version < min_app_version()
     if too_old and not _before_too_old(at):
         raise fail("APP_TOO_OLD", "Update the app to start new leads.", 426)
     if b.assigned_expert_id != actor.pk:

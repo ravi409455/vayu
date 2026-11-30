@@ -165,6 +165,42 @@ def test_below_the_minimum_app_version_cannot_start_but_can_submit(started, sett
     assert r.status_code == 200
 
 
+def test_a_build_published_as_required_stops_older_apps_from_starting_and_can_be_undone(
+        started, tmp_path):
+    """Owner, 2026-11-30: publishing with "Required update" is what raises the minimum; nobody
+    edits a server setting. `app_minimum 0` is the way back from a bad build."""
+    from unittest import mock
+
+    from django.core.management import CommandError, call_command
+
+    ienv, _, _ = started
+    apk = tmp_path / "app.apk"
+    apk.write_bytes(b"PK fake apk")
+
+    def start(n, version):
+        b = create(ienv.ops, booking_id=f"RQ{n}").json()
+        assign(ienv, b)
+        return ienv.expert.post(f"/api/v1/bookings/{b['id']}/start",
+                                {"client_uuid": str(uuid.uuid4()), "inspection_type": "pdi"},
+                                format="json", HTTP_X_APP_VERSION=str(version)).status_code
+
+    with mock.patch("apps.media.storage.upload_file"), \
+            mock.patch("apps.media.storage.presign_get", return_value="https://r2/x"):
+        call_command("publish_apk", str(apk), "--version-code", "108", "--version-name", "0.5.8")
+        assert start(1, 108) == 200                        # an ordinary update: nobody is held
+        call_command("publish_apk", str(apk), "--version-code", "109", "--version-name", "0.5.9",
+                     "--required")
+        latest = ienv.expert.get("/api/v1/app/latest").json()
+    assert (latest["version_code"], latest["min_version"]) == (109, 109)
+    assert start(2, 108) == 426 and start(3, 109) == 200
+    call_command("app_minimum", "0")                       # the required build was bad
+    assert start(4, 108) == 200
+    call_command("app_minimum", "108")                     # by hand, an older one
+    assert start(5, 107) == 426 and start(6, 108) == 200
+    with pytest.raises(CommandError):
+        call_command("app_minimum", "500")                 # never a build nobody can install
+
+
 # ---------------------------------------------------------------- submit
 
 def test_submit_marks_submitted_and_is_idempotent(started):
