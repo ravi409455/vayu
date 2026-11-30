@@ -64,6 +64,6 @@ suspend fun download(http: OkHttpClient, u: AppUpdate, file: File, progress: (Lo
         }
     } catch (e: IOException) {
         part.delete()
-        throw ApiError(ApiError.NETWORK, "No connection. Try again when you have signal.", 0)
+        throw ApiError.network()
     }
 }

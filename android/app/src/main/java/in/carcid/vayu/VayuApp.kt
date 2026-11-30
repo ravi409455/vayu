@@ -194,6 +194,10 @@ class VayuApp : Application() {
         // shots never confirmed before the app died, and other files no draft refers to
         Thread { runCatching { graph.sweep() } }.apply { priority = Thread.MIN_PRIORITY }.start()
         dropConnectionsOnNetworkChange()
+        getSystemService(android.net.ConnectivityManager::class.java)?.let { cm ->
+            ApiError.phoneOnline = { runCatching { cm.getNetworkCapabilities(cm.activeNetwork)
+                ?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true }.getOrDefault(false) }
+        }
     }
 
     /** Wi-Fi → 4G (or back): connections made on the old network are dead, but the app only finds

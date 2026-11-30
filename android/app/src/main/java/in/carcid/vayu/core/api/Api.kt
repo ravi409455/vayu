@@ -28,6 +28,13 @@ class ApiError(val code: String, override val message: String, val status: Int,
                val extra: JsonObject = JsonObject(emptyMap())) : Exception(message) {
     companion object {
         const val NETWORK = "NETWORK"
+        /** Set by the app: true when Android says the phone's Wi-Fi or data reaches the internet. */
+        @Volatile var phoneOnline: () -> Boolean = { false }
+        /** The server didn't answer. With working internet that is the server, not the signal. */
+        fun network() = ApiError(NETWORK, if (phoneOnline()) "Can't reach the Vayu server right now. Try again in a minute."
+            else "No connection. Check your signal and try again.", 0)
+        /** Start of a sentence about working from the saved copy: "No signal" or the server. */
+        fun offline() = if (phoneOnline()) "Can't reach the Vayu server" else "No signal"
         /** The sign-in could not be renewed (60 days, or ended elsewhere): sign in again; drafts stay. */
         const val SESSION_EXPIRED = "SESSION_EXPIRED"
     }
@@ -182,7 +189,7 @@ class Api(private val baseUrl: String, private val tokens: TokenStore,
                 etag
             }
         } catch (e: IOException) {
-            throw ApiError(ApiError.NETWORK, "No connection. Check your signal and try again.", 0)
+            throw ApiError.network()
         }
     }
 
@@ -196,7 +203,7 @@ class Api(private val baseUrl: String, private val tokens: TokenStore,
                 r.body!!.bytes()
             }
         } catch (e: IOException) {
-            throw ApiError(ApiError.NETWORK, "No connection.", 0)
+            throw ApiError.network()
         }
     }
 
@@ -214,7 +221,7 @@ class Api(private val baseUrl: String, private val tokens: TokenStore,
         try {
             http.newCall(Request.Builder().url(u).build()).execute().use { r -> capped(r, maxBytes) }
         } catch (e: IOException) {
-            throw ApiError(ApiError.NETWORK, "No connection. Check your signal and try again.", 0)
+            throw ApiError.network()
         }
     }
 
@@ -233,7 +240,7 @@ class Api(private val baseUrl: String, private val tokens: TokenStore,
             if (r.code == 401) { r.close(); if (renewed(sentWith)) r = get() }
             r.use { capped(it, maxBytes) }
         } catch (e: IOException) {
-            throw ApiError(ApiError.NETWORK, "No connection. Check your signal and try again.", 0)
+            throw ApiError.network()
         }
     }
 
@@ -325,7 +332,7 @@ class Api(private val baseUrl: String, private val tokens: TokenStore,
                 Res(r.code, (parsed as? JsonObject) ?: JsonObject(emptyMap()), parsed)
             }
         } catch (e: IOException) {
-            throw ApiError(ApiError.NETWORK, "No connection. Check your signal and try again.", 0)
+            throw ApiError.network()
         }
     }
 
