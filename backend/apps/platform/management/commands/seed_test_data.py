@@ -41,6 +41,7 @@ class Command(BaseCommand):
             testdata.ops_review(bl, [r for k, v in made.items() if k.startswith("completed")
                                      for r in v])
             extra = testdata.admin_bits(users["admin"])
+            bl.pics.wait()                       # nothing is saved unless every file arrived
         self.stdout.write("Bookings made:")
         for what, refs in made.items():
             self.stdout.write(f"  {what}: {', '.join(refs)}")

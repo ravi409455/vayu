@@ -202,3 +202,49 @@ def test_the_wipe_keeps_published_app_builds(settings, s3):  # noqa: F811
     assert keys == {"app/vayu-101.apk"}
     AppRelease.objects.create(version_code=102, version_name="0.5.7", file_key="app/vayu-102.apk",
                               size=3, sha256="1" * 64, notes="")    # the next publish still works
+
+
+def test_a_file_the_store_refuses_is_sent_again_and_a_lasting_failure_stops_the_seed(monkeypatch):
+    """Staging, 2026-11-30: one "ServiceUnavailable" after 17 minutes lost the whole seed."""
+    from apps.platform.setup import testdata
+
+    calls: list[str] = []
+
+    def put(key, data, ctype):
+        calls.append(key)
+        if len(calls) < 3:
+            raise RuntimeError("ServiceUnavailable")
+
+    monkeypatch.setattr(testdata.storage, "put", put)
+    monkeypatch.setattr(testdata.clock, "sleep", lambda s: None)
+    testdata._send("k", b"x", "image/jpeg")
+    assert calls == ["k"] * 3                                    # two refusals, then it went
+    monkeypatch.setattr(testdata.storage, "put", lambda *a: 1 / 0)
+    pics = testdata.Pictures()
+    pics.sent.append(pics.pool.submit(testdata._send, "k", b"x", "image/jpeg"))
+    with pytest.raises(ZeroDivisionError):
+        pics.wait()
+
+
+def test_the_wipe_deletes_again_what_the_store_refused(settings, s3, monkeypatch):  # noqa: F811
+    from apps.media import storage
+    from apps.platform.setup import testdata
+
+    c = storage.client()
+    for n in range(3):
+        c.put_object(Bucket=settings.S3_BUCKET, Key=f"bookings/{n}", Body=b"x")
+    real, calls = c.delete_objects, []
+
+    def refuse_twice(**kw):
+        calls.append(kw)
+        if len(calls) == 1:
+            raise RuntimeError("ServiceUnavailable")
+        if len(calls) == 2:                           # the call went, the files did not
+            return {"Errors": [{"Key": "bookings/0", "Code": "InternalError"}]}
+        return real(**kw)
+
+    monkeypatch.setattr(c, "delete_objects", refuse_twice)
+    monkeypatch.setattr(testdata.clock, "sleep", lambda s: None)
+    testdata.wipe()
+    assert len(calls) == 3
+    assert c.list_objects_v2(Bucket=settings.S3_BUCKET).get("KeyCount") == 0
