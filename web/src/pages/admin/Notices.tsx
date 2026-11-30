@@ -59,12 +59,13 @@ const LONG = 240;
 
 /** A local date-time-input value ("2026-12-01T08:00"). */
 const local = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-/** The end of a 1 / 3 / 7-day notice: 9 pm on its last day (11:59 pm when it starts after 9 pm). */
+/** The end of a 1 / 3 / 7-day notice: 9 pm on its last day (a day later when that is under 3 hours away). */
 export function untilFor(from: string, days: number): string {
   const u = new Date(from);
   u.setDate(u.getDate() + days - 1);
   u.setHours(21, 0, 0, 0);
-  if (u <= new Date(from)) u.setHours(23, 59, 0, 0);
+  // written late in the evening: "Today" would be over in minutes, so it runs to 9 pm the next day
+  if (u.getTime() - new Date(from).getTime() < 3 * 36e5) u.setDate(u.getDate() + 1);
   return local(u);
 }
 const stamp = (v: string) => new Date(v).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
@@ -76,7 +77,8 @@ export function spanText(from: string, until: string): string | null {
   if (!(h > 0)) return null;
   const day = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5;
   const days = day(b) - day(a) + 1;
-  const length = days > 1 ? `${days} days` : h >= 1 ? `${Math.round(h)} hours` : `${Math.round(h * 60)} minutes`;
+  const n = (k: number, word: string) => `${k} ${word}${k === 1 ? "" : "s"}`;
+  const length = days > 1 ? n(days, "day") : h >= 1 ? n(Math.round(h), "hour") : n(Math.round(h * 60), "minute");
   return `Shows ${stamp(from)} to ${stamp(until)} (${length}), then goes away by itself.`;
 }
 
