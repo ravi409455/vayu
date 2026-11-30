@@ -3,7 +3,8 @@ name: publish app
 #   staging     builds "Vayu Staging" (blue icon, talks to staging) and publishes it on staging
 #   production  builds "Vayu" and publishes it on production, after the owner's Approve
 # Engineers then get it from that server's /welcome/engineers page (Download), and phones that
-# already have the app are offered the update by the app itself.
+# already have the app are offered the update by the app itself. "Required update": an older app
+# may finish the work it started but not start a new lead (undo: manage.py app_minimum 0).
 #
 # How: build from main, signed with the release key → check the APK carries that key's
 # certificate and the right package → save it as a GitHub release (app-<target>-<code>) → the
@@ -32,6 +33,11 @@ on:
         description: What's new (optional, one line; shown in the update offer)
         type: string
         required: false
+      required:
+        description: Required update = older apps can finish started work but not start a new lead
+        type: choice
+        options: ["usual (staging: required, production: not)", "required", "not required"]
+        default: "usual (staging: required, production: not)"
 permissions:
   contents: write    # the build is kept as a GitHub release; the server downloads it from there
 concurrency: {group: publish-app, cancel-in-progress: false}
@@ -47,6 +53,7 @@ jobs:
       TARGET: ${{ inputs.target }}
       VERSION: ${{ inputs.version }}
       NOTES: ${{ inputs.notes }}
+      REQUIRED: ${{ inputs.required }}
       RUN_NUMBER: ${{ github.run_number }}
       SSH_HOST: ${{ secrets.SSH_HOST }}
       # the release key's certificate (SHA-256; public, not a secret): an APK signed with any other
@@ -64,6 +71,10 @@ jobs:
           code=$((100 + RUN_NUMBER))
           echo "CODE=$code" >> "$GITHUB_ENV"
           echo "TAG=app-$TARGET-$code" >> "$GITHUB_ENV"
+          case "$REQUIRED:$TARGET" in
+            required:*|usual*:staging) echo "REQUIRED_ARG=required" >> "$GITHUB_ENV" ;;
+            *)                         echo "REQUIRED_ARG=" >> "$GITHUB_ENV" ;;
+          esac
           case "$TARGET" in
             staging)    { echo "GRADLE_TASK=assembleStaging"; echo "PACKAGE=in.carcid.vayu.staging"; } >> "$GITHUB_ENV" ;;
             production) { echo "GRADLE_TASK=assembleRelease"; echo "PACKAGE=in.carcid.vayu"; } >> "$GITHUB_ENV" ;;
@@ -123,5 +134,5 @@ jobs:
           printf '%s\n' "$SSH_KEY" > ~/.ssh/key && chmod 600 ~/.ssh/key
           printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts   # the server's own key: no man in the middle
           ssh -i ~/.ssh/key -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ServerAliveInterval=30 \
-            "deploy@$SSH_HOST" "publish-apk $TAG $VERSION"
-          echo "### ✓ Vayu $VERSION ($CODE) is published on $TARGET: its /welcome/engineers page gives it out" >> "$GITHUB_STEP_SUMMARY"
+            "deploy@$SSH_HOST" "publish-apk $TAG $VERSION $REQUIRED_ARG"
+          echo "### ✓ Vayu $VERSION ($CODE) is published on $TARGET${REQUIRED_ARG:+ as a required update}: its /welcome/engineers page gives it out" >> "$GITHUB_STEP_SUMMARY"

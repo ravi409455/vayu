@@ -34,4 +34,17 @@ class AppRelease(models.Model):
     size = models.PositiveBigIntegerField()
     sha256 = models.CharField(max_length=64)
     notes = models.TextField(blank=True)               # one change per line
+    # a required update: an older app may finish what it started but not start a new lead
+    # (database default too: the server release before this column can still add a build)
+    required = models.BooleanField(default=False, db_default=False)
     created_at = models.DateTimeField(default=timezone.now)
+
+
+def min_app_version() -> int:
+    """The oldest build that may start new leads: the newest build published as a required
+    update, or the server's own floor (MIN_APP_VERSION) when that is higher."""
+    from django.conf import settings
+
+    newest = (AppRelease.objects.filter(required=True).order_by("-version_code")
+              .values_list("version_code", flat=True).first())
+    return max(settings.MIN_APP_VERSION, newest or 0)

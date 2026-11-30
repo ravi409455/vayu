@@ -132,7 +132,10 @@ C cp vayu.apk api:/tmp/vayu.apk
 C exec api python manage.py publish_apk /tmp/vayu.apk --version-code 3 --version-name 0.3.0 --notes "..."
 rm vayu.apk
 ```
-Raise `MIN_APP_VERSION` only after the build that meets it is published.
+**Required update** (older apps finish started work but cannot start a new lead): tick it in the
+"publish app" workflow, or by hand `C exec api python manage.py app_minimum <version code>`
+(`0` = no build required, the way back from a bad one). `MIN_APP_VERSION` in the settings is only
+a floor under that; leave it at 0.
 
 **Welcome pages** (public, no sign-in; part of the web image, so every deploy ships them):
 - `https://<address>/welcome/engineers`: for experts, with the **Download the app** button.

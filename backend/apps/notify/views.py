@@ -11,7 +11,7 @@ from apps.accounts.models import Device
 from apps.core.errors import CodedError
 from apps.platform.schema import obj
 
-from .models import Notification
+from .models import Notification, min_app_version
 
 LIMIT = 50
 
@@ -91,18 +91,16 @@ class AppLatestView(APIView):
     allow_password_change_pending = True
 
     def get(self, request):
-        from django.conf import settings
-
         from apps.media import storage
 
         r = _latest()
         if r is None:
-            return Response({"version_code": None, "min_version": settings.MIN_APP_VERSION})
+            return Response({"version_code": None, "min_version": min_app_version()})
         return Response({"version_code": r.version_code, "version_name": r.version_name,
                          "size": r.size, "sha256": r.sha256,
                          "notes": [x for x in r.notes.splitlines() if x.strip()],
                          "url": storage.presign_get(r.file_key, f"vayu-{r.version_name}.apk"),
-                         "min_version": settings.MIN_APP_VERSION})
+                         "min_version": min_app_version()})
 
 
 class AppDownloadView(APIView):

@@ -10,12 +10,13 @@
 # If health fails, the previous commit's images go back (safe: every migration must also work
 # with the previous release, docs/plan-deploy.md §1a). The database is never rolled back here.
 
-# The same key may also publish an app build: "publish-apk <tag> <version>" (the "publish app"
-# workflow; infra/publish-apk.sh downloads that release of this repository itself).
+# The same key may also publish an app build: "publish-apk <tag> <version> [required]" (the
+# "publish app" workflow; infra/publish-apk.sh downloads that release of this repository itself).
 if [[ "${SSH_ORIGINAL_COMMAND:-}" == "publish-apk "* ]]; then
-  read -r _ tag version extra <<<"$SSH_ORIGINAL_COMMAND"
-  [[ -z "${extra:-}" ]] || { echo "usage: publish-apk <tag> <version>" >&2; exit 1; }
-  exec bash "$(cd "$(dirname "$0")" && pwd)/publish-apk.sh" "$tag" "$version"
+  read -r _ tag version required extra <<<"$SSH_ORIGINAL_COMMAND"
+  [[ -z "${extra:-}" && "${required:-}" =~ ^(required)?$ ]] \
+    || { echo "usage: publish-apk <tag> <version> [required]" >&2; exit 1; }
+  exec bash "$(cd "$(dirname "$0")" && pwd)/publish-apk.sh" "$tag" "$version" ${required:+required}
 fi
 
 # git checkout below rewrites this file while bash is still reading it: run from a copy.
