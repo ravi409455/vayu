@@ -2221,10 +2221,36 @@ a.btn:hover {
   border-style: dashed;
   color: var(--ink-2);
 }
-.filters select.set {
-  border-style: solid;
-  color: var(--ink);
+/* a filter that is on: filled blue (the theme's info colours, light and dark), easy to spot */
+.filters select.set,
+.filters input.set,
+.filters .filter-chip {
+  border: 1px solid var(--info-line);
+  background-color: var(--info-tint);
+  color: var(--info);
   font-weight: 500;
+}
+.filters-on {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: -4px 0 12px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--info-tint);
+  color: var(--info);
+  font-size: 13px;
+}
+.filters-on .filter-chip {
+  background: var(--panel);
+  border-color: var(--info-line);
+  color: var(--ink);
+}
+.filters-on .link {
+  margin-left: auto;
+  color: var(--info);
+  text-decoration: underline;
 }
 .answer-pick {
   position: relative;

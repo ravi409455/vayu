@@ -1,4 +1,4 @@
-import { LayoutGrid, List, Plus, X } from "lucide-react";
+import { Filter, LayoutGrid, List, Plus, X } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -10,7 +10,7 @@ import { useAuth } from "../../auth";
 import { allowedActions } from "../../lib/actions";
 import { DATES, dateRange, useCount, viewQuery, type View, type When } from "../../lib/bookingViews";
 import { useDebounced } from "../../lib/useDebounced";
-import { fmtSlot } from "../../lib/format";
+import { fmtDay, fmtSlot } from "../../lib/format";
 import { loadJSON, saveJSON } from "../../lib/store";
 import { fmtMinutes } from "../../lib/timing";
 import { ExpertCell } from "../../ui/ExpertCell";
@@ -272,6 +272,36 @@ export function Bookings() {
   // the server's page size: a full page has more after it; the last page follows full ones (F-036)
   const size = !q.data ? 0 : q.data.next || page === 1 ? rows.length : Math.round((q.data.count - rows.length) / (page - 1));
   const filtered = Object.keys(own).some((k) => k !== "search" && !(when === "today" && k.startsWith("date_")));
+  // every filter that hides bookings, said in words, each with its own ×: easy to see what is on
+  const said = f.value === NOT_FILLED ? "Not filled" : picked?.options.find((o) => o.value === f.value)?.label;
+  const applied = [
+    f.search && { key: "search", label: `“${f.search}”`, clear: () => set({ search: "" }) },
+    f.city && { key: "city", label: cities.data?.find((c) => c.key === f.city)?.label ?? f.city, clear: () => set({ city: "" }) },
+    f.type && {
+      key: "type",
+      label: types.find((t) => t.key === f.type)?.label ?? f.type,
+      clear: () => set({ type: "", answer: "", value: "" }),
+    },
+    f.expert && {
+      key: "expert",
+      label: (() => {
+        const u = experts.data?.find((x) => String(x.id) === f.expert);
+        return u ? u.name || u.username : "Expert";
+      })(),
+      clear: () => set({ expert: "" }),
+    },
+    !fixedStage && f.stage && { key: "stage", label: STAGE_LABEL[f.stage] ?? f.stage, clear: () => set({ stage: "" }) },
+    when !== "any" && {
+      key: "date",
+      label:
+        when === "custom"
+          ? [date_from && `from ${fmtDay(date_from)}`, date_to && `to ${fmtDay(date_to)}`].filter(Boolean).join(" ") || "Custom range"
+          : DATES.find(([k]) => k === when)![1],
+      clear: () => set({ when: "any", date_from: "", date_to: "" }),
+    },
+    picked && said && { key: "answer", label: `${picked.label} is ${said}`, clear: () => set({ answer: "", value: "" }) },
+  ].filter((a): a is { key: string; label: string; clear: () => void } => !!a && !!a.label);
+  const everything = useCount(viewQuery(view)); // the tab with no filters at all
   const menu = (b: Booking) => {
     const allowed = allowedActions(b, can);
     return [
@@ -330,7 +360,7 @@ export function Bookings() {
       <div className="filters">
         <input
           aria-label="Filter bookings"
-          className="filter-search"
+          className={`filter-search${f.search ? " set" : ""}`}
           placeholder="Filter: booking ID, customer, phone, chassis"
           value={f.search}
           onChange={(e) => {
@@ -340,7 +370,7 @@ export function Bookings() {
           }}
         />
         <select aria-label="City" className={f.city ? "set" : ""} value={f.city} onChange={(e) => set({ city: e.target.value })}>
-          <option value="">City</option>
+          <option value="">All cities</option>
           {(cities.data ?? []).map((c) => (
             <option key={c.key} value={c.key}>
               {c.label}
@@ -353,7 +383,7 @@ export function Bookings() {
           value={f.type}
           onChange={(e) => set({ type: e.target.value, answer: "", value: "" })}
         >
-          <option value="">Type</option>
+          <option value="">All types</option>
           {types.map((c) => (
             <option key={c.key} value={c.key}>
               {c.label}
@@ -361,7 +391,7 @@ export function Bookings() {
           ))}
         </select>
         <select aria-label="Expert" className={f.expert ? "set" : ""} value={f.expert} onChange={(e) => set({ expert: e.target.value })}>
-          <option value="">Expert</option>
+          <option value="">All experts</option>
           {(experts.data ?? []).map((u) => (
             <option key={u.id} value={u.id}>
               {u.name || u.username}
@@ -369,7 +399,7 @@ export function Bookings() {
           ))}
         </select>
         <select aria-label="Stage" className={stageShown ? "set" : ""} value={stageShown} onChange={(e) => setStage(e.target.value)}>
-          <option value="">Stage</option>
+          <option value="">All stages</option>
           {Object.entries(STAGE_LABEL).map(([k, l]) => (
             <option key={k} value={k}>
               {l}
@@ -397,12 +427,27 @@ export function Bookings() {
           </label>
         )}
         {can("submissions.view") && <AnswerPicker f={f} fields={answerFields.data} picked={picked} onChange={(p) => set(p)} />}
-        {filtered && (
-          <button className="link" onClick={() => setF({ ...EMPTY, search: f.search })}>
-            Clear filters
-          </button>
-        )}
       </div>
+      {applied.length > 0 && (
+        <div className="filters-on" role="status" aria-label="Filters on">
+          <Filter size={14} aria-hidden />
+          <span>
+            Showing {q.data?.count ?? "…"}
+            {everything !== undefined && ` of ${everything}`} bookings:
+          </span>
+          {applied.map((a) => (
+            <span key={a.key} className="filter-chip">
+              {a.label}
+              <button className="icon-only" aria-label={`Remove ${a.label}`} onClick={a.clear}>
+                <X size={13} aria-hidden />
+              </button>
+            </span>
+          ))}
+          <button className="link" onClick={() => setF({ ...EMPTY, when: "any" })}>
+            Clear all
+          </button>
+        </div>
+      )}
       {layout === "list" ? (
         <div className="table-card">
           <table className="rows">

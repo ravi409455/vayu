@@ -122,6 +122,21 @@ describe("typing in the Bookings filter (F-085)", () => {
     await waitFor(() => expect(calls.at(-1)).toMatch(/upcoming=1/));
     expect(calls.filter((c) => c.includes("upcoming=1")).at(-1)).not.toMatch(/date_from/);
   });
+  it("says what is filtered, with a × on each filter and Clear all", async () => {
+    const calls = serve({ "bookings.view": "all" });
+    const u = userEvent.setup();
+    show("/bookings");
+    const line = await screen.findByRole("status", { name: "Filters on" });
+    expect(line).toHaveTextContent(/Showing .* bookings:/);
+    expect(screen.getByRole("button", { name: "Remove Today" })).toBeInTheDocument();
+    await u.selectOptions(await screen.findByLabelText("Type"), "pdi");
+    expect(screen.getByRole("button", { name: "Remove PDI" })).toBeInTheDocument();
+    await u.click(screen.getByRole("button", { name: "Remove Today" }));
+    expect(screen.getByLabelText("Date")).toHaveValue("any");
+    await u.click(screen.getByRole("button", { name: "Clear all" }));
+    expect(screen.queryByRole("status", { name: "Filters on" })).toBeNull();
+    await waitFor(() => expect(calls.at(-1)).not.toMatch(/type=|date_from/));
+  });
   it("an old Today link opens All with the Date on Today", async () => {
     serve({ "bookings.view": "all" });
     show("/bookings?view=today");
