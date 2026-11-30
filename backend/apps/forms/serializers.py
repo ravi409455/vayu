@@ -171,9 +171,7 @@ class FieldSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         inst = self.instance
-        if inst is not None and library.locked(inst) and any(
-                k in attrs and attrs[k] != getattr(inst, k)
-                for k in ("label", "helper_text", "config", "type")):
+        if inst is not None and library.locked(inst) and library.content_changed(inst, attrs):
             raise CodedError("LINKED_LOCKED", "This field's content comes from the library; "
                              "unlink it or edit the library item.", 409)
         if inst is not None and inst.is_system and (any(

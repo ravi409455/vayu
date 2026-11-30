@@ -4371,5 +4371,220 @@
    "derived": {},
    "defects": []
   }
+ },
+ {
+  "name": "photo of a hidden check is hidden and not required",
+  "spec": {
+   "form": "inspection",
+   "containers": [
+    {
+     "id": "p1",
+     "kind": "page"
+    },
+    {
+     "id": "s1",
+     "kind": "section",
+     "parent": "p1"
+    }
+   ],
+   "fields": [
+    {
+     "key": "has",
+     "type": "yes_no",
+     "section": "s1"
+    },
+    {
+     "key": "tyre",
+     "type": "single_choice",
+     "section": "s1",
+     "show_if": {
+      "==": [
+       {
+        "var": "inspection.has"
+       },
+       true
+      ]
+     },
+     "options": [
+      {
+       "key": "ok",
+       "label": "Ok"
+      },
+      {
+       "key": "bad",
+       "label": "Bad",
+       "is_defect": true
+      }
+     ]
+    },
+    {
+     "key": "tyre_photo",
+     "type": "photo",
+     "section": "s1",
+     "required": true,
+     "photo_of": "tyre"
+    }
+   ],
+   "checks": []
+  },
+  "answers": {
+   "booking": {},
+   "start": {},
+   "end": {},
+   "inspection": {
+    "has": false
+   }
+  },
+  "today": "2026-10-14",
+  "overrides": {},
+  "expected": {
+   "derived": {},
+   "defects": [],
+   "errors": {},
+   "visible": {
+    "has": true,
+    "tyre": false,
+    "tyre_photo": false
+   },
+   "required": {
+    "has": false,
+    "tyre": false,
+    "tyre_photo": false
+   }
+  }
+ },
+ {
+  "name": "photo of a shown check is asked",
+  "spec": {
+   "form": "inspection",
+   "containers": [
+    {
+     "id": "p1",
+     "kind": "page"
+    },
+    {
+     "id": "s1",
+     "kind": "section",
+     "parent": "p1"
+    }
+   ],
+   "fields": [
+    {
+     "key": "has",
+     "type": "yes_no",
+     "section": "s1"
+    },
+    {
+     "key": "tyre",
+     "type": "single_choice",
+     "section": "s1",
+     "show_if": {
+      "==": [
+       {
+        "var": "inspection.has"
+       },
+       true
+      ]
+     },
+     "options": [
+      {
+       "key": "ok",
+       "label": "Ok"
+      },
+      {
+       "key": "bad",
+       "label": "Bad",
+       "is_defect": true
+      }
+     ]
+    },
+    {
+     "key": "tyre_photo",
+     "type": "photo",
+     "section": "s1",
+     "required": true,
+     "photo_of": "tyre"
+    }
+   ],
+   "checks": []
+  },
+  "answers": {
+   "booking": {},
+   "start": {},
+   "end": {},
+   "inspection": {
+    "has": true,
+    "tyre": "bad"
+   }
+  },
+  "today": "2026-10-14",
+  "overrides": {},
+  "expected": {
+   "derived": {},
+   "defects": [
+    "inspection.tyre"
+   ],
+   "errors": {
+    "tyre_photo": "required"
+   },
+   "visible": {
+    "has": true,
+    "tyre": true,
+    "tyre_photo": true
+   },
+   "required": {
+    "has": false,
+    "tyre": false,
+    "tyre_photo": true
+   }
+  }
+ },
+ {
+  "name": "photo of a check that is not in the form is asked",
+  "spec": {
+   "form": "inspection",
+   "containers": [
+    {
+     "id": "p1",
+     "kind": "page"
+    },
+    {
+     "id": "s1",
+     "kind": "section",
+     "parent": "p1"
+    }
+   ],
+   "fields": [
+    {
+     "key": "tyre_photo",
+     "type": "photo",
+     "section": "s1",
+     "required": true,
+     "photo_of": "gone"
+    }
+   ],
+   "checks": []
+  },
+  "answers": {
+   "booking": {},
+   "start": {},
+   "end": {},
+   "inspection": {}
+  },
+  "today": "2026-10-14",
+  "overrides": {},
+  "expected": {
+   "derived": {},
+   "defects": [],
+   "errors": {
+    "tyre_photo": "required"
+   },
+   "visible": {
+    "tyre_photo": true
+   },
+   "required": {
+    "tyre_photo": true
+   }
+  }
  }
 ]

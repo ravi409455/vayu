@@ -91,7 +91,19 @@ export function newFieldDef(key: string, label: string, type: string): FieldDef 
 }
 
 export const addFieldTo = (d: SectionDef, f: FieldDef): SectionDef => ({ ...d, fields: [...d.fields, f] });
-export const removeFieldFrom = (d: SectionDef, key: string): SectionDef => ({ ...d, fields: d.fields.filter((f) => f.key !== key) });
+/** The photos that show this check (their "Photo of"). */
+export const photosOf = (d: SectionDef, key: string): FieldDef[] => d.fields.filter((f) => f.config?.photo_of === key);
+/** Without that field; a photo that showed it stays, as a plain photo. */
+export const removeFieldFrom = (d: SectionDef, key: string): SectionDef => ({
+  ...d,
+  fields: d.fields
+    .filter((f) => f.key !== key)
+    .map((f) => {
+      if (f.config?.photo_of !== key) return f;
+      const { photo_of: _gone, ...config } = f.config;
+      return { ...f, config };
+    }),
+});
 export function moveField(d: SectionDef, key: string, by: -1 | 1): SectionDef {
   const i = d.fields.findIndex((f) => f.key === key);
   const j = i + by;

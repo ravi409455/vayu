@@ -15,7 +15,8 @@ object FormRules {
 
     data class Field(val key: String, val type: String, val section: String, val visible: Boolean = true,
                      val showIf: Any? = null, val required: Boolean = false, val requiredIf: Any? = null,
-                     val options: List<Option> = emptyList(), val rule: Any? = null)
+                     val options: List<Option> = emptyList(), val rule: Any? = null,
+                     val photoOf: String? = null)      // a photo of this check: shown only while the check is
 
     data class Check(val rule: Any?, val message: String, val fields: List<String>)
 
@@ -74,7 +75,8 @@ object FormRules {
             val data = buildData(visible)
             val memo = mutableMapOf<String, Boolean>()
             val next = spec.fields.associate {
-                it.key to (it.visible && containerVisible(it.section, data, memo) && JsonLogic.truthy(it.showIf, data))
+                it.key to (it.visible && containerVisible(it.section, data, memo) && JsonLogic.truthy(it.showIf, data)
+                    && (it.photoOf == null || visible[it.photoOf] != false))
             }
             if (spec.fields.all { next[it.key] == visible[it.key] }) settled = true else visible = next
         }

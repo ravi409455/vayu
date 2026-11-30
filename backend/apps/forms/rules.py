@@ -72,6 +72,7 @@ class FieldSpec:
     required_if: Any = None
     options: list = field(default_factory=list)
     rule: Any = None
+    photo_of: str | None = None       # a photo of this check: shown only while the check is
 
 
 @dataclass
@@ -143,7 +144,8 @@ def evaluate_form(spec: FormSpec, answers: dict, today: str,
         data = build_data(visible)
         memo: dict[str, bool] = {}
         new = {f.key: f.visible and container_visible(f.section, data, memo)
-               and truthy(f.show_if, data) for f in spec.fields}
+               and truthy(f.show_if, data) and visible.get(f.photo_of or "", True)
+               for f in spec.fields}
         if new == visible:
             break
         visible = new
@@ -187,7 +189,8 @@ def spec_from_version(version) -> FormSpec:
                    for s in Section.objects.filter(version=version)]
     fields = [FieldSpec(key=f.key, type=f.type, section=f"s{f.section_id}", visible=f.visible,
                         show_if=f.show_if, required=f.required, required_if=f.required_if,
-                        options=f.config.get("options", []), rule=f.config.get("rule"))
+                        options=f.config.get("options", []), rule=f.config.get("rule"),
+                        photo_of=f.config.get("photo_of") if f.type == "photo" else None)
               for f in Field.objects.filter(version=version)]
     checks = [CheckSpec(rule=c.rule, message=c.message, fields=c.fields, id=c.id)
               for c in VersionCheck.objects.filter(version=version)]

@@ -33,6 +33,7 @@ export function FieldEditor({
   outside,
   siblings,
   checks,
+  ownLink,
 }: {
   field: FormField;
   choices: FieldChoice[];
@@ -40,6 +41,8 @@ export function FieldEditor({
   categories: string[];
   /** the other fields of this field's section (a photo can show one of them) */
   siblings?: { key: string; label: string; type: string }[];
+  /** a read-only library photo may still say here which check of this form it shows */
+  ownLink?: boolean;
   onSave: (d: FieldDraft, validations?: ValidationDraft[]) => void;
   onDelete?: () => void;
   readOnly: boolean;
@@ -55,7 +58,7 @@ export function FieldEditor({
   const { fail } = useToast();
   const savedVals = (checks ?? []).map(({ id, rule, message, fields }) => ({ id, rule, message, fields }));
   const [vals, setVals] = useState<ValidationDraft[]>(savedVals);
-  useEffect(() => setD(field), [field]);
+  useEffect(() => setD(field), [JSON.stringify(field)]); // eslint-disable-line react-hooks/exhaustive-deps -- by value: a parent that builds the field anew each render (the library editor) must not wipe what is being typed
   useEffect(() => setVals(savedVals), [JSON.stringify(savedVals)]); // eslint-disable-line react-hooks/exhaustive-deps -- compares the checks by value; the list is a new array each render
   const set = (p: Partial<FieldDraft>) => setD({ ...d, ...p });
   const cfg = d.config as Record<string, unknown>;
@@ -67,6 +70,24 @@ export function FieldEditor({
   const locked = field.locked || field.is_system;
   const Icon = iconFor(field.type);
   const media = field.type === "photo" || field.type === "video";
+
+  const photoOf = siblings && (
+    <Field
+      label="Photo of"
+      tip="The check this photo shows. The report can caption it with that check and its answer, and counts it as an issue photo when the answer is a problem. The photo is asked only while that check is."
+    >
+      <select aria-label="Photo of" value={String(cfg.photo_of ?? "")} onChange={(e) => setCfg({ photo_of: e.target.value || undefined })}>
+        <option value="">No particular check</option>
+        {siblings
+          .filter((x) => !NO_TEXT_TYPES.includes(x.type))
+          .map((x) => (
+            <option key={x.key} value={x.key}>
+              {x.label || x.key}
+            </option>
+          ))}
+      </select>
+    </Field>
+  );
 
   return (
     <div>
@@ -330,27 +351,7 @@ export function FieldEditor({
                   onChange={(e) => setCfg({ issue_photo: e.target.checked || undefined })}
                   tip="Counts as a photo of a problem whenever it is taken. The report can show only these."
                 />
-                {siblings && (
-                  <Field
-                    label="Photo of"
-                    tip="The check this photo shows. The report can caption it with that check and its answer, and counts it as an issue photo when the answer is a problem."
-                  >
-                    <select
-                      aria-label="Photo of"
-                      value={String(cfg.photo_of ?? "")}
-                      onChange={(e) => setCfg({ photo_of: e.target.value || undefined })}
-                    >
-                      <option value="">No particular check</option>
-                      {siblings
-                        .filter((x) => !NO_TEXT_TYPES.includes(x.type))
-                        .map((x) => (
-                          <option key={x.key} value={x.key}>
-                            {x.label || x.key}
-                          </option>
-                        ))}
-                    </select>
-                  </Field>
-                )}
+                {photoOf}
               </>
             )}
             {!locked && field.type === "rating" && (
@@ -459,6 +460,16 @@ export function FieldEditor({
           <AccessEditor value={d.access} onChange={(a) => set({ access: a })} kind={kind} ftype={field.type} parents={parents} />
         )}
       </fieldset>
+      {/* a photo kept alone in the library: everything is the library's, except the check it shows,
+          which lives in this form */}
+      {ownLink && field.type === "photo" && field.library && photoOf && (
+        <div style={{ marginTop: 12 }}>
+          {photoOf}
+          <button className="primary" disabled={!dirty} onClick={() => onSave(d)}>
+            Save
+          </button>
+        </div>
+      )}
       {outside}
       {!readOnly && (
         <div className="insp-foot">

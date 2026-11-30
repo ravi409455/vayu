@@ -52,7 +52,7 @@ class SharedVectorsTest {
                 ((f["options"] as List<Map<String, Any?>>?) ?: emptyList()).map {
                     FormRules.Option(it["key"] as String, it["is_defect"] as Boolean? ?: false)
                 },
-                f["rule"])
+                f["rule"], f["photo_of"] as String?)
         }
         val checks = ((m["checks"] as List<Map<String, Any?>>?) ?: emptyList()).map {
             FormRules.Check(it["rule"], it["message"] as String, it["fields"] as List<String>)

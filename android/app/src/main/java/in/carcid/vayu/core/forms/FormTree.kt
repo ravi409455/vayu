@@ -61,7 +61,8 @@ data class FormTree(val id: Int, val pages: List<Page>, val checks: List<FormRul
         },
         pages.flatMap { p -> p.sections.flatMap { s -> s.fields.map { f ->
             FormRules.Field(f.key, f.type, "s${s.id}", f.visible, f.showIf, f.required, f.requiredIf,
-                f.options.map { FormRules.Option(it.key, it.isDefect) }, if (f.type == "derived") f.config["rule"] else null)
+                f.options.map { FormRules.Option(it.key, it.isDefect) }, if (f.type == "derived") f.config["rule"] else null,
+                if (f.type == "photo") f.config["photo_of"] as? String else null)
         } } },
         checks)
 

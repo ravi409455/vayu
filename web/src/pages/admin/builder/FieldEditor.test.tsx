@@ -137,6 +137,35 @@ describe("report support in the field editor", () => {
     await u.click(screen.getByRole("button", { name: "Save field" }));
     expect(onSave.mock.calls[0]![0].config).toEqual({ max_count: 3, issue_photo: true, photo_of: "door" });
   });
+  it("a photo kept alone in the library is read-only, except for the check it shows", async () => {
+    const onSave = vi.fn();
+    const siblings = [{ key: "wiring", label: "Wiring", type: "yes_no" }];
+    const photo = { ...base, key: "wiring_image", label: "Wiring Image", type: "photo", config: { max_count: 1 }, locked: true };
+    const tied = { ...photo, library: { item: 1, revision: 1, update_available: false } };
+    const editor = (f: object, ownLink: boolean) => (
+      <FieldEditor
+        field={f as never}
+        choices={[]}
+        lists={[]}
+        categories={[]}
+        onSave={onSave}
+        readOnly
+        siblings={siblings}
+        ownLink={ownLink}
+      />
+    );
+    const u = userEvent.setup();
+    const { unmount } = render(editor(tied, true));
+    expect(screen.queryByRole("checkbox", { name: /Issue photo/ })).toBeNull(); // the library's to say
+    expect(screen.getByLabelText("Label")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled(); // nothing changed yet
+    await u.selectOptions(screen.getByLabelText("Photo of"), "wiring");
+    await u.click(screen.getByRole("button", { name: "Save" }));
+    expect(onSave.mock.calls[0]![0].config).toEqual({ max_count: 1, photo_of: "wiring" });
+    unmount();
+    render(editor(photo, true)); // a photo of a library section: the library says it
+    expect(screen.queryByLabelText("Photo of")).toBeNull();
+  });
   it("a new photo shows the nearest check above it", async () => {
     const { photoOfDefault } = await import("../../../lib/fieldTypes");
     expect(

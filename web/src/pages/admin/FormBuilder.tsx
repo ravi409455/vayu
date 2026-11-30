@@ -303,6 +303,7 @@ export function FormBuilder() {
                     field={found.field}
                     choices={choices}
                     readOnly={!edit || !!found.field.library || found.section!.locked}
+                    ownLink={edit && !found.section!.locked}
                     kind={f.type}
                     siblings={found.section!.fields.filter((x) => x.id !== found.field!.id)}
                     parents={{ section: found.section!.access, page: found.page.access }}

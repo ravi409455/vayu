@@ -190,6 +190,33 @@ def test_body_frame_photos_follow_the_inspection_type(admin):
             assert (r.visible[photo], r.required[photo]) == (shown, shown), (key, answer)
 
 
+def test_photos_say_which_check_they_show():
+    """Owner, 2026-11-30: a body frame, OBD, tyre depth, shocker and number plate photo is the
+    photo of its check (an issue photo when that fails, asked only while that is); a paint gauge
+    reading is not. A frame part takes up to 5 pictures."""
+    for key, *_ in forms.INSPECTIONS:
+        sections = [s for p in forms.load(key)[0]["pages"] for s in p["sections"]]
+        photos = {f["key"]: (s, f) for s in sections for f in s["fields"] if f["type"] == "photo"}
+        for s, f in photos.values():
+            of = f["config"].get("photo_of")
+            if of:      # a check of its own section, as a form is published under
+                assert any(c["key"] == of and c["type"] != "photo" for c in s["fields"]), f["key"]
+        frame = [f for s, f in photos.values() if s["title"] == "Body Frame"]
+        assert len(frame) == 19 and all(
+            f["config"]["max_count"] == 5 and f["config"]["photo_of"] + "_" in f["key"] + "_"
+            or f["key"] == "passenger_side_running_board_image" for f in frame), key
+        of = {k: f["config"].get("photo_of") for k, (_, f) in photos.items()}
+        assert of["driver_front_tyre_tread_depth"] == "driver_front_tyre_depth_check"
+        assert of["driver_side_rear_shocker_photo"] == "driver_side_shocker_leakage"
+        assert of["rear_number_plate_photos"] == "rear_number_plate"
+        assert of.get("obd_scan_photo", "any_fault_codes_present") == "any_fault_codes_present"
+        assert not [k for k in of if "paint_gauge" in k and of[k]], key
+    for item in forms.library()["sections"].values():   # the library says it, the forms follow
+        if item["definition"]["title"] == "Body Frame":
+            assert all(f["config"].get("photo_of") for f in item["definition"]["fields"]
+                       if f["type"] == "photo")
+
+
 def test_paint_gauge_gear_panel_and_wiper_questions(admin):
     put_all(admin)
     pdi, used, ev = live_fields("pdi"), live_fields("used_car"), live_fields("ev")
