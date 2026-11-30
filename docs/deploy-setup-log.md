@@ -692,6 +692,16 @@ Found: `media 0011_zip_with_hidden` adds a NOT NULL boolean with no database def
 older than it cannot create a ZIP while rolled back past it (fix: `db_default=False`).
 Still open before staging is "done": 6.2 one full phone inspection (photos + video → PDF → QR),
 6.12 install from the welcome page on a phone.
+**Reseeded again (2026-11-30, 06:28 UTC) on `main` `27303af`** so the forms of PR 89 are live:
+check-in asks the photo, "Wearing CarCID T-shirt?", the location and the time, all required; the
+booking form has no OBD Amount or offer questions. 44 bookings (6 Quick PDI), none in progress,
+same 10 logins, app builds kept (0.5.7, 0.5.8). Phones need the staging app's data cleared.
+It took three runs: (1) the deploy of `27303af` restarted the api container under a running
+seed (never seed while a deploy is on its way); (2) R2 answered `ServiceUnavailable` to one
+upload after 17 minutes and the all-or-nothing seed lost everything; (3) worked, 22 minutes.
+The seed uploads about 2,000 photos one at a time: uploading in parallel, with more retries, is
+the open idea to make it a 2-minute step. A deploy never changes the forms a server already has;
+only a reseed (or the builder) does.
 ## Phase 5 · Backups and alerts ✅
 
 ### 5.1 · Watching the server's resources (owner asked 2026-11-26)
