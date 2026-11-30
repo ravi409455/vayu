@@ -101,11 +101,14 @@ def wipe() -> None:
         r.pk = None                  # new ids: flush restarted the id counter at 1
     AppRelease.objects.bulk_create(releases)
     client = storage.client()
-    for page in client.get_paginator("list_objects_v2").paginate(Bucket=settings.S3_BUCKET):
-        gone = [{"Key": o["Key"]} for o in page.get("Contents", [])
-                if not o["Key"].startswith("app/")]
-        if gone:                                    # one call per page (up to 1000 files)
-            client.delete_objects(Bucket=settings.S3_BUCKET, Delete={"Objects": gone})
+    gone = [{"Key": o["Key"]}
+            for page in client.get_paginator("list_objects_v2").paginate(Bucket=settings.S3_BUCKET)
+            for o in page.get("Contents", []) if not o["Key"].startswith("app/")]
+    # 100 a call, SENDERS calls at once: R2 took 5 s per 100 and timed out on 1,000 in one call
+    with ThreadPoolExecutor(SENDERS) as pool:
+        list(pool.map(lambda some: client.delete_objects(Bucket=settings.S3_BUCKET,
+                                                         Delete={"Objects": some}),
+                      [gone[i:i + 100] for i in range(0, len(gone), 100)]))
     from apps.accounts.catalog import DEFAULTS
     from apps.accounts.models import RolePermission
 
