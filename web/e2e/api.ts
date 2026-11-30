@@ -5,6 +5,14 @@ import { request, type APIRequestContext, type Page } from "@playwright/test";
 /** Tomorrow in India (YYYY-MM-DD): a booking made for it is never "started late" today. A fixed
  *  date here made the timing test fail the day after it was written. */
 export const tomorrow = () => new Date(Date.now() + (5.5 + 24) * 3600_000).toISOString().slice(0, 10);
+/** The India date [n] days from now ("2026-12-11"): tests never go stale as the calendar moves on. */
+export const daysAhead = (n: number) => new Date(Date.now() + (5.5 + 24 * n) * 3600_000).toISOString().slice(0, 10);
+/** How the app writes that day in an activity line: "Fri 11 Dec". */
+export const dayWords = (iso: string) => {
+  const d = new Date(`${iso}T12:00:00+05:30`);
+  const f = (o: Intl.DateTimeFormatOptions) => d.toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata", ...o });
+  return `${f({ weekday: "short" })} ${f({ day: "numeric" })} ${f({ month: "short" })}`;
+};
 
 export const API = `${API_ROOT}/api/v1`;
 export const PASSWORD = "Passw0rd-e2e";

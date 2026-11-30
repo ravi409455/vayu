@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { apiAs, expertId, json, signIn } from "./api";
+import { apiAs, dayWords, daysAhead, expertId, json, signIn } from "./api";
 
 // J2: create a booking -> assign -> reschedule -> cancel; a duplicate Booking ID is refused
 test("J2: Ops run a booking from creation to cancellation", async ({ page }) => {
@@ -12,7 +12,7 @@ test("J2: Ops run a booking from creation to cancellation", async ({ page }) => 
   await page.getByLabel("Customer phone").fill("9876500123");
   await page.getByLabel("Address").fill("22 Park Street");
   await page.getByLabel("City").selectOption("delhi");
-  await page.getByLabel("Date").fill("2026-12-01");
+  await page.getByLabel("Date").fill(daysAhead(10));
   await page.getByLabel("Time").fill("10:30");
   await page.getByLabel("Inspection type").selectOption("pdi");
   await page.getByLabel("Car make/model").selectOption("maruti_victoris");
@@ -30,11 +30,13 @@ test("J2: Ops run a booking from creation to cancellation", async ({ page }) => 
 
   // reschedule
   await page.getByRole("button", { name: "Reschedule" }).click();
-  await page.getByLabel("New date").fill("2026-12-02");
+  await page.getByLabel("New date").fill(daysAhead(11));
   await page.getByLabel("New time").fill("14:00");
   await page.getByRole("dialog").getByLabel("Reason").selectOption({ index: 1 });
   await page.getByRole("dialog").getByRole("button", { name: "Reschedule" }).click();
-  await expect(page.getByRole("region", { name: "Activity" })).toContainText(/Rescheduled to Wed 2 Dec(ember)?( 2026)?, 2:00 pm/);
+  await expect(page.getByRole("region", { name: "Activity" })).toContainText(
+    new RegExp(`Rescheduled to ${dayWords(daysAhead(11))}\\w*( \\d{4})?, 2:00 pm`),
+  );
 
   // a duplicate Booking ID is refused, in any letter case
   await page.goto("/booking/new");
@@ -43,7 +45,7 @@ test("J2: Ops run a booking from creation to cancellation", async ({ page }) => 
   await page.getByLabel("Customer phone").fill("9876500124");
   await page.getByLabel("Address").fill("1 Road");
   await page.getByLabel("City").selectOption("pune");
-  await page.getByLabel("Date").fill("2026-12-03");
+  await page.getByLabel("Date").fill(daysAhead(12));
   await page.getByLabel("Time").fill("09:00");
   await page.getByLabel("Inspection type").selectOption("pdi");
   await page.getByLabel("Car make/model").selectOption("tata_nexon");
@@ -122,7 +124,7 @@ test("delete rules: Ops may delete only a draft, Admin any booking", async ({ pa
             customer_phone: "9876500777",
             address: "3 Road",
             city: "delhi",
-            inspection_date: "2026-12-05",
+            inspection_date: daysAhead(14),
             inspection_time: "09:00",
             inspection_type: "pdi",
             car_make_model: "maruti_victoris",
@@ -162,7 +164,7 @@ test("delete rules: Ops may delete only a draft, Admin any booking", async ({ pa
 
 test("every number on Today is the count of the list it opens, even with filters saved on the Bookings page", async ({ page }) => {
   const ops = await apiAs("ops");
-  const day = new Date().toISOString().slice(0, 10);
+  const day = daysAhead(0); // today in India (the UTC date is still yesterday before 5:30 am)
   const make = async (id: string, date: string, city: string) =>
     json(
       await ops.post("bookings", {
@@ -182,7 +184,7 @@ test("every number on Today is the count of the list it opens, even with filters
       }),
     );
   await make(`CNT-${Date.now()}-a`, day, "delhi"); // unassigned today
-  await make(`CNT-${Date.now()}-b`, "2026-12-20", "pune"); // unassigned, another day
+  await make(`CNT-${Date.now()}-b`, daysAhead(20), "pune"); // unassigned, another day
   await signIn(page, "ops");
   await page.goto("/bookings?view=all");
   await page.getByRole("button", { name: /^City:/ }).click(); // a filter left behind on the Bookings page
