@@ -150,13 +150,17 @@ class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
                 qs = qs.filter(**{f"{flag}_reviewed_at__isnull": p["reviewed"] == "0"})
             elif p.get("reviewed"):
                 raise ValidationError({"reviewed": "Use 0 or 1."})
-        if p.get("answer"):                           # any choice / yes-no answer (answers_filter)
+        if p.get("answer") or p.get("answers"):       # choice / yes-no answers (answers_filter)
             from . import answers_filter
             scope = scope_for(self.request.user, "submissions.view", self.request)
             if scope is None:
                 raise PermissionDenied("You may not see inspection answers.")
-            qs = answers_filter.apply(qs, self.request.user, p["answer"], p.get("value", ""),
-                                      own=scope == "own")
+            if p.get("answer"):                       # one question (older links)
+                qs = answers_filter.apply(qs, self.request.user, p["answer"], p.get("value", ""),
+                                          own=scope == "own")
+            if p.get("answers"):                      # several, all or any of them
+                qs = answers_filter.apply_many(qs, self.request.user, p["answers"],
+                                               p.get("match", "all"), own=scope == "own")
         for param, lookup in (("date_from", "inspection_date__gte"),
                               ("date_to", "inspection_date__lte")):
             if p.get(param):

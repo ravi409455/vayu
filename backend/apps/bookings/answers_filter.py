@@ -1,6 +1,7 @@
 """Filter bookings by an answer in their inspection (owner, 2026-11-24): generic, for any choice or
 yes/no field the person may see, e.g. "Payment verified?: not filled" or "Pay later". Nothing here
 knows about payments; payments are ordinary wrap-up fields."""
+import json
 from typing import Any
 
 from django.db.models import Exists, OuterRef, Q
@@ -69,7 +70,34 @@ def apply(qs, user, field: str, value: str, own: bool = False):
     """Bookings whose submitted inspection has this answer (or, NOT_FILLED, has none). Only an
     inspection where this person could see the field counts: its own form version, at the
     booking's stage now; [own]: only their own inspections (submissions.view "own")."""
-    row = next((r for r in _rows(user) if r["field"] == field), None)
+    return qs.filter(_rule(_rows(user), user, field, value, own))
+
+
+def apply_many(qs, user, raw: str, match: str, own: bool = False):
+    """Several answer filters at once (owner, 2026-11-30): `raw` is JSON, a list of
+    [field, "value,value"] pairs; each pair matches any of its values; `match` "all" needs every
+    pair to match, "any" just one. e.g. [["inspection.tyres", "critical,major"],
+    ["end.payment_verified", "mismatch"]]."""
+    try:
+        pairs = json.loads(raw)
+        if not (isinstance(pairs, list) and pairs and all(
+                isinstance(x, list) and len(x) == 2 and all(isinstance(y, str) for y in x)
+                for x in pairs)):
+            raise ValueError
+    except ValueError as e:
+        raise ValidationError({"answers": "Send a list of [field, values] pairs."}) from e
+    if match not in ("all", "any"):
+        raise ValidationError({"match": "Use all or any."})
+    rows = _rows(user)
+    rules = [_rule(rows, user, field, value, own) for field, value in pairs]
+    combined = rules[0]
+    for r in rules[1:]:
+        combined = combined & r if match == "all" else combined | r
+    return qs.filter(combined)
+
+
+def _rule(rows: list[dict], user, field: str, value: str, own: bool) -> Q:
+    row = next((r for r in rows if r["field"] == field), None)
     if row is None:
         raise ValidationError({"answer": "Choose a field from the list."})
     part, key = field.split(".", 1)
@@ -99,7 +127,7 @@ def apply(qs, user, field: str, value: str, own: bool = False):
         filled = done.filter(**{f"answers__{part}__has_key": key}).exclude(**{path: None}) \
             .exclude(**{path: []})
         rule |= Q(Exists(done)) & ~Q(Exists(filled))
-    return qs.filter(rule)
+    return rule
 
 
 def _visible(user, pinned: str, forms: list[int], key: str) -> Q:

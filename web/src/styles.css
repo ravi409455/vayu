@@ -2333,6 +2333,22 @@ a.btn:hover {
   color: var(--ink);
   font-weight: 500;
 }
+.answer-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: -4px 0 12px;
+}
+.answer-row .filter-chip {
+  border: 1px solid var(--info-line);
+  background: var(--info-tint);
+  color: var(--info);
+  font-weight: 500;
+}
+.answer-row .filter-chip .link {
+  color: inherit;
+}
 .answer-pick {
   position: relative;
   display: inline-flex;

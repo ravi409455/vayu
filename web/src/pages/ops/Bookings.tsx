@@ -1,5 +1,5 @@
 import { Filter, LayoutGrid, List, Plus, X } from "lucide-react";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, type Page } from "../../api/client";
@@ -34,9 +34,10 @@ export type Filters = {
   when: When;
   date_from: string; // a custom range's ends
   date_to: string;
-  answer: string;
-  value: string;
+  answers: AnswerPair[]; // [question, "answer,answer"]: each matches any of its answers
+  match: "all" | "any"; // the questions: every one must match, or just one
 };
+export type AnswerPair = [string, string];
 export const EMPTY: Filters = {
   search: "",
   city: "",
@@ -46,8 +47,8 @@ export const EMPTY: Filters = {
   when: "today",
   date_from: "",
   date_to: "",
-  answer: "",
-  value: "",
+  answers: [],
+  match: "all",
 };
 /** A field Bookings can be filtered by (server: bookings/answer-fields). */
 export type AnswerField = { field: string; label: string; type: string; form: string; options: { value: string; label: string }[] };
@@ -86,70 +87,133 @@ function ViewTab({ v, on, onPick, own }: { v: (typeof VIEWS)[number]; on: boolea
   );
 }
 
-/** "+ Answer": a small button whose pop-over picks a question and the answers to match (any of
- *  them). It needs exactly one Type: each type has its own questions. The pick shows as a chip. */
-function AnswerPicker({
-  f,
+/** Pick one question and the answers to match (any of them). Questions already used elsewhere are
+ *  left out. It needs exactly one Type: each type has its own questions. */
+function AnswerEditor({
+  types,
   fields,
-  picked,
+  used,
+  pair,
   onChange,
+  fixed,
 }: {
-  f: Filters;
+  types: string[];
   fields: AnswerField[] | undefined;
-  picked: AnswerField | undefined;
-  onChange: (p: Partial<Filters>) => void;
+  used: string[];
+  pair: AnswerPair;
+  onChange: (pair: AnswerPair) => void;
+  fixed?: boolean; // a chip's question stays; only its answers change
 }) {
+  const [find, setFind] = useState("");
+  if (types.length !== 1)
+    return (
+      <p className="muted small">
+        {types.length ? "Pick just one Type: each type has its own questions." : "Pick a Type first: each type has its own questions."}
+      </p>
+    );
+  if (fields?.length === 0) return <p className="muted small">This type has no questions to filter by.</p>;
+  const [field, value] = pair;
+  const q = fields?.find((a) => a.field === field);
+  const values = many(value);
+  const flip = (v: string) => onChange([field, (values.includes(v) ? values.filter((x) => x !== v) : [...values, v]).join(",")]);
+  return (
+    <>
+      {fixed ? (
+        <strong className="small">{q?.label ?? field}</strong>
+      ) : (
+        <select aria-label="Question" value={field} onChange={(e) => onChange([e.target.value, ""])}>
+          <option value="">Pick a question</option>
+          {(fields ?? [])
+            .filter((a) => a.field === field || !used.includes(a.field))
+            .map((a) => (
+              <option key={a.field} value={a.field}>
+                {a.label}
+              </option>
+            ))}
+        </select>
+      )}
+      {q && q.options.length > 8 && (
+        <input aria-label="Find an answer" placeholder="Find…" value={find} onChange={(e) => setFind(e.target.value)} />
+      )}
+      {q && (
+        <div className="pick-list" role="group" aria-label="Answers to match">
+          {[...q.options, { value: NOT_FILLED, label: "Not filled" }]
+            .filter((o) => !find || values.includes(o.value) || o.label.toLowerCase().includes(find.toLowerCase()))
+            .map((o) => (
+              <label key={o.value}>
+                <input type="checkbox" checked={values.includes(o.value)} onChange={() => flip(o.value)} />
+                {o.label}
+              </label>
+            ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** One answer filter as a chip: "Tyres is Critical or Major". Click to change it, × to remove it. */
+function AnswerChip({ label, editor, onRemove }: { label: string; editor: ReactNode; onRemove: () => void }) {
   const [open, setOpen, box] = usePopover();
-  const values = many(f.value);
-  const said = answerWords(picked, f.value);
-  const options = picked ? [...picked.options, { value: NOT_FILLED, label: "Not filled" }] : [];
-  const flip = (v: string) => onChange({ value: (values.includes(v) ? values.filter((x) => x !== v) : [...values, v]).join(",") });
   return (
     <span className="answer-pick" ref={box}>
-      {picked && said ? (
-        <span className="filter-chip">
-          <button className="link" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>
-            {picked.label} is {said}
-          </button>
-          <button className="icon-only" aria-label="Remove the answer filter" onClick={() => onChange({ answer: "", value: "" })}>
-            <X size={13} aria-hidden />
-          </button>
-        </span>
-      ) : (
-        <button className="filter-add" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>
-          <Plus size={13} aria-hidden /> Answer
+      <span className="filter-chip">
+        <button className="link" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {label}
         </button>
+        <button className="icon-only" aria-label={`Remove ${label}`} onClick={onRemove}>
+          <X size={13} aria-hidden />
+        </button>
+      </span>
+      {open && (
+        <div className="filter-pop pick-pop" role="dialog" aria-label={`Change ${label}`}>
+          {editor}
+        </div>
       )}
+    </span>
+  );
+}
+
+/** "+ Answer": a new answer filter. It joins the list once one answer is ticked (and leaves it
+ *  again if every tick is taken off before the pop-over closes). */
+function AddAnswer({ f, fields, onChange }: { f: Filters; fields: AnswerField[] | undefined; onChange: (answers: AnswerPair[]) => void }) {
+  const [open, setOpen, box] = usePopover();
+  const [draft, setDraft] = useState<AnswerPair>(["", ""]);
+  const [at, setAt] = useState<number | null>(null); // where the draft sits in the list, once in
+  useEffect(() => {
+    if (!open) {
+      setDraft(["", ""]);
+      setAt(null);
+    }
+  }, [open]);
+  const change = (pair: AnswerPair) => {
+    setDraft(pair);
+    const list = [...f.answers];
+    if (at === null && pair[1]) {
+      setAt(list.length);
+      onChange([...list, pair]);
+    } else if (at !== null && pair[1]) {
+      list[at] = pair;
+      onChange(list);
+    } else if (at !== null) {
+      list.splice(at, 1);
+      setAt(null);
+      onChange(list);
+    }
+  };
+  return (
+    <span className="answer-pick" ref={box}>
+      <button className="filter-add" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Plus size={13} aria-hidden /> Answer
+      </button>
       {open && (
         <div className="filter-pop" role="dialog" aria-label="Filter by an answer">
-          {many(f.type).length !== 1 ? (
-            <p className="muted small">
-              {f.type ? "Pick just one Type: each type has its own questions." : "Pick a Type first: each type has its own questions."}
-            </p>
-          ) : fields?.length === 0 ? (
-            <p className="muted small">This type has no questions to filter by.</p>
-          ) : (
-            <>
-              <select aria-label="Answer" value={f.answer} onChange={(e) => onChange({ answer: e.target.value, value: "" })}>
-                <option value="">Pick a question</option>
-                {(fields ?? []).map((a) => (
-                  <option key={a.field} value={a.field}>
-                    {a.label}
-                  </option>
-                ))}
-              </select>
-              {picked && (
-                <div className="pick-list" role="group" aria-label="Answer value">
-                  {options.map((o) => (
-                    <label key={o.value}>
-                      <input type="checkbox" checked={values.includes(o.value)} onChange={() => flip(o.value)} />
-                      {o.label}
-                    </label>
-                  ))}
-                </div>
-              )}
-            </>
-          )}
+          <AnswerEditor
+            types={many(f.type)}
+            fields={fields}
+            used={f.answers.filter((_, i) => i !== at).map(([q]) => q)}
+            pair={draft}
+            onChange={change}
+          />
         </div>
       )}
     </span>
@@ -158,12 +222,19 @@ function AnswerPicker({
 
 /** A filter that may hold several values keeps them comma-joined ("delhi,noida"), as the server reads them. */
 const many = (s: string) => (s ? s.split(",") : []);
-/** "Critical or Major", "Not filled": the picked answers in words. */
-function answerWords(picked: AnswerField | undefined, value: string): string {
-  return many(value)
-    .map((v) => (v === NOT_FILLED ? "Not filled" : picked?.options.find((o) => o.value === v)?.label))
-    .filter(Boolean)
+/** "Tyres is Critical or Major", "Payment verified? is Not filled": one answer filter in words. */
+function answerWords(fields: AnswerField[] | undefined, [field, value]: AnswerPair): string {
+  const q = fields?.find((a) => a.field === field);
+  const said = many(value)
+    .map((v) => (v === NOT_FILLED ? "Not filled" : (q?.options.find((o) => o.value === v)?.label ?? v)))
     .join(" or ");
+  return `${q?.label ?? field} is ${said}`;
+}
+
+/** Filters saved before several answers were allowed held one answer and value. */
+function saved(f: Filters & { answer?: string; value?: string }): Filters {
+  const { answer, value, ...rest } = f;
+  return { ...rest, answers: rest.answers ?? (answer && value ? [[answer, value]] : []), match: rest.match ?? "all" };
 }
 
 /** Every booking: saved views as tabs, one row of filters (remembered per person), a list or a board. */
@@ -180,7 +251,7 @@ export function Bookings() {
   // The Date starts at Today on every visit (a search looks at any time); it is not remembered.
   const [f, setF] = useState<Filters>(() => ({
     ...EMPTY,
-    ...(sp.get("all") ? EMPTY : loadJSON<Filters>(key, EMPTY)),
+    ...(sp.get("all") ? EMPTY : saved(loadJSON<Filters & { answer?: string; value?: string }>(key, EMPTY))),
     search: sp.get("search") ?? "",
     when: DATES.some(([k]) => k === sp.get("when"))
       ? (sp.get("when") as When)
@@ -221,14 +292,18 @@ export function Bookings() {
     setSp(v === "all" ? {} : { view: v });
     setPage(1);
   };
-  // an answer filter counts only once its value is chosen too
   // typing in the filter asks the server once it pauses, not on every key (F-085)
   const search = useDebounced(f.search, 250);
-  const { when, date_from, date_to, ...rest } = f;
+  const { when, date_from, date_to, answers, match, ...rest } = f;
+  // answer filters count only with exactly one type (each type has its own questions)
+  const rules = many(f.type).length === 1 ? answers.filter(([q, v]) => q && v) : [];
   const own = Object.fromEntries(
-    Object.entries({ ...rest, search, ...dateRange(when, { from: date_from, to: date_to }) }).filter(
-      ([k, v]) => v !== "" && !((k === "answer" || k === "value") && !(f.type && f.answer && f.value)),
-    ),
+    Object.entries({
+      ...rest,
+      search,
+      ...dateRange(when, { from: date_from, to: date_to }),
+      ...(rules.length ? { answers: JSON.stringify(rules), ...(rules.length > 1 ? { match } : {}) } : {}),
+    }).filter(([, v]) => v !== ""),
   );
   // soonest first when looking ahead; the server's own order otherwise
   const ahead = view === "all" && ["today", "tomorrow", "next7"].includes(when) ? { order: "schedule" } : {};
@@ -248,7 +323,6 @@ export function Bookings() {
     enabled: can("submissions.view") && many(f.type).length === 1,
     queryFn: ({ signal }) => api<AnswerField[]>("bookings/answer-fields", { query: { type: f.type }, signal }),
   });
-  const picked = many(f.type).length === 1 ? (answerFields.data ?? []).find((a) => a.field === f.answer) : undefined;
   const car = useLabels("car_make_model");
   const city = useLabels("city");
   const type = useTypeLabels();
@@ -269,7 +343,6 @@ export function Bookings() {
   const size = !q.data ? 0 : q.data.next || page === 1 ? rows.length : Math.round((q.data.count - rows.length) / (page - 1));
   const filtered = Object.keys(own).some((k) => k !== "search" && !(when === "today" && k.startsWith("date_")));
   // every filter that hides bookings, said in words, each with its own ×: easy to see what is on
-  const said = answerWords(picked, f.value);
   const words = (v: string, find: (x: string) => string | undefined) =>
     many(v)
       .map((x) => find(x) ?? x)
@@ -280,7 +353,7 @@ export function Bookings() {
     f.type && {
       key: "type",
       label: words(f.type, (x) => types.find((t) => t.key === x)?.label),
-      clear: () => set({ type: "", answer: "", value: "" }),
+      clear: () => set({ type: "", answers: [] }),
     },
     f.expert && {
       key: "expert",
@@ -299,7 +372,12 @@ export function Bookings() {
           : DATES.find(([k]) => k === when)![1],
       clear: () => set({ when: "any", date_from: "", date_to: "" }),
     },
-    picked && said && { key: "answer", label: `${picked.label} is ${said}`, clear: () => set({ answer: "", value: "" }) },
+    rules.length > 0 && {
+      key: "answers",
+      label:
+        rules.length === 1 ? answerWords(answerFields.data, rules[0]!) : `${rules.length} answers (${match === "all" ? "all" : "any"})`,
+      clear: () => set({ answers: [] }),
+    },
   ].filter((a): a is { key: string; label: string; clear: () => void } => !!a && !!a.label);
   const everything = useCount(viewQuery(view)); // the tab with no filters at all
   const menu = (b: Booking) => {
@@ -382,7 +460,7 @@ export function Bookings() {
           all="All types"
           options={types.map((c) => ({ value: c.key, label: c.label }))}
           value={many(f.type)}
-          onChange={(v) => set({ type: v.join(","), answer: "", value: "" })}
+          onChange={(v) => set({ type: v.join(","), answers: [] })}
         />
         <MultiPick
           label="Expert"
@@ -421,8 +499,41 @@ export function Bookings() {
             <input aria-label="To" type="date" value={date_to} onChange={(e) => set({ date_to: e.target.value })} />
           </label>
         )}
-        {can("submissions.view") && <AnswerPicker f={f} fields={answerFields.data} picked={picked} onChange={(p) => set(p)} />}
+        {can("submissions.view") && <AddAnswer f={f} fields={answerFields.data} onChange={(a) => set({ answers: a })} />}
       </div>
+      {rules.length > 0 && (
+        <div className="answer-row" aria-label="Answer filters">
+          {rules.length > 1 && (
+            <span className="seg sm" role="group" aria-label="Match">
+              <button aria-pressed={match === "all"} onClick={() => set({ match: "all" })}>
+                Match all
+              </button>
+              <button aria-pressed={match === "any"} onClick={() => set({ match: "any" })}>
+                Match any
+              </button>
+            </span>
+          )}
+          {rules.map((pair, i) => (
+            <Fragment key={pair[0]}>
+              {i > 0 && <span className="muted small">{match === "all" ? "and" : "or"}</span>}
+              <AnswerChip
+                label={answerWords(answerFields.data, pair)}
+                onRemove={() => set({ answers: answers.filter((x) => x !== pair) })}
+                editor={
+                  <AnswerEditor
+                    types={many(f.type)}
+                    fields={answerFields.data}
+                    used={rules.filter((x) => x !== pair).map(([q]) => q)}
+                    pair={pair}
+                    fixed
+                    onChange={(p) => set({ answers: p[1] ? answers.map((x) => (x === pair ? p : x)) : answers.filter((x) => x !== pair) })}
+                  />
+                }
+              />
+            </Fragment>
+          ))}
+        </div>
+      )}
       {applied.length > 0 && (
         <div className="filters-on" role="status" aria-label="Filters on">
           <Filter size={14} aria-hidden />

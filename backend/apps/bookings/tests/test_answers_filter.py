@@ -1,6 +1,7 @@
 """Bookings filtered by an answer (owner, 2026-11-24): generic, any choice or yes/no field the person
 may see; "not filled" finds inspections with no answer (e.g. a payment not yet verified)."""
 import pytest
+from rest_framework.exceptions import ValidationError
 
 from apps.bookings.models import Inspection
 from apps.forms.models import Field
@@ -148,3 +149,38 @@ def test_someone_who_sees_only_their_own_inspections_matches_only_those(ienv):
     mine = answers_filter.apply(Booking.objects.all(), ienv.expert_user, "inspection.door", "ok", own=True)
     other = answers_filter.apply(Booking.objects.all(), ienv.make_user("expert"), "inspection.door", "ok", own=True)
     assert [b.booking_id for b in mine] == ["A1"] and list(other) == []
+
+
+def test_several_questions_match_all_or_any(ienv):
+    import json
+    from unittest import mock
+
+    from apps.bookings import answers_filter
+    from apps.bookings.models import Booking
+    from apps.forms.models import Form
+    a = done(ienv, "A1", accident=True, extras=["mats"])
+    b = done(ienv, "B1", accident=True, extras=[])
+    done(ienv, "C1", accident=False, extras=["mats"])
+    rows: list[dict] = [{"field": "inspection.accident", "type": "yes_no", "label": "a",
+             "options": [{"value": "true", "label": "Yes"}, {"value": "false", "label": "No"}]},
+            {"field": "inspection.extras", "type": "multi_choice", "label": "e",
+             "options": [{"value": "mats", "label": "Mats"}]}]
+    for r in rows:
+        r["forms"] = [Form.objects.get(key="pdi").id]
+    both = json.dumps([["inspection.accident", "true"], ["inspection.extras", "mats"]])
+
+    def ids(raw, match):
+        qs = answers_filter.apply_many(Booking.objects.all(), ienv.admin_user, raw, match)
+        return sorted(str(x.id) for x in qs)
+
+    with mock.patch.object(answers_filter, "_rows", return_value=rows):
+        assert ids(both, "all") == [a]                                  # accident AND mats
+        assert len(ids(both, "any")) == 3                               # accident OR mats
+        assert b in ids(json.dumps([["inspection.accident", "true"]]), "all")
+        for raw, match in (("nope", "all"), ("[]", "all"), ('[["x"]]', "all"), (both, "some")):
+            with pytest.raises(ValidationError):
+                ids(raw, match)
+    # through the API: the same pairs as a query, refused without permission to see answers
+    pair = json.dumps([["inspection.door", "ok,dent"]])
+    assert codes(ienv, answers=pair, match="any") == ["A1", "B1", "C1"]
+    assert ienv.ops.get("/api/v1/bookings", {"answers": "[1]"}).status_code == 400

@@ -28,6 +28,16 @@ function serve(perms: Record<string, string>) {
                 { value: "mismatch", label: "Mismatch" },
               ],
             },
+            {
+              field: "inspection.tyres",
+              label: "Tyres",
+              type: "single_choice",
+              form: "PDI",
+              options: [
+                { value: "critical", label: "Critical" },
+                { value: "ok", label: "OK" },
+              ],
+            },
           ]
         : u.includes("inspection-types")
           ? [{ key: "pdi", label: "PDI", available: true }]
@@ -61,29 +71,47 @@ function show(at = "/bookings?view=all") {
 }
 
 describe("filter bookings by an answer (generic: payments are ordinary fields)", () => {
-  it("picks a field, then a value or 'Not filled', and asks the server for exactly that", async () => {
+  it("several questions, each with several answers, matching all or any of them", async () => {
     const calls = serve({ "bookings.view": "all", "submissions.view": "all" });
     const u = userEvent.setup();
     show();
-    // "+ Answer" is always there; until a type is picked its pop-over only says to pick one
+    // "+ Answer" is always there; until one type is picked its pop-over only says to pick one
     await u.click(await screen.findByRole("button", { name: "Answer" }));
     expect(screen.getByRole("dialog", { name: /answer/ })).toHaveTextContent(/Pick a Type first/);
     await tick(u, /^Type:/, "PDI");
     await u.click(screen.getByRole("button", { name: "Answer" }));
-    await u.selectOptions(await screen.findByLabelText("Answer"), "end.payment_verified");
+    await u.selectOptions(await screen.findByLabelText("Question"), "end.payment_verified");
     expect(calls.some((c) => c.includes("answer-fields?type=pdi"))).toBe(true);
-    expect(screen.getByRole("group", { name: "Answer value" })).toHaveTextContent("Not filled");
-    expect(calls.some((c) => c.includes("answer="))).toBe(false); // waits for a value
-    await u.click(screen.getByRole("checkbox", { name: "Mismatch" })); // several answers: any of them
+    expect(screen.getByRole("group", { name: "Answers to match" })).toHaveTextContent("Not filled");
+    await u.click(screen.getByRole("checkbox", { name: "Mismatch" }));
     await u.click(screen.getByRole("checkbox", { name: "Not filled" }));
-    await waitFor(() =>
-      expect(calls.some((c) => c.includes("answer=end.payment_verified") && c.includes("value=mismatch%2C__none__"))).toBe(true),
-    );
     await u.keyboard("{Escape}");
-    // the pick shows as a chip; its × removes it
+    const sent = (a: unknown) => encodeURIComponent(JSON.stringify(a));
+    await waitFor(() =>
+      expect(calls.some((c) => c.includes(`answers=${sent([["end.payment_verified", "mismatch,__none__"]])}`))).toBe(true),
+    );
+    // a second question: the first is no longer offered
+    await u.click(screen.getByRole("button", { name: "Answer" }));
+    expect(screen.queryByRole("option", { name: "Payment verified?" })).toBeNull();
+    await u.selectOptions(screen.getByLabelText("Question"), "inspection.tyres");
+    await u.click(screen.getByRole("checkbox", { name: "Critical" }));
+    await u.keyboard("{Escape}");
+    const both = sent([
+      ["end.payment_verified", "mismatch,__none__"],
+      ["inspection.tyres", "critical"],
+    ]);
+    await waitFor(() => expect(calls.some((c) => c.includes(`answers=${both}`) && c.includes("match=all"))).toBe(true));
     expect(screen.getByRole("button", { name: "Payment verified? is Mismatch or Not filled" })).toBeInTheDocument();
-    await u.click(screen.getByRole("button", { name: "Remove the answer filter" }));
-    expect(screen.getByRole("button", { name: "Answer" })).toBeInTheDocument();
+    await u.click(screen.getByRole("button", { name: "Match any" }));
+    await waitFor(() => expect(calls.some((c) => c.includes(`answers=${both}`) && c.includes("match=any"))).toBe(true));
+    // a chip changes its answers in place; its × removes it
+    await u.click(screen.getByRole("button", { name: "Tyres is Critical" }));
+    await u.click(screen.getByRole("checkbox", { name: "OK" }));
+    expect(await screen.findByRole("button", { name: "Tyres is Critical or OK" })).toBeInTheDocument();
+    await u.keyboard("{Escape}");
+    await u.click(screen.getByRole("button", { name: "Remove Tyres is Critical or OK" }));
+    expect(screen.queryByRole("button", { name: /^Tyres is/ })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Match" })).toBeNull(); // one question: nothing to match
   });
   it("is not offered to someone who may not see inspection answers", async () => {
     const calls = serve({ "bookings.view": "all" });
