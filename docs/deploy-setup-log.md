@@ -702,6 +702,17 @@ upload after 17 minutes and the all-or-nothing seed lost everything; (3) worked,
 The seed uploads about 2,000 photos one at a time: uploading in parallel, with more retries, is
 the open idea to make it a 2-minute step. A deploy never changes the forms a server already has;
 only a reseed (or the builder) does.
+**Reseeded (2026-11-30, about 12:40 UTC) on `main` `ca004d1`** so the forms of PR 97 are live:
+body frame, OBD, tyre depth, shocker and number plate photos are the photo of their check (issue
+photos when it fails), a frame part takes up to 5 pictures. One run, **3 min 21 s** (was 22
+minutes): the parallel upload of PR 94. 39 bookings, 2,184 photos, same logins, app builds kept.
+The seed was started only after the deploy of `ca004d1` had finished and no other was on its way.
+**App 0.5.9 (version code 105) published on staging** by the "publish app" workflow (run 5,
+release `app-staging-105`), built from `main` `ca004d1`. It is an optional update: staging's
+`MIN_APP_VERSION` is still 0, so an older app can still start new leads. Publishing never raised
+the minimum (0 through 0.5.6 to 0.5.8); PR 98 adds a "Required update" choice to the workflow and
+`manage.py app_minimum <code>` to do it by hand. To hold back apps older than 0.5.9: merge and
+deploy PR 98, then `app_minimum 105`; or set `MIN_APP_VERSION=105` in Phase and deploy.
 ## Phase 5 · Backups and alerts ✅
 
 ### 5.1 · Watching the server's resources (owner asked 2026-11-26)
