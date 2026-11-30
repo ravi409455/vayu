@@ -146,6 +146,8 @@ class ExpertExtras(
     val notices: List<Pair<String, String>> = emptyList(),
     /** This app is older than the server accepts: finish started jobs, start no new ones. */
     val updateNeeded: Boolean = false,
+    /** Show the update screen (the update banner, an update notice in the bell). */
+    val onUpdate: () -> Unit = {},
     val freeBytes: Long = Long.MAX_VALUE,
     val sentBytes: Long = 0,
     val inspection: ((Job) -> InspectionEnv)? = null,
@@ -228,8 +230,12 @@ fun ExpertHome(me: Me, state: JobsState, today: LocalDate, onProfile: () -> Unit
                 BackHandler { bell = false }
                 NotificationsScreen(extras.bell, today, onBack = { bell = false }, onReadAll = { extras.onRead(null) }, onOpen = { n ->
                     extras.onRead(listOf(n.id))
-                    if (n.booking != null && state.jobs.any { it.id == n.booking }) { openId = n.booking; bell = false }
-                    else say("That lead is no longer on your list.")
+                    when {
+                        n.kind == "update" -> { bell = false; extras.onUpdate() }
+                        n.booking == null -> bell = false                 // a notice: it is on My leads
+                        state.jobs.any { it.id == n.booking } -> { openId = n.booking; bell = false }
+                        else -> say("That lead is no longer on your list.")
+                    }
                 })
             }
             open != null -> {
@@ -325,10 +331,11 @@ fun MyJobsScreen(me: Me, state: JobsState, today: LocalDate, onProfile: () -> Un
                 val banners = buildList {
                     extras.notices.forEach { (id, text) -> add("ops:$id:$text" to (text to Tone.WARN)) }
                     if (extras.freeBytes < 2 * GB) add("space" to ("%.1f GB free. Clear sent photos on the Uploads tab before it runs out.".format(extras.freeBytes.toDouble() / GB) to Tone.WARN))
-                    if (extras.updateNeeded) add("update" to ("Update needed to start new leads. Started leads can still be finished." to Tone.BAD))
+                    if (extras.updateNeeded) add("update" to ("Update needed to start new leads. Started leads can still be finished. Tap to update." to Tone.BAD))
                 }.filter { it.first !in closed }
                 banners.forEach { (key, b) ->
-                    Banner(b.first, b.second, { closed = closed + key })
+                    Banner(b.first, b.second, { closed = closed + key },
+                        if (key == "update") Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = extras.onUpdate) else Modifier)
                     Spacer(Modifier.height(10.dp))
                 }
                 SoftField(query, { query = it }, "Booking ID or customer", icon = Icons.Outlined.Search)
