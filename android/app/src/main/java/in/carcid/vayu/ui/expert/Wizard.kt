@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -203,6 +204,9 @@ private fun Wizard(env: InspectionEnv, draft: Draft, filled: Filled, onClose: ()
         }
     }
 
+    // kept out here: the camera (and the other tools) take the page off screen, and a scroll made
+    // inside the page would start again at the top when it comes back. A new page starts at the top.
+    val scroll = rememberSaveable(step.id, saver = ScrollState.Saver) { ScrollState(0) }
     when (val t = tool) {
         is Tool.Camera -> {
             CameraScreen(t.field, (draft.answer(t.part, t.field.key) as? List<*>)?.size ?: 0, draft.code, env.expertName, env.now,
@@ -271,7 +275,6 @@ private fun Wizard(env: InspectionEnv, draft: Draft, filled: Filled, onClose: ()
             val notOpened = steps.filter { !it.isReview && it.id !in draft.visited }
             if (notOpened.isNotEmpty()) confirm = "submit" else model.submit()
         }) else {
-            val scroll = rememberScrollState()
             val requesters = remember(step.id) { HashMap<String, BringIntoViewRequester>() }
             val part = step.part!!
             val gaps = filled.pageGaps(part, step.page!!)
