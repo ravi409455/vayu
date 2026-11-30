@@ -179,6 +179,26 @@ class InspectionFlowTest {
         shot("wizard_page")
     }
 
+    /** An expert's report: after a photo the page jumped to the top. It stays where the photo field was. */
+    @Config(qualifiers = "w390dp-h520dp-xxhdpi")   // a short screen, so the photo field is below the fold
+    @Test fun theCameraComesBackToTheSamePlaceOnThePage() {
+        show(started = true)
+        model.set("start", "travel", "car")
+        model.set("inspection", "chassis_no", "MA3YPKCSKTJ273129"); model.set("inspection", "odometer", 12450.0)
+        model.set("inspection", "door", "minor")
+        model.go(2, model.steps(model.filled()!!)[2])
+        compose.waitForIdle()
+        val top = { compose.onNodeWithText("Bonnet").fetchSemanticsNode().boundsInRoot.top }
+        val unscrolled = top()
+        val take = compose.onNodeWithContentDescription("Take a photo").performScrollTo()
+        val before = take.fetchSemanticsNode().boundsInRoot.top
+        assertTrue("the page was scrolled", top() < unscrolled)
+        take.performClick()
+        compose.onNodeWithContentDescription("Close the camera").performClick()
+        compose.waitForIdle()
+        assertEquals(before, compose.onNodeWithContentDescription("Take a photo").fetchSemanticsNode().boundsInRoot.top)
+    }
+
     @Test fun thePageListShowsTicksAndWhatIsNeeded() {
         show()
         model.set("start", "travel", "car")
