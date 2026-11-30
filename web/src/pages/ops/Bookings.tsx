@@ -54,13 +54,13 @@ export const NOT_FILLED = "__none__";
 
 // Tabs are status filters only; the Date filter is separate and applies to every tab and count.
 const VIEWS: { id: View; label: string; counted?: boolean; perm?: string }[] = [
-  { id: "all", label: "All" },
+  { id: "all", label: "All", counted: true },
   { id: "unassigned", label: STAGE_LABEL.draft!, counted: true },
   { id: "checked_in", label: STAGE_LABEL.checked_in!, counted: true },
   { id: "in_progress", label: STAGE_LABEL.in_progress!, counted: true },
   { id: "uploading", label: STAGE_LABEL.submitted!, counted: true },
   { id: "upcoming", label: "Upcoming", counted: true },
-  { id: "completed", label: STAGE_LABEL.completed! },
+  { id: "completed", label: STAGE_LABEL.completed!, counted: true },
   { id: "late", label: "Arrived late", counted: true, perm: "bookings.review_timing" },
   { id: "quick", label: "Too quick", counted: true, perm: "bookings.review_timing" },
 ];
@@ -71,7 +71,7 @@ export function timingPills(b: Booking): string[] {
     ? [...(t.late ? [`Late ${fmtMinutes(t.late_minutes)}`] : []), ...(t.quick ? [`Too quick ${fmtMinutes(t.duration_minutes)}`] : [])]
     : [];
 }
-const BOARD: string[] = ["draft", "assigned", "checked_in", "in_progress", "submitted", "completed"];
+const BOARD: string[] = ["draft", "assigned", "checked_in", "in_progress", "submitted", "completed", "cancelled"];
 
 function ViewTab({ v, on, onPick, own }: { v: (typeof VIEWS)[number]; on: boolean; onPick: () => void; own: Record<string, string> }) {
   const n = useCount({ ...own, ...viewQuery(v.id) }); // the person's filters apply to the numbers too
@@ -337,7 +337,8 @@ export function Bookings() {
     );
   return (
     <>
-      <PageHeader title="Bookings" count={q.data?.count}>
+      {/* no count by the title: each tab carries its own, so the selected tab's number is this list */}
+      <PageHeader title="Bookings">
         <div className="seg" role="group" aria-label="Layout">
           <button aria-pressed={layout === "list"} onClick={() => setLayout("list")}>
             <List size={14} aria-hidden /> List
@@ -352,7 +353,7 @@ export function Bookings() {
           </button>
         )}
       </PageHeader>
-      <div className="tabs" role="tablist" aria-label="Views">
+      <div className="tabs tabs-one-line" role="tablist" aria-label="Views">
         {VIEWS.filter((v) => !v.perm || can(v.perm)).map((v) => (
           <ViewTab key={v.id} v={v} on={view === v.id} onPick={() => pick(v.id)} own={own} />
         ))}
@@ -371,11 +372,13 @@ export function Bookings() {
         />
         <select aria-label="City" className={f.city ? "set" : ""} value={f.city} onChange={(e) => set({ city: e.target.value })}>
           <option value="">All cities</option>
-          {(cities.data ?? []).map((c) => (
-            <option key={c.key} value={c.key}>
-              {c.label}
-            </option>
-          ))}
+          <optgroup label="Cities">
+            {(cities.data ?? []).map((c) => (
+              <option key={c.key} value={c.key}>
+                {c.label}
+              </option>
+            ))}
+          </optgroup>
         </select>
         <select
           aria-label="Type"
@@ -384,27 +387,33 @@ export function Bookings() {
           onChange={(e) => set({ type: e.target.value, answer: "", value: "" })}
         >
           <option value="">All types</option>
-          {types.map((c) => (
-            <option key={c.key} value={c.key}>
-              {c.label}
-            </option>
-          ))}
+          <optgroup label="Types">
+            {types.map((c) => (
+              <option key={c.key} value={c.key}>
+                {c.label}
+              </option>
+            ))}
+          </optgroup>
         </select>
         <select aria-label="Expert" className={f.expert ? "set" : ""} value={f.expert} onChange={(e) => set({ expert: e.target.value })}>
           <option value="">All experts</option>
-          {(experts.data ?? []).map((u) => (
-            <option key={u.id} value={u.id}>
-              {u.name || u.username}
-            </option>
-          ))}
+          <optgroup label="Experts">
+            {(experts.data ?? []).map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.name || u.username}
+              </option>
+            ))}
+          </optgroup>
         </select>
         <select aria-label="Stage" className={stageShown ? "set" : ""} value={stageShown} onChange={(e) => setStage(e.target.value)}>
           <option value="">All stages</option>
-          {Object.entries(STAGE_LABEL).map(([k, l]) => (
-            <option key={k} value={k}>
-              {l}
-            </option>
-          ))}
+          <optgroup label="Stages">
+            {Object.entries(STAGE_LABEL).map(([k, l]) => (
+              <option key={k} value={k}>
+                {l}
+              </option>
+            ))}
+          </optgroup>
         </select>
         <select
           aria-label="Date"
@@ -412,11 +421,14 @@ export function Bookings() {
           value={when}
           onChange={(e) => set({ when: e.target.value as When })}
         >
-          {DATES.map(([k, l]) => (
-            <option key={k} value={k}>
-              {k === "any" ? "Any date" : l}
-            </option>
-          ))}
+          <option value="any">Any date</option>
+          <optgroup label="Dates">
+            {DATES.filter(([k]) => k !== "any").map(([k, l]) => (
+              <option key={k} value={k}>
+                {l}
+              </option>
+            ))}
+          </optgroup>
         </select>
         {when === "custom" && (
           <label className="date-range">
@@ -447,6 +459,11 @@ export function Bookings() {
             Clear all
           </button>
         </div>
+      )}
+      {layout === "board" && q.data?.next && (
+        <p className="muted small">
+          The board shows the first {rows.length} of {q.data.count}. Narrow the filters, or use List to page through them all.
+        </p>
       )}
       {layout === "list" ? (
         <div className="table-card">
@@ -528,33 +545,35 @@ export function Bookings() {
         </div>
       ) : (
         <div className="board">
-          {BOARD.filter((s) => view === "all" || view === "upcoming" || rows.some((b) => shownStage(b) === s)).map((s) => {
-            const col = rows.filter((b) => shownStage(b) === s);
-            return (
-              <section key={s} className="board-col" aria-label={STAGE_LABEL[s]}>
-                <h3>
-                  <Pill tone={STAGE_TONE[s]}>{STAGE_LABEL[s]}</Pill> <span className="muted small">{col.length}</span>
-                </h3>
-                {col.map((b) => (
-                  // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- a bigger mouse target; the booking link inside is the keyboard path
-                  <div key={b.id} className="board-card" onClick={() => nav(`/booking/${b.id}`)}>
-                    <div className="bar" style={{ margin: 0 }}>
-                      <Link to={`/booking/${b.id}`} className="cell-main grow" onClick={(e) => e.stopPropagation()}>
-                        {b.booking_id}
-                      </Link>
-                      <MoreMenu label={`Actions for ${b.booking_id}`} items={menu(b)} />
+          {BOARD.filter((s) => ((view === "all" || view === "upcoming") && s !== "cancelled") || rows.some((b) => shownStage(b) === s)).map(
+            (s) => {
+              const col = rows.filter((b) => shownStage(b) === s);
+              return (
+                <section key={s} className="board-col" aria-label={STAGE_LABEL[s]}>
+                  <h3>
+                    <Pill tone={STAGE_TONE[s]}>{STAGE_LABEL[s]}</Pill> <span className="muted small">{col.length}</span>
+                  </h3>
+                  {col.map((b) => (
+                    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- a bigger mouse target; the booking link inside is the keyboard path
+                    <div key={b.id} className="board-card" onClick={() => nav(`/booking/${b.id}`)}>
+                      <div className="bar" style={{ margin: 0 }}>
+                        <Link to={`/booking/${b.id}`} className="cell-main grow" onClick={(e) => e.stopPropagation()}>
+                          {b.booking_id}
+                        </Link>
+                        <MoreMenu label={`Actions for ${b.booking_id}`} items={menu(b)} />
+                      </div>
+                      <div className="small">{String(b.answers.customer_name ?? "")}</div>
+                      <div className="cell-sub">
+                        {car(b.answers.car_make_model)} · {fmtSlot(b.answers.inspection_date, b.answers.inspection_time)}
+                      </div>
+                      <div style={{ marginTop: 6 }}>{assignBtn(b)}</div>
                     </div>
-                    <div className="small">{String(b.answers.customer_name ?? "")}</div>
-                    <div className="cell-sub">
-                      {car(b.answers.car_make_model)} · {fmtSlot(b.answers.inspection_date, b.answers.inspection_time)}
-                    </div>
-                    <div style={{ marginTop: 6 }}>{assignBtn(b)}</div>
-                  </div>
-                ))}
-                {col.length === 0 && <p className="muted small">None</p>}
-              </section>
-            );
-          })}
+                  ))}
+                  {col.length === 0 && <p className="muted small">None</p>}
+                </section>
+              );
+            },
+          )}
         </div>
       )}
       {acting && (
