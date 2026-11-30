@@ -96,20 +96,28 @@ def test_the_right_people_see_it_and_got_it_is_counted(ppl):
     assert d.post(f"/api/v1/notices/{n['id']}/delete").status_code == 404     # no such action
 
 
-def test_order_scheduled_and_ended(ppl):
+def test_order_scheduled_and_ended(ppl, django_capture_on_commit_callbacks):
     now = timezone.now()
     new(ppl.admin, level="info", title="Info")
     new(ppl.admin, level="urgent", title="Urgent")
     new(ppl.admin, title="Later", starts_at=now + timedelta(hours=2))
     gone = new(ppl.admin, title="Ended").json()
-    assert ppl.admin.post(f"/api/v1/admin/notices/{gone['id']}/end").json()["status"] == "ended"
+    over = new(ppl.admin, title="Over").json()
+    Notice.objects.filter(pk=over["id"]).update(ends_at=now - timedelta(hours=1))   # ran its time
+    with mock.patch("apps.notify.tasks.refresh_notices.delay") as nudge:
+        with django_capture_on_commit_callbacks(execute=True):
+            assert ppl.admin.post(f"/api/v1/admin/notices/{gone['id']}/end").json()["status"] == (
+                "ended")
+        assert ppl.nowhere.id in nudge.call_args.args[0]              # open apps drop it at once
     assert ppl.admin.post(f"/api/v1/admin/notices/{gone['id']}/end").status_code == 409
+    assert ppl.admin.post("/api/v1/admin/notices/999999/end").status_code == 404
     rows = mine(as_(ppl.nowhere))
     assert [(r["title"], r["live"]) for r in rows] == [
-        ("Urgent", True), ("Info", True), ("Ended", False)]           # not yet: Later
+        ("Urgent", True), ("Info", True), ("Over", False)]   # not yet: Later; withdrawn: never
     statuses = {r["title"]: r["status"] for r in ppl.admin.get("/api/v1/admin/notices")
                 .json()["results"]}
-    assert statuses == {"Info": "live", "Urgent": "live", "Later": "scheduled", "Ended": "ended"}
+    assert statuses == {"Info": "live", "Urgent": "live", "Later": "scheduled", "Ended": "ended",
+                        "Over": "ended"}
 
 
 def test_checks_what_admin_sends(ppl):
@@ -169,7 +177,20 @@ def test_an_update_push_reaches_only_older_phones(ppl):
         assert tell_old_phones(107, "0.5.10", "Photo keeps your place\nClearer message", True) == 2
         rows = Notification.objects.filter(kind="update")
         assert set(rows.values_list("user", flat=True)) == {ppl.noida.id, ppl.nowhere.id}
-        assert rows.first().title == "Update Vayu to 0.5.10"
+        assert rows.get(user=ppl.noida).title == "Update Vayu to 0.5.10"
         tell_old_phones(108, "0.5.11", "Photo keeps your place\nClearer message", False)
-        assert Notification.objects.filter(title="Vayu 0.5.11 is ready").first().body == (
+        assert Notification.objects.filter(title="Vayu 0.5.11 is ready").get(user=ppl.noida).body == (
             "Photo keeps your place")
+
+
+def test_the_silent_refresh_reaches_each_phone_once(ppl):
+    from apps.notify import tasks
+
+    Device.objects.create(user=ppl.delhi, push_token="a")
+    Device.objects.create(user=ppl.delhi, push_token="a")             # same phone, signed in again
+    Device.objects.create(user=ppl.noida, push_token="")              # no token
+    with mock.patch.object(tasks.fcm, "credential", return_value={}), \
+            mock.patch.object(tasks.fcm, "send", return_value=True) as send:
+        assert tasks.refresh_notices([ppl.delhi.id, ppl.noida.id]) == 1
+    send.assert_called_once_with("a", {"refresh": "notices"})
+    assert tasks.refresh_notices([]) == 0                             # no credential: nothing

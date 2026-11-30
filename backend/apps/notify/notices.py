@@ -4,6 +4,7 @@ A notice reaches active experts and/or Ops (`audience`); with cities, only those
 (User.cities, set by an Admin) include one of them. Live = starts_at <= now < ends_at.
 Info notices can be closed; important and urgent ones stay until Got it (both are `done`).
 """
+from collections.abc import Sequence
 from datetime import timedelta
 
 from django.db.models import QuerySet
@@ -17,7 +18,7 @@ SHOWN_DAYS = 30          # the app's list keeps ended notices this long
 MAX_DAYS = 90            # longest a notice may show
 
 
-def people(audience: str, cities: list[str], excluded: list[int] = ()) -> QuerySet:
+def people(audience: str, cities: list[str], excluded: Sequence[int] = ()) -> QuerySet:
     """The active users this audience and these cities reach, less the people left out."""
     from apps.accounts.models import User
 
@@ -40,17 +41,16 @@ def for_user(user) -> list[dict]:
     in the last SHOWN_DAYS days."""
     now = timezone.now()
     rows = [n for n in Notice.objects.filter(
-        starts_at__lte=now, ends_at__gt=now - timedelta(days=SHOWN_DAYS),
+        starts_at__lte=now, ends_at__gt=now - timedelta(days=SHOWN_DAYS), withdrawn_at__isnull=True,
         audience__in=[a for a, roles in ROLES.items() if user.role in roles])
         if reaches(n, user)]
+    rows.sort(key=lambda n: n.starts_at, reverse=True)
+    rows.sort(key=lambda n: (n.ends_at <= now, ORDER[n.level]))
     done = dict(NoticeRead.objects.filter(user=user, notice__in=rows)
                 .values_list("notice_id", "done_at"))
-    out = [{"id": n.id, "level": n.level, "title": n.title, "body": n.body,
-            "starts_at": n.starts_at, "ends_at": n.ends_at, "live": n.ends_at > now,
-            "done": done.get(n.id) is not None} for n in rows]
-    out.sort(key=lambda r: r["starts_at"], reverse=True)
-    out.sort(key=lambda r: (not r["live"], ORDER[r["level"]]))
-    return out
+    return [{"id": n.id, "level": n.level, "title": n.title, "body": n.body,
+             "starts_at": n.starts_at, "ends_at": n.ends_at, "live": n.ends_at > now,
+             "done": done.get(n.id) is not None} for n in rows]
 
 
 def mark(user, notice_id: int, done: bool) -> bool:
@@ -94,6 +94,7 @@ def report(n: Notice) -> dict:
             "starts_at": n.starts_at, "ends_at": n.ends_at, "push": n.push,
             "pushed_at": n.pushed_at,
             "status": "scheduled" if n.starts_at > now else "live" if n.ends_at > now else "ended",
+            "withdrawn_at": n.withdrawn_at,
             "people": len(ids), "seen": reads.count(),
             "done": reads.filter(done_at__isnull=False).count(),
             "created_by": n.created_by.shown_name if n.created_by else None}
@@ -104,3 +105,19 @@ def waiting(n: Notice) -> list[str]:
     done = NoticeRead.objects.filter(notice=n, done_at__isnull=False).values("user_id")
     them = people(n.audience, n.cities, n.excluded).exclude(pk__in=done)
     return sorted(u.shown_name for u in them)
+
+
+def withdraw(n: Notice) -> bool:
+    """End now: the notice ends and is withdrawn, and the open apps of the people it reached are
+    told to refresh (a silent push), so the card goes at once. False if it had already ended."""
+    from apps.core import tasks as core_tasks
+
+    from .tasks import refresh_notices
+
+    now = timezone.now()
+    if not Notice.objects.filter(pk=n.pk, ends_at__gt=now).update(ends_at=now, withdrawn_at=now):
+        return False
+    if n.starts_at <= now:                      # a notice that never started reached nobody
+        ids = list(people(n.audience, n.cities, n.excluded).values_list("id", flat=True))
+        core_tasks.after_commit(lambda: refresh_notices.delay(ids))
+    return True

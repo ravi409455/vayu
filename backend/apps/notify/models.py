@@ -75,6 +75,8 @@ class Notice(models.Model):
     ends_at = models.DateTimeField()
     push = models.BooleanField(default=False)
     pushed_at = models.DateTimeField(null=True, blank=True)  # set once its push went out
+    # ended early by Admin (End now): withdrawn, so gone from everyone's app and bell list
+    withdrawn_at = models.DateTimeField(null=True, blank=True)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL,
                                    related_name="+")
     created_at = models.DateTimeField(default=timezone.now)

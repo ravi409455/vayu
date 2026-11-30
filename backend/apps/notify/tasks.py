@@ -76,3 +76,17 @@ def notice_pushes() -> int:
     from .notices import push_due
 
     return push_due()
+
+
+@shared_task
+def refresh_notices(user_ids: list[int]) -> int:
+    """A silent push to these people's phones: an open app reloads its notices (nothing shows)."""
+    from apps.accounts.models import Device
+
+    if fcm.credential() is None:
+        return 0
+    sent = 0
+    for token in set(Device.objects.filter(user_id__in=user_ids, revoked_at__isnull=True)
+                     .exclude(push_token="").values_list("push_token", flat=True)):
+        sent += fcm.send(token, {"refresh": "notices"})
+    return sent

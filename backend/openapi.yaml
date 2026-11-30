@@ -169,7 +169,8 @@ paths:
   /api/v1/admin/notices/{id}/end:
     post:
       operationId: admin_notices_end_create
-      description: 'Admin: end a live or scheduled notice now.'
+      description: 'Admin: end a live or scheduled notice now; it disappears from
+        everyone''s app.'
       parameters:
       - in: path
         name: id

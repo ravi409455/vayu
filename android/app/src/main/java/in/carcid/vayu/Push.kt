@@ -124,6 +124,8 @@ class VayuMessaging : FirebaseMessagingService() {
         if (graph.signedInId() == null) return
         // a push carries only the notice's id; its words are read with this phone's own sign-in,
         // so a push meant for someone else finds nothing and shows nothing
+        // a silent push: Admin ended a notice, an open app drops it now (nothing is shown)
+        if (message.data["refresh"] == "notices") { graph.pushed(); return }
         val id = message.data["id"]?.toLongOrNull() ?: return
         val note = runCatching { kotlinx.coroutines.runBlocking { `in`.carcid.vayu.ui.parseNotes(graph.api.notifications()) } }
             .getOrNull()?.notes?.firstOrNull { it.id == id } ?: return

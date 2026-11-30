@@ -69,7 +69,7 @@ export function TopNotices() {
   const [all, setAll] = useState(false);
   const q = useQuery({
     queryKey: ["notices"],
-    refetchInterval: 300_000,
+    refetchInterval: 60_000, // an ended notice goes within a minute
     queryFn: ({ signal }) => api<{ results: MyNotice[] }>("notices", { signal }),
   });
   const open = (q.data?.results ?? []).filter((n) => n.live && !n.done);

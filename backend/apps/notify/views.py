@@ -250,7 +250,7 @@ class AdminNoticeView(APIView):
 
 
 class AdminNoticeEndView(APIView):
-    """Admin: end a live or scheduled notice now."""
+    """Admin: end a live or scheduled notice now; it disappears from everyone's app."""
 
     declared_permissions = ("notices.manage",)
 
@@ -263,8 +263,10 @@ class AdminNoticeEndView(APIView):
         from . import notices
         from .models import Notice
 
-        now = timezone.now()
-        if not Notice.objects.filter(pk=pk, ends_at__gt=now).update(ends_at=now):
+        n = Notice.objects.filter(pk=pk).first()
+        if n is None:
+            raise CodedError("NOT_FOUND", "No such notice.", 404)
+        if not notices.withdraw(n):
             raise CodedError("NOT_LIVE", "That notice has already ended.", 409)
         audit.record(request.user, "notice.end", "notice", pk, "Notice ended early")
         return Response(notices.report(Notice.objects.get(pk=pk)))

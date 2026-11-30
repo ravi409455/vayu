@@ -6,7 +6,7 @@ import { useList, useRefresh } from "../../api/hooks";
 import { keys } from "../../api/keys";
 import type { User } from "../../api/types";
 import { useListItems, useLabels } from "../../api/labels";
-import { Empty, Field, LoadError, Modal, PageHeader, Pill, useToast } from "../../ui/kit";
+import { Confirm, Empty, Field, LoadError, Modal, PageHeader, Pill, useToast } from "../../ui/kit";
 import { MultiPick } from "../../ui/MultiPick";
 import { NoticeCard, type NoticeLevel } from "../../ui/Notices";
 
@@ -27,6 +27,7 @@ type Row = {
   done: number;
   created_by: string | null;
   pushed_at?: string | null;
+  withdrawn_at?: string | null;
   excluded: number[];
 };
 type Draft = {
@@ -103,11 +104,13 @@ export function Notices() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [names, setNames] = useState<Record<number, string[]>>({});
   const [viewing, setViewing] = useState<number | null>(null);
+  const [ending, setEnding] = useState<Row | null>(null);
   const q = useQuery({ queryKey: ["admin-notices"], queryFn: ({ signal }) => api<{ results: Row[] }>("admin/notices", { signal }) });
   const end = useMutation({
     mutationFn: (id: number) => api(`admin/notices/${id}/end`, { method: "POST" }),
     onSuccess: () => {
-      say("Ended. It no longer shows.");
+      setEnding(null);
+      say("Ended. It has gone from everyone's app.");
       void refresh(["admin-notices"]);
     },
     onError: fail,
@@ -162,7 +165,7 @@ export function Notices() {
                   </td>
                   <td>
                     <Pill tone={r.status === "live" ? "ok" : r.status === "scheduled" ? "info" : undefined}>
-                      {r.status === "live" ? "Live" : r.status === "scheduled" ? "Starts later" : "Ended"}
+                      {r.status === "live" ? "Live" : r.status === "scheduled" ? "Starts later" : r.withdrawn_at ? "Ended early" : "Ended"}
                     </Pill>
                   </td>
                   <td>
@@ -194,7 +197,7 @@ export function Notices() {
                   </td>
                   <td>
                     {r.status !== "ended" && (
-                      <button onClick={() => end.mutate(r.id)} disabled={end.isPending}>
+                      <button onClick={() => setEnding(r)} disabled={end.isPending}>
                         End now
                       </button>
                     )}
@@ -204,6 +207,18 @@ export function Notices() {
             </tbody>
           </table>
         </div>
+      )}
+      {ending && (
+        <Confirm
+          title="End this notice?"
+          confirmLabel="End notice"
+          danger
+          busy={end.isPending}
+          onConfirm={() => end.mutate(ending.id)}
+          onCancel={() => setEnding(null)}
+        >
+          “{ending.title}” disappears from everyone's app now, also from their list of notices. This can't be undone.
+        </Confirm>
       )}
       {viewing !== null && <NoticeView id={viewing} who={who} onClose={() => setViewing(null)} />}
       {draft && (
@@ -453,7 +468,13 @@ function NoticeView({ id, who, onClose }: { id: number; who: (r: Pick<Row, "audi
             <dt>When</dt>
             <dd>
               {stamp(n.starts_at)} – {stamp(n.ends_at)}
-              {n.status === "ended" ? " · ended" : n.status === "scheduled" ? " · starts later" : " · live"}
+              {n.status === "ended"
+                ? n.withdrawn_at
+                  ? " · ended early"
+                  : " · ended"
+                : n.status === "scheduled"
+                  ? " · starts later"
+                  : " · live"}
             </dd>
             <dt>Push</dt>
             <dd>{n.push ? (n.pushed_at ? `Sent ${stamp(n.pushed_at)}` : "Sent when it starts") : "No push"}</dd>
