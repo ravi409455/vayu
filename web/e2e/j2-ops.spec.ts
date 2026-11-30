@@ -51,7 +51,7 @@ test("J2: Ops run a booking from creation to cancellation", async ({ page }) => 
   await expect(page.getByRole("alert").first()).toContainText("already used");
 
   // cancel
-  await page.goto("/bookings?view=all");
+  await page.goto("/bookings?view=all&when=any"); // booked for another day: any date
   await page.getByRole("link", { name: "J2-100" }).click();
   await page.getByRole("button", { name: "More actions" }).click(); // risky actions sit in the ··· menu
   await page.getByRole("menuitem", { name: "Cancel booking" }).click();
@@ -66,13 +66,18 @@ test("J2: Ops run a booking from creation to cancellation", async ({ page }) => 
 test("booking filters are remembered per person", async ({ page }) => {
   await signIn(page, "ops");
   await page.goto("/bookings?view=all");
-  await page.getByLabel("City").selectOption("pune");
-  await page.getByLabel("Stage").selectOption("cancelled");
+  const tick = async (box: RegExp, name: string) => {
+    await page.getByRole("button", { name: box }).click();
+    await page.getByRole("checkbox", { name }).check();
+    await page.keyboard.press("Escape");
+  };
+  await tick(/^City:/, "Pune");
+  await tick(/^Stage:/, "Cancelled");
   await page.reload();
-  await expect(page.getByLabel("City")).toHaveValue("pune");
-  await expect(page.getByLabel("Stage")).toHaveValue("cancelled");
-  await page.getByRole("button", { name: "Clear filters" }).click();
-  await expect(page.getByLabel("City")).toHaveValue("");
+  await expect(page.getByRole("button", { name: "City: Pune" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Stage: Cancelled" })).toBeVisible();
+  await page.getByRole("button", { name: "Clear all" }).click();
+  await expect(page.getByRole("button", { name: "City: All cities" })).toBeVisible();
 });
 
 test("the Bookings page finds a booking by customer, and an expert cannot open the board", async ({ page }) => {
@@ -180,7 +185,9 @@ test("every number on Today is the count of the list it opens, even with filters
   await make(`CNT-${Date.now()}-b`, "2026-12-20", "pune"); // unassigned, another day
   await signIn(page, "ops");
   await page.goto("/bookings?view=all");
-  await page.getByLabel("City").selectOption("pune"); // a filter left behind on the Bookings page
+  await page.getByRole("button", { name: /^City:/ }).click(); // a filter left behind on the Bookings page
+  await page.getByRole("checkbox", { name: "Pune" }).check();
+  await page.keyboard.press("Escape");
   await page.goto("/today");
   for (const name of ["Today's bookings", "Unassigned", "In progress", "Uploading", "Completed"]) {
     await page.goto("/today");
@@ -188,6 +195,6 @@ test("every number on Today is the count of the list it opens, even with filters
     await expect(card.locator(".kpi-value")).not.toHaveText("—"); // wait for the number to arrive
     const shown = (await card.locator(".kpi-value").innerText()).trim();
     await card.click();
-    await expect(page.locator("h1 .count")).toHaveText(shown);
+    await expect(page.locator('[role="tab"][aria-selected="true"] .count-pill')).toHaveText(shown); // the list it opens
   }
 });

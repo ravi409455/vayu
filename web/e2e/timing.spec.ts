@@ -9,7 +9,7 @@ test("too-quick jobs show for Ops, and Admin's new limit re-flags them at once",
   expect(await quick()).toContain("E2E-TQ1");
 
   await signIn(page, "ops");
-  await page.goto("/bookings?view=quick&all=1");
+  await page.goto("/bookings?view=quick&when=any&all=1"); // booked tomorrow: any date
   await expect(page.getByRole("row", { name: /E2E-TQ1/ })).toContainText("Too quick 0 min");
   await page.goto(`/booking/${id}`);
   const timing = page.getByRole("region", { name: "Timing" });
