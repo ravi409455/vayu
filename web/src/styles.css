@@ -2241,6 +2241,7 @@ a.btn:hover {
 /* a filter that is on: filled blue (the theme's info colours, light and dark), easy to spot */
 .filters select.set,
 .filters input.set,
+.filters .pick-box.set,
 .filters .filter-chip {
   border: 1px solid var(--info-line);
   background-color: var(--info-tint);
@@ -2268,6 +2269,69 @@ a.btn:hover {
   margin-left: auto;
   color: var(--info);
   text-decoration: underline;
+}
+.multi-pick {
+  position: relative;
+  display: inline-flex;
+}
+.pick-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  max-width: 150px;
+  font-size: 13px;
+  padding: 5px 9px;
+  border-style: dashed;
+  color: var(--ink-2);
+  background: var(--panel);
+}
+.pick-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pick-pop {
+  left: 0;
+  right: auto;
+  width: 240px;
+}
+.pick-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.pick-list label,
+.pick-all {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 4px;
+  border-radius: 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.pick-list label:hover,
+.pick-all:hover {
+  background: var(--hover);
+}
+.pick-list input,
+.pick-all input {
+  width: auto;
+  margin: 0;
+}
+/* "All …" is not a value: muted, set apart by a line */
+.pick-all {
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+  border-radius: 6px 6px 0 0;
+  padding-bottom: 7px;
+  margin-bottom: 2px;
+}
+.pick-all.on {
+  color: var(--ink);
+  font-weight: 500;
 }
 .answer-pick {
   position: relative;

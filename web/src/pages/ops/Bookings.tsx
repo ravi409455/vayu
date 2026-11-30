@@ -16,6 +16,7 @@ import { fmtMinutes } from "../../lib/timing";
 import { ExpertCell } from "../../ui/ExpertCell";
 import { Confirm, Empty, LoadError, PageHeader, Pill, useToast } from "../../ui/kit";
 import { MoreMenu } from "../../ui/Menu";
+import { MultiPick, usePopover } from "../../ui/MultiPick";
 import { Actions } from "./booking/Actions";
 import { keys } from "../../api/keys";
 
@@ -85,8 +86,8 @@ function ViewTab({ v, on, onPick, own }: { v: (typeof VIEWS)[number]; on: boolea
   );
 }
 
-/** "+ Answer": a small button whose pop-over picks a question and its answer (a Type first: each
- *  type has its own questions). A picked answer shows as a chip; its × removes it. */
+/** "+ Answer": a small button whose pop-over picks a question and the answers to match (any of
+ *  them). It needs exactly one Type: each type has its own questions. The pick shows as a chip. */
 function AnswerPicker({
   f,
   fields,
@@ -98,20 +99,11 @@ function AnswerPicker({
   picked: AnswerField | undefined;
   onChange: (p: Partial<Filters>) => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("mousedown", away);
-    document.addEventListener("keydown", esc);
-    return () => {
-      document.removeEventListener("mousedown", away);
-      document.removeEventListener("keydown", esc);
-    };
-  }, [open]);
-  const said = f.value === NOT_FILLED ? "Not filled" : picked?.options.find((o) => o.value === f.value)?.label;
+  const [open, setOpen, box] = usePopover();
+  const values = many(f.value);
+  const said = answerWords(picked, f.value);
+  const options = picked ? [...picked.options, { value: NOT_FILLED, label: "Not filled" }] : [];
+  const flip = (v: string) => onChange({ value: (values.includes(v) ? values.filter((x) => x !== v) : [...values, v]).join(",") });
   return (
     <span className="answer-pick" ref={box}>
       {picked && said ? (
@@ -130,8 +122,10 @@ function AnswerPicker({
       )}
       {open && (
         <div className="filter-pop" role="dialog" aria-label="Filter by an answer">
-          {!f.type ? (
-            <p className="muted small">Pick a Type first: each type has its own questions.</p>
+          {many(f.type).length !== 1 ? (
+            <p className="muted small">
+              {f.type ? "Pick just one Type: each type has its own questions." : "Pick a Type first: each type has its own questions."}
+            </p>
           ) : fields?.length === 0 ? (
             <p className="muted small">This type has no questions to filter by.</p>
           ) : (
@@ -145,22 +139,14 @@ function AnswerPicker({
                 ))}
               </select>
               {picked && (
-                <select
-                  aria-label="Answer value"
-                  value={f.value}
-                  onChange={(e) => {
-                    onChange({ value: e.target.value });
-                    if (e.target.value) setOpen(false);
-                  }}
-                >
-                  <option value="">Pick an answer</option>
-                  {picked.options.map((o) => (
-                    <option key={o.value} value={o.value}>
+                <div className="pick-list" role="group" aria-label="Answer value">
+                  {options.map((o) => (
+                    <label key={o.value}>
+                      <input type="checkbox" checked={values.includes(o.value)} onChange={() => flip(o.value)} />
                       {o.label}
-                    </option>
+                    </label>
                   ))}
-                  <option value={NOT_FILLED}>Not filled</option>
-                </select>
+                </div>
               )}
             </>
           )}
@@ -168,6 +154,16 @@ function AnswerPicker({
       )}
     </span>
   );
+}
+
+/** A filter that may hold several values keeps them comma-joined ("delhi,noida"), as the server reads them. */
+const many = (s: string) => (s ? s.split(",") : []);
+/** "Critical or Major", "Not filled": the picked answers in words. */
+function answerWords(picked: AnswerField | undefined, value: string): string {
+  return many(value)
+    .map((v) => (v === NOT_FILLED ? "Not filled" : picked?.options.find((o) => o.value === v)?.label))
+    .filter(Boolean)
+    .join(" or ");
 }
 
 /** Every booking: saved views as tabs, one row of filters (remembered per person), a list or a board. */
@@ -249,10 +245,10 @@ export function Bookings() {
   // an answer is picked once a type is: only that type's questions (plus check-in and wrap-up)
   const answerFields = useQuery({
     queryKey: keys.answerFields(f.type),
-    enabled: can("submissions.view") && !!f.type,
+    enabled: can("submissions.view") && many(f.type).length === 1,
     queryFn: ({ signal }) => api<AnswerField[]>("bookings/answer-fields", { query: { type: f.type }, signal }),
   });
-  const picked = f.type ? (answerFields.data ?? []).find((a) => a.field === f.answer) : undefined;
+  const picked = many(f.type).length === 1 ? (answerFields.data ?? []).find((a) => a.field === f.answer) : undefined;
   const car = useLabels("car_make_model");
   const city = useLabels("city");
   const type = useTypeLabels();
@@ -273,24 +269,28 @@ export function Bookings() {
   const size = !q.data ? 0 : q.data.next || page === 1 ? rows.length : Math.round((q.data.count - rows.length) / (page - 1));
   const filtered = Object.keys(own).some((k) => k !== "search" && !(when === "today" && k.startsWith("date_")));
   // every filter that hides bookings, said in words, each with its own ×: easy to see what is on
-  const said = f.value === NOT_FILLED ? "Not filled" : picked?.options.find((o) => o.value === f.value)?.label;
+  const said = answerWords(picked, f.value);
+  const words = (v: string, find: (x: string) => string | undefined) =>
+    many(v)
+      .map((x) => find(x) ?? x)
+      .join(", ");
   const applied = [
     f.search && { key: "search", label: `“${f.search}”`, clear: () => set({ search: "" }) },
-    f.city && { key: "city", label: cities.data?.find((c) => c.key === f.city)?.label ?? f.city, clear: () => set({ city: "" }) },
+    f.city && { key: "city", label: words(f.city, (x) => cities.data?.find((c) => c.key === x)?.label), clear: () => set({ city: "" }) },
     f.type && {
       key: "type",
-      label: types.find((t) => t.key === f.type)?.label ?? f.type,
+      label: words(f.type, (x) => types.find((t) => t.key === x)?.label),
       clear: () => set({ type: "", answer: "", value: "" }),
     },
     f.expert && {
       key: "expert",
-      label: (() => {
-        const u = experts.data?.find((x) => String(x.id) === f.expert);
-        return u ? u.name || u.username : "Expert";
-      })(),
+      label: words(f.expert, (x) => {
+        const u = experts.data?.find((e) => String(e.id) === x);
+        return u && (u.name || u.username);
+      }),
       clear: () => set({ expert: "" }),
     },
-    !fixedStage && f.stage && { key: "stage", label: STAGE_LABEL[f.stage] ?? f.stage, clear: () => set({ stage: "" }) },
+    !fixedStage && f.stage && { key: "stage", label: words(f.stage, (x) => STAGE_LABEL[x]), clear: () => set({ stage: "" }) },
     when !== "any" && {
       key: "date",
       label:
@@ -370,51 +370,34 @@ export function Bookings() {
             if (e.target.value && view !== "all") setSp({ view: "all" });
           }}
         />
-        <select aria-label="City" className={f.city ? "set" : ""} value={f.city} onChange={(e) => set({ city: e.target.value })}>
-          <option value="">All cities</option>
-          <optgroup label="Cities">
-            {(cities.data ?? []).map((c) => (
-              <option key={c.key} value={c.key}>
-                {c.label}
-              </option>
-            ))}
-          </optgroup>
-        </select>
-        <select
-          aria-label="Type"
-          className={f.type ? "set" : ""}
-          value={f.type}
-          onChange={(e) => set({ type: e.target.value, answer: "", value: "" })}
-        >
-          <option value="">All types</option>
-          <optgroup label="Types">
-            {types.map((c) => (
-              <option key={c.key} value={c.key}>
-                {c.label}
-              </option>
-            ))}
-          </optgroup>
-        </select>
-        <select aria-label="Expert" className={f.expert ? "set" : ""} value={f.expert} onChange={(e) => set({ expert: e.target.value })}>
-          <option value="">All experts</option>
-          <optgroup label="Experts">
-            {(experts.data ?? []).map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.name || u.username}
-              </option>
-            ))}
-          </optgroup>
-        </select>
-        <select aria-label="Stage" className={stageShown ? "set" : ""} value={stageShown} onChange={(e) => setStage(e.target.value)}>
-          <option value="">All stages</option>
-          <optgroup label="Stages">
-            {Object.entries(STAGE_LABEL).map(([k, l]) => (
-              <option key={k} value={k}>
-                {l}
-              </option>
-            ))}
-          </optgroup>
-        </select>
+        <MultiPick
+          label="City"
+          all="All cities"
+          options={(cities.data ?? []).map((c) => ({ value: c.key, label: c.label }))}
+          value={many(f.city)}
+          onChange={(v) => set({ city: v.join(",") })}
+        />
+        <MultiPick
+          label="Type"
+          all="All types"
+          options={types.map((c) => ({ value: c.key, label: c.label }))}
+          value={many(f.type)}
+          onChange={(v) => set({ type: v.join(","), answer: "", value: "" })}
+        />
+        <MultiPick
+          label="Expert"
+          all="All experts"
+          options={(experts.data ?? []).map((u) => ({ value: String(u.id), label: u.name || u.username }))}
+          value={many(f.expert)}
+          onChange={(v) => set({ expert: v.join(",") })}
+        />
+        <MultiPick
+          label="Stage"
+          all="All stages"
+          options={Object.entries(STAGE_LABEL).map(([k, l]) => ({ value: k, label: l }))}
+          value={many(stageShown)}
+          onChange={(v) => setStage(v.join(","))}
+        />
         <select
           aria-label="Date"
           className={when !== "any" ? "set" : ""}

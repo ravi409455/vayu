@@ -80,19 +80,26 @@ def apply(qs, user, field: str, value: str, own: bool = False):
     if own:
         done = done.filter(expert=user)
     done = done.filter(_visible(user, pinned, row["forms"], key))
-    if value == NOT_FILLED:
+    values = value.split(",")                 # one answer or several (any of them): Critical,Major
+    if set(values) - {o["value"] for o in row["options"]} - {NOT_FILLED}:
+        raise ValidationError({"value": "Choose one of the field's answers."})
+    rule = Q(pk__in=[])
+    picked = [v for v in values if v != NOT_FILLED]
+    if picked:
+        said = Q(pk__in=[])
+        for v in picked:
+            if row["type"] == "yes_no":
+                said |= Q(**{path: v == "true"})
+            elif row["type"] == "multi_choice":
+                said |= Q(**{f"{path}__contains": [v]})
+            else:
+                said |= Q(**{path: v})
+        rule |= Q(Exists(done.filter(said)))
+    if NOT_FILLED in values:
         filled = done.filter(**{f"answers__{part}__has_key": key}).exclude(**{path: None}) \
             .exclude(**{path: []})
-        return qs.filter(Exists(done)).exclude(Exists(filled))
-    if value not in {o["value"] for o in row["options"]}:
-        raise ValidationError({"value": "Choose one of the field's answers."})
-    if row["type"] == "yes_no":
-        match = done.filter(**{path: value == "true"})
-    elif row["type"] == "multi_choice":
-        match = done.filter(**{f"{path}__contains": [value]})
-    else:
-        match = done.filter(**{path: value})
-    return qs.filter(Exists(match))
+        rule |= Q(Exists(done)) & ~Q(Exists(filled))
+    return qs.filter(rule)
 
 
 def _visible(user, pinned: str, forms: list[int], key: str) -> Q:

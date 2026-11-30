@@ -39,6 +39,13 @@ function serve(perms: Record<string, string>) {
   return calls;
 }
 
+/** Tick values in a several-values filter: open its box, tick each, close it. */
+async function tick(u: ReturnType<typeof userEvent.setup>, box: RegExp, ...names: string[]) {
+  await u.click(await screen.findByRole("button", { name: box }));
+  for (const n of names) await u.click(screen.getByRole("checkbox", { name: n }));
+  await u.keyboard("{Escape}");
+}
+
 function show(at = "/bookings?view=all") {
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -61,16 +68,20 @@ describe("filter bookings by an answer (generic: payments are ordinary fields)",
     // "+ Answer" is always there; until a type is picked its pop-over only says to pick one
     await u.click(await screen.findByRole("button", { name: "Answer" }));
     expect(screen.getByRole("dialog", { name: /answer/ })).toHaveTextContent(/Pick a Type first/);
-    await u.selectOptions(await screen.findByLabelText("Type"), "pdi");
+    await tick(u, /^Type:/, "PDI");
     await u.click(screen.getByRole("button", { name: "Answer" }));
     await u.selectOptions(await screen.findByLabelText("Answer"), "end.payment_verified");
     expect(calls.some((c) => c.includes("answer-fields?type=pdi"))).toBe(true);
-    expect(screen.getByLabelText("Answer value")).toHaveTextContent("Not filled");
+    expect(screen.getByRole("group", { name: "Answer value" })).toHaveTextContent("Not filled");
     expect(calls.some((c) => c.includes("answer="))).toBe(false); // waits for a value
-    await u.selectOptions(screen.getByLabelText("Answer value"), "__none__");
-    await waitFor(() => expect(calls.some((c) => c.includes("answer=end.payment_verified") && c.includes("value=__none__"))).toBe(true));
+    await u.click(screen.getByRole("checkbox", { name: "Mismatch" })); // several answers: any of them
+    await u.click(screen.getByRole("checkbox", { name: "Not filled" }));
+    await waitFor(() =>
+      expect(calls.some((c) => c.includes("answer=end.payment_verified") && c.includes("value=mismatch%2C__none__"))).toBe(true),
+    );
+    await u.keyboard("{Escape}");
     // the pick shows as a chip; its × removes it
-    expect(screen.getByRole("button", { name: "Payment verified? is Not filled" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Payment verified? is Mismatch or Not filled" })).toBeInTheDocument();
     await u.click(screen.getByRole("button", { name: "Remove the answer filter" }));
     expect(screen.getByRole("button", { name: "Answer" })).toBeInTheDocument();
   });
@@ -99,10 +110,9 @@ describe("typing in the Bookings filter (F-085)", () => {
     const calls = serve({ "bookings.view": "all", "submissions.view": "all" });
     const u = userEvent.setup();
     show("/bookings?view=unassigned");
-    const stage = await screen.findByLabelText("Stage");
-    expect(stage).toHaveValue("draft"); // the tab's own stage
-    await u.selectOptions(stage, "completed");
-    await waitFor(() => expect(calls.some((c) => c.includes("stage=completed"))).toBe(true));
+    expect(await screen.findByRole("button", { name: "Stage: Unassigned" })).toBeInTheDocument(); // the tab's own stage
+    await tick(u, /^Stage:/, "Completed"); // ticking more moves to All with both
+    await waitFor(() => expect(calls.some((c) => c.includes("stage=draft%2Ccompleted"))).toBe(true));
     expect(screen.getByRole("tab", { name: /^All/ })).toHaveAttribute("aria-selected", "true");
   });
   it("the Date filter starts at Today and applies to every tab; tabs are status only", async () => {
@@ -129,7 +139,7 @@ describe("typing in the Bookings filter (F-085)", () => {
     const line = await screen.findByRole("status", { name: "Filters on" });
     expect(line).toHaveTextContent(/Showing .* bookings:/);
     expect(screen.getByRole("button", { name: "Remove Today" })).toBeInTheDocument();
-    await u.selectOptions(await screen.findByLabelText("Type"), "pdi");
+    await tick(u, /^Type:/, "PDI");
     expect(screen.getByRole("button", { name: "Remove PDI" })).toBeInTheDocument();
     await u.click(screen.getByRole("button", { name: "Remove Today" }));
     expect(screen.getByLabelText("Date")).toHaveValue("any");

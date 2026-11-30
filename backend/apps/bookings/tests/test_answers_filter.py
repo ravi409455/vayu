@@ -43,8 +43,11 @@ def test_filter_by_a_value_or_by_not_filled(ienv):
     create(ienv.ops, booking_id="C1")                             # not inspected yet
     assert codes(ienv, answer="inspection.door", value="ok") == ["A1"]
     assert codes(ienv, answer="inspection.door", value="dent") == ["B1"]
+    assert sorted(codes(ienv, answer="inspection.door", value="ok,dent")) == ["A1", "B1"]  # any of
     Inspection.objects.filter(booking_id=a).update(answers={"inspection": {"door": None}})
     assert codes(ienv, answer="inspection.door", value="__none__") == ["A1"]   # inspected, empty
+    assert sorted(codes(ienv, answer="inspection.door", value="dent,__none__")) == ["A1", "B1"]
+    assert ienv.ops.get("/api/v1/bookings", {"answer": "inspection.door", "value": "ok,x"}).status_code == 400
     assert codes(ienv, answer="inspection.door", value="ok", type="pdi") == []  # with others
 
 
@@ -75,6 +78,7 @@ def test_yes_no_and_multi_choice_answers(ienv):
         qs = Booking.objects.all()
         assert [str(b.id) for b in answers_filter.apply(qs, ienv.admin_user, "inspection.accident", "true")] == [a]
         assert [str(b.id) for b in answers_filter.apply(qs, ienv.admin_user, "inspection.extras", "mats")] == [a]
+        assert len(answers_filter.apply(qs, ienv.admin_user, "inspection.accident", "true,false")) == 2
         assert len(answers_filter.apply(qs, ienv.admin_user, "inspection.extras", "__none__")) == 1
 
 

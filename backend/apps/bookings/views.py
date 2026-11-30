@@ -118,7 +118,7 @@ class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
                         rule |= Q(stage="in_progress", began_at__isnull=True)
                     qs = qs.filter(rule)
                     continue
-                qs = qs.filter(**{column: p[param]})
+                qs = qs.filter(**{f"{column}__in": p[param].split(",")})  # one or several: city=a,b
         problem = p.get("problem")                    # the Ops problem queue
         if problem == "conflict":
             qs = qs.exclude(conflict="")

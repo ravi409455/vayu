@@ -229,3 +229,15 @@ def test_upcoming_is_not_started_and_booked_for_later_than_now(env):
         rows = env.ops.get("/api/v1/bookings?upcoming=1&order=schedule").json()["results"]
         assert env.ops.get("/api/v1/bookings?upcoming=yes").status_code == 400
     assert sorted(b["booking_id"] for b in rows) == ["LATER", "NOTIME", "TOMORROW"]
+
+
+def test_city_and_type_take_one_value_or_several(env):
+    from apps.forms.models import MasterList, MasterListItem
+    for key in ("noida", "mumbai"):
+        MasterListItem.objects.create(list=MasterList.objects.get(key="city"), key=key, label=key.title())
+    for bid, city in (("D1", "delhi"), ("N1", "noida"), ("M1", "mumbai")):
+        assert create(env.ops, booking_id=bid, city=city).status_code == 201
+    one = env.ops.get("/api/v1/bookings?city=delhi").json()["results"]
+    several = env.ops.get("/api/v1/bookings?city=delhi,noida").json()["results"]
+    assert [b["booking_id"] for b in one] == ["D1"]
+    assert sorted(b["booking_id"] for b in several) == ["D1", "N1"]
