@@ -144,7 +144,16 @@ describe("report support in the field editor", () => {
     const tied = { ...photo, library: { item: 1, revision: 1, update_available: false } };
     const u = userEvent.setup();
     const { unmount } = render(
-      <FieldEditor field={tied as never} choices={[]} lists={[]} categories={[]} onSave={onSave} onDelete={() => {}} readOnly={false} siblings={siblings} />,
+      <FieldEditor
+        field={tied as never}
+        choices={[]}
+        lists={[]}
+        categories={[]}
+        onSave={onSave}
+        onDelete={() => {}}
+        readOnly={false}
+        siblings={siblings}
+      />,
     );
     expect(screen.queryByRole("checkbox", { name: /Issue photo/ })).toBeNull(); // the library's to say
     await u.selectOptions(screen.getByLabelText("Photo of"), "wiring");
@@ -152,7 +161,16 @@ describe("report support in the field editor", () => {
     expect(onSave.mock.calls[0]![0].config).toEqual({ max_count: 1, photo_of: "wiring" });
     unmount();
     render(
-      <FieldEditor field={photo as never} choices={[]} lists={[]} categories={[]} onSave={onSave} onDelete={() => {}} readOnly={false} siblings={siblings} />,
+      <FieldEditor
+        field={photo as never}
+        choices={[]}
+        lists={[]}
+        categories={[]}
+        onSave={onSave}
+        onDelete={() => {}}
+        readOnly={false}
+        siblings={siblings}
+      />,
     );
     expect(screen.queryByLabelText("Photo of")).toBeNull();
   });

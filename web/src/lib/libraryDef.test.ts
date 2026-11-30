@@ -66,9 +66,7 @@ describe("library definitions in the editor", () => {
     };
     expect(photosOf(frame, "pillar").map((f) => f.key)).toEqual(["pillar_image"]);
     expect(photosOf(frame, "pillar_image")).toEqual([]);
-    expect(removeFieldFrom(frame, "pillar").fields.map((f) => [f.key, f.config])).toEqual([
-      ["pillar_image", { max_count: 5 }],
-    ]);
+    expect(removeFieldFrom(frame, "pillar").fields.map((f) => [f.key, f.config])).toEqual([["pillar_image", { max_count: 5 }]]);
   });
   it("builds a one-section preview tree for a field and for a section", () => {
     const field = previewTree("field", newFieldDef("k", "K", "yes_no"));

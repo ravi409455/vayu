@@ -55,7 +55,7 @@ export function FieldEditor({
   const { fail } = useToast();
   const savedVals = (checks ?? []).map(({ id, rule, message, fields }) => ({ id, rule, message, fields }));
   const [vals, setVals] = useState<ValidationDraft[]>(savedVals);
-  useEffect(() => setD(field), [field]);
+  useEffect(() => setD(field), [JSON.stringify(field)]); // eslint-disable-line react-hooks/exhaustive-deps -- by value: a parent that builds the field anew each render (the library editor) must not wipe what is being typed
   useEffect(() => setVals(savedVals), [JSON.stringify(savedVals)]); // eslint-disable-line react-hooks/exhaustive-deps -- compares the checks by value; the list is a new array each render
   const set = (p: Partial<FieldDraft>) => setD({ ...d, ...p });
   const cfg = d.config as Record<string, unknown>;

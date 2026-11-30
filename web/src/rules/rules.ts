@@ -106,7 +106,10 @@ export function evaluateForm(spec: FormSpec, answers: Record<string, Values | un
     const data = buildData(visible);
     const memo = new Map<string, boolean>();
     const next = Object.fromEntries(
-      spec.fields.map((f) => [f.key, (f.visible ?? true) && containerVisible(f.section, data, memo) && truthy(f.show_if, data) && (visible[f.photo_of ?? ""] ?? true)]),
+      spec.fields.map((f) => [
+        f.key,
+        (f.visible ?? true) && containerVisible(f.section, data, memo) && truthy(f.show_if, data) && (visible[f.photo_of ?? ""] ?? true),
+      ]),
     );
     if (spec.fields.every((f) => next[f.key] === visible[f.key])) {
       settled = true;

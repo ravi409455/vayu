@@ -142,7 +142,11 @@ test("library: a section's photo says which check it shows; removing that check 
         kind: "section",
         key: "frame_e2e",
         name: "Frame e2e",
-        definition: { ...SECTION, title: "Frame", fields: [SECTION.fields[0], { key: "pads_image", label: "Pads Image", type: "photo", config: { max_count: 5 } }] },
+        definition: {
+          ...SECTION,
+          title: "Frame",
+          fields: [SECTION.fields[0], { key: "pads_image", label: "Pads Image", type: "photo", config: { max_count: 5 } }],
+        },
       },
     }),
   );

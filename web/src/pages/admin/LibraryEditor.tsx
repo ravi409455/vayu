@@ -168,10 +168,10 @@ export function LibraryEditor() {
             {photosOf(section, removing.key)
               .map((p) => p.label || p.key)
               .join(", ")}{" "}
-            {photosOf(section, removing.key).length === 1 ? "is a photo" : "are photos"} of this check. Without the
-            check {photosOf(section, removing.key).length === 1 ? "it stays" : "they stay"}, as plain{" "}
-            {photosOf(section, removing.key).length === 1 ? "photo" : "photos"}: no longer shown with the issues
-            when something is wrong.
+            {photosOf(section, removing.key).length === 1
+              ? "is a photo of this check. Without the check it stays, as a plain photo"
+              : "are photos of this check. Without the check they stay, as plain photos"}
+            : no longer shown with the issues when something is wrong.
           </p>
         </Confirm>
       )}
