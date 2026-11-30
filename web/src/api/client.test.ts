@@ -76,3 +76,70 @@ describe("error handling", () => {
     expect(post?.["X-CSRFToken"]).toBe("abc123");
   });
 });
+
+describe("a button that saves shows busy until done (no double clicks)", () => {
+  it("marks the clicked button busy through the save and its reload, and swallows clicks meanwhile", async () => {
+    let answer!: (r: Response) => void;
+    vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise<Response>((r) => (answer = r)));
+    const ok = () => new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } });
+    const btn = document.createElement("button");
+    document.body.append(btn);
+    const handler = vi.fn(async () => {
+      await api("forms/1/drafts", { body: {} });
+      await api("forms/1"); // the reload joins the busy click
+    });
+    btn.addEventListener("click", handler);
+
+    btn.click();
+    expect(btn.getAttribute("aria-busy")).toBe("true");
+    btn.click(); // a second click while saving is ignored
+    expect(handler).toHaveBeenCalledTimes(1);
+
+    answer(ok());
+    await vi.waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(2));
+    expect(btn.getAttribute("aria-busy")).toBe("true"); // still reloading
+    answer(ok());
+    await vi.waitFor(() => expect(btn.hasAttribute("aria-busy")).toBe(false));
+    btn.remove();
+  });
+
+  it("an autosave after typing is not the click's: the button stays clickable (the wizard's Next)", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 200 }));
+    const btn = document.createElement("button");
+    const box = document.createElement("input");
+    document.body.append(btn, box);
+    btn.click(); // Next: no change of its own
+    box.dispatchEvent(new Event("input", { bubbles: true })); // the expert types an answer
+    await api("inspections/1/draft", { method: "PATCH", body: {} }); // ...and it autosaves
+    expect(btn.hasAttribute("aria-busy")).toBe(false);
+    btn.remove();
+    box.remove();
+  });
+
+  it("a background poll during a save does not keep the button busy", async () => {
+    let answer!: (r: Response) => void;
+    const ok = () => new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } });
+    vi.spyOn(globalThis, "fetch").mockImplementation((url) =>
+      String(url).includes("poll") ? new Promise<Response>(() => {}) : new Promise<Response>((r) => (answer = r)),
+    );
+    const btn = document.createElement("button");
+    document.body.append(btn);
+    btn.addEventListener("click", () => void api("forms/1/drafts", { body: {} }));
+    btn.click();
+    void api("uploads/poll"); // starts while the save is out and never answers
+    expect(btn.getAttribute("aria-busy")).toBe("true");
+    answer(ok());
+    await vi.waitFor(() => expect(btn.hasAttribute("aria-busy")).toBe(false));
+    btn.remove();
+  });
+
+  it("leaves a button alone when its click only reads", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("[]", { status: 200 }));
+    const btn = document.createElement("button");
+    document.body.append(btn);
+    btn.addEventListener("click", () => void api("bookings"));
+    btn.click();
+    expect(btn.hasAttribute("aria-busy")).toBe(false);
+    btn.remove();
+  });
+});

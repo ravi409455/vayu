@@ -88,20 +88,27 @@ def create_draft(actor: Any, form: Form) -> FormVersion:
                                        rating_config=source.rating_config,
                                        key_checks=source.key_checks,
                                        use_start=source.use_start, use_end=source.use_end)
-    for page in Page.objects.filter(version=source):
-        old_page_id = page.id
-        page.pk, page.version = None, draft
-        page.save()
-        for section in Section.objects.filter(page_id=old_page_id):
-            old_section_id = section.id
-            section.pk, section.version, section.page = None, draft, page
-            section.save()
-            for field in Field.objects.filter(section_id=old_section_id):
-                field.pk, field.version, field.section = None, draft, section
-                field.save()
-    for check in VersionCheck.objects.filter(version=source):
-        check.pk, check.version = None, draft
-        check.save()
+    # Bulk inserts, a few queries whatever the form's size: one row at a time made a big form
+    # wait seconds. The copy is of published (already checked) rows into a version nobody else
+    # can see yet, so DraftOnly's per-row lock and checks have nothing to guard.
+    pages = list(Page.objects.filter(version=source))
+    old_pages = [p.id for p in pages]
+    for p in pages:
+        p.pk, p.version = None, draft
+    page_of = dict(zip(old_pages, Page.objects.bulk_create(pages), strict=True))
+    sections = list(Section.objects.filter(version=source))
+    old_sections = [s.id for s in sections]
+    for s in sections:
+        s.pk, s.version, s.page = None, draft, page_of[s.page_id]
+    section_of = dict(zip(old_sections, Section.objects.bulk_create(sections), strict=True))
+    fields = list(Field.objects.filter(version=source))
+    for f in fields:
+        f.pk, f.version, f.section = None, draft, section_of[f.section_id]
+    Field.objects.bulk_create(fields)
+    checks = list(VersionCheck.objects.filter(version=source))
+    for c in checks:
+        c.pk, c.version = None, draft
+    VersionCheck.objects.bulk_create(checks)
     audit.record(actor, "form.draft_create", "form", form.id,
                  f"Created draft v{number} of {form.key} from v{source.number}")
     return draft

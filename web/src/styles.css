@@ -172,6 +172,33 @@ button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
+/* a click that is saving (set by api/client.ts): dimmed, waits, and a small spinner */
+button[aria-busy="true"] {
+  opacity: 0.7;
+  cursor: progress;
+}
+button[aria-busy="true"]::after {
+  content: "";
+  display: inline-block;
+  width: 0.8em;
+  height: 0.8em;
+  margin-left: 6px;
+  vertical-align: -0.1em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: busy-spin 0.7s linear infinite;
+}
+@keyframes busy-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  button[aria-busy="true"]::after {
+    animation-duration: 2s;
+  }
+}
 button.primary {
   background: var(--primary);
   color: var(--primary-ink);
