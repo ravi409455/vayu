@@ -5,6 +5,7 @@ import uuid
 from datetime import date
 
 from django.db.models import DateTimeField, OuterRef, Q, Subquery, Value
+from django.db.models.fields.json import KT
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -117,7 +118,7 @@ class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
                         rule |= Q(stage="in_progress", began_at__isnull=True)
                     qs = qs.filter(rule)
                     continue
-                qs = qs.filter(**{column: p[param]})
+                qs = qs.filter(**{f"{column}__in": p[param].split(",")})  # one or several: city=a,b
         problem = p.get("problem")                    # the Ops problem queue
         if problem == "conflict":
             qs = qs.exclude(conflict="")
@@ -127,6 +128,16 @@ class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
             qs = qs.filter(unverified_time=True)
         elif problem:
             raise ValidationError({"problem": "Use conflict, type_change or unverified_time."})
+        if p.get("upcoming"):                 # not started yet and booked for later than now
+            if p["upcoming"] != "1":
+                raise ValidationError({"upcoming": "Use 1."})
+            now = timezone.localtime()
+            slot = KT("answers__inspection_time")       # "HH:MM"; none yet counts as later today
+            later_today = Q(inspection_date=now.date()) & (
+                Q(slot__isnull=True) | Q(slot="") | Q(slot__gt=now.strftime("%H:%M")))
+            qs = qs.annotate(slot=slot).filter(
+                Q(stage__in=[Stage.DRAFT, Stage.ASSIGNED])
+                & (Q(inspection_date__gt=now.date()) | later_today))
         if p.get("timing") or p.get("reviewed"):          # started late / finished too quickly
             if scope_for(self.request.user, "bookings.review_timing", self.request) is None:
                 raise PermissionDenied("You may not see timing flags.")
@@ -139,13 +150,17 @@ class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
                 qs = qs.filter(**{f"{flag}_reviewed_at__isnull": p["reviewed"] == "0"})
             elif p.get("reviewed"):
                 raise ValidationError({"reviewed": "Use 0 or 1."})
-        if p.get("answer"):                           # any choice / yes-no answer (answers_filter)
+        if p.get("answer") or p.get("answers"):       # choice / yes-no answers (answers_filter)
             from . import answers_filter
             scope = scope_for(self.request.user, "submissions.view", self.request)
             if scope is None:
                 raise PermissionDenied("You may not see inspection answers.")
-            qs = answers_filter.apply(qs, self.request.user, p["answer"], p.get("value", ""),
-                                      own=scope == "own")
+            if p.get("answer"):                       # one question (older links)
+                qs = answers_filter.apply(qs, self.request.user, p["answer"], p.get("value", ""),
+                                          own=scope == "own")
+            if p.get("answers"):                      # several, all or any of them
+                qs = answers_filter.apply_many(qs, self.request.user, p["answers"],
+                                               p.get("match", "all"), own=scope == "own")
         for param, lookup in (("date_from", "inspection_date__gte"),
                               ("date_to", "inspection_date__lte")):
             if p.get(param):

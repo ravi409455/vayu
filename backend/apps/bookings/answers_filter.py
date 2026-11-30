@@ -1,6 +1,7 @@
 """Filter bookings by an answer in their inspection (owner, 2026-11-24): generic, for any choice or
 yes/no field the person may see, e.g. "Payment verified?: not filled" or "Pay later". Nothing here
 knows about payments; payments are ordinary wrap-up fields."""
+import json
 from typing import Any
 
 from django.db.models import Exists, OuterRef, Q
@@ -14,6 +15,7 @@ from .submissions import latest_published
 
 TYPES = ("single_choice", "multi_choice", "yes_no")
 NOT_FILLED = "__none__"
+MAX_ANSWERS = 10                           # answer filters in one request: each is a sub-query
 PARTS: dict[str, str] = {FormType.START: "start", FormType.CUSTOM: "inspection",
                          FormType.END: "end"}
 FORM_WORD: dict[str, str] = {FormType.START: "Check-in", FormType.END: "Wrap-up"}
@@ -69,7 +71,34 @@ def apply(qs, user, field: str, value: str, own: bool = False):
     """Bookings whose submitted inspection has this answer (or, NOT_FILLED, has none). Only an
     inspection where this person could see the field counts: its own form version, at the
     booking's stage now; [own]: only their own inspections (submissions.view "own")."""
-    row = next((r for r in _rows(user) if r["field"] == field), None)
+    return qs.filter(_rule(_rows(user), user, field, value, own))
+
+
+def apply_many(qs, user, raw: str, match: str, own: bool = False):
+    """Several answer filters at once (owner, 2026-11-30): `raw` is JSON, a list of
+    [field, "value,value"] pairs; each pair matches any of its values; `match` "all" needs every
+    pair to match, "any" just one. e.g. [["inspection.tyres", "critical,major"],
+    ["end.payment_verified", "mismatch"]]."""
+    try:
+        pairs = json.loads(raw)
+        if not (isinstance(pairs, list) and 0 < len(pairs) <= MAX_ANSWERS and all(
+                isinstance(x, list) and len(x) == 2 and all(isinstance(y, str) for y in x)
+                for x in pairs)):
+            raise ValueError
+    except (ValueError, RecursionError) as e:              # RecursionError: absurdly nested JSON
+        raise ValidationError({"answers": f"Send 1 to {MAX_ANSWERS} [field, values] pairs."}) from e
+    if match not in ("all", "any"):
+        raise ValidationError({"match": "Use all or any."})
+    rows = _rows(user)
+    rules = [_rule(rows, user, field, value, own) for field, value in pairs]
+    combined = rules[0]
+    for r in rules[1:]:
+        combined = combined & r if match == "all" else combined | r
+    return qs.filter(combined)
+
+
+def _rule(rows: list[dict], user, field: str, value: str, own: bool) -> Q:
+    row = next((r for r in rows if r["field"] == field), None)
     if row is None:
         raise ValidationError({"answer": "Choose a field from the list."})
     part, key = field.split(".", 1)
@@ -80,19 +109,28 @@ def apply(qs, user, field: str, value: str, own: bool = False):
     if own:
         done = done.filter(expert=user)
     done = done.filter(_visible(user, pinned, row["forms"], key))
-    if value == NOT_FILLED:
+    # one answer or several (any of them): Critical,Major; each once, and each must be a real
+    # choice, so a value list is never longer than the field's own choices
+    values = list(dict.fromkeys(value.split(",")))
+    if set(values) - {o["value"] for o in row["options"]} - {NOT_FILLED}:
+        raise ValidationError({"value": "Choose one of the field's answers."})
+    rule = Q(pk__in=[])
+    picked = [v for v in values if v != NOT_FILLED]
+    if picked:
+        said = Q(pk__in=[])
+        for v in picked:
+            if row["type"] == "yes_no":
+                said |= Q(**{path: v == "true"})
+            elif row["type"] == "multi_choice":
+                said |= Q(**{f"{path}__contains": [v]})
+            else:
+                said |= Q(**{path: v})
+        rule |= Q(Exists(done.filter(said)))
+    if NOT_FILLED in values:
         filled = done.filter(**{f"answers__{part}__has_key": key}).exclude(**{path: None}) \
             .exclude(**{path: []})
-        return qs.filter(Exists(done)).exclude(Exists(filled))
-    if value not in {o["value"] for o in row["options"]}:
-        raise ValidationError({"value": "Choose one of the field's answers."})
-    if row["type"] == "yes_no":
-        match = done.filter(**{path: value == "true"})
-    elif row["type"] == "multi_choice":
-        match = done.filter(**{f"{path}__contains": [value]})
-    else:
-        match = done.filter(**{path: value})
-    return qs.filter(Exists(match))
+        rule |= Q(Exists(done)) & ~Q(Exists(filled))
+    return rule
 
 
 def _visible(user, pinned: str, forms: list[int], key: str) -> Q:

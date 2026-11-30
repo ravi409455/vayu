@@ -2218,6 +2218,23 @@ a.btn:hover {
   padding: 0 4px;
 }
 .tabs .count-pill,
+/* many tabs (Bookings): always one line, tighter; a narrow window scrolls the row sideways */
+.tabs-one-line {
+  gap: 2px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tabs-one-line button {
+  flex: none;
+  white-space: nowrap;
+  padding: 8px 6px;
+  font-size: 14px;
+}
+.tabs-one-line .count-pill {
+  margin-left: 4px;
+  padding: 0 6px;
+}
 .count-pill {
   font-size: 12px;
   color: var(--muted);
@@ -2248,14 +2265,173 @@ a.btn:hover {
   border-style: dashed;
   color: var(--ink-2);
 }
-.filters select.set {
-  border-style: solid;
+/* a filter that is on: filled blue (the theme's info colours, light and dark), easy to spot */
+.filters select.set,
+.filters input.set,
+.filters .pick-box.set,
+.filters .filter-chip {
+  border: 1px solid var(--info-line);
+  background-color: var(--info-tint);
+  color: var(--info);
+  font-weight: 500;
+}
+.filters-on {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: -4px 0 12px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--info-tint);
+  color: var(--info);
+  font-size: 13px;
+}
+.filters-on .filter-chip {
+  background: var(--panel);
+  border-color: var(--info-line);
+  color: var(--ink);
+}
+.filters-on .link {
+  margin-left: auto;
+  color: var(--info);
+  text-decoration: underline;
+}
+.multi-pick {
+  position: relative;
+  display: inline-flex;
+}
+.pick-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  max-width: 150px;
+  font-size: 13px;
+  padding: 5px 9px;
+  border-style: dashed;
+  color: var(--ink-2);
+  background: var(--panel);
+}
+.pick-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pick-pop {
+  left: 0;
+  right: auto;
+  width: 240px;
+}
+.pick-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.pick-list label,
+.pick-all {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 4px;
+  border-radius: 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.pick-list label:hover,
+.pick-all:hover {
+  background: var(--hover);
+}
+.pick-list input,
+.pick-all input {
+  width: auto;
+  margin: 0;
+}
+/* "All …" is not a value: muted, set apart by a line */
+.pick-all {
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+  border-radius: 6px 6px 0 0;
+  padding-bottom: 7px;
+  margin-bottom: 2px;
+}
+.pick-all.on {
   color: var(--ink);
   font-weight: 500;
 }
+.answer-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: -4px 0 12px;
+}
+.answer-row .filter-chip {
+  border: 1px solid var(--info-line);
+  background: var(--info-tint);
+  color: var(--info);
+  font-weight: 500;
+}
+.answer-row .filter-chip .link {
+  color: inherit;
+}
+.answer-pick {
+  position: relative;
+  display: inline-flex;
+}
+.filter-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  padding: 5px 10px;
+  border-style: dashed;
+  color: var(--ink-2);
+}
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 13px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 1px 4px 1px 8px;
+  background: var(--hover);
+}
+.filter-chip button {
+  padding: 2px 4px;
+}
+.filter-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  width: 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+.filter-pop select {
+  width: 100%;
+  border-style: solid;
+}
+.filter-pop p {
+  margin: 0;
+}
 .filter-search {
-  min-width: 240px;
-  flex: 0 1 300px;
+  min-width: 160px;
+  flex: 1 1 160px; /* takes what the other filters leave, so the row stays one line */
+  max-width: 320px;
+}
+.filters > select {
+  max-width: 140px; /* a long name is cut short here; the open list shows it whole */
+  text-overflow: ellipsis;
 }
 .date-range {
   display: inline-flex;
@@ -2377,6 +2553,12 @@ table.rows td {
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
 } /* Today: every number in one row */
+@media (min-width: 900px) and (max-width: 1199px) {
+  .kpis.one-line {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(4, minmax(0, 1fr)); /* too narrow for eight: two rows of four */
+  }
+}
 @media (max-width: 899px) {
   .kpis.one-line {
     grid-auto-flow: row;
@@ -2387,7 +2569,7 @@ a.card.kpi {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 14px 16px;
+  padding: 12px 12px;
   margin: 0;
   color: var(--ink);
 }
@@ -2400,9 +2582,43 @@ a.card.kpi:hover {
   color: var(--muted);
   font-weight: 500;
 }
+.kpi-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+/* the time a number covers: any day / now / today */
+.kpi-scope {
+  white-space: nowrap;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--muted);
+  background: var(--hover);
+  border-radius: 999px;
+  padding: 1px 7px;
+}
 .kpi-sub {
   font-size: 12px;
+  line-height: 1.35;
   color: var(--muted);
+  white-space: nowrap; /* always one line; the hover text has the rest */
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kpi-bar {
+  display: flex;
+  height: 4px;
+  margin: 2px 0 4px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--hover);
+}
+.kpi-bar .done {
+  background: var(--ok);
+}
+.kpi-bar .going {
+  background: var(--info);
 }
 .kpi-value {
   font-size: 26px;
