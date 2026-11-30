@@ -74,7 +74,8 @@ class Command(BaseCommand):
     def handle(self, *args, if_empty=False, no_today=False, **options):
         if settings.SETTINGS_MODULE not in ALLOWED:
             raise CommandError("seed_demo only runs with local, test or e2e settings.")
-        if User.objects.filter(username="admin").exists():
+        # any user means data is there (the test-data seed has no "admin"): leave it alone
+        if User.objects.exists():
             if if_empty:
                 self.stdout.write("Demo data is already there.")
                 return
