@@ -25,6 +25,47 @@ export function csrfToken(): string {
   return m?.[1] ? decodeURIComponent(m[1]) : "";
 }
 
+// Click feedback for every button at once: a button whose click sends a change (any non-GET)
+// shows busy and ignores more clicks until the server has answered and the screen has reloaded
+// (calls that start while it is busy join it), so a slow save is never clicked twice.
+// aria-busy, not disabled, so it never fights React over a button's own disabled prop.
+let clicked: { el: HTMLButtonElement; at: number } | null = null;
+let busy: { el: HTMLButtonElement; calls: number } | null = null;
+if (typeof document !== "undefined")
+  document.addEventListener(
+    "click",
+    (e) => {
+      const el = (e.target as Element | null)?.closest?.("button");
+      if (el?.getAttribute("aria-busy") === "true") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      } else clicked = el ? { el, at: Date.now() } : null;
+    },
+    true,
+  );
+/** Run one request; a change from a fresh button click (or any call during one) keeps it busy. */
+export async function withBusyButton<T>(work: Promise<T>, change: boolean): Promise<T> {
+  if (!busy && change && clicked && Date.now() - clicked.at < 2000) {
+    busy = { el: clicked.el, calls: 0 };
+    clicked = null;
+    busy.el.setAttribute("aria-busy", "true");
+  }
+  const mine = busy;
+  if (!mine) return work;
+  mine.calls++;
+  try {
+    return await work;
+  } finally {
+    // let the click handler's next call (its reload) start and join before letting go
+    setTimeout(() => {
+      if (--mine.calls === 0 && busy === mine) {
+        mine.el.removeAttribute("aria-busy");
+        busy = null;
+      }
+    }, 0);
+  }
+}
+
 export type Page<T> = { count: number; next: string | null; previous: string | null; results: T[] };
 
 export async function api<T = unknown>(
@@ -43,13 +84,14 @@ export async function api<T = unknown>(
   const headers: Record<string, string> = { Accept: "application/json" };
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
   if (method !== "GET") headers["X-CSRFToken"] = csrfToken();
-  const res = await fetch(`/api/v1/${path.replace(/^\//, "")}${q}`, {
+  const send = fetch(`/api/v1/${path.replace(/^\//, "")}${q}`, {
     method,
     headers,
     credentials: "same-origin",
     body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
     signal: opts.signal,
   });
+  const res = await withBusyButton(send, method !== "GET");
   if (res.status === 204) return undefined as T;
   const type = res.headers.get("Content-Type") ?? "";
   const data = type.includes("json") ? await res.json() : {};
@@ -118,12 +160,15 @@ export async function uploadFile<T>(
   const body = new FormData();
   body.append("file", file);
   for (const [k, v] of Object.entries(fields)) body.append(k, v);
-  const res = await fetch(`/api/v1/${path.replace(/^\//, "")}`, {
-    method,
-    body,
-    credentials: "same-origin",
-    headers: { "X-CSRFToken": csrfToken(), Accept: "application/json" },
-  });
+  const res = await withBusyButton(
+    fetch(`/api/v1/${path.replace(/^\//, "")}`, {
+      method,
+      body,
+      credentials: "same-origin",
+      headers: { "X-CSRFToken": csrfToken(), Accept: "application/json" },
+    }),
+    true,
+  );
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (!res.ok) {
     const err = new ApiError(res.status, data);
