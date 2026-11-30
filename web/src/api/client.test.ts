@@ -103,6 +103,36 @@ describe("a button that saves shows busy until done (no double clicks)", () => {
     btn.remove();
   });
 
+  it("an autosave after typing is not the click's: the button stays clickable (the wizard's Next)", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 200 }));
+    const btn = document.createElement("button");
+    const box = document.createElement("input");
+    document.body.append(btn, box);
+    btn.click(); // Next: no change of its own
+    box.dispatchEvent(new Event("input", { bubbles: true })); // the expert types an answer
+    await api("inspections/1/draft", { method: "PATCH", body: {} }); // ...and it autosaves
+    expect(btn.hasAttribute("aria-busy")).toBe(false);
+    btn.remove();
+    box.remove();
+  });
+
+  it("a background poll during a save does not keep the button busy", async () => {
+    let answer!: (r: Response) => void;
+    const ok = () => new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } });
+    vi.spyOn(globalThis, "fetch").mockImplementation((url) =>
+      String(url).includes("poll") ? new Promise<Response>(() => {}) : new Promise<Response>((r) => (answer = r)),
+    );
+    const btn = document.createElement("button");
+    document.body.append(btn);
+    btn.addEventListener("click", () => void api("forms/1/drafts", { body: {} }));
+    btn.click();
+    void api("uploads/poll"); // starts while the save is out and never answers
+    expect(btn.getAttribute("aria-busy")).toBe("true");
+    answer(ok());
+    await vi.waitFor(() => expect(btn.hasAttribute("aria-busy")).toBe(false));
+    btn.remove();
+  });
+
   it("leaves a button alone when its click only reads", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("[]", { status: 200 }));
     const btn = document.createElement("button");

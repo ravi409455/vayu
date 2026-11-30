@@ -26,12 +26,14 @@ export function csrfToken(): string {
 }
 
 // Click feedback for every button at once: a button whose click sends a change (any non-GET)
-// shows busy and ignores more clicks until the server has answered and the screen has reloaded
-// (calls that start while it is busy join it), so a slow save is never clicked twice.
-// aria-busy, not disabled, so it never fights React over a button's own disabled prop.
+// shows busy and ignores more clicks until the server has answered and the screen has reloaded,
+// so a slow save is never clicked twice. aria-busy, not disabled, so it never fights React over a
+// button's own disabled prop. Only the click's own work counts: a change sent within a second of
+// the click with no typing in between (typing means the next save is an autosave, not the click),
+// and a reload that starts right after one of its changes. A background poll never joins it.
 let clicked: { el: HTMLButtonElement; at: number } | null = null;
-let busy: { el: HTMLButtonElement; calls: number } | null = null;
-if (typeof document !== "undefined")
+let busy: { el: HTMLButtonElement; calls: number; changes: number; changedAt: number } | null = null;
+if (typeof document !== "undefined") {
   document.addEventListener(
     "click",
     (e) => {
@@ -43,19 +45,28 @@ if (typeof document !== "undefined")
     },
     true,
   );
-/** Run one request; a change from a fresh button click (or any call during one) keeps it busy. */
+  document.addEventListener("input", () => (clicked = null), true);
+}
+/** Run one request, keeping the clicked button busy while it is that click's own work. */
 export async function withBusyButton<T>(work: Promise<T>, change: boolean): Promise<T> {
-  if (!busy && change && clicked && Date.now() - clicked.at < 2000) {
-    busy = { el: clicked.el, calls: 0 };
+  if (!busy && change && clicked && Date.now() - clicked.at < 1000) {
+    busy = { el: clicked.el, calls: 0, changes: 0, changedAt: 0 };
     clicked = null;
     busy.el.setAttribute("aria-busy", "true");
   }
   const mine = busy;
-  if (!mine) return work;
+  // a reload joins only once the click's changes are answered, and only right after
+  const joins = !!mine && (change || (mine.changes === 0 && Date.now() - mine.changedAt < 100));
+  if (!mine || !joins) return work;
   mine.calls++;
+  if (change) mine.changes++;
   try {
     return await work;
   } finally {
+    if (change) {
+      mine.changes--;
+      mine.changedAt = Date.now();
+    }
     // let the click handler's next call (its reload) start and join before letting go
     setTimeout(() => {
       if (--mine.calls === 0 && busy === mine) {
