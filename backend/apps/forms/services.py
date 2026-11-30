@@ -76,7 +76,6 @@ def ensure_system_forms() -> None:
 
 
 @transaction.atomic
-@transaction.atomic
 def create_draft(actor: Any, form: Form) -> FormVersion:
     """New draft = deep copy of the latest published version (new ids, same keys)."""
     if form.versions.filter(status=VersionStatus.DRAFT).exists():
