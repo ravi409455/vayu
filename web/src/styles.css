@@ -2536,7 +2536,7 @@ a.card.kpi {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 14px 16px;
+  padding: 12px 12px;
   margin: 0;
   color: var(--ink);
 }
@@ -2549,9 +2549,44 @@ a.card.kpi:hover {
   color: var(--muted);
   font-weight: 500;
 }
+.kpi-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+/* the time a number covers: any day / now / today */
+.kpi-scope {
+  white-space: nowrap;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--muted);
+  background: var(--hover);
+  border-radius: 999px;
+  padding: 1px 7px;
+}
 .kpi-sub {
   font-size: 12px;
+  line-height: 1.35;
   color: var(--muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2; /* a short line; two at most on a narrow screen */
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.kpi-bar {
+  display: flex;
+  height: 4px;
+  margin: 2px 0 4px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--hover);
+}
+.kpi-bar .done {
+  background: var(--ok);
+}
+.kpi-bar .going {
+  background: var(--info);
 }
 .kpi-value {
   font-size: 26px;

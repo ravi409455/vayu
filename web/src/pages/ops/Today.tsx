@@ -78,52 +78,93 @@ export function Today() {
   const seesTiming = can("bookings.review_timing");
   const lateToday = useCount({ ...viewQuery("today", new Date()), ...viewQuery("late") }, seesTiming);
   const quickToday = useCount({ ...viewQuery("today", new Date()), ...viewQuery("quick") }, seesTiming);
-  const kpis = [
+  // Each card: its name, the time it covers (a small grey tag), the number, one short line; the
+  // longer explanation is the card's hover text. Today's bookings also shows a done / in progress bar.
+  type Kpi = {
+    label: string;
+    scope?: "any day" | "now" | "today";
+    value: number | string;
+    sub: string;
+    tip: string;
+    to: string;
+    tone?: string;
+    bar?: { done: number; going: number; of: number };
+  };
+  const going = by("checked_in") + by("in_progress");
+  const kpis: Kpi[] = [
     {
-      label: "Today's bookings",
+      label: "Bookings",
+      scope: "today",
       value: todayN ?? "—",
-      sub: q.data
-        ? `${by("completed")} of ${all.length} completed · ${by("checked_in")} checked in · ${by("in_progress")} in progress${cancelled ? ` · ${cancelled} cancelled` : ""}`
+      sub: q.data ? `${by("completed")} done · ${going} in progress${cancelled ? ` · ${cancelled} cancelled` : ""}` : "",
+      tip: q.data
+        ? `${by("completed")} of ${all.length} completed, ${by("checked_in")} checked in, ${by("in_progress")} in progress${cancelled ? `, ${cancelled} cancelled` : ""}`
         : "",
+      bar: q.data ? { done: by("completed"), going, of: all.length } : undefined,
       to: "/bookings?all=1",
     },
-    // "all assigned" only when the server said 0, never when the number is unknown
+    // "All assigned" only when the server said 0, never when the number is unknown
     {
       label: "Unassigned",
+      scope: "any day",
       value: unassigned ?? "—",
-      sub: unassigned === undefined ? "" : unassigned ? "on any day, need an expert" : "all assigned",
+      sub: unassigned === undefined ? "" : unassigned ? "Need an expert" : "All assigned",
+      tip: "Bookings on any day that have no expert yet",
       to: "/bookings?view=unassigned&when=any&all=1",
       tone: unassigned ? "warn" : "",
     },
     {
       label: "Checked in",
+      scope: "now",
       value: checkedIn ?? "—",
-      sub: "on site, not started",
+      sub: "On site, not started",
+      tip: "The expert has checked in but not tapped Start inspection yet",
       to: "/bookings?view=checked_in&when=any&all=1",
       tone: "ok",
     },
     {
       label: "In progress",
+      scope: "now",
       value: inProgress ?? "—",
-      sub: "inspecting now",
+      sub: "Inspecting",
+      tip: "Inspections under way right now",
       to: "/bookings?view=in_progress&when=any&all=1",
       tone: "info",
     },
-    { label: "Uploading", value: uploading ?? "—", sub: "files still coming", to: "/bookings?view=uploading&when=any&all=1" },
-    { label: "Completed", value: doneToday ?? "—", sub: "today", to: "/bookings?view=completed&all=1", tone: "ok" },
+    {
+      label: "Uploading",
+      scope: "now",
+      value: uploading ?? "—",
+      sub: "Files still coming",
+      tip: "Submitted; photos and videos are still uploading from the phone",
+      to: "/bookings?view=uploading&when=any&all=1",
+    },
+    {
+      label: "Completed",
+      scope: "today",
+      value: doneToday ?? "—",
+      sub: "Reports ready",
+      tip: "Today's bookings that are finished, with their report",
+      to: "/bookings?view=completed&all=1",
+      tone: "ok",
+    },
     ...(seesTiming
       ? [
           {
             label: "Arrived late",
+            scope: "today" as const,
             value: lateToday ?? "—",
-            sub: `checked in over ${grace} min after booked`,
+            sub: `Over ${grace} min late`,
+            tip: `Checked in more than ${grace} minutes after the booked time (Settings)`,
             to: "/bookings?view=late&all=1",
             tone: lateToday ? "warn" : "",
           },
           {
             label: "Too quick",
+            scope: "today" as const,
             value: quickToday ?? "—",
-            sub: "under the minimum time",
+            sub: "Under minimum time",
+            tip: "Finished faster than the minimum time set for its type (Settings)",
             to: "/bookings?view=quick&all=1",
             tone: quickToday ? "warn" : "",
           },
@@ -239,10 +280,20 @@ export function Today() {
       </PageHeader>
       <section className="kpis one-line" aria-label="Today in numbers">
         {kpis.map((k) => (
-          <Link key={k.label} to={k.to} className="card kpi">
+          <Link key={k.label} to={k.to} className="card kpi" title={k.tip}>
             <span className="kpi-label">{k.label}</span>
-            <span className={`kpi-value ${k.tone ?? ""}`}>{k.value}</span>
+            <span className="kpi-row">
+              <span className={`kpi-value ${k.tone ?? ""}`}>{k.value}</span>
+              {k.scope && <span className="kpi-scope">{k.scope}</span>}
+            </span>
+            {k.bar && k.bar.of > 0 && (
+              <span className="kpi-bar" aria-hidden>
+                <span className="done" style={{ width: `${(k.bar.done / k.bar.of) * 100}%` }} />
+                <span className="going" style={{ width: `${(k.bar.going / k.bar.of) * 100}%` }} />
+              </span>
+            )}
             <span className="kpi-sub">{k.sub}</span>
+            <span className="sr-only">. {k.tip}</span>
           </Link>
         ))}
       </section>
