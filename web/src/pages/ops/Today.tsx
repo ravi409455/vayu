@@ -69,7 +69,7 @@ export function Today() {
   // Every number is the count of the very list its card opens (same question, same answer).
   const todayN = useCount(viewQuery("today", new Date()));
   const doneToday = useCount({ ...viewQuery("today", new Date()), stage: "completed" });
-  const unassigned = useCount(viewQuery("unassigned"));
+  const unassigned = useCount({ ...viewQuery("today", new Date()), ...viewQuery("unassigned") }); // booked today, no expert
   const checkedIn = useCount(viewQuery("checked_in"));
   const inProgress = useCount(viewQuery("in_progress"));
   const uploading = useCount(viewQuery("uploading"));
@@ -82,9 +82,10 @@ export function Today() {
   // longer explanation is the card's hover text. Today's bookings also shows a done / in progress bar.
   type Kpi = {
     label: string;
-    scope?: "any day" | "now" | "today";
+    scope?: "now" | "today";
     value: number | string;
     sub: string;
+    sub2?: string; // a second short line (Bookings: done, then in progress)
     tip: string;
     to: string;
     tone?: string;
@@ -96,7 +97,8 @@ export function Today() {
       label: "Bookings",
       scope: "today",
       value: todayN ?? "—",
-      sub: q.data ? `${by("completed")} done · ${going} in progress${cancelled ? ` · ${cancelled} cancelled` : ""}` : "",
+      sub: q.data ? `${by("completed")} done` : "",
+      sub2: q.data ? `${going} in progress` : "",
       tip: q.data
         ? `${by("completed")} of ${all.length} completed, ${by("checked_in")} checked in, ${by("in_progress")} in progress${cancelled ? `, ${cancelled} cancelled` : ""}`
         : "",
@@ -106,18 +108,18 @@ export function Today() {
     // "All assigned" only when the server said 0, never when the number is unknown
     {
       label: "Unassigned",
-      scope: "any day",
+      scope: "today",
       value: unassigned ?? "—",
-      sub: unassigned === undefined ? "" : unassigned ? "Need an expert" : "All assigned",
-      tip: "Bookings on any day that have no expert yet",
-      to: "/bookings?view=unassigned&when=any&all=1",
+      sub: unassigned === undefined ? "" : unassigned ? "Need expert" : "All assigned",
+      tip: "Today's bookings that have no expert yet",
+      to: "/bookings?view=unassigned&all=1",
       tone: unassigned ? "warn" : "",
     },
     {
       label: "Checked in",
       scope: "now",
       value: checkedIn ?? "—",
-      sub: "On site, not started",
+      sub: "Not started",
       tip: "The expert has checked in but not tapped Start inspection yet",
       to: "/bookings?view=checked_in&when=any&all=1",
       tone: "ok",
@@ -135,7 +137,7 @@ export function Today() {
       label: "Uploading",
       scope: "now",
       value: uploading ?? "—",
-      sub: "Files still coming",
+      sub: "Files coming",
       tip: "Submitted; photos and videos are still uploading from the phone",
       to: "/bookings?view=uploading&when=any&all=1",
     },
@@ -143,7 +145,7 @@ export function Today() {
       label: "Completed",
       scope: "today",
       value: doneToday ?? "—",
-      sub: "Reports ready",
+      sub: "Report ready",
       tip: "Today's bookings that are finished, with their report",
       to: "/bookings?view=completed&all=1",
       tone: "ok",
@@ -154,7 +156,7 @@ export function Today() {
             label: "Arrived late",
             scope: "today" as const,
             value: lateToday ?? "—",
-            sub: `Over ${grace} min late`,
+            sub: `${grace}+ min late`,
             tip: `Checked in more than ${grace} minutes after the booked time (Settings)`,
             to: "/bookings?view=late&all=1",
             tone: lateToday ? "warn" : "",
@@ -163,7 +165,7 @@ export function Today() {
             label: "Too quick",
             scope: "today" as const,
             value: quickToday ?? "—",
-            sub: "Under minimum time",
+            sub: "Below min",
             tip: "Finished faster than the minimum time set for its type (Settings)",
             to: "/bookings?view=quick&all=1",
             tone: quickToday ? "warn" : "",
@@ -293,6 +295,7 @@ export function Today() {
               </span>
             )}
             <span className="kpi-sub">{k.sub}</span>
+            {k.sub2 && <span className="kpi-sub">{k.sub2}</span>}
             <span className="sr-only">. {k.tip}</span>
           </Link>
         ))}

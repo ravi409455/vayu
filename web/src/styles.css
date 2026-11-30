@@ -2526,6 +2526,12 @@ table.rows td {
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
 } /* Today: every number in one row */
+@media (min-width: 900px) and (max-width: 1199px) {
+  .kpis.one-line {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(4, minmax(0, 1fr)); /* too narrow for eight: two rows of four */
+  }
+}
 @media (max-width: 899px) {
   .kpis.one-line {
     grid-auto-flow: row;
@@ -2569,10 +2575,9 @@ a.card.kpi:hover {
   font-size: 12px;
   line-height: 1.35;
   color: var(--muted);
-  display: -webkit-box;
-  -webkit-line-clamp: 2; /* a short line; two at most on a narrow screen */
-  -webkit-box-orient: vertical;
+  white-space: nowrap; /* always one line; the hover text has the rest */
   overflow: hidden;
+  text-overflow: ellipsis;
 }
 .kpi-bar {
   display: flex;
