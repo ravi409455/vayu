@@ -4660,7 +4660,8 @@ label.link {
   width: 34px;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: var(--card, #fff);
+  background: var(--panel);
+  color: var(--muted);
   font-size: 12px;
 }
 .rd-rail span {
