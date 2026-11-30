@@ -10,14 +10,17 @@ export function usePopover(): [boolean, (open: boolean) => void, RefObject<HTMLS
     const away = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
     const esc = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
+      // Escape closes only this list, never the dialog it sits in (and what was typed there)
+      e.preventDefault();
+      e.stopPropagation();
       setOpen(false);
       box.current?.querySelector("button")?.focus(); // back to the box that opened it
     };
     document.addEventListener("mousedown", away);
-    document.addEventListener("keydown", esc);
+    document.addEventListener("keydown", esc, true);
     return () => {
       document.removeEventListener("mousedown", away);
-      document.removeEventListener("keydown", esc);
+      document.removeEventListener("keydown", esc, true);
     };
   }, [open]);
   return [open, setOpen, box];

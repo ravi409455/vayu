@@ -26,6 +26,7 @@ const SECTION: Record<string, [string, string]> = {
   lists: ["Master lists", "/lists"],
   pdf: ["PDF templates", "/pdf"],
   users: ["Users", "/users"],
+  notices: ["Notices", "/notices"],
   roles: ["Roles & permissions", "/roles"],
   integrations: ["Integrations", "/integrations"],
   "api-keys": ["API keys", "/api-keys"],

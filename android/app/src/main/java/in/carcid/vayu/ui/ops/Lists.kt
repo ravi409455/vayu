@@ -76,7 +76,7 @@ import java.util.Locale
 /** Ops' home (variant B): how the day is going, who needs an expert, each expert's jobs. */
 @Composable
 fun TodayScreen(env: OpsEnv, needs: Int, onBell: () -> Unit, onProfile: () -> Unit, onOpen: (String) -> Unit, onAssign: (Bk) -> Unit,
-                bottomBar: @Composable () -> Unit) {
+                bottomBar: @Composable () -> Unit, notices: @Composable () -> Unit = {}) {
     val t = env.today()
     val day = rememberLoad(env, allPages("bookings?date_from=$t&date_to=$t&order=schedule"))
     val all = day.value?.data?.rows().orEmpty().map(::Bk).filter { it.stage != "cancelled" }
@@ -90,6 +90,7 @@ fun TodayScreen(env: OpsEnv, needs: Int, onBell: () -> Unit, onProfile: () -> Un
         LazyColumn(Modifier.weight(1f).padding(horizontal = 20.dp)) {
             item {
                 Text(t.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.ENGLISH)), color = Vayu.colors.muted)
+                notices()
                 OfflineNote(day.value)
                 day.error?.takeIf { day.value == null }?.let { Text(it, color = Vayu.colors.bad, modifier = Modifier.padding(top = 12.dp)) }
                 if (all.isNotEmpty()) {

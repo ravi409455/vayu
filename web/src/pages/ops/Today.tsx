@@ -28,6 +28,7 @@ import {
 import { useTiming } from "../../lib/timing";
 import { Avatar } from "../../ui/Avatar";
 import { Empty, LoadError, PageHeader, useToast } from "../../ui/kit";
+import { TopNotices } from "../../ui/Notices";
 import { Actions } from "./booking/Actions";
 import { keys } from "../../api/keys";
 
@@ -280,6 +281,7 @@ export function Today() {
           </button>
         )}
       </PageHeader>
+      <TopNotices />
       <section className="kpis one-line" aria-label="Today in numbers">
         {kpis.map((k) => (
           <Link key={k.label} to={k.to} className="card kpi" title={k.tip}>

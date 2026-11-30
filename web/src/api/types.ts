@@ -23,6 +23,8 @@ export type User = {
   must_change_password: boolean;
   avatar_url?: string | null;
   last_login?: string | null;
+  /** the cities they work in (City list keys), set by an Admin: city notices reach them */
+  cities?: string[];
   /** experts only, and only for someone with users.travel (else absent): decimals as text */
   home_lat?: string | null;
   home_lng?: string | null;

@@ -17,6 +17,12 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -47,7 +53,20 @@ import java.time.ZoneId
 data class Note(val id: Long, val kind: String, val title: String, val body: String, val booking: String?,
                 val at: OffsetDateTime?, val read: Boolean)
 
-data class BellState(val notes: List<Note> = emptyList(), val unread: Int = 0, val loaded: Boolean = false)
+data class BellState(val notes: List<Note> = emptyList(), val unread: Int = 0, val loaded: Boolean = false,
+                     /** Notices Admin wrote (server: apps/notify/notices.py), live ones first. */
+                     val notices: List<Notice> = emptyList())
+
+/** A notice: info can be closed; important and urgent stay until Got it ([done] either way). */
+data class Notice(val id: Long, val level: String, val title: String, val body: String, val endsAt: OffsetDateTime?,
+                  val live: Boolean, val done: Boolean)
+
+fun parseNotices(o: JsonObject): List<Notice> = o["results"]?.jsonArray.orEmpty().map { it.jsonObject }.map { n ->
+    fun s(k: String) = n[k]?.jsonPrimitive?.contentOrNull
+    Notice(n["id"]?.jsonPrimitive?.longOrNull ?: 0, s("level") ?: "info", s("title").orEmpty(), s("body").orEmpty(),
+        s("ends_at")?.let { runCatching { OffsetDateTime.parse(it) }.getOrNull() },
+        n["live"]?.jsonPrimitive?.booleanOrNull ?: false, n["done"]?.jsonPrimitive?.booleanOrNull ?: false)
+}
 
 fun parseNotes(o: JsonObject): BellState = BellState(
     notes = o["results"]?.jsonArray.orEmpty().map { it.jsonObject }.map { n ->
@@ -68,12 +87,23 @@ class BellModel(private val api: Api, private val scope: CoroutineScope,
     private val _state = MutableStateFlow(BellState())
     val state: StateFlow<BellState> = _state
     private var server = BellState()
+    private var notices = emptyList<Notice>()
+    private val seen = mutableSetOf<Long>()
 
     fun refresh() {
         scope.launch {
             try { server = parseNotes(api.notifications()) } catch (_: ApiError) {}
+            // ponytail: notices are not kept on the phone; offline at start, none show until back online
+            try { notices = parseNotices(api.notices()) } catch (_: ApiError) {}
             merge()
         }
+    }
+
+    /** The notice on top was shown ([done] false; told once), or closed / Got it ([done] true). */
+    fun notice(id: Long, done: Boolean) {
+        if (!done && !seen.add(id)) return
+        if (done) { notices = notices.map { if (it.id == id) it.copy(done = true) else it }; merge() }
+        scope.launch { try { api.noticeMark(id, done) } catch (_: ApiError) {} }
     }
 
     private fun merge() {
@@ -81,7 +111,7 @@ class BellModel(private val api: Api, private val scope: CoroutineScope,
             Note(n.id, n.kind, n.title, n.body, n.booking, n.at.atOffset(java.time.ZoneOffset.UTC), n.read)
         }
         _state.value = BellState((server.notes + mine).sortedByDescending { it.at?.toInstant() },
-            server.unread + mine.count { !it.read }, loaded = server.loaded || mine.isNotEmpty())
+            server.unread + mine.count { !it.read }, loaded = server.loaded || mine.isNotEmpty(), notices = notices)
     }
 
     /** Marked read here at once; the server is told when it can be (a later refresh corrects it). */
@@ -104,7 +134,7 @@ class BellModel(private val api: Api, private val scope: CoroutineScope,
         }
     }
 
-    fun clear() { server = BellState(); _state.value = BellState() }
+    fun clear() { server = BellState(); notices = emptyList(); seen.clear(); _state.value = BellState() }
 }
 
 /** "Today", "Yesterday", "24 Nov", or "Earlier" when the day is not known. */
@@ -145,5 +175,70 @@ fun LazyListScope.noteRows(notes: List<Note>, today: LocalDate, onOpen: (Note) -
             }
             HorizontalDivider(color = Vayu.colors.line)
         }
+    }
+}
+
+/** "Until 7 Dec". */
+private fun untilWords(t: OffsetDateTime?) = t?.atZoneSameInstant(ZoneId.systemDefault())?.let {
+    "Until ${it.dayOfMonth} " + it.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH) } ?: ""
+
+/** One notice as everyone sees it: info has a ×; important and urgent stay until Got it.
+ *  [onDone] null: read only (the bell's list). */
+@androidx.compose.runtime.Composable
+fun NoticeCard(n: Notice, onDone: (() -> Unit)?, more: Int = 0, onMore: () -> Unit = {}) {
+    val (fg, bg) = when (n.level) {
+        "urgent" -> Vayu.colors.bad to Vayu.colors.badTint
+        "important" -> Vayu.colors.warn to Vayu.colors.warnTint
+        else -> Vayu.colors.info to Vayu.colors.infoTint
+    }
+    val info = n.level == "info"
+    Column(Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp)).background(bg)
+        .padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 10.dp)) {
+        Row(verticalAlignment = Alignment.Top) {
+            androidx.compose.material3.Icon(when (n.level) {
+                "urgent" -> Icons.Outlined.ErrorOutline
+                "important" -> Icons.Outlined.WarningAmber
+                else -> Icons.Outlined.Info
+            }, null, tint = fg, modifier = Modifier.padding(top = 1.dp).size(18.dp))
+            Text(n.title, color = fg, fontWeight = FontWeight.Bold, fontSize = 15.sp,
+                modifier = Modifier.weight(1f).padding(start = 8.dp, end = 8.dp))
+            if (info && onDone != null) androidx.compose.material3.IconButton(onClick = onDone, modifier = Modifier.size(28.dp)) {
+                androidx.compose.material3.Icon(Icons.Outlined.Close, "Close notice",
+                    tint = Vayu.colors.muted, modifier = Modifier.size(18.dp))
+            }
+        }
+        Text(n.body, color = Vayu.colors.ink2, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 4.dp, end = 8.dp))
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp, end = 4.dp).heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (n.live) untilWords(n.endsAt) else "Ended", color = Vayu.colors.muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+            if (more > 0) androidx.compose.material3.TextButton(onClick = onMore) { Text("+$more more", color = Vayu.colors.info, fontSize = 13.sp) }
+            if (!info && onDone != null) androidx.compose.material3.Button(onClick = onDone,
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Vayu.colors.primary, contentColor = Vayu.colors.onPrimary),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+                modifier = Modifier.heightIn(min = 36.dp)) { Text("Got it", fontWeight = FontWeight.SemiBold) }
+            else if (!info && onDone == null && n.done) Text("Read ✓", color = Vayu.colors.muted, fontSize = 12.sp)
+        }
+    }
+}
+
+/** The home screen's notices: the most important open one, "+N more" shows the rest. */
+@androidx.compose.runtime.Composable
+fun TopNotices(notices: List<Notice>, onNotice: (Long, Boolean) -> Unit) {
+    val open = notices.filter { it.live && !it.done }
+    val all = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    val first = open.firstOrNull()?.id
+    androidx.compose.runtime.LaunchedEffect(first) { first?.let { onNotice(it, false) } }
+    (if (all.value) open else open.take(1)).forEachIndexed { i, n ->
+        NoticeCard(n, onDone = { onNotice(n.id, true) }, more = if (!all.value && i == 0) open.size - 1 else 0, onMore = { all.value = true })
+        androidx.compose.foundation.layout.Spacer(Modifier.size(12.dp))
+    }
+}
+
+/** The bell's "Notices" part: every notice of the last 30 days, read only. */
+fun LazyListScope.noticeRows(notices: List<Notice>) {
+    if (notices.isEmpty()) return
+    item { Text("NOTICES", color = Vayu.colors.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.7.sp,
+        modifier = Modifier.padding(top = 18.dp, bottom = 8.dp)) }
+    items(notices, key = { "notice-${it.id}" }) { n ->
+        Box(Modifier.padding(bottom = 10.dp).then(if (!n.live || n.done) Modifier.alpha(0.75f) else Modifier)) { NoticeCard(n, null) }
     }
 }

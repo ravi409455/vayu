@@ -90,6 +90,14 @@ class Api(private val baseUrl: String, private val tokens: TokenStore,
     /** This phone's Firebase token, so the server can push to it. */
     suspend fun pushToken(token: String) { call("POST", "devices/push-token", buildJsonObject { put("token", token) }) }
 
+    /** Notices Admin wrote for this person: live ones first, then ones ended lately. */
+    suspend fun notices(): JsonObject = call("GET", "notices")
+
+    /** The notice was first shown ([done] false), or closed / Got it ([done] true). */
+    suspend fun noticeMark(id: Long, done: Boolean) {
+        if (done) call("POST", "notices/$id/done") else call("POST", "notices/$id/seen")
+    }
+
     /** The bell: latest notifications and how many are unread. */
     suspend fun notifications(): JsonObject = call("GET", "notifications")
 
@@ -103,7 +111,9 @@ class Api(private val baseUrl: String, private val tokens: TokenStore,
 
     /** Tells the server what this phone still holds; returns the minimum app version it accepts. */
     suspend fun heartbeat(drafts: Int, files: Int): Int =
-        call("POST", "devices/heartbeat", buildJsonObject { put("drafts", drafts); put("files", files) })
+        // the build number: an update push goes only to phones below a new build
+        call("POST", "devices/heartbeat", buildJsonObject { put("drafts", drafts); put("files", files)
+            put("app_version", `in`.carcid.vayu.BuildConfig.VERSION_CODE.toString()) })
             .getValue("min_app_version").jsonPrimitive.intOrNull ?: 0
 
     /**

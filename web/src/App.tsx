@@ -22,6 +22,7 @@ const IntegrationEditor = lazyPage(() =>
   import("./pages/admin/integrations/IntegrationEditor").then((m) => ({ default: m.IntegrationEditor })),
 );
 const ApiKeys = lazyPage(() => import("./pages/admin/ApiKeys").then((m) => ({ default: m.ApiKeys })));
+const Notices = lazyPage(() => import("./pages/admin/Notices").then((m) => ({ default: m.Notices })));
 const MyJobs = lazyPage(() => import("./pages/expert/MyJobs").then((m) => ({ default: m.MyJobs })));
 const Job = lazyPage(() => import("./pages/expert/Job").then((m) => ({ default: m.Job })));
 const Today = lazyPage(() => import("./pages/ops/Today").then((m) => ({ default: m.Today })));
@@ -209,6 +210,14 @@ export function App() {
               element={
                 <RequireAuth adminOnly perm="integrations.manage">
                   <IntegrationEditor />
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/notices"
+              element={
+                <RequireAuth adminOnly perm="notices.manage">
+                  <Notices />
                 </RequireAuth>
               }
             />

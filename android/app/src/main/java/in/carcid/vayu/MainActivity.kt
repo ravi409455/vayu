@@ -113,7 +113,7 @@ fun AppRoot(vm: AppViewModel) {
             } else {
                 val bell by vm.bell.state.collectAsState()
                 `in`.carcid.vayu.ui.ops.OpsHome(s.me, remember(s.me.id) { vm.graph.ops(s.me.id) }, vm.jobs::today, vm::openProfile,
-                    bell = bell, onRead = vm.bell::read, onBell = vm.bell::refresh,
+                    bell = bell, onRead = vm.bell::read, onBell = vm.bell::refresh, onNotice = vm.bell::notice,
                     opening = vm.opening.collectAsState().value, onOpened = { vm.opening.value = null })
             }
             }
@@ -177,7 +177,7 @@ private fun expertExtras(vm: AppViewModel, me: `in`.carcid.vayu.core.api.Me): Ex
             onSend = { id -> InspectionModel(drafts, store, id, vm.jobs::now, vm.graph.kick).submit() },
             onRemoveFile = { d, f -> InspectionModel(drafts, store, d.bookingId, vm.jobs::now, vm.graph.kick, backup = vm.graph.backup).removeFile(f.part, f.field, f.id) },
             phones = jobs.jobs.associate { it.id to it.phone },
-            bell = bell, onBell = vm.bell::refresh, onRead = vm.bell::read,
+            bell = bell, onBell = vm.bell::refresh, onRead = vm.bell::read, onNotice = vm.bell::notice,
             opening = vm.opening.value, onOpened = { vm.opening.value = null },
             found = found,
             onDeleteFound = { Thread { vm.graph.backup?.dropFound() }.start() },

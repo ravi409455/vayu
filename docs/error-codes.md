@@ -124,6 +124,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `NOT_FOUND` | 404 | No such object (or not one you may see). |
 | `NOT_GRANTABLE` | 400 | '…' can only be held by Admin. |
 | `NOT_LINKED` | 400 | This item is not linked to the library. |
+| `NOT_LIVE` | 409 | That notice has already ended. |
 | `NOT_READY` | 409 | This file is not verified yet. |
 | `NOT_STARTED` | 409 | Only a started booking can be force-released. |
 | `NOT_SUBMITTED` | 409 | Ratings and Key Checks can be set once the expert submits. |
