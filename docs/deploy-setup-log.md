@@ -713,6 +713,12 @@ release `app-staging-105`), built from `main` `ca004d1`. It is an optional updat
 the minimum (0 through 0.5.6 to 0.5.8); PR 98 adds a "Required update" choice to the workflow and
 `manage.py app_minimum <code>` to do it by hand. To hold back apps older than 0.5.9: merge and
 deploy PR 98, then `app_minimum 105`; or set `MIN_APP_VERSION=105` in Phase and deploy.
+**Minimum raised to 105 (2026-11-30, 13:08 UTC).** The owner set `MIN_APP_VERSION=105` in Phase
+(Staging); a lead could still be started on 0.5.8 afterwards, because a Phase value reaches the
+server only with a deploy. Actions → deploy → Run workflow → the live commit `ca004d1` refreshed
+the settings and restarted the app (about a minute away); the running server then said 105.
+PR 98 merged the same day (`d7ca4dd`): from its deploy on, "publish app" with "Required update"
+(the usual on staging) raises the minimum by itself, and the Phase value is only a floor.
 ## Phase 5 · Backups and alerts ✅
 
 ### 5.1 · Watching the server's resources (owner asked 2026-11-26)
