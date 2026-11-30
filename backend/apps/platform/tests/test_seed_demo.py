@@ -2,7 +2,7 @@ import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
 
-from apps.accounts.models import User
+from apps.accounts.models import Role, User
 from apps.bookings.models import Booking
 from apps.media.tests.conftest import s3  # noqa: F401  (in-memory S3 for the PDF)
 from apps.reports.models import Report
@@ -79,6 +79,13 @@ def test_the_demo_seed_can_be_told_to_leave_existing_data_alone():
     call_command("seed_demo", "--no-today")
     call_command("seed_demo", "--no-today", "--if-empty")                  # no error, nothing duplicated
     assert User.objects.filter(username="admin").count() == 1
+
+
+def test_if_empty_leaves_data_seeded_another_way_alone():
+    """scripts/local.sh up after the test-data seed (users nitish, vikrant…, no "admin")."""
+    User.objects.create_user(username="nitish", password="x", role=Role.ADMIN)
+    call_command("seed_demo", "--no-today", "--if-empty")
+    assert not User.objects.filter(username="admin").exists()
 
 
 def test_the_demo_forms_are_large_and_the_library_is_not_empty():
