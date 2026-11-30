@@ -23,6 +23,8 @@ export type FieldSpec = {
   required_if?: unknown;
   options?: Option[];
   rule?: unknown;
+  /** A photo of this check: shown only while the check is. */
+  photo_of?: string | null;
 };
 export type CheckSpec = { rule: unknown; message: string; fields: string[] };
 export type FormSpec = { form: string; containers: Container[]; fields: FieldSpec[]; checks?: CheckSpec[] };
@@ -104,7 +106,7 @@ export function evaluateForm(spec: FormSpec, answers: Record<string, Values | un
     const data = buildData(visible);
     const memo = new Map<string, boolean>();
     const next = Object.fromEntries(
-      spec.fields.map((f) => [f.key, (f.visible ?? true) && containerVisible(f.section, data, memo) && truthy(f.show_if, data)]),
+      spec.fields.map((f) => [f.key, (f.visible ?? true) && containerVisible(f.section, data, memo) && truthy(f.show_if, data) && (visible[f.photo_of ?? ""] ?? true)]),
     );
     if (spec.fields.every((f) => next[f.key] === visible[f.key])) {
       settled = true;

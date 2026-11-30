@@ -465,9 +465,11 @@ class Sharing:
             if f["type"] != "photo":
                 continue
             mine = [c for c in checks if norm(f["label"]).startswith(norm(c["label"]))]
-            problem = clappia._problem_rule(max(mine, key=lambda c: len(c["label"])),
-                                            "inspection") if mine else None
+            check = max(mine, key=lambda c: len(c["label"])) if mine else None
+            problem = clappia._problem_rule(check, "inspection") if check else None
             f["required"] = True
+            if check and problem:           # its check's photo: an issue photo when that fails
+                f["config"] = {**f["config"], "photo_of": check["key"], "max_count": 5}
             f["show_if"] = {"or": [USED_CAR, problem]} if problem else None
             if f["show_if"] is None:
                 f.pop("show_if")

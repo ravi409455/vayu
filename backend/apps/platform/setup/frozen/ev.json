@@ -2671,7 +2671,8 @@
         "label": "Rear Number Plate Photos",
         "config": {
          "max_count": 1,
-         "capture": "camera"
+         "capture": "camera",
+         "photo_of": "rear_number_plate"
         },
         "required": true,
         "helper_text": "",
@@ -4884,7 +4885,8 @@
         "label": "Front Number Plate Photos",
         "config": {
          "max_count": 1,
-         "capture": "camera"
+         "capture": "camera",
+         "photo_of": "front_number_plate"
         },
         "required": true,
         "helper_text": "",
@@ -5554,8 +5556,9 @@
         "key": "radiator_core_support_image",
         "label": "Radiator Core Support Image",
         "config": {
-         "max_count": 1,
-         "capture": "camera"
+         "max_count": 5,
+         "capture": "camera",
+         "photo_of": "radiator_core_support"
         },
         "required": true,
         "helper_text": "",
@@ -5706,8 +5709,9 @@
         "key": "driver_side_strut_tower_apron_image",
         "label": "Driver Side Strut Tower Apron Image",
         "config": {
-         "max_count": 1,
-         "capture": "camera"
+         "max_count": 5,
+         "capture": "camera",
+         "photo_of": "driver_side_strut_tower_apron"
         },
         "required": true,
         "helper_text": "",
@@ -5831,8 +5835,9 @@
         "key": "passenger_strut_tower_apron_image",
         "label": "Passenger Strut Tower Apron Image",
         "config": {
-         "max_count": 1,
-         "capture": "camera"
+         "max_count": 5,
+         "capture": "camera",
+         "photo_of": "passenger_strut_tower_apron"
         },
         "required": true,
         "helper_text": "",
@@ -5949,8 +5954,9 @@
         "key": "driver_side_front_rail_photo",
         "label": "Driver Side Front Rail Photo",
         "config": {
-         "max_count": 1,
-         "capture": "camera"
+         "max_count": 5,
+         "capture": "camera",
+         "photo_of": "driver_side_front_rail"
         },
         "required": true,
         "helper_text": "",
@@ -6066,8 +6072,9 @@
         "key": "passenger_side_front_rail_image",
         "label": "Passenger Side Front Rail Image",
         "config": {
-         "max_count": 1,
-         "capture": "camera"
+         "max_count": 5,
+         "capture": "camera",
+         "photo_of": "passenger_side_front_rail"
         },
         "required": true,
         "helper_text": "",
@@ -6197,8 +6204,9 @@
         "key": "front_bonnet_underbody_image",
         "label": "Front Bonnet UnderBody Image",
         "config": {
-         "max_count": 1,
-         "capture": "camera"
+         "max_count": 5,
+         "capture": "camera",
+         "photo_of": "front_bonnet_underbody"
         },
         "required": true,
         "helper_text": "",
@@ -6284,8 +6292,9 @@
         "key": "driver_side_a_pillar_image",
         "label": "Driver Side A Pillar Image",
         "config": {
-         "max_count": 1,
-         "capture": "camera"
+         "max_count": 5,
+         "capture": "camera",
+         "photo_of": "driver_side_a_pillar"
         },
         "required": true,
         "helper_text": "",
@@ -6463,8 +6472,9 @@
         "key": "driver_side_b_pillar_image",
         "label": "Driver Side B Pillar Image",
         "config": {
-         "max_count": 1,
-         "capture": "camera"
+         "max_count": 5,
+         "capture": "camera",
+         "photo_of": "driver_side_b_pillar"
         },
         "required": true,
         "helper_text": "",
@@ -6550,8 +6560,9 @@
         "key": "driver_side_c_pillar_image",
         "label": "Driver Side C Pillar Image",
         "config": {
-         "max_count": 1,
-         "capture": "camera"
+         "max_count": 5,
+         "capture": "camera",
+         "photo_of": "driver_side_c_pillar"
         },
         "required": true,
         "helper_text": "",
@@ -6688,8 +6699,9 @@
         "key": "driver_side_d_pillar_image",
         "label": "Driver Side D Pillar Image",
         "config": {
-         "max_count": 1,
-         "capture": "camera"
+         "max_count": 5,
+         "capture": "camera",
+         "photo_of": "driver_side_d_pillar"
         },
         "required": true,
         "helper_text": "",
@@ -6777,8 +6789,9 @@
         "key": "driver_side_running_board_image",
         "label": "Driver Side Running Board Image",
         "config": {
-         "max_count": 1,
-         "capture": "camera"
+         "max_count": 5,
+         "capture": "camera",
+         "photo_of": "driver_side_running_board"
         },
         "required": true,
         "helper_text": "",
@@ -6954,8 +6967,9 @@
         "key": "boot_lock_pillar_image",
         "label": "Boot Lock Pillar Image",
         "config": {
-         "max_count": 1,
-         "capture": "camera"
+         "max_count": 5,
+         "capture": "camera",
+         "photo_of": "boot_lock_pillar"
         },
         "required": true,
         "helper_text": "",
@@ -7087,8 +7101,9 @@
         "key": "boot_floor_image",
         "label": "Boot Floor Image",
         "config": {
-         "max_count": 1,
-         "capture": "camera"
+         "max_count": 5,
+         "capture": "camera",
+         "photo_of": "boot_floor"
         },
         "required": true,
         "helper_text": "",
@@ -7266,8 +7281,9 @@
         "key": "rear_sub_frame_z_axle_image",
         "label": "Rear Sub Frame / Z Axle Image",
         "config": {
-         "max_count": 1,
-         "capture": "camera"
+         "max_count": 5,
+         "capture": "camera",
+         "photo_of": "rear_sub_frame_z_axle"
         },
         "required": true,
         "helper_text": "",
@@ -7404,8 +7420,9 @@
         "key": "passenger_side_d_pillar_image",
         "label": "Passenger Side D Pillar Image",
         "config": {
-         "max_count": 1,
-         "capture": "camera"
+         "max_count": 5,
+         "capture": "camera",
+         "photo_of": "passenger_side_d_pillar"
         },
         "required": true,
         "helper_text": "",
@@ -7491,8 +7508,9 @@
         "key": "passenger_side_c_pillar_image",
         "label": "Passenger Side C Pillar Image",
         "config": {
-         "max_count": 1,
-         "capture": "camera"
+         "max_count": 5,
+         "capture": "camera",
+         "photo_of": "passenger_side_c_pillar"
         },
         "required": true,
         "helper_text": "",
@@ -7670,8 +7688,9 @@
         "key": "passenger_side_b_pillar_image",
         "label": "Passenger Side B Pillar Image",
         "config": {
-         "max_count": 1,
-         "capture": "camera"
+         "max_count": 5,
+         "capture": "camera",
+         "photo_of": "passenger_side_b_pillar"
         },
         "required": true,
         "helper_text": "",
@@ -7757,8 +7776,9 @@
         "key": "passenger_side_a_pillar_image",
         "label": "Passenger Side A Pillar Image",
         "config": {
-         "max_count": 1,
-         "capture": "camera"
+         "max_count": 5,
+         "capture": "camera",
+         "photo_of": "passenger_side_a_pillar"
         },
         "required": true,
         "helper_text": "",
@@ -7890,8 +7910,9 @@
         "key": "passenger_side_running_board_image",
         "label": "Passenger Side Running Board Image",
         "config": {
-         "max_count": 1,
-         "capture": "camera"
+         "max_count": 5,
+         "capture": "camera",
+         "photo_of": "passenger_side_running_board_board"
         },
         "required": true,
         "helper_text": "",
@@ -10490,7 +10511,8 @@
         "label": "Driver Front Tyre Tread Depth",
         "config": {
          "max_count": 1,
-         "capture": "camera"
+         "capture": "camera",
+         "photo_of": "driver_front_tyre_depth_check"
         },
         "required": true,
         "helper_text": "",
@@ -10578,7 +10600,8 @@
         "label": "Driver Back Tyre Tread Depth",
         "config": {
          "max_count": 1,
-         "capture": "camera"
+         "capture": "camera",
+         "photo_of": "driver_back_tyre_depth_check"
         },
         "required": true,
         "helper_text": "",
@@ -10663,7 +10686,8 @@
         "label": "Passenger Back Tyre Tread Depth",
         "config": {
          "max_count": 1,
-         "capture": "camera"
+         "capture": "camera",
+         "photo_of": "passenger_back_tyre_depth_check"
         },
         "required": true,
         "helper_text": "",
@@ -10748,7 +10772,8 @@
         "label": "Passenger Front Tyre Tread Depth",
         "config": {
          "max_count": 1,
-         "capture": "camera"
+         "capture": "camera",
+         "photo_of": "passenger_front_tyre_depth_check"
         },
         "required": true,
         "helper_text": "",
@@ -10848,7 +10873,8 @@
         "label": "Stepney Tyre Tread Depth",
         "config": {
          "max_count": 1,
-         "capture": "camera"
+         "capture": "camera",
+         "photo_of": "stepney_tyre_depth_check"
         },
         "required": true,
         "helper_text": "",
@@ -11529,7 +11555,8 @@
         "label": "Driver Side Front Shocker Photo",
         "config": {
          "max_count": 1,
-         "capture": "camera"
+         "capture": "camera",
+         "photo_of": "driver_side_shocker_leakage"
         },
         "required": true,
         "helper_text": "",
@@ -11540,7 +11567,8 @@
         "label": "Passenger Side Front Shocker Photo",
         "config": {
          "max_count": 1,
-         "capture": "camera"
+         "capture": "camera",
+         "photo_of": "passenger_side_shocker_leakage"
         },
         "required": true,
         "helper_text": "",
@@ -11551,7 +11579,8 @@
         "label": "Driver Side Rear Shocker Photo",
         "config": {
          "max_count": 1,
-         "capture": "camera"
+         "capture": "camera",
+         "photo_of": "driver_side_shocker_leakage"
         },
         "required": true,
         "helper_text": "",
@@ -11562,7 +11591,8 @@
         "label": "Passenger Side Rear Shocker Photo",
         "config": {
          "max_count": 1,
-         "capture": "camera"
+         "capture": "camera",
+         "photo_of": "passenger_side_shocker_leakage"
         },
         "required": true,
         "helper_text": "",

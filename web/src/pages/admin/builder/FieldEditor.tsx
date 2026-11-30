@@ -322,18 +322,21 @@ export function FieldEditor({
                 tip="In the Android app, a scan button reads the text (a chassis number, a registration). The expert can still type over it."
               />
             )}
-            {!locked && field.type === "photo" && (
+            {field.type === "photo" && (!locked || field.library) && (
               <>
-                <Check
-                  label="Issue photo"
-                  checked={cfg.issue_photo === true}
-                  onChange={(e) => setCfg({ issue_photo: e.target.checked || undefined })}
-                  tip="Counts as a photo of a problem whenever it is taken. The report can show only these."
-                />
+                {!locked && (
+                  <Check
+                    label="Issue photo"
+                    checked={cfg.issue_photo === true}
+                    onChange={(e) => setCfg({ issue_photo: e.target.checked || undefined })}
+                    tip="Counts as a photo of a problem whenever it is taken. The report can show only these."
+                  />
+                )}
+                {/* a photo kept alone in the library: the check it shows is this form's own to say */}
                 {siblings && (
                   <Field
                     label="Photo of"
-                    tip="The check this photo shows. The report can caption it with that check and its answer, and counts it as an issue photo when the answer is a problem."
+                    tip="The check this photo shows. The report can caption it with that check and its answer, and counts it as an issue photo when the answer is a problem. The photo is asked only while that check is."
                   >
                     <select
                       aria-label="Photo of"

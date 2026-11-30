@@ -134,6 +134,43 @@ test("forms: duplicate a form, and import a file as a copy", async ({ page }) =>
   await expect(dialog.getByText(/never overwrites the library/)).toBeVisible();
 });
 
+test("library: a section's photo says which check it shows; removing that check asks first", async ({ page }) => {
+  const admin = await apiAs("admin");
+  const item = await json(
+    await admin.post("library", {
+      data: {
+        kind: "section",
+        key: "frame_e2e",
+        name: "Frame e2e",
+        definition: { ...SECTION, title: "Frame", fields: [SECTION.fields[0], { key: "pads_image", label: "Pads Image", type: "photo", config: { max_count: 5 } }] },
+      },
+    }),
+  );
+  await signIn(page, "admin");
+  await page.goto(`/library/${item.id}`);
+  await page.getByRole("button", { name: "Pads Image", exact: true }).click();
+  await page.getByLabel("Photo of").selectOption("pads");
+  await page.getByRole("button", { name: "Save field" }).click();
+
+  await page.getByRole("button", { name: "Remove Pads", exact: true }).click();
+  const ask = page.getByRole("dialog");
+  await expect(ask).toContainText("Pads Image is a photo of this check");
+  await ask.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("button", { name: "Pads", exact: true })).toBeVisible(); // nothing removed
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText(/Saved as revision 2/)).toBeVisible();
+  const linked = await json(await admin.get(`library/${item.id}`));
+  expect(linked.definition.fields[1].config).toEqual({ max_count: 5, photo_of: "pads" });
+
+  await page.getByRole("button", { name: "Remove Pads", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Remove and break the link" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText(/Saved as revision 3/)).toBeVisible();
+  const plain = await json(await admin.get(`library/${item.id}`));
+  expect(plain.definition.fields).toHaveLength(1);
+  expect(plain.definition.fields[0].config).toEqual({ max_count: 5 }); // the photo stays, as a plain photo
+});
+
 test("ops cannot open the library", async ({ page }) => {
   await signIn(page, "ops");
   await page.goto("/library");

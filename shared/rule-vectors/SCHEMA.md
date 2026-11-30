@@ -44,6 +44,8 @@ field's type (numbers/dates/text for ordering; lists for `in`/iteration).
 ## Evaluation of one form (`spec.form` is booking | start | end | inspection; "inspection" is the custom form)
 1. **Truthiness** is JsonLogic's: evaluate `{"!!": [rule]}`. A missing rule (`null`) means true.
 2. **Visibility** of a page, section or field is `visible` AND parent visible AND truthy(`show_if`).
+   A field with `photo_of` (a photo of that check) is also hidden while that field is hidden; a
+   `photo_of` naming no field of the form changes nothing.
    Compute it to a fixpoint: start with everything visible, build the data (hidden → null, `_defects`
    from the current visibility), recompute every container and field, and repeat until nothing changes.
    (Design-time validation rejects cycles, so this always terminates.)

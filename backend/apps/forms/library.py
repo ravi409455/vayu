@@ -24,7 +24,7 @@ from .models import (
     Section,
     ensure_draft,
 )
-from .rules import SPECIAL_VARS, rule_syntax_issues, rule_vars
+from .rules import MEDIA, SPECIAL_VARS, rule_syntax_issues, rule_vars
 from .system_fields import SYSTEM_FIELDS
 
 FIELD_KEYS = {"key", "label", "helper_text", "type", "config", "required", "required_if",
@@ -95,6 +95,12 @@ def validate_section_definition(d: Any) -> dict[str, Any]:
         keys.append(f["key"])
     if len(set(keys)) != len(keys):
         raise fail("INVALID_DEFINITION", "Field keys must be unique within the section.")
+    checks = {f["key"] for f in d["fields"] if f["type"] not in MEDIA}
+    for f in d["fields"]:                      # the same rule a form is published under
+        of = f.get("config", {}).get("photo_of")
+        if of and of not in checks:
+            raise fail("INVALID_DEFINITION", f"{f['label']} is a photo of '{of}', which is not "
+                       "a check in this section.")
     return d
 
 
@@ -171,6 +177,9 @@ def _record(actor: Any, item: LibraryItem, old: dict[str, Any] | None) -> None:
 def _validate(kind: str, key: str, definition: Any) -> None:
     if kind == LibraryKind.FIELD:
         validate_field_definition(definition, expect_key=key)
+        if definition.get("config", {}).get("photo_of"):
+            raise fail("INVALID_DEFINITION", "A field kept alone in the library has no check "
+                       "beside it: say what it is a photo of in each form.")
     else:
         validate_section_definition(definition)
     check_self_contained(kind, definition)
@@ -324,8 +333,36 @@ def add_section(actor: Any, page: Page, item: LibraryItem, link: bool) -> Sectio
     return section
 
 
+def own_link(field: Field) -> bool:
+    """Does this tied field keep its own "photo of"? A photo kept alone in the library does: the
+    check it shows lives in the form, not in the library (a section's photos get theirs there)."""
+    return field.library_item_id is not None and field.type == "photo"
+
+
+def without_link(config: dict[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in config.items() if k != "photo_of"}
+
+
+def content_changed(field: Field, attrs: dict[str, Any]) -> bool:
+    """Would this change what a tied field got from the library? Its own link does not count."""
+    def differs(k: str) -> bool:
+        if k == "config" and own_link(field):
+            return without_link(attrs[k]) != without_link(field.config)
+        return bool(attrs[k] != getattr(field, k))
+
+    return any(k in attrs and differs(k) for k in ("label", "helper_text", "config", "type"))
+
+
+def own_config(field: Field, config: dict[str, Any]) -> dict[str, Any]:
+    """The library's config as this tied field holds it: with the form's own link kept. The
+    push's comparison and the update both ask here, so the link is never wiped."""
+    of = field.config.get("photo_of") if own_link(field) else None
+    return {**config, "photo_of": of} if of else config
+
+
 def _apply(field: Field, fd: dict[str, Any], order: int) -> None:
-    for attr, value in _field_attrs(fd).items():
+    for attr, value in {**_field_attrs(fd), "config": own_config(field, fd.get("config", {}))
+                        }.items():
         setattr(field, attr, value)
     field.order = order
 

@@ -137,6 +137,25 @@ describe("report support in the field editor", () => {
     await u.click(screen.getByRole("button", { name: "Save field" }));
     expect(onSave.mock.calls[0]![0].config).toEqual({ max_count: 3, issue_photo: true, photo_of: "door" });
   });
+  it("a photo kept alone in the library still says which check it shows; one of a library section does not", async () => {
+    const onSave = vi.fn();
+    const siblings = [{ key: "wiring", label: "Wiring", type: "yes_no" }];
+    const photo = { ...base, key: "wiring_image", label: "Wiring Image", type: "photo", config: { max_count: 1 }, locked: true };
+    const tied = { ...photo, library: { item: 1, revision: 1, update_available: false } };
+    const u = userEvent.setup();
+    const { unmount } = render(
+      <FieldEditor field={tied as never} choices={[]} lists={[]} categories={[]} onSave={onSave} onDelete={() => {}} readOnly={false} siblings={siblings} />,
+    );
+    expect(screen.queryByRole("checkbox", { name: /Issue photo/ })).toBeNull(); // the library's to say
+    await u.selectOptions(screen.getByLabelText("Photo of"), "wiring");
+    await u.click(screen.getByRole("button", { name: "Save field" }));
+    expect(onSave.mock.calls[0]![0].config).toEqual({ max_count: 1, photo_of: "wiring" });
+    unmount();
+    render(
+      <FieldEditor field={photo as never} choices={[]} lists={[]} categories={[]} onSave={onSave} onDelete={() => {}} readOnly={false} siblings={siblings} />,
+    );
+    expect(screen.queryByLabelText("Photo of")).toBeNull();
+  });
   it("a new photo shows the nearest check above it", async () => {
     const { photoOfDefault } = await import("../../../lib/fieldTypes");
     expect(

@@ -584,3 +584,52 @@ def test_section_with_a_valid_show_if_is_accepted(admin, draft, tree):
     item = lib_section(admin, key="conditional", definition={**TYRES, "show_if": rule})
     add_linked_section(admin, page, item)
     assert section_of(tree(v), "Tyres")["show_if"] == rule
+
+
+# ---------------------------------------------------------------- a photo and the check it shows
+
+CHECK: dict = {"key": "pillar", "label": "Pillar", "type": "single_choice", "config": {"options": [
+    {"key": "ok", "label": "Ok"}, {"key": "bad", "label": "Bad", "is_defect": True, "severity": "major"}]}}
+PHOTO: dict = {"key": "pillar_image", "label": "Pillar Image", "type": "photo",
+               "config": {"max_count": 5, "photo_of": "pillar"}}
+
+
+def test_a_section_photo_says_in_the_library_which_check_it_shows(admin, draft, tree):
+    v, page, _ = draft
+    item = lib_section(admin, "frame", {"title": "Frame", "fields": [CHECK, PHOTO]})
+    assert add_linked_section(admin, page, item).status_code == 201
+    assert find(tree(v), "pillar_image")["config"]["photo_of"] == "pillar"
+    # without its check (or pointing at another photo) the link is dead: refused, nothing saved
+    for fields in ([PHOTO], [{**CHECK, "key": "other"}, PHOTO],
+                   [CHECK, PHOTO, {**PHOTO, "key": "second", "config": {"photo_of": "pillar_image"}}]):
+        r = admin.patch(f"/api/v1/library/{item['id']}", {
+            "definition": {"title": "Frame", "fields": fields}, "revision": 1}, format="json")
+        assert r.status_code == 400 and r.json()["code"] == "INVALID_DEFINITION", fields
+        assert "is a photo of" in r.json()["detail"]
+
+
+def test_a_photo_kept_alone_in_the_library_gets_its_check_in_the_form(admin, draft, tree,
+                                                                      add_field):
+    v, _, s = draft
+    alone = {**PHOTO, "config": {"max_count": 5}}
+    r = admin.post("/api/v1/library", {"kind": "field", "key": "pillar_image",
+                                       "definition": PHOTO}, format="json")
+    assert r.status_code == 400 and r.json()["code"] == "INVALID_DEFINITION"   # no check beside it
+    item = lib_field(admin, alone)
+    assert add_field(s, "pillar", type="single_choice", config=CHECK["config"]).status_code == 201
+    add_linked_field(admin, s, item)
+    f = find(tree(v), "pillar_image")
+    linked = {"max_count": 5, "photo_of": "pillar"}
+    assert admin.patch(f"/api/v1/fields/{f['id']}", {"config": linked},
+                       format="json").status_code == 200           # the link is the form's own
+    for config in ({"max_count": 3, "photo_of": "pillar"}, {"max_count": 3}):
+        r = admin.patch(f"/api/v1/fields/{f['id']}", {"config": config}, format="json")
+        assert r.status_code == 409 and r.json()["code"] == "LINKED_LOCKED"   # the rest is not
+    # a library update brings the library's settings and leaves the form's link
+    edit(admin, item, label="Pillar picture", config={"max_count": 2})
+    assert admin.post(f"/api/v1/fields/{f['id']}/accept-update").status_code == 200
+    g = find(tree(v), "pillar_image")
+    assert (g["label"], g["config"]) == ("Pillar picture", {"max_count": 2, "photo_of": "pillar"})
+    assert admin.patch(f"/api/v1/fields/{f['id']}", {"config": {"max_count": 2}},
+                       format="json").status_code == 200           # and the form may drop it
+    assert "photo_of" not in find(tree(v), "pillar_image")["config"]

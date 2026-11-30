@@ -30,6 +30,7 @@ export function specFromTree(kind: Kind, tree: Pick<FormVersion, "pages" | "chec
           required_if: f.required_if,
           options: (f.config.options as FieldSpec["options"]) ?? undefined,
           rule: f.type === "derived" ? f.config.rule : undefined,
+          photo_of: f.type === "photo" ? (f.config.photo_of as string | undefined) : undefined,
         });
       }
     }
