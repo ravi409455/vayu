@@ -159,14 +159,12 @@ class NoticeSerializer(s_.Serializer):
     push = s_.BooleanField(required=False, default=False)
 
     def validate_cities(self, value):
-        from apps.forms.models import MasterListItem
+        from .notices import check_cities
 
-        value = list(dict.fromkeys(value))
-        known = set(MasterListItem.objects.filter(list__key="city", key__in=value)
-                    .values_list("key", flat=True))
-        if unknown := [c for c in value if c not in known]:
-            raise s_.ValidationError(f"Not in the City list: {', '.join(unknown)}.")
-        return value
+        try:
+            return check_cities(value)
+        except ValueError as e:
+            raise s_.ValidationError(str(e)) from e
 
     def validate_excluded(self, value):
         return sorted(set(value))
@@ -270,23 +268,3 @@ class AdminNoticeEndView(APIView):
             raise CodedError("NOT_LIVE", "That notice has already ended.", 409)
         audit.record(request.user, "notice.end", "notice", pk, "Notice ended early")
         return Response(notices.report(Notice.objects.get(pk=pk)))
-
-
-class AdminNoticeReachView(APIView):
-    """Admin: how many people a notice for this audience and these cities would reach."""
-
-    declared_permissions = ("notices.manage",)
-
-    def get_permissions(self):
-        return _manage()
-
-    def get(self, request):
-        from . import notices
-
-        audience = request.query_params.get("audience", "all")
-        if audience not in notices.ROLES:
-            raise CodedError("INVALID_AUDIENCE", "Audience is all, expert or ops.", 400)
-        cities = [c for c in request.query_params.get("cities", "").split(",") if c]
-        excluded = [int(x) for x in request.query_params.get("excluded", "").split(",")
-                    if x.isdigit()]
-        return Response({"people": notices.people(audience, cities, excluded).count()})

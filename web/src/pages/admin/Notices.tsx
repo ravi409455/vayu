@@ -240,19 +240,15 @@ function NoticeForm({ draft: d, setDraft, onSaved }: { draft: Draft; setDraft: (
   const cities = (useListItems("city").data ?? []).filter((c) => !c.archived);
   const set = (p: Partial<Draft>) => setDraft({ ...d, ...p });
   const roles = d.audience === "all" ? ["expert", "ops"] : [d.audience];
-  const users = (useList<User>(keys.users(), "users").data ?? []).filter(
+  const usersQ = useList<User>(keys.users(), "users");
+  const users = (usersQ.data ?? []).filter(
     (u) => u.is_active && roles.includes(u.role) && (!d.cities.length || (u.cities ?? []).some((c) => d.cities.includes(c))),
   );
   // a left-out person who no longer matches is simply not counted (they wouldn't get it anyway)
   const left = d.excluded.filter((id) => users.some((u) => u.id === id));
-  const reach = useQuery({
-    queryKey: ["notice-reach", d.audience, d.cities, left],
-    queryFn: ({ signal }) =>
-      api<{ people: number }>("admin/notices/reach", {
-        signal,
-        query: { audience: d.audience, cities: d.cities.join(","), excluded: left.join(",") },
-      }),
-  });
+  const loaded = usersQ.isSuccess;
+  // the same rule as the server (notices.people): active, in the roles, sharing a city, not left out
+  const people = users.length - left.length;
   const span = spanText(d.from, d.until);
   const push = d.level === "urgent" ? true : d.level === "info" ? false : d.push;
   const save = useMutation({
@@ -271,15 +267,12 @@ function NoticeForm({ draft: d, setDraft, onSaved }: { draft: Draft; setDraft: (
         },
       }),
     onSuccess: () => {
-      say(
-        `Published. ${reach.data?.people ?? "The chosen"} people see it from ${stamp(d.from)}.` +
-          (push ? " Push sent when it starts." : ""),
-      );
+      say(`Published. ${people} people see it from ${stamp(d.from)}.` + (push ? " Push sent when it starts." : ""));
       onSaved();
     },
     onError: fail,
   });
-  const n = reach.data?.people;
+  const n = loaded ? people : undefined;
   return (
     <Modal
       title="New notice"

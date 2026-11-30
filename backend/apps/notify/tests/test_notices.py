@@ -58,11 +58,10 @@ def test_who_a_notice_reaches(ppl):
     assert names("expert", ["delhi"]) == {ppl.delhi.username}           # no city = not a city one
     assert names("all", ["delhi"]) == {ppl.delhi.username, ppl.ops.username}
     assert names("ops", ["noida"]) == set()
-    r = ppl.admin.get("/api/v1/admin/notices/reach?audience=all&cities=delhi,noida")
-    assert r.json() == {"people": 3}
-    assert ppl.admin.get("/api/v1/admin/notices/reach?audience=x").status_code == 400
-    left_out = f"audience=all&cities=delhi&excluded={ppl.ops.id}"
-    assert ppl.admin.get(f"/api/v1/admin/notices/reach?{left_out}").json() == {"people": 1}
+    assert names("all", ["delhi", "noida"]) == {ppl.delhi.username, ppl.noida.username,
+                                                ppl.ops.username}
+    assert set(notices.people("all", ["delhi"], [ppl.ops.id]).values_list(
+        "username", flat=True)) == {ppl.delhi.username}               # left out by name
 
 
 def test_people_left_out_by_name_never_see_it(ppl):
@@ -194,3 +193,20 @@ def test_the_silent_refresh_reaches_each_phone_once(ppl):
         assert tasks.refresh_notices([ppl.delhi.id, ppl.noida.id]) == 1
     send.assert_called_once_with("a", {"refresh": "notices"})
     assert tasks.refresh_notices([]) == 0                             # no credential: nothing
+
+
+def test_ending_a_notice_early(ppl, django_capture_on_commit_callbacks):
+    now = timezone.now()
+    later = new(ppl.admin, title="Later", starts_at=now + timedelta(hours=2)).json()
+    with mock.patch("apps.notify.tasks.refresh_notices.delay") as nudge:
+        with django_capture_on_commit_callbacks(execute=True):
+            ended = ppl.admin.post(f"/api/v1/admin/notices/{later['id']}/end").json()
+        assert ended["status"] == "ended" and not nudge.called       # never started: nobody to tell
+    with mock.patch("apps.notify.tasks.push.delay"), \
+            mock.patch("apps.notify.tasks.refresh_notices.delay"):
+        with django_capture_on_commit_callbacks(execute=True):
+            rain = new(ppl.admin, level="urgent", title="Rain").json()
+        assert Notification.objects.filter(kind="notice", title="Rain").exists()
+        with django_capture_on_commit_callbacks(execute=True):
+            ppl.admin.post(f"/api/v1/admin/notices/{rain['id']}/end")
+    assert not Notification.objects.filter(kind="notice", title="Rain").exists()  # bell too

@@ -18,6 +18,18 @@ SHOWN_DAYS = 30          # the app's list keeps ended notices this long
 MAX_DAYS = 90            # longest a notice may show
 
 
+def check_cities(value: list[str]) -> list[str]:
+    """Keys of the City list, each once, in the order given; ValueError names any unknown."""
+    from apps.forms.models import MasterListItem
+
+    value = list(dict.fromkeys(value))
+    known = set(MasterListItem.objects.filter(list__key="city", key__in=value)
+                .values_list("key", flat=True))
+    if unknown := [c for c in value if c not in known]:
+        raise ValueError(f"Not in the City list: {', '.join(unknown)}.")
+    return value
+
+
 def people(audience: str, cities: list[str], excluded: Sequence[int] = ()) -> QuerySet:
     """The active users this audience and these cities reach, less the people left out."""
     from apps.accounts.models import User
@@ -93,7 +105,8 @@ def report(n: Notice) -> dict:
             "audience": n.audience, "cities": n.cities, "excluded": n.excluded,
             "starts_at": n.starts_at, "ends_at": n.ends_at, "push": n.push,
             "pushed_at": n.pushed_at,
-            "status": "scheduled" if n.starts_at > now else "live" if n.ends_at > now else "ended",
+            "status": ("ended" if n.withdrawn_at or n.ends_at <= now
+                       else "scheduled" if n.starts_at > now else "live"),
             "withdrawn_at": n.withdrawn_at,
             "people": len(ids), "seen": reads.count(),
             "done": reads.filter(done_at__isnull=False).count(),
@@ -117,6 +130,14 @@ def withdraw(n: Notice) -> bool:
     now = timezone.now()
     if not Notice.objects.filter(pk=n.pk, ends_at__gt=now).update(ends_at=now, withdrawn_at=now):
         return False
+    if n.pushed_at:
+        # its push's bell rows go too
+        # ponytail: matched by title and time (bell rows don't point at notices); a later notice
+        # pushed with the same title would lose its rows too
+        from .models import Notification
+
+        Notification.objects.filter(kind="notice", title=n.title,
+                                    created_at__gte=n.pushed_at).delete()
     if n.starts_at <= now:                      # a notice that never started reached nobody
         ids = list(people(n.audience, n.cities, n.excluded).values_list("id", flat=True))
         core_tasks.after_commit(lambda: refresh_notices.delay(ids))

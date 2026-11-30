@@ -53,16 +53,14 @@ class UserSerializer(serializers.ModelSerializer):
 
     def validate_cities(self, value):
         """Keys of the City list, each once (the order Admin ticked them in is kept)."""
-        from apps.forms.models import MasterListItem
+        from apps.notify.notices import check_cities
 
         if not isinstance(value, list) or not all(isinstance(c, str) for c in value):
             raise serializers.ValidationError("Send a list of city keys.")
-        value = list(dict.fromkeys(value))
-        known = set(MasterListItem.objects.filter(list__key="city", key__in=value)
-                    .values_list("key", flat=True))
-        if unknown := [c for c in value if c not in known]:
-            raise serializers.ValidationError(f"Not in the City list: {', '.join(unknown)}.")
-        return value
+        try:
+            return check_cities(value)
+        except ValueError as e:
+            raise serializers.ValidationError(str(e)) from e
 
     def validate_username(self, value):
         value = value.strip()
