@@ -224,3 +224,27 @@ def test_a_file_the_store_refuses_is_sent_again_and_a_lasting_failure_stops_the_
     pics.sent.append(pics.pool.submit(testdata._send, "k", b"x", "image/jpeg"))
     with pytest.raises(ZeroDivisionError):
         pics.wait()
+
+
+def test_the_wipe_deletes_again_what_the_store_refused(settings, s3, monkeypatch):  # noqa: F811
+    from apps.media import storage
+    from apps.platform.setup import testdata
+
+    c = storage.client()
+    for n in range(3):
+        c.put_object(Bucket=settings.S3_BUCKET, Key=f"bookings/{n}", Body=b"x")
+    real, calls = c.delete_objects, []
+
+    def refuse_twice(**kw):
+        calls.append(kw)
+        if len(calls) == 1:
+            raise RuntimeError("ServiceUnavailable")
+        if len(calls) == 2:                           # the call went, the files did not
+            return {"Errors": [{"Key": "bookings/0", "Code": "InternalError"}]}
+        return real(**kw)
+
+    monkeypatch.setattr(c, "delete_objects", refuse_twice)
+    monkeypatch.setattr(testdata.clock, "sleep", lambda s: None)
+    testdata.wipe()
+    assert len(calls) == 3
+    assert c.list_objects_v2(Bucket=settings.S3_BUCKET).get("KeyCount") == 0

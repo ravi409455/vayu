@@ -105,9 +105,14 @@ def wipe() -> None:
             for page in client.get_paginator("list_objects_v2").paginate(Bucket=settings.S3_BUCKET)
             for o in page.get("Contents", []) if not o["Key"].startswith("app/")]
     # 100 a call, SENDERS calls at once: R2 took 5 s per 100 and timed out on 1,000 in one call
+    def delete(some: list[dict]) -> None:
+        left = client.delete_objects(Bucket=settings.S3_BUCKET,
+                                     Delete={"Objects": some}).get("Errors")
+        if left:                                    # the call went, some files did not
+            raise RuntimeError(f"{len(left)} files not deleted: {left[0].get('Code')}")
+
     with ThreadPoolExecutor(SENDERS) as pool:
-        list(pool.map(lambda some: client.delete_objects(Bucket=settings.S3_BUCKET,
-                                                         Delete={"Objects": some}),
+        list(pool.map(lambda some: _again(delete, some),
                       [gone[i:i + 100] for i in range(0, len(gone), 100)]))
     from apps.accounts.catalog import DEFAULTS
     from apps.accounts.models import RolePermission
@@ -151,17 +156,22 @@ def _picture(caption: str, n: int, field_key: str = "", nth: int = 1) -> bytes:
 
 
 SENDERS = 16          # uploads at once: one at a time, 2,000 photos took staging 20 minutes
-TRIES = 5             # per file: one "try later" from the store must not lose the whole seed
+TRIES = 5             # per call: one "try later" from the store must not lose the whole seed
 
 
-def _send(key: str, data: bytes, ctype: str) -> None:
+def _again(call, *args) -> None:
+    """A call to the file store, made again when it is refused: 5 tries, 1, 2, 4, 8 s apart."""
     for left in range(TRIES - 1, -1, -1):
         try:
-            return storage.put(key, data, ctype)
+            return call(*args)
         except Exception:      # noqa: BLE001 - whatever the store said, try again, then give up
             if not left:
                 raise
-            clock.sleep(2 ** (TRIES - 1 - left))            # 1, 2, 4, 8 s
+            clock.sleep(2 ** (TRIES - 1 - left))
+
+
+def _send(key: str, data: bytes, ctype: str) -> None:
+    _again(storage.put, key, data, ctype)
 
 
 class Pictures:
