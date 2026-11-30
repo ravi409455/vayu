@@ -5,6 +5,7 @@ import uuid
 from datetime import date
 
 from django.db.models import DateTimeField, OuterRef, Q, Subquery, Value
+from django.db.models.fields.json import KT
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -127,6 +128,16 @@ class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
             qs = qs.filter(unverified_time=True)
         elif problem:
             raise ValidationError({"problem": "Use conflict, type_change or unverified_time."})
+        if p.get("upcoming"):                 # not started yet and booked for later than now
+            if p["upcoming"] != "1":
+                raise ValidationError({"upcoming": "Use 1."})
+            now = timezone.localtime()
+            slot = KT("answers__inspection_time")       # "HH:MM"; none yet counts as later today
+            later_today = Q(inspection_date=now.date()) & (
+                Q(slot__isnull=True) | Q(slot="") | Q(slot__gt=now.strftime("%H:%M")))
+            qs = qs.annotate(slot=slot).filter(
+                Q(stage__in=[Stage.DRAFT, Stage.ASSIGNED])
+                & (Q(inspection_date__gt=now.date()) | later_today))
         if p.get("timing") or p.get("reviewed"):          # started late / finished too quickly
             if scope_for(self.request.user, "bookings.review_timing", self.request) is None:
                 raise PermissionDenied("You may not see timing flags.")

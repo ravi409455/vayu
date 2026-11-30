@@ -206,3 +206,26 @@ def test_the_phones_ops_changed_banner_gets_no_new_values(env):
 
     ops = BookingActivity.objects.filter(kind="edited").get().actor
     assert for_user(Booking.objects.get(pk=b["id"]), ops, values=False)[0]["changes"] == {}
+
+
+def test_upcoming_is_not_started_and_booked_for_later_than_now(env):
+    from datetime import datetime
+    from unittest import mock
+    from zoneinfo import ZoneInfo
+
+    from apps.bookings.models import Booking
+
+    for bid, d, t in (("PAST", "2026-10-13", "18:00"), ("EARLIER", "2026-10-14", "09:00"),
+                      ("LATER", "2026-10-14", "15:00"), ("NOTIME", "2026-10-14", "07:00"),
+                      ("TOMORROW", "2026-10-15", "08:00"), ("STARTED", "2026-10-15", "10:00")):
+        assert create(env.ops, booking_id=bid, inspection_date=d, inspection_time=t).status_code == 201
+    b = Booking.objects.get(booking_id="NOTIME")   # no time set yet: counts as later today
+    Booking.objects.filter(pk=b.pk).update(
+        answers={k: v for k, v in b.answers.items() if k != "inspection_time"})
+    Booking.objects.filter(booking_id="TOMORROW").update(stage="assigned")
+    Booking.objects.filter(booking_id="STARTED").update(stage="in_progress")
+    noon = datetime(2026, 10, 14, 12, 0, tzinfo=ZoneInfo("Asia/Kolkata"))
+    with mock.patch("apps.bookings.views.timezone.localtime", return_value=noon):
+        rows = env.ops.get("/api/v1/bookings?upcoming=1&order=schedule").json()["results"]
+        assert env.ops.get("/api/v1/bookings?upcoming=yes").status_code == 400
+    assert sorted(b["booking_id"] for b in rows) == ["LATER", "NOTIME", "TOMORROW"]

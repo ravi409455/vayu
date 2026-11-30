@@ -58,23 +58,27 @@ describe("filter bookings by an answer (generic: payments are ordinary fields)",
     const calls = serve({ "bookings.view": "all", "submissions.view": "all" });
     const u = userEvent.setup();
     show();
-    // always there; until a type is picked it only says to pick one
-    expect(await screen.findByRole("option", { name: /Pick a Type first/ })).toBeDisabled();
+    // "+ Answer" is always there; until a type is picked its pop-over only says to pick one
+    await u.click(await screen.findByRole("button", { name: "Answer" }));
+    expect(screen.getByRole("dialog", { name: /answer/ })).toHaveTextContent(/Pick a Type first/);
     await u.selectOptions(await screen.findByLabelText("Type"), "pdi");
+    await u.click(screen.getByRole("button", { name: "Answer" }));
     await u.selectOptions(await screen.findByLabelText("Answer"), "end.payment_verified");
     expect(calls.some((c) => c.includes("answer-fields?type=pdi"))).toBe(true);
     expect(screen.getByLabelText("Answer value")).toHaveTextContent("Not filled");
     expect(calls.some((c) => c.includes("answer="))).toBe(false); // waits for a value
     await u.selectOptions(screen.getByLabelText("Answer value"), "__none__");
     await waitFor(() => expect(calls.some((c) => c.includes("answer=end.payment_verified") && c.includes("value=__none__"))).toBe(true));
-    await u.selectOptions(screen.getByLabelText("Type"), ""); // a new type clears it
-    expect(screen.queryByLabelText("Answer value")).toBeNull();
+    // the pick shows as a chip; its × removes it
+    expect(screen.getByRole("button", { name: "Payment verified? is Not filled" })).toBeInTheDocument();
+    await u.click(screen.getByRole("button", { name: "Remove the answer filter" }));
+    expect(screen.getByRole("button", { name: "Answer" })).toBeInTheDocument();
   });
   it("is not offered to someone who may not see inspection answers", async () => {
     const calls = serve({ "bookings.view": "all" });
     show();
     await screen.findByLabelText("Filter bookings");
-    expect(screen.queryByLabelText("Answer")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Answer" })).toBeNull();
     expect(calls.some((c) => c.includes("answer-fields"))).toBe(false);
   });
 });
@@ -91,15 +95,37 @@ describe("typing in the Bookings filter (F-085)", () => {
     const partial = calls.filter((c) => /search=S(h|ha|har|harm)?(&|$)/.test(c));
     expect(partial).toEqual([]); // no request for "S", "Sh", … "Sharm"
   });
-  it("shows every filter on every tab; changing what the tab fixes moves to All", async () => {
+  it("shows every filter on every tab; changing the tab's own stage moves to All", async () => {
     const calls = serve({ "bookings.view": "all", "submissions.view": "all" });
     const u = userEvent.setup();
     show("/bookings?view=unassigned");
     const stage = await screen.findByLabelText("Stage");
     expect(stage).toHaveValue("draft"); // the tab's own stage
-    expect(screen.getByLabelText("From")).toBeInTheDocument();
     await u.selectOptions(stage, "completed");
     await waitFor(() => expect(calls.some((c) => c.includes("stage=completed"))).toBe(true));
+    expect(screen.getByRole("tab", { name: /^All/ })).toHaveAttribute("aria-selected", "true");
+  });
+  it("the Date filter starts at Today and applies to every tab; tabs are status only", async () => {
+    const calls = serve({ "bookings.view": "all" });
+    const u = userEvent.setup();
+    show("/bookings");
+    const date = await screen.findByLabelText("Date");
+    expect(date).toHaveValue("today");
+    expect(screen.getByRole("tab", { name: /^All/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("tab", { name: /^Today/ })).toBeNull();
+    const t = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+    await waitFor(() => expect(calls.some((c) => c.includes(`date_from=${t}`) && c.includes("upcoming=1"))).toBe(true)); // a tab's count
+    await u.selectOptions(date, "custom");
+    expect(screen.getByLabelText("From")).toBeInTheDocument();
+    await u.selectOptions(date, "any");
+    await u.click(screen.getByRole("tab", { name: /^Upcoming/ }));
+    await waitFor(() => expect(calls.at(-1)).toMatch(/upcoming=1/));
+    expect(calls.filter((c) => c.includes("upcoming=1")).at(-1)).not.toMatch(/date_from/);
+  });
+  it("an old Today link opens All with the Date on Today", async () => {
+    serve({ "bookings.view": "all" });
+    show("/bookings?view=today");
+    expect(await screen.findByLabelText("Date")).toHaveValue("today");
     expect(screen.getByRole("tab", { name: /^All/ })).toHaveAttribute("aria-selected", "true");
   });
 });
