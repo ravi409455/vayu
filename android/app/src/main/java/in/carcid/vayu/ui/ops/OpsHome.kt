@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.height
 import `in`.carcid.vayu.core.api.Me
 import `in`.carcid.vayu.core.ops.OpsData
 import `in`.carcid.vayu.ui.components.OpsBottomBar
@@ -95,7 +96,11 @@ fun OpsHome(me: Me, data: OpsData, today: () -> LocalDate, onProfile: () -> Unit
         Box(Modifier.fillMaxSize().then(if (stack.isEmpty()) Modifier else Modifier.hiddenBelow())) {
             when (tab) {
                 OpsTab.TODAY -> TodayScreen(env, needs?.size ?: 0, { push(Route.Needs) }, onProfile, { push(Route.Booking(it)) }, { assigning = it }, bar,
-                    notices = { `in`.carcid.vayu.ui.TopNotices(bell.notices, onNotice) })
+                    notices = {
+                        // a gap under the date only when a notice shows (the day looks the same without one)
+                        if (bell.notices.any { it.live && !it.done }) androidx.compose.foundation.layout.Spacer(Modifier.height(12.dp))
+                        `in`.carcid.vayu.ui.TopNotices(bell.notices, onNotice)
+                    })
                 OpsTab.BOOKINGS -> BookingsScreen(env, needs?.size ?: 0, { push(Route.Needs) }, onProfile, { push(Route.Booking(it)) }, { assigning = it }, bookingFilters, { bookingFilters = it },
                     onNew = { push(Route.Form(null)) }, bar)
                 OpsTab.DASHBOARD -> DashboardScreen(env, needs?.size ?: 0, { push(Route.Needs) }, onProfile, { bookingFilters = BookingFilters.fromTile(it); tab = OpsTab.BOOKINGS }, bar)
