@@ -210,7 +210,7 @@ fun ExpertHome(me: Me, state: JobsState, today: LocalDate, onProfile: () -> Unit
     androidx.compose.runtime.LaunchedEffect(state.syncing) {
         if (!state.syncing && asked) {
             asked = false
-            say(when { state.offline -> "No signal. Showing the leads saved" + (state.syncedAt?.let { " at $it" } ?: "") + "."
+            say(when { state.offline -> "${`in`.carcid.vayu.core.api.ApiError.offline()}. Showing the leads saved" + (state.syncedAt?.let { " at $it" } ?: "") + "."
                 state.error != null -> state.error; else -> "Leads up to date." })
         }
     }

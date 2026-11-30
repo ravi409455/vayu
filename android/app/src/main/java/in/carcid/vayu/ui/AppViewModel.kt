@@ -221,7 +221,7 @@ class AppViewModel(val graph: Graph, private val deviceName: String,
                 (screen.value as? Screen.Profile)?.let { _screen.value = it.copy(me = it.me.copy(muted = me.muted)) }
             } catch (e: ApiError) {
                 (screen.value as? Screen.Profile)?.let { _screen.value = it.copy(me = it.me.copy(muted = was.muted),
-                    error = if (e.code == ApiError.NETWORK) "No signal. Try again when you're online." else e.message) }
+                    error = e.message) }
             }
         }
     }
