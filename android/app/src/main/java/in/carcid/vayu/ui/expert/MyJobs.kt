@@ -2,6 +2,7 @@ package `in`.carcid.vayu.ui.expert
 
 import androidx.compose.foundation.text.TextAutoSize
 import `in`.carcid.vayu.ui.noteRows
+import `in`.carcid.vayu.ui.noticeRows
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -162,6 +163,8 @@ class ExpertExtras(
     val bell: `in`.carcid.vayu.ui.BellState = `in`.carcid.vayu.ui.BellState(),
     val onBell: () -> Unit = {},
     val onRead: (List<Long>?) -> Unit = {},
+    /** A notice was shown (false) or closed / Got it (true). */
+    val onNotice: (Long, Boolean) -> Unit = { _, _ -> },
     /** A booking a tapped notice asks to open (null: none); [onOpened] says it was taken. */
     val opening: String? = null,
     val onOpened: () -> Unit = {},
@@ -274,6 +277,9 @@ fun NotificationsScreen(bell: `in`.carcid.vayu.ui.BellState, today: LocalDate, o
         }
         Text("Notifications", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Vayu.colors.ink, modifier = Modifier.padding(horizontal = 20.dp))
         LazyColumn(Modifier.weight(1f).padding(horizontal = 20.dp)) {
+            noticeRows(bell.notices)
+            if (bell.notices.isNotEmpty()) item { Text("UPDATES", color = Vayu.colors.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.7.sp, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)) }
             if (bell.notes.isEmpty()) item {
                 Text(if (bell.loaded) "Nothing yet. New leads, changed times and cancellations show here." else "Loading…",
                     color = Vayu.colors.muted, modifier = Modifier.padding(vertical = 16.dp))
@@ -314,6 +320,7 @@ fun MyJobsScreen(me: Me, state: JobsState, today: LocalDate, onProfile: () -> Un
                     Text(state.error, color = Vayu.colors.bad, style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.height(12.dp))
                 }
+                `in`.carcid.vayu.ui.TopNotices(extras.bell.notices, extras.onNotice)
                 extras.found?.let { FoundCopiesCard(it, extras.onDeleteFound); Spacer(Modifier.height(12.dp)) }
                 val banners = buildList {
                     extras.notices.forEach { (id, text) -> add("ops:$id:$text" to (text to Tone.WARN)) }

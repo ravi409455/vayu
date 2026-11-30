@@ -11,6 +11,7 @@ import {
   ClipboardList,
   Home,
   List,
+  Megaphone,
   ScrollText,
   Shield,
   SlidersHorizontal,
@@ -53,6 +54,7 @@ const GROUPS: { title: string; items: Item[] }[] = [
     title: "Settings",
     items: [
       { to: "/users", label: "Users", icon: Users, perm: "users.view" },
+      { to: "/notices", label: "Notices", icon: Megaphone, perm: "notices.manage" },
       { to: "/roles", label: "Roles & permissions", icon: Shield, perm: "roles.manage" },
       { to: "/integrations", label: "Integrations", icon: Webhook, perm: "integrations.manage" },
       { to: "/api-keys", label: "API keys", icon: KeyRound, perm: "api_keys.manage" },

@@ -56,6 +56,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `INVALID_ACCESS` | 400 | … |
 | `INVALID_ACTIONS` | 400 | allowed_actions is a list of: …. |
 | `INVALID_ANSWERS` | 400 | Some answers are invalid. |
+| `INVALID_AUDIENCE` | 400 | Audience is all, expert or ops. |
 | `INVALID_BODY` | 400 | The body is JSON. |
 | `INVALID_BOOKING` | 400 | Pick a submitted booking inspected with this form. |
 | `INVALID_BUNDLE` | 400 | A picture in the bundle is damaged. |
@@ -124,6 +125,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `NOT_FOUND` | 404 | No such object (or not one you may see). |
 | `NOT_GRANTABLE` | 400 | '…' can only be held by Admin. |
 | `NOT_LINKED` | 400 | This item is not linked to the library. |
+| `NOT_LIVE` | 409 | That notice has already ended. |
 | `NOT_READY` | 409 | This file is not verified yet. |
 | `NOT_STARTED` | 409 | Only a started booking can be force-released. |
 | `NOT_SUBMITTED` | 409 | Ratings and Key Checks can be set once the expert submits. |

@@ -9,6 +9,8 @@ import { Confirm, Empty, Field, LoadError, Modal, PageHeader, Pill, useToast } f
 import { MoreMenu } from "../../ui/Menu";
 import { fmtStamp } from "../../lib/format";
 import { keys } from "../../api/keys";
+import { useListItems } from "../../api/labels";
+import { MultiPick } from "../../ui/MultiPick";
 
 const ROLE: Record<string, string> = { admin: "Admin", ops: "Ops", expert: "Expert" };
 
@@ -77,6 +79,7 @@ export function Users() {
   const refresh = useRefresh();
   const users = useList<User>(keys.users(), "users");
   const [form, setForm] = useState<Form | null>(null);
+  const cityItems = useListItems("city");
   const [reset, setReset] = useState<User | null>(null);
   const [pw, setPw] = useState("");
   const [signOut, setSignOut] = useState<User | null>(null);
@@ -102,7 +105,10 @@ export function Users() {
       const { home: _typed, ...u } = f; // the typed text: sent as the two numbers
       const t = travelBody(f, travel);
       return u.id
-        ? api(`users/${u.id}`, { method: "PATCH", body: { name: u.name, email: u.email, role: u.role, phone: u.phone ?? "", ...t } })
+        ? api(`users/${u.id}`, {
+            method: "PATCH",
+            body: { name: u.name, email: u.email, role: u.role, phone: u.phone ?? "", cities: u.cities ?? [], ...t },
+          })
         : api("users", { body: { ...u, ...t } });
     },
     onSuccess: () => {
@@ -291,6 +297,19 @@ export function Users() {
               onChange={(e) => setForm({ ...form, phone: e.target.value })}
             />
           </Field>
+          {form.role !== "admin" && (
+            <Field label="Cities" help="Where they work. Notices for a city reach only the people with that city.">
+              <MultiPick
+                label="Cities"
+                all="No city"
+                options={(cityItems.data ?? [])
+                  .filter((c) => !c.archived || form.cities?.includes(c.key))
+                  .map((c) => ({ value: c.key, label: c.label }))}
+                value={form.cities ?? []}
+                onChange={(cities) => setForm({ ...form, cities })}
+              />
+            </Field>
+          )}
           {form.id && form.avatar_url && (
             <Field label="Picture" help="They upload their own picture. You can only remove it, for example if it is not suitable.">
               <div className="bar">

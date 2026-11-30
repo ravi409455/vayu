@@ -23,7 +23,7 @@ class UserSerializer(serializers.ModelSerializer):
         model = User
         fields = ["id", "username", "name", "email", "role", "is_active",
                   "must_change_password", "locked_until", "password", "phone", "avatar_url",
-                  "last_login", *TRAVEL]
+                  "last_login", "cities", *TRAVEL]
         read_only_fields = ["must_change_password", "locked_until", "last_login"]
 
     def get_fields(self):
@@ -50,6 +50,19 @@ class UserSerializer(serializers.ModelSerializer):
             return normalize(value)
         except InvalidPhone as e:
             raise serializers.ValidationError(str(e)) from e
+
+    def validate_cities(self, value):
+        """Keys of the City list, each once (the order Admin ticked them in is kept)."""
+        from apps.forms.models import MasterListItem
+
+        if not isinstance(value, list) or not all(isinstance(c, str) for c in value):
+            raise serializers.ValidationError("Send a list of city keys.")
+        value = list(dict.fromkeys(value))
+        known = set(MasterListItem.objects.filter(list__key="city", key__in=value)
+                    .values_list("key", flat=True))
+        if unknown := [c for c in value if c not in known]:
+            raise serializers.ValidationError(f"Not in the City list: {', '.join(unknown)}.")
+        return value
 
     def validate_username(self, value):
         value = value.strip()
@@ -87,7 +100,8 @@ class MeSerializer(UserSerializer):
     class Meta(UserSerializer.Meta):
         fields = [*(f for f in UserSerializer.Meta.fields if f not in TRAVEL), "theme",
                   "notify_prefs"]
-        read_only_fields = [*UserSerializer.Meta.read_only_fields, "theme", "notify_prefs"]
+        read_only_fields = [*UserSerializer.Meta.read_only_fields, "theme", "notify_prefs",
+                            "cities"]
 
 
 # its own name in openapi.yaml: "Login" is the sign-in reply

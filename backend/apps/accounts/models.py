@@ -61,6 +61,9 @@ class User(AbstractBaseUser):
     home_lat = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
     home_lng = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
     travel_rate = models.DecimalField(max_digits=7, decimal_places=2, null=True, blank=True)
+    # the cities this person works in (keys of the "city" master list), set by an Admin; notices
+    # for some cities reach only people with one of them (apps/notify/notices.py)
+    cities = models.JSONField(default=list, blank=True)
 
     USERNAME_FIELD = "username"
     REQUIRED_FIELDS = ["name"]

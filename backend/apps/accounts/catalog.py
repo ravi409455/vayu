@@ -31,6 +31,8 @@ CATALOG: list[Perm] = [
          grantable=False),
     Perm("integrations.manage", "Settings", "Manage webhooks and integrations", grantable=False),
     Perm("api_keys.manage", "Settings", "Manage API keys", grantable=False),
+    Perm("notices.manage", "Settings", "Write notices that show in everyone's app",
+         grantable=False),
     Perm("settings.view", "Settings", "See the Settings page (time limits)"),
     Perm("settings.edit", "Settings", "Change settings (time limits)", grantable=False),
     Perm("forms.view", "Templates", "View forms and checklists"),

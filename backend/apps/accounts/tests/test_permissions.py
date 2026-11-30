@@ -315,6 +315,7 @@ PUBLIC_OR_AUTHENTICATED_ONLY = {"HealthView", "LoginView", "DeviceCheckedRefresh
                                 "ReportMedia",   # the report token is the credential
                                 # one's own bell and phone, and the app download (apps/notify)
                                 "PushTokenView", "NotificationsView", "ReadView", "AppLatestView",
+                                "NoticesView", "NoticeMarkView",
                                 "AppDownloadView",
                                 # API-key views: authorised by the key and its scope
                                 "Bookings", "BookingDetail", "BulkBookings", "FormAssetShow",

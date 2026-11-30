@@ -68,3 +68,11 @@ def late_starts() -> int:
                f"{mins} min past {_when(None, b.answers.get('inspection_time'))}")
         count += 1
     return count
+
+
+@shared_task
+def notice_pushes() -> int:
+    """Every minute: the push of a notice set to start later goes out when it starts."""
+    from .notices import push_due
+
+    return push_due()

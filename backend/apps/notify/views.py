@@ -122,3 +122,169 @@ class AppDownloadView(APIView):
         if r is None:
             raise CodedError("NO_APP", "No app build has been published yet.", 404)
         return HttpResponseRedirect(storage.presign_get(r.file_key, f"vayu-{r.version_name}.apk"))
+
+
+# ---- notices (notices.py) ----
+
+class NoticesView(APIView):
+    """Your notices: live ones first (most important first), then ones ended in the last 30 days."""
+
+    def get(self, request):
+        from . import notices
+
+        return Response({"results": notices.for_user(request.user)})
+
+
+class NoticeMarkView(APIView):
+    """POST notices/<id>/seen when the app first shows it; notices/<id>/done for × or Got it."""
+
+    def post(self, request, pk: int, what: str):
+        from . import notices
+
+        if not notices.mark(request.user, pk, done=what == "done"):
+            raise CodedError("NOT_FOUND", "No such notice for you.", 404)
+        return Response(status=204)
+
+
+class NoticeSerializer(s_.Serializer):
+    level = s_.ChoiceField(["info", "important", "urgent"])
+    title = s_.CharField(max_length=60)
+    body = s_.CharField(max_length=400)
+    audience = s_.ChoiceField(["all", "expert", "ops"])
+    cities = s_.ListField(child=s_.CharField(max_length=64), required=False, default=list)
+    excluded = s_.ListField(child=s_.IntegerField(), required=False, default=list,
+                            max_length=500)
+    starts_at = s_.DateTimeField()
+    ends_at = s_.DateTimeField()
+    push = s_.BooleanField(required=False, default=False)
+
+    def validate_cities(self, value):
+        from apps.forms.models import MasterListItem
+
+        value = list(dict.fromkeys(value))
+        known = set(MasterListItem.objects.filter(list__key="city", key__in=value)
+                    .values_list("key", flat=True))
+        if unknown := [c for c in value if c not in known]:
+            raise s_.ValidationError(f"Not in the City list: {', '.join(unknown)}.")
+        return value
+
+    def validate_excluded(self, value):
+        return sorted(set(value))
+
+    def validate(self, attrs):
+        from datetime import timedelta
+
+        from .notices import MAX_DAYS
+
+        if attrs["ends_at"] <= attrs["starts_at"]:
+            raise s_.ValidationError({"ends_at": "Until must be after From."})
+        if attrs["ends_at"] <= timezone.now():
+            raise s_.ValidationError({"ends_at": "Until is already over."})
+        if attrs["ends_at"] - attrs["starts_at"] > timedelta(days=MAX_DAYS):
+            raise s_.ValidationError({"ends_at": f"A notice shows for {MAX_DAYS} days at most."})
+        # urgent always pushes; info never does
+        attrs["push"] = {"urgent": True, "info": False}.get(attrs["level"], attrs["push"])
+        return attrs
+
+
+def _manage():
+    from apps.accounts.permissions import perm
+
+    return [perm("notices.manage")()]
+
+
+class AdminNoticesView(APIView):
+    """Admin: every notice with its counts (GET), or a new one (POST); a push due now goes now."""
+
+    declared_permissions = ("notices.manage",)
+
+    def get_permissions(self):
+        return _manage()
+
+    @extend_schema(operation_id="admin_notices_list")
+    def get(self, request):
+        from . import notices
+        from .models import Notice
+
+        return Response({"results": [notices.report(n) for n in
+                                     Notice.objects.select_related("created_by")
+                                     .order_by("-starts_at")[:100]]})
+
+    def post(self, request):
+        from apps.accounts import audit
+
+        from . import notices
+        from .models import Notice
+
+        data = NoticeSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        n = Notice.objects.create(created_by=request.user, **data.validated_data)
+        audit.record(request.user, "notice.create", "notice", n.pk,
+                     f"Notice \"{n.title}\" ({n.level}) for {n.audience}"
+                     + (f" in {', '.join(n.cities)}" if n.cities else ""))
+        from apps.core import tasks as core_tasks
+
+        core_tasks.after_commit(notices.push_due)
+        return Response(notices.report(n), status=201)
+
+
+class AdminNoticeView(APIView):
+    """Admin: one notice, with the names of the people who haven't read it yet."""
+
+    declared_permissions = ("notices.manage",)
+
+    def get_permissions(self):
+        return _manage()
+
+    def get(self, request, pk: int):
+        from . import notices
+        from .models import Notice
+
+        n = Notice.objects.filter(pk=pk).first()
+        if n is None:
+            raise CodedError("NOT_FOUND", "No such notice.", 404)
+        from apps.accounts.models import User
+
+        left_out = sorted(u.shown_name for u in User.objects.filter(pk__in=n.excluded))
+        return Response({**notices.report(n), "waiting": notices.waiting(n), "left_out": left_out})
+
+
+class AdminNoticeEndView(APIView):
+    """Admin: end a live or scheduled notice now."""
+
+    declared_permissions = ("notices.manage",)
+
+    def get_permissions(self):
+        return _manage()
+
+    def post(self, request, pk: int):
+        from apps.accounts import audit
+
+        from . import notices
+        from .models import Notice
+
+        now = timezone.now()
+        if not Notice.objects.filter(pk=pk, ends_at__gt=now).update(ends_at=now):
+            raise CodedError("NOT_LIVE", "That notice has already ended.", 409)
+        audit.record(request.user, "notice.end", "notice", pk, "Notice ended early")
+        return Response(notices.report(Notice.objects.get(pk=pk)))
+
+
+class AdminNoticeReachView(APIView):
+    """Admin: how many people a notice for this audience and these cities would reach."""
+
+    declared_permissions = ("notices.manage",)
+
+    def get_permissions(self):
+        return _manage()
+
+    def get(self, request):
+        from . import notices
+
+        audience = request.query_params.get("audience", "all")
+        if audience not in notices.ROLES:
+            raise CodedError("INVALID_AUDIENCE", "Audience is all, expert or ops.", 400)
+        cities = [c for c in request.query_params.get("cities", "").split(",") if c]
+        excluded = [int(x) for x in request.query_params.get("excluded", "").split(",")
+                    if x.isdigit()]
+        return Response({"people": notices.people(audience, cities, excluded).count()})

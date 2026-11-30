@@ -40,5 +40,29 @@ class Command(BaseCommand):
         audit.record(None, "app.publish", "app_release", version_code,         # F-232
                      f"Published Vayu {version_name} ({version_code})"
                      + (", a required update" if required else ""))
+        told = tell_old_phones(version_code, version_name, notes, required)
         self.stdout.write(f"Published Vayu {version_name} ({version_code})"
-                          + (": a required update." if required else "."))
+                          + (": a required update." if required else ".")
+                          + f" Update push to {told} people.")
+
+
+def tell_old_phones(code: int, name: str, notes: str, required: bool) -> int:
+    """One push to each person with a signed-in phone below this build (a phone that never said
+    its build is older than the build that started saying it)."""
+    from apps.accounts.models import Device
+    from apps.notify.handlers import _send
+
+    users = set()
+    for user_id, seen in Device.objects.filter(
+            revoked_at__isnull=True, user__is_active=True).exclude(push_token="").values_list(
+            "user_id", "app_version"):
+        if not (seen.isdigit() and int(seen) >= code):
+            users.add(user_id)
+    first = next((x.strip() for x in notes.replace("\\n", "\n").splitlines() if x.strip()), "")
+    if required:
+        title, body = f"Update Vayu to {name}", ("Needed before your next lead. Leads you "
+                                                 "started can still be finished.")
+    else:
+        title, body = f"Vayu {name} is ready", first or "Tap to update."
+    _send(sorted(users), None, "update", title, body)
+    return len(users)
