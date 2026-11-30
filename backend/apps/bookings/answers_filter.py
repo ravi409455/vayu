@@ -15,6 +15,7 @@ from .submissions import latest_published
 
 TYPES = ("single_choice", "multi_choice", "yes_no")
 NOT_FILLED = "__none__"
+MAX_ANSWERS = 10                           # answer filters in one request: each is a sub-query
 PARTS: dict[str, str] = {FormType.START: "start", FormType.CUSTOM: "inspection",
                          FormType.END: "end"}
 FORM_WORD: dict[str, str] = {FormType.START: "Check-in", FormType.END: "Wrap-up"}
@@ -80,12 +81,12 @@ def apply_many(qs, user, raw: str, match: str, own: bool = False):
     ["end.payment_verified", "mismatch"]]."""
     try:
         pairs = json.loads(raw)
-        if not (isinstance(pairs, list) and pairs and all(
+        if not (isinstance(pairs, list) and 0 < len(pairs) <= MAX_ANSWERS and all(
                 isinstance(x, list) and len(x) == 2 and all(isinstance(y, str) for y in x)
                 for x in pairs)):
             raise ValueError
-    except ValueError as e:
-        raise ValidationError({"answers": "Send a list of [field, values] pairs."}) from e
+    except (ValueError, RecursionError) as e:              # RecursionError: absurdly nested JSON
+        raise ValidationError({"answers": f"Send 1 to {MAX_ANSWERS} [field, values] pairs."}) from e
     if match not in ("all", "any"):
         raise ValidationError({"match": "Use all or any."})
     rows = _rows(user)
@@ -108,7 +109,9 @@ def _rule(rows: list[dict], user, field: str, value: str, own: bool) -> Q:
     if own:
         done = done.filter(expert=user)
     done = done.filter(_visible(user, pinned, row["forms"], key))
-    values = value.split(",")                 # one answer or several (any of them): Critical,Major
+    # one answer or several (any of them): Critical,Major; each once, and each must be a real
+    # choice, so a value list is never longer than the field's own choices
+    values = list(dict.fromkeys(value.split(",")))
     if set(values) - {o["value"] for o in row["options"]} - {NOT_FILLED}:
         raise ValidationError({"value": "Choose one of the field's answers."})
     rule = Q(pk__in=[])

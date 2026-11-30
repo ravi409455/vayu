@@ -8,7 +8,11 @@ export function usePopover(): [boolean, (open: boolean) => void, RefObject<HTMLS
   useEffect(() => {
     if (!open) return;
     const away = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setOpen(false);
+      box.current?.querySelector("button")?.focus(); // back to the box that opened it
+    };
     document.addEventListener("mousedown", away);
     document.addEventListener("keydown", esc);
     return () => {
@@ -47,6 +51,9 @@ export function MultiPick({
 }) {
   const [open, setOpen, box] = usePopover();
   const [find, setFind] = useState("");
+  useEffect(() => {
+    if (!open) setFind(""); // each opening starts with the whole list
+  }, [open]);
   const shown = find ? options.filter((o) => o.label.toLowerCase().includes(find.toLowerCase())) : options;
   const flip = (v: string) => onChange(value.includes(v) ? value.filter((x) => x !== v) : [...value, v]);
   return (

@@ -295,8 +295,21 @@ export function Bookings() {
   // typing in the filter asks the server once it pauses, not on every key (F-085)
   const search = useDebounced(f.search, 250);
   const { when, date_from, date_to, answers, match, ...rest } = f;
-  // answer filters count only with exactly one type (each type has its own questions)
-  const rules = many(f.type).length === 1 ? answers.filter(([q, v]) => q && v) : [];
+  // answer filters count only with exactly one type (each type has its own questions), for someone
+  // who may see answers, and only questions and answers that still exist: a saved filter whose
+  // form changed since is dropped quietly instead of making the server refuse the whole list
+  const answerFields = useQuery({
+    queryKey: keys.answerFields(f.type),
+    enabled: can("submissions.view") && many(f.type).length === 1,
+    queryFn: ({ signal }) => api<AnswerField[]>("bookings/answer-fields", { query: { type: f.type }, signal }),
+  });
+  const rules: AnswerPair[] = (answerFields.data ?? []).length
+    ? answers.flatMap(([q, v]): AnswerPair[] => {
+        const known = answerFields.data!.find((a) => a.field === q);
+        const kept = many(v).filter((x) => x === NOT_FILLED || known?.options.some((o) => o.value === x));
+        return known && kept.length ? [[q, kept.join(",")]] : [];
+      })
+    : [];
   const own = Object.fromEntries(
     Object.entries({
       ...rest,
@@ -317,12 +330,6 @@ export function Bookings() {
   const experts = useList<User>(keys.users(), "users", { role: "expert" });
   const cities = useListItems("city");
   const types = useInspectionTypes();
-  // an answer is picked once a type is: only that type's questions (plus check-in and wrap-up)
-  const answerFields = useQuery({
-    queryKey: keys.answerFields(f.type),
-    enabled: can("submissions.view") && many(f.type).length === 1,
-    queryFn: ({ signal }) => api<AnswerField[]>("bookings/answer-fields", { query: { type: f.type }, signal }),
-  });
   const car = useLabels("car_make_model");
   const city = useLabels("city");
   const type = useTypeLabels();
@@ -518,15 +525,17 @@ export function Bookings() {
               {i > 0 && <span className="muted small">{match === "all" ? "and" : "or"}</span>}
               <AnswerChip
                 label={answerWords(answerFields.data, pair)}
-                onRemove={() => set({ answers: answers.filter((x) => x !== pair) })}
+                onRemove={() => set({ answers: answers.filter((x) => x[0] !== pair[0]) })}
                 editor={
                   <AnswerEditor
                     types={many(f.type)}
                     fields={answerFields.data}
-                    used={rules.filter((x) => x !== pair).map(([q]) => q)}
+                    used={rules.filter((x) => x[0] !== pair[0]).map(([q]) => q)}
                     pair={pair}
                     fixed
-                    onChange={(p) => set({ answers: p[1] ? answers.map((x) => (x === pair ? p : x)) : answers.filter((x) => x !== pair) })}
+                    onChange={(p) =>
+                      set({ answers: p[1] ? answers.map((x) => (x[0] === pair[0] ? p : x)) : answers.filter((x) => x[0] !== pair[0]) })
+                    }
                   />
                 }
               />

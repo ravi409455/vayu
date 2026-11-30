@@ -175,9 +175,14 @@ def test_several_questions_match_all_or_any(ienv):
 
     with mock.patch.object(answers_filter, "_rows", return_value=rows):
         assert ids(both, "all") == [a]                                  # accident AND mats
+        repeated = json.dumps([["inspection.accident", ",".join(["true"] * 500)]])
+        assert b in ids(repeated, "all")                                # repeats count once
         assert len(ids(both, "any")) == 3                               # accident OR mats
         assert b in ids(json.dumps([["inspection.accident", "true"]]), "all")
-        for raw, match in (("nope", "all"), ("[]", "all"), ('[["x"]]', "all"), (both, "some")):
+        many = json.dumps([["inspection.accident", "true"]] * 11)
+        deep = "[" * 100_000 + "]" * 100_000
+        for raw, match in (("nope", "all"), ("[]", "all"), ('[["x"]]', "all"), (both, "some"), (many, "all"),
+                           (deep, "all")):
             with pytest.raises(ValidationError):
                 ids(raw, match)
     # through the API: the same pairs as a query, refused without permission to see answers

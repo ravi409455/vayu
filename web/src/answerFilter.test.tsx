@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
@@ -112,6 +112,37 @@ describe("filter bookings by an answer (generic: payments are ordinary fields)",
     await u.click(screen.getByRole("button", { name: "Remove Tyres is Critical or OK" }));
     expect(screen.queryByRole("button", { name: /^Tyres is/ })).toBeNull();
     expect(screen.queryByRole("group", { name: "Match" })).toBeNull(); // one question: nothing to match
+  });
+  it("a saved answer filter whose question or answer is gone, or that the person may no longer see, is left out", async () => {
+    const savedF = {
+      type: "pdi",
+      answers: [
+        ["inspection.gone", "x"],
+        ["inspection.tyres", "critical,old"],
+      ],
+      match: "all",
+    };
+    const store = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      // the page may read its key before sign-in answers (vayu:bookings:undefined): serve both
+      getItem: (k: string) => (k.startsWith("vayu:bookings:") && !k.endsWith(":layout") ? JSON.stringify(savedF) : (store.get(k) ?? null)),
+      setItem: (k: string, v: string) => store.set(k, v),
+      removeItem: (k: string) => store.delete(k),
+    });
+    localStorage.setItem("vayu:bookings:1", JSON.stringify(savedF));
+    let calls = serve({ "bookings.view": "all", "submissions.view": "all" });
+    show("/bookings");
+    const kept = encodeURIComponent(JSON.stringify([["inspection.tyres", "critical"]]));
+    await waitFor(() => expect(calls.some((c) => c.includes(`answers=${kept}`))).toBe(true));
+    expect(calls.some((c) => c.includes("inspection.gone") || c.includes("old"))).toBe(false);
+    cleanup();
+    vi.restoreAllMocks();
+    localStorage.setItem("vayu:bookings:1", JSON.stringify(savedF));
+    calls = serve({ "bookings.view": "all" }); // no longer sees answers: the list still loads
+    show("/bookings");
+    await waitFor(() => expect(calls.some((c) => c.includes("/bookings?"))).toBe(true));
+    expect(calls.some((c) => c.includes("answers="))).toBe(false);
+    vi.unstubAllGlobals();
   });
   it("is not offered to someone who may not see inspection answers", async () => {
     const calls = serve({ "bookings.view": "all" });
