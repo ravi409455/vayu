@@ -202,3 +202,25 @@ def test_the_wipe_keeps_published_app_builds(settings, s3):  # noqa: F811
     assert keys == {"app/vayu-101.apk"}
     AppRelease.objects.create(version_code=102, version_name="0.5.7", file_key="app/vayu-102.apk",
                               size=3, sha256="1" * 64, notes="")    # the next publish still works
+
+
+def test_a_file_the_store_refuses_is_sent_again_and_a_lasting_failure_stops_the_seed(monkeypatch):
+    """Staging, 2026-11-30: one "ServiceUnavailable" after 17 minutes lost the whole seed."""
+    from apps.platform.setup import testdata
+
+    calls: list[str] = []
+
+    def put(key, data, ctype):
+        calls.append(key)
+        if len(calls) < 3:
+            raise RuntimeError("ServiceUnavailable")
+
+    monkeypatch.setattr(testdata.storage, "put", put)
+    monkeypatch.setattr(testdata.clock, "sleep", lambda s: None)
+    testdata._send("k", b"x", "image/jpeg")
+    assert calls == ["k"] * 3                                    # two refusals, then it went
+    monkeypatch.setattr(testdata.storage, "put", lambda *a: 1 / 0)
+    pics = testdata.Pictures()
+    pics.sent.append(pics.pool.submit(testdata._send, "k", b"x", "image/jpeg"))
+    with pytest.raises(ZeroDivisionError):
+        pics.wait()

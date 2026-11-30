@@ -7,7 +7,9 @@ import hashlib
 import io
 import math
 import random
+import time as clock
 import uuid
+from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import datetime, time, timedelta
 from pathlib import Path
 from typing import Any
@@ -100,9 +102,10 @@ def wipe() -> None:
     AppRelease.objects.bulk_create(releases)
     client = storage.client()
     for page in client.get_paginator("list_objects_v2").paginate(Bucket=settings.S3_BUCKET):
-        for o in page.get("Contents", []):
-            if not o["Key"].startswith("app/"):
-                client.delete_object(Bucket=settings.S3_BUCKET, Key=o["Key"])
+        gone = [{"Key": o["Key"]} for o in page.get("Contents", [])
+                if not o["Key"].startswith("app/")]
+        if gone:                                    # one call per page (up to 1000 files)
+            client.delete_objects(Bucket=settings.S3_BUCKET, Delete={"Objects": gone})
     from apps.accounts.catalog import DEFAULTS
     from apps.accounts.models import RolePermission
 
@@ -144,8 +147,24 @@ def _picture(caption: str, n: int, field_key: str = "", nth: int = 1) -> bytes:
     return buf.getvalue()
 
 
+SENDERS = 16          # uploads at once: one at a time, 2,000 photos took staging 20 minutes
+TRIES = 5             # per file: one "try later" from the store must not lose the whole seed
+
+
+def _send(key: str, data: bytes, ctype: str) -> None:
+    for left in range(TRIES - 1, -1, -1):
+        try:
+            return storage.put(key, data, ctype)
+        except Exception:      # noqa: BLE001 - whatever the store said, try again, then give up
+            if not left:
+                raise
+            clock.sleep(2 ** (TRIES - 1 - left))            # 1, 2, 4, 8 s
+
+
 class Pictures:
     def __init__(self):
+        self.pool = ThreadPoolExecutor(SENDERS)
+        self.sent: list[Future] = []
         self.n = 0
         self.nth: dict[tuple, int] = {}            # (booking, field) -> photos given so far
 
@@ -162,9 +181,15 @@ class Pictures:
                        sha256=hashlib.sha256(data).hexdigest(), status="verified",
                        verified_at=timezone.now())
         a.key = f"bookings/{booking.id}/{a.id}"
-        storage.put(a.key, data, ctype)
+        self.sent.append(self.pool.submit(_send, a.key, data, ctype))
         a.save()
         return str(a.id)
+
+    def wait(self) -> None:
+        """Every file given so far is in the store (or the first failure is raised)."""
+        sent, self.sent = self.sent, []
+        for f in sent:
+            f.result()
 
 
 # ---------------------------------------------------------------- answers
@@ -320,6 +345,7 @@ class Builder:
                     insp[f.key] = [self.pics.add(b, expert, f.key, f.label)]
             if f is not None:
                 MediaAsset.objects.filter(id__in=insp[f.key]).update(status="uploading")
+        self.pics.wait()                # the files are there before the job is sent in
         submissions.submit(expert, b, uuid.uuid4(), {"inspection": insp, "start": start,
                                                      "end": end})
         check_completion(b.id)
