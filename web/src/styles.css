@@ -5684,8 +5684,16 @@ label.check {
 }
 .notice-row-title {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
+  min-width: 240px;
+}
+.notice-row-title .dot {
+  margin-top: 0.45em;
+}
+.notice-row-title .link {
+  text-align: left;
+  padding: 0;
 }
 .read-bar {
   height: 6px;
