@@ -177,8 +177,18 @@ class AppViewModel(val graph: Graph, private val deviceName: String,
 
     /** The update banner, an update notice in the bell, or its push was tapped: show the update screen. */
     fun openUpdate() {
-        if (update.value != null) showUpdate.value = true else { offered = 0; checkUpdate() }
+        if (update.value != null) { showUpdate.value = true; return }
+        viewModelScope.launch {
+            try {
+                val u = `in`.carcid.vayu.core.update.parseUpdate(api.appLatest(), appVersion)
+                update.value = u
+                if (u != null) { offered = u.code; showUpdate.value = true } else newest.value = true
+            } catch (_: ApiError) {}
+        }
     }
+
+    /** An old update row was tapped on the newest build: "You have the newest Vayu" shows once. */
+    val newest = MutableStateFlow(false)
 
     /** Tell the server what this phone still holds (it refuses another phone while work is here). */
     private fun heartbeat(userId: Int) {

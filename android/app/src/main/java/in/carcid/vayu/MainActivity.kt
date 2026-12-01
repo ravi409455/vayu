@@ -82,6 +82,11 @@ fun AppRoot(vm: AppViewModel) {
     val screen by vm.screen.collectAsState()
     val update by vm.update.collectAsState()
     val showUpdate by vm.showUpdate.collectAsState()
+    val newest by vm.newest.collectAsState()
+    val ctx = LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(newest) {
+        if (newest) { android.widget.Toast.makeText(ctx, "You have the newest Vayu.", android.widget.Toast.LENGTH_SHORT).show(); vm.newest.value = false }
+    }
     VayuTheme(themeOf(screen)) {
         // status bar icons follow the app's own light / dark look, not the phone's setting
         val activity = androidx.activity.compose.LocalActivity.current as? ComponentActivity
