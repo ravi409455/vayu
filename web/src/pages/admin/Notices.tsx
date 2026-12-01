@@ -8,6 +8,7 @@ import type { User } from "../../api/types";
 import { useListItems, useLabels } from "../../api/labels";
 import { Confirm, Empty, Field, LoadError, Modal, PageHeader, Pill, useToast } from "../../ui/kit";
 import { MultiPick } from "../../ui/MultiPick";
+import { fmtClock, fmtStamp } from "../../lib/format";
 import { NoticeCard, type NoticeLevel } from "../../ui/Notices";
 
 type Audience = "all" | "expert" | "ops";
@@ -82,6 +83,14 @@ export function spanText(from: string, until: string): string | null {
   return `Shows ${stamp(from)} to ${stamp(until)} (${length}), then goes away by itself.`;
 }
 
+/** "Today, 9:58 am – 9:00 pm"; the end's day only when it differs from the start's. */
+export function when(from: string, until: string, now = new Date()): string {
+  const a = fmtStamp(from, now),
+    b = fmtStamp(until, now);
+  const day = a.split(", ")[0];
+  return `${a} – ${b.startsWith(`${day}, `) ? fmtClock(until) : b}`;
+}
+
 function fresh(): Draft {
   const from = local(new Date());
   return {
@@ -104,7 +113,6 @@ export function Notices() {
   const refresh = useRefresh();
   const city = useLabels("city");
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [names, setNames] = useState<Record<number, string[]>>({});
   const [viewing, setViewing] = useState<number | null>(null);
   const [ending, setEnding] = useState<Row | null>(null);
   const q = useQuery({ queryKey: ["admin-notices"], queryFn: ({ signal }) => api<{ results: Row[] }>("admin/notices", { signal }) });
@@ -118,8 +126,6 @@ export function Notices() {
     onError: fail,
   });
   const who = (r: Pick<Row, "audience" | "cities">) => WHO[r.audience] + (r.cities.length ? ` · ${r.cities.map(city).join(", ")}` : "");
-  const showNames = (id: number) =>
-    void api<{ waiting: string[] }>(`admin/notices/${id}`).then((r) => setNames((n) => ({ ...n, [id]: r.waiting })), fail);
   const rows = q.data?.results ?? [];
   return (
     <>
@@ -162,9 +168,7 @@ export function Notices() {
                     </div>
                   </td>
                   <td>{who(r)}</td>
-                  <td className="nowrap">
-                    {stamp(r.starts_at)} – {stamp(r.ends_at)}
-                  </td>
+                  <td className="nowrap">{when(r.starts_at, r.ends_at)}</td>
                   <td>
                     <Pill tone={r.status === "live" ? "ok" : r.status === "scheduled" ? "info" : undefined}>
                       {r.status === "live" ? "Live" : r.status === "scheduled" ? "Starts later" : r.withdrawn_at ? "Ended early" : "Ended"}
@@ -186,20 +190,17 @@ export function Notices() {
                         <div className="read-bar" aria-hidden>
                           <i style={{ width: `${r.people ? Math.round((100 * r.done) / r.people) : 0}%` }} />
                         </div>
-                        {r.done < r.people &&
-                          (names[r.id] ? (
-                            <div className="muted small">Not yet: {names[r.id]!.join(", ") || "nobody"}</div>
-                          ) : (
-                            <button className="link small" onClick={() => showNames(r.id)}>
-                              Who hasn't read it
-                            </button>
-                          ))}
+                        {r.done < r.people && (
+                          <button className="link small" onClick={() => setViewing(r.id)}>
+                            {r.people - r.done} haven't read ›
+                          </button>
+                        )}
                       </>
                     )}
                   </td>
                   <td>
                     {r.status !== "ended" && (
-                      <button onClick={() => setEnding(r)} disabled={end.isPending}>
+                      <button className="nowrap" onClick={() => setEnding(r)} disabled={end.isPending}>
                         End now
                       </button>
                     )}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { spanText, untilFor } from "./Notices";
+import { spanText, untilFor, when } from "./Notices";
 
 describe("notice length", () => {
   it("1 week from a morning ends at 9 pm on the 7th day and says 7 days", () => {
@@ -15,5 +15,13 @@ describe("notice length", () => {
   });
   it("an end before the start is refused", () => {
     expect(spanText("2026-12-02T08:00", "2026-12-01T08:00")).toBeNull();
+  });
+});
+
+describe("when", () => {
+  const now = new Date("2026-12-01T06:00:00Z");
+  it("names the end's day only when it differs", () => {
+    expect(when("2026-12-01T04:28:00Z", "2026-12-01T15:30:00Z", now)).toBe("Today, 9:58 am – 9:00 pm");
+    expect(when("2026-12-01T04:28:00Z", "2026-12-02T15:30:00Z", now)).toBe("Today, 9:58 am – Tomorrow, 9:00 pm");
   });
 });
