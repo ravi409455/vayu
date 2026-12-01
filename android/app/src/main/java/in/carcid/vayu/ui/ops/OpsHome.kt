@@ -49,6 +49,8 @@ fun OpsHome(me: Me, data: OpsData, today: () -> LocalDate, onProfile: () -> Unit
             onRead: (List<Long>?) -> Unit = {}, onBell: () -> Unit = {},
             /** A notice was shown (false) or closed / Got it (true). */
             onNotice: (Long, Boolean) -> Unit = { _, _ -> },
+            /** Show the update screen (an update notice in the bell). */
+            onUpdate: () -> Unit = {},
             /** A booking a tapped notice asks to open; [onOpened] says it was taken. */
             opening: String? = null, onOpened: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
@@ -111,7 +113,7 @@ fun OpsHome(me: Me, data: OpsData, today: () -> LocalDate, onProfile: () -> Unit
             Route.Needs -> {
                 LaunchedEffect(Unit) { onBell() }
                 NeedsYouScreen(env, needs, onBack = { pop() }, onOpen = { push(Route.Booking(it)) },
-                    updates = bell.copy(notes = bell.notes.filter { it.kind != "problem" }), onRead = onRead)
+                    updates = bell.copy(notes = bell.notes.filter { it.kind != "problem" }), onRead = onRead, onUpdate = onUpdate)
             }
             is Route.Booking -> BookingScreen(env, r.id, onBack = { pop() }, onPart = { push(Route.Detail(r.id, it)) },
                 onAnswers = { push(Route.Detail(r.id, Part.ANSWERS, it)) }, onEdit = { push(Route.Form(r.id)) })

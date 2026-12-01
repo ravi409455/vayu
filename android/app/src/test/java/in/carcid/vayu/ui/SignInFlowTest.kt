@@ -49,11 +49,12 @@ class SignInFlowTest {
     private lateinit var graph: `in`.carcid.vayu.Graph
 
     private var kicks = 0
+    private lateinit var vm: AppViewModel
 
     private fun launch() {
         graph = `in`.carcid.vayu.Graph(Api(server.url, tokens), tokens, root, { kicks++ },
             sendPushToken = { pushTokens++ })
-        val vm = AppViewModel(graph, "Test phone")
+        vm = AppViewModel(graph, "Test phone")
         compose.setContent { AppRoot(vm) }
     }
 
@@ -314,6 +315,15 @@ class SignInFlowTest {
         signedIn("expert", mustChange = true)
         launch(); signIn(); waitFor("Choose your password")
         compose.onRoot().captureRoboImage("src/test/screenshots/change_password.png", roborazziOptions = options)
+    }
+
+    @Test fun anOldUpdateRowOnTheNewestBuildSaysSo() {
+        signedIn("expert")
+        server.on("GET app/latest", """{"version_code":null,"min_version":0}""")
+        launch(); signIn(); waitFor("My leads")
+        compose.runOnIdle { vm.openUpdate() }
+        until { org.robolectric.shadows.ShadowToast.getTextOfLatestToast() == "You have the newest Vayu." }
+        org.junit.Assert.assertFalse(vm.showUpdate.value)
     }
 }
 

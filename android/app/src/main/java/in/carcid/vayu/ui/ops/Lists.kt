@@ -296,7 +296,7 @@ const val NOT_FILLED = "__none__"
 /** The bell: what needs a person (Problems), and Updates (with notifications, Phase 17). */
 @Composable
 fun NeedsYouScreen(env: OpsEnv, loaded: List<Need>?, onBack: () -> Unit, onOpen: (String) -> Unit,
-                   updates: `in`.carcid.vayu.ui.BellState = `in`.carcid.vayu.ui.BellState(), onRead: (List<Long>?) -> Unit = {}) {
+                   updates: `in`.carcid.vayu.ui.BellState = `in`.carcid.vayu.ui.BellState(), onRead: (List<Long>?) -> Unit = {}, onUpdate: () -> Unit = {}) {
     val problems = loaded.orEmpty()
     val zone = java.time.ZoneId.systemDefault()
     var tab by rememberSaveable { mutableStateOf(0) }
@@ -315,7 +315,13 @@ fun NeedsYouScreen(env: OpsEnv, loaded: List<Need>?, onBack: () -> Unit, onOpen:
                     Text(if (updates.loaded) "Nothing yet. Bookings started, submitted and completed, late arrivals and new bookings show here." else "Loading…",
                         color = Vayu.colors.muted, modifier = Modifier.padding(vertical = 24.dp))
                 }
-                noteRows(updates.notes, env.today()) { n -> n.booking?.let(onOpen) }
+                noteRows(updates.notes, env.today()) { n ->
+                    when {
+                        n.kind == "update" -> onUpdate()
+                        n.booking == null -> onBack()          // a notice: it is on Today
+                        else -> onOpen(n.booking)
+                    }
+                }
             }
             else if (loaded == null) item { Text("Loading…", color = Vayu.colors.muted, modifier = Modifier.padding(vertical = 24.dp)) }
             else if (problems.isEmpty()) item { Text("All clear. Nothing needs you right now.", color = Vayu.colors.muted, modifier = Modifier.padding(vertical = 24.dp)) }
