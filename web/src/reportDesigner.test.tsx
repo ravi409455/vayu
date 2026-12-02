@@ -485,8 +485,8 @@ describe("download links", () => {
         </Routes>
       </MemoryRouter>,
     );
-    expect(await screen.findByRole("heading", { name: "48 photos" })).toBeTruthy();
-    expect(screen.getByText(/booking DEMO-3/)).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Inspection photos" })).toBeTruthy();
+    expect(await screen.findByText("Booking DEMO-3 · 48 photos")).toBeTruthy();
     expect(screen.getByText("Car C.I.D.")).toBeTruthy(); // the customer's brand, not "Vayu"
     expect(screen.queryByText("Vayu")).toBeNull();
     expect(document.title).toBe("Car C.I.D.");
@@ -525,11 +525,7 @@ describe("download links", () => {
         </Routes>
       </MemoryRouter>,
     );
-    expect(
-      await screen.findByText(
-        /This link has expired. Photo and video links work for 30 days after the report is made. Ask Car C.I.D. for a new report./,
-      ),
-    ).toBeTruthy();
+    expect(await screen.findByText(/This link has expired. Ask Car C.I.D. for a new one./)).toBeTruthy();
     expect(screen.queryByText(/try again/i)).toBeNull();
     expect(screen.queryByRole("button", { name: /try again|retry/i })).toBeNull();
     vi.restoreAllMocks();

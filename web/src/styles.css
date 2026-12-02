@@ -3307,6 +3307,54 @@ button.danger:disabled {
   margin: 8vh auto;
   padding: 16px;
 }
+.download-page {
+  max-width: 420px;
+}
+.download-page .brand-logo {
+  justify-content: center;
+}
+.download-card {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 28px 24px;
+  text-align: center;
+}
+.download-card h1 {
+  font-size: 20px;
+  margin: 4px 0 0;
+}
+.download-card > p {
+  margin: 0;
+}
+.download-card [role="status"] {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  margin-top: 8px;
+}
+.download-icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--subtle);
+  color: var(--ink);
+}
+.download-icon.bad {
+  background: var(--bad-tint);
+  color: var(--bad);
+}
+.download-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: center;
+  width: 100%;
+  min-height: 44px;
+  font-size: 16px;
+}
 .brand-logo {
   display: flex;
   align-items: center;

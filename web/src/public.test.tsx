@@ -67,11 +67,11 @@ describe("ZIP page (F-176)", () => {
       await vi.advanceTimersByTimeAsync(800);
     });
     expect(f).toHaveBeenCalledTimes(2);
-    expect(screen.getByText(/Still working on it/)).toBeInTheDocument(); // 429: not "not available"
+    expect(screen.getByText(/Still preparing/)).toBeInTheDocument(); // 429: not "not available"
     await act(async () => {
       await vi.advanceTimersByTimeAsync(5000);
     });
     expect(f).toHaveBeenCalledTimes(3);
-    expect(screen.getByRole("alert")).toHaveTextContent("invalid, expired");
+    expect(screen.getByRole("alert")).toHaveTextContent("invalid or has expired");
   });
 });

@@ -136,5 +136,5 @@ test("verify page for a made-up token says so plainly", async ({ page }) => {
 
 test("an expired or wrong ZIP link says so", async ({ page }) => {
   await page.goto("/zip/garbage");
-  await expect(page.getByRole("alert")).toContainText("invalid, expired");
+  await expect(page.getByRole("alert")).toContainText("invalid or has expired");
 });

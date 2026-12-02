@@ -87,6 +87,5 @@ def workbook(name: str, cols: list[dict], out: list[list[Any]]) -> bytes:
         ws.set_column(i, i, min(w, MAX_WIDTH))
     ws.set_row(0, 30)
     ws.freeze_panes(1, 0)
-    ws.autofilter(0, 0, max(len(out), 1), max(len(cols) - 1, 0))
     wb.close()
     return buf.getvalue()

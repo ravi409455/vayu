@@ -73,7 +73,7 @@ def test_admin_builds_a_report_and_downloads_it_as_excel_text(renv):
     assert b[5:] == [None, None, None]                                    # not reviewed: blank
     assert len(rows) == 3                                                 # no Total row
     ws = openpyxl.load_workbook(io.BytesIO(r.content)).active
-    assert ws.freeze_panes == "A2" and ws.auto_filter.ref
+    assert ws.freeze_panes == "A2" and not ws.auto_filter.ref
     t = ReportTemplate.objects.get(pk=t["id"])
     assert t.last_download_by == renv.admin_user and t.last_download_at is not None
     log = AuditLog.objects.get(action="report.downloaded")
