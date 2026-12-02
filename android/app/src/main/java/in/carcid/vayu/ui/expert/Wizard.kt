@@ -104,6 +104,8 @@ class InspectionEnv(
     val asset: suspend (String) -> ImageBitmap?,
     /** Ops changed something on this job since the expert last looked ("old -> new"). */
     val opsChanges: List<String> = emptyList(),
+    /** Master lists that take typed answers too. */
+    val typedList: (String) -> Boolean = { false },
     /** Backup copies outside the app, and whether "All files access" is on (docs/plan-media-backup.md). */
     val backup: `in`.carcid.vayu.core.backup.BackupCopies? = null,
     val fileAccess: () -> Boolean = { true },
@@ -306,7 +308,7 @@ private fun Wizard(env: InspectionEnv, draft: Draft, filled: Filled, onClose: ()
                                 // what the server refused, or what its rules would refuse, right under the answer
                                 error = draft.fieldErrors[f.key]?.let(::refusalText) ?: `in`.carcid.vayu.core.forms.answerProblem(f, v) ?: filled.checkMessage(part, f.key),
                                 nested = f.showIf != null, env = FieldEnv(
-                                    locked = draft.locked, list = env.list, types = env.types, files = files, now = env.now,
+                                    locked = draft.locked, list = env.list, typedList = env.typedList, types = env.types, files = files, now = env.now,
                                     onCamera = { tool = Tool.Camera(part, it) },
                                     onGallery = { pickingKey = "$part|${it.key}"; gallery.launch(PickVisualMediaRequest(
                                         if (it.type == "video") ActivityResultContracts.PickVisualMedia.VideoOnly else ActivityResultContracts.PickVisualMedia.ImageOnly)) },

@@ -125,7 +125,9 @@ fun opsStatus(b: Bk): Pair<String, Tone> = when {
 /** Names for keys: cities, car models, types, people. Loaded once, kept for offline. */
 @androidx.compose.runtime.Immutable
 class Labels(val cities: Map<String, String> = emptyMap(), val cars: Map<String, String> = emptyMap(),
-             val types: List<Triple<String, String, Boolean>> = emptyList(), val people: List<Person> = emptyList()) {
+             val types: List<Triple<String, String, Boolean>> = emptyList(), val people: List<Person> = emptyList(),
+             /** Master lists that take typed answers too (Admin's "Allow typed answers"). */
+             val typedLists: Set<String> = emptySet()) {
     fun city(k: String) = cities[k] ?: k
     fun car(k: String) = cars[k] ?: k
     // a type that's no longer offered still reads as words ("ev" -> "EV", "used_car" -> "Used car")
@@ -142,12 +144,16 @@ class Labels(val cities: Map<String, String> = emptyMap(), val cars: Map<String,
     }
 
     companion object {
+        private fun typedLists(rows: List<kotlinx.serialization.json.JsonObject>) = rows.filter {
+            (it["allow_typed"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "true"
+        }.mapNotNull { (it["key"] as? kotlinx.serialization.json.JsonPrimitive)?.content }.toSet()
+
         /** The names as last saved on this phone (read in the background), to show at once. */
         suspend fun saved(data: OpsData): Labels = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             fun list(k: String) = ListItem.list(data.saved("master-lists/$k/items")?.data?.rows().orEmpty()).associate { it.key to it.label }
             Labels(list("city"), list("car_make_model"),
                 ListItem.list(data.saved("inspection-types")?.data?.rows().orEmpty()).map { Triple(it.key, it.label, it.available) },
-                Person.list(data.saved("users")?.data?.rows().orEmpty()))
+                Person.list(data.saved("users")?.data?.rows().orEmpty()), typedLists(data.saved("master-lists")?.data?.rows().orEmpty()))
         }
 
         suspend fun load(data: OpsData): Labels {
@@ -159,7 +165,8 @@ class Labels(val cities: Map<String, String> = emptyMap(), val cars: Map<String,
                 val types = async { soft(emptyList()) { ListItem.list(data.load("inspection-types").data.rows()).map { Triple(it.key, it.label, it.available) } } }
                 val people = async { soft(emptyList()) { Person.list(data.load(allPages("users")).data.rows()) } }
                 val cities = async { list("city") }; val cars = async { list("car_make_model") }
-                Labels(cities.await(), cars.await(), types.await(), people.await())
+                val typed = async { soft(emptySet()) { typedLists(data.load("master-lists").data.rows()) } }
+                Labels(cities.await(), cars.await(), types.await(), people.await(), typed.await())
             }
         }
     }

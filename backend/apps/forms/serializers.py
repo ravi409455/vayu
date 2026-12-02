@@ -12,6 +12,8 @@ from .access import validate_access
 from .fieldtypes import ConfigError, validate_config
 from .models import (
     LIST_KEY_RE,
+    SYSTEM_LISTS,
+    TYPED_LOCKED,
     Field,
     Form,
     FormType,
@@ -36,14 +38,35 @@ def _list_key(value: str) -> str:
 
 
 class MasterListSerializer(serializers.ModelSerializer):
+    # a list the app itself reads by key, and what for ("" for a list an Admin made)
+    system = serializers.SerializerMethodField()
+    used_for = serializers.SerializerMethodField()
+    # why typed answers can never be turned on here ("" when they can)
+    typed_locked = serializers.SerializerMethodField()
+
     class Meta:
         model = MasterList
-        fields = ["id", "key", "name"]
+        fields = ["id", "key", "name", "allow_typed", "system", "used_for", "typed_locked"]
+
+    def get_system(self, obj) -> bool:
+        return obj.key in SYSTEM_LISTS
+
+    def get_used_for(self, obj) -> str:
+        return SYSTEM_LISTS.get(obj.key, "")
+
+    def get_typed_locked(self, obj) -> str:
+        return TYPED_LOCKED.get(obj.key, "")
 
     def validate_key(self, value):
         if self.instance is not None and value != self.instance.key:
             raise serializers.ValidationError("A list's key can never change.")
         return _list_key(value)
+
+    def validate(self, attrs):
+        key = attrs.get("key") or (self.instance.key if self.instance else "")
+        if attrs.get("allow_typed") and key in TYPED_LOCKED:
+            raise serializers.ValidationError({"allow_typed": TYPED_LOCKED[key]})
+        return attrs
 
 
 class MasterListItemSerializer(serializers.ModelSerializer):

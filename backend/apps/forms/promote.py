@@ -87,7 +87,7 @@ def export_bundle(version: FormVersion) -> dict:
                for _, i in sorted(items.items())]
     for i in library:
         lists |= _lists_in(i["definition"])
-    master_lists = [{"key": m.key, "name": m.name,
+    master_lists = [{"key": m.key, "name": m.name, "allow_typed": m.allow_typed,
                      "items": [{"key": it.key, "label": it.label, "order": it.order,
                                 "archived": it.archived} for it in m.items.all()]}
                     for m in MasterList.objects.filter(key__in=lists).order_by("key")]
@@ -277,7 +277,8 @@ def _conflicts(b: dict, existing: Form | None) -> list[str]:
 def _import_lists(b: dict, notes: list[str]) -> int:
     created = 0
     for m in b["master_lists"]:
-        ml, _ = MasterList.objects.get_or_create(key=m["key"], defaults={"name": m["name"]})
+        ml, _ = MasterList.objects.get_or_create(
+            key=m["key"], defaults={"name": m["name"], "allow_typed": m.get("allow_typed", False)})
         for it in m["items"]:
             item, made = MasterListItem.objects.get_or_create(
                 list=ml, key=it["key"], defaults={"label": it["label"], "order": it["order"],

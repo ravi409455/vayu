@@ -17,6 +17,20 @@ LIST_KEY_RE = re.compile(r"[a-z][a-z0-9_]{0,63}")  # master list / item keys: 1-
 class MasterList(models.Model):
     key = models.CharField(max_length=64, unique=True)
     name = models.CharField(max_length=150)
+    # experts may also type an answer that is not an item (never on a TYPED_LOCKED list)
+    allow_typed = models.BooleanField(default=False)
+
+
+# lists the app itself reads by key, and what each is for (the Master lists page says "System")
+SYSTEM_LISTS = {
+    "city": "Decides which experts can get a booking.",
+    "car_make_model": "The car on a booking.",
+    "cancel_reason": "The reasons Ops choose from when cancelling a booking.",
+    "reschedule_reason": "The reasons Ops choose from when rescheduling a booking.",
+    "ops_status": "The status Ops set on a booking.",
+}
+# lists that never take a typed answer, and why
+TYPED_LOCKED = {"city": "City picks the expert, so it stays a fixed list."}
 
 
 class MasterListItem(models.Model):

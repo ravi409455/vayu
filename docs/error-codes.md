@@ -110,6 +110,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `LAST_ADMIN` | 400 | There must always be one active admin. |
 | `LINKED_LOCKED` | 409 | This section is linked to the library; unlink it to change its structure. |
 | `LINK_EXPIRED` | 404 | This download link is invalid or has expired. |
+| `LIST_IN_USE` | 409 | This list is still used by: ……. Change those fields first. |
 | `LOCKED_HEADER` | 400 | … is set by the system and cannot be changed. |
 | `MEDIA_REMOVED` | 410 | This file was deleted after the storage time set in Settings (Photo and video storage). |
 | `METHOD_NOT_ALLOWED` | 405 | This endpoint does not take that method. |
@@ -162,6 +163,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `STALE_LIBRARY_ITEM` | 409 | Someone saved this item after you opened it; reload to see their changes. |
 | `SYSTEM_FIELD` | 400 | System fields cannot go to the library. |
 | `SYSTEM_FORM` | 400 | The booking, start and end forms cannot be switched off. |
+| `SYSTEM_LIST` | 409 | The app itself uses this list, so it cannot be deleted. |
 | `TEMPLATE_EXISTS` | 409 | This form already has a PDF template. |
 | `THROTTLED` | 429 | Too many requests; wait and try again. |
 | `TOO_LARGE` | 400 | A … may be at most … MB. |

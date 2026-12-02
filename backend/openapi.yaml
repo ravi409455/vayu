@@ -7182,6 +7182,52 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+    delete:
+      operationId: master_lists_destroy
+      parameters:
+      - in: path
+        name: key
+        schema:
+          type: string
+        required: true
+      tags:
+      - master-lists
+      security:
+      - deviceToken: []
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict with the current state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/v1/master-lists/{key}/items:
     get:
       operationId: master_lists_items_retrieve
@@ -11720,10 +11766,24 @@ components:
         name:
           type: string
           maxLength: 150
+        allow_typed:
+          type: boolean
+        system:
+          type: boolean
+          readOnly: true
+        used_for:
+          type: string
+          readOnly: true
+        typed_locked:
+          type: string
+          readOnly: true
       required:
       - id
       - key
       - name
+      - system
+      - typed_locked
+      - used_for
     MasterListItem:
       type: object
       properties:
@@ -12213,6 +12273,17 @@ components:
         name:
           type: string
           maxLength: 150
+        allow_typed:
+          type: boolean
+        system:
+          type: boolean
+          readOnly: true
+        used_for:
+          type: string
+          readOnly: true
+        typed_locked:
+          type: string
+          readOnly: true
     PatchedMasterListItem:
       type: object
       properties:
