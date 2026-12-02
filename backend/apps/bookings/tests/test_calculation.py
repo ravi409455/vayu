@@ -169,7 +169,7 @@ def test_a_booking_change_works_its_inspections_out_again(cenv):
     assert r.status_code == 200 and stored(insp)["inspection"]["city_bonus"] == 0  # unmoved
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db(transaction=True, serialized_rollback=True)
 def test_overrides_run_in_their_own_transaction(cenv):
     """As on the server, not inside a test's transaction: the row lock needs set_overrides to be
     atomic (a misplaced decorator once broke every ratings override)."""
