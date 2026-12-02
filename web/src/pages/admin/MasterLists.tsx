@@ -126,7 +126,7 @@ export function MasterLists() {
             ] as const
           ).map(([title, group]) => (
             <div key={title} role="group" aria-label={title}>
-              <h3 className="list-group">{title}</h3>
+              <h2 className="list-group">{title}</h2>
               {group.map((l) => (
                 <button
                   key={l.id}

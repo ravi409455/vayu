@@ -2,6 +2,7 @@ package `in`.carcid.vayu.ui.expert
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -39,7 +40,7 @@ class TypedAnswersTest {
     private fun show(f: Field, start: Any? = null) {
         value = start
         compose.setContent {
-            var v by mutableStateOf(start)
+            var v by remember { mutableStateOf(start) }
             VayuTheme { Question(f, v, false, false, null, false, env()) { v = it; value = it } }
         }
     }
