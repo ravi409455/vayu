@@ -12,7 +12,7 @@ test("J1: admin builds, publishes and maps a form, then previews its PDF", async
   await page.getByRole("button", { name: "New custom form" }).click();
   await page.getByLabel("Name", { exact: true }).fill("Used car");
   await page.getByRole("button", { name: "Create" }).click();
-  await expect(page.getByText("Draft v1")).toBeVisible();
+  await expect(page.getByRole("table", { name: "Custom forms" }).getByText("Draft v1")).toBeVisible(); // the Review system form is a draft too
 
   // page 1: an accident question and a follow-up that only shows when it is "yes"
   const addField = async (label: string, type: string, nth = 0) => {

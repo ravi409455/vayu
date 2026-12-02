@@ -59,7 +59,9 @@ def save(client, b, answers, row_version=None, **extra):
 def test_the_review_form_is_a_system_form_with_the_pay_questions():
     form = Form.objects.get(type="review")
     keys = list(Field.objects.filter(version__form=form).values_list("key", flat=True))
-    assert keys == ["tshirt", "on_time", "google_review", "conveyance", "total_fee", "approved"]
+    assert keys == ["tshirt", "checkin_selfie", "on_time", "google_review", "payment_ok",
+                    "payment_mode_shown", "payment_amount_shown", "payment_screenshot_shown",
+                    "conveyance", "total_fee", "approved"]
     fee = Field.objects.get(version__form=form, key="total_fee")
     assert fee.type == "calc" and fee.config["ast"]                      # read, as when saved
 
