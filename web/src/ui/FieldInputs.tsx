@@ -85,7 +85,7 @@ export const INPUTS: Record<string, (a: InputArgs) => ReactNode> = {
   single_choice: ({ f, value, str, readOnly, onChange, common }) => {
     const opts = (f.config.options as Option[]) ?? [];
     if (f.config.allow_typed === true)
-      return <TypedPick label={f.label} options={opts} value={String(str)} disabled={readOnly} onChange={onChange} />;
+      return <TypedPick label={f.label} options={opts} value={String(str)} disabled={readOnly} onChange={onChange} common={common} />;
     return f.config.display === "dropdown" || (f.config.display !== "buttons" && opts.length > 5) ? (
       <select {...common} value={String(str)} onChange={(e) => onChange(e.target.value || null)}>
         <option value="">Choose…</option>
@@ -131,8 +131,9 @@ export const INPUTS: Record<string, (a: InputArgs) => ReactNode> = {
   form_choice: ({ f, str, readOnly, onChange }) => (
     <TypeSelect value={String(str)} disabled={readOnly} label={f.label} onChange={(v) => onChange(v || null)} />
   ),
-  master_list: ({ f, str, readOnly, onChange }) => (
+  master_list: ({ f, str, readOnly, onChange, common }) => (
     <ListSelect
+      common={common}
       list={String(f.config.list ?? "")}
       value={String(str)}
       disabled={readOnly}
@@ -270,7 +271,9 @@ function ListSelect({
   onChange,
   disabled,
   label,
+  common,
 }: {
+  common?: Record<string, unknown>;
   list: string;
   value: string;
   onChange: (v: string) => void;
@@ -292,6 +295,7 @@ function ListSelect({
         value={value}
         disabled={disabled}
         onChange={(v) => onChange(v === null ? "" : String(v))}
+        common={common}
       />
     );
   return (
@@ -501,20 +505,28 @@ function TypedPick({
   value,
   disabled,
   onChange,
+  common,
 }: {
   label: string;
   options: Pickable[];
   value: string;
   disabled: boolean;
   onChange: (v: unknown) => void;
+  common?: Record<string, unknown>;
 }) {
   const id = useId();
   const shown = options.find((o) => o.key === value)?.label ?? value;
   const [text, setText] = useState(shown);
-  useEffect(() => setText(shown), [shown]);
+  // follow the value only when it changes from outside: never rewrite what is being typed
+  const sent = useRef(value);
+  useEffect(() => {
+    if (value !== sent.current) setText(shown);
+    sent.current = value;
+  }, [value, shown]);
   return (
     <>
       <input
+        {...common}
         list={id}
         aria-label={label}
         disabled={disabled}
@@ -522,8 +534,10 @@ function TypedPick({
         placeholder="Search or type your own"
         maxLength={100}
         onChange={(e) => {
+          const v = e.target.value.trim() ? keyFor(options, e.target.value) : null;
           setText(e.target.value);
-          onChange(e.target.value.trim() ? keyFor(options, e.target.value) : null);
+          sent.current = v === null ? "" : v;
+          onChange(v);
         }}
       />
       <datalist id={id}>

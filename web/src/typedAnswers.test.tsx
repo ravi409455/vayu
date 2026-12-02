@@ -3,6 +3,7 @@
 // mark Ops and Admin see next to an answer that is not one of the options.
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -83,6 +84,21 @@ describe("typed answers", () => {
     await userEvent.clear(box);
     await userEvent.type(box, "Lexus");
     expect(onChange).toHaveBeenLastCalledWith("Lexus");
+  });
+
+  it("never rewrites what is being typed, and keeps the field's error for screen readers", async () => {
+    serve({});
+    const f = field("single_choice", { options: OPTS, allow_typed: true });
+    function Live() {
+      const [v, setV] = useState<unknown>("");
+      return <FieldInput f={f} value={v} derived={null} required error="This is needed." readOnly={false} onChange={setV} p={p} />;
+    }
+    shell(<Live />);
+    const box = screen.getByRole("combobox", { name: "Car Company" });
+    await userEvent.type(box, "tata nexon");
+    expect(box).toHaveValue("tata nexon"); // "tata" picked Tata on the way, the text stayed
+    expect(box).toHaveAttribute("aria-invalid", "true");
+    expect(box).toHaveAttribute("aria-required", "true");
   });
 
   it("a field without it keeps today's buttons", () => {
