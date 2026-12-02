@@ -64,7 +64,8 @@ class MasterListViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin,
     def perform_destroy(self, instance):
         """Only a list an Admin made, and only while no form or library item uses it."""
         if instance.key in SYSTEM_LISTS:
-            raise fail("SYSTEM_LIST", "The app itself uses this list, so it cannot be deleted.", 409)
+            raise fail("SYSTEM_LIST", "The app itself uses this list, so it cannot be deleted.",
+                       409)
         used = [f"{form} → {label}" for form, label in Field.objects.filter(
             type="master_list", config__list=instance.key).order_by(
             "version__form__name", "label").values_list("version__form__name", "label").distinct()]
