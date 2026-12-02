@@ -74,6 +74,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -333,9 +334,11 @@ private fun PickSheet(title: String, options: List<Option>, chosen: List<String>
             Box(Modifier.size(22.dp).border(1.5.dp, Vayu.colors.info, RoundedCornerShape(6.dp)), contentAlignment = Alignment.Center) {
                 Text("+", color = Vayu.colors.info, fontWeight = FontWeight.Bold)
             }
-            Text("Use as is: ", color = Vayu.colors.info)
-            Text("“$text”", color = Vayu.colors.ink, fontWeight = FontWeight.Medium, maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(androidx.compose.ui.text.buildAnnotatedString {
+                append("Use as is: ")
+                withStyle(androidx.compose.ui.text.SpanStyle(color = Vayu.colors.ink, fontWeight = FontWeight.Medium)) { append("“$text”") }
+            }, color = Vayu.colors.info, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f))
         }
         Spacer(Modifier.height(8.dp))
     } }) {
@@ -376,7 +379,7 @@ private fun PickSheet(title: String, options: List<Option>, chosen: List<String>
                     .padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (multi) CheckBox(on)
-                    Text(o.label, color = Vayu.colors.ink, modifier = Modifier.weight(1f),
+                    Text(boldMatch(o.label, q), color = Vayu.colors.ink, modifier = Modifier.weight(1f),
                         fontWeight = if (on && !multi) FontWeight.SemiBold else FontWeight.Normal)
                     if (on && !multi) Icon(Icons.Outlined.Check, contentDescription = "Chosen", tint = Vayu.colors.ink)
                 }
@@ -384,6 +387,15 @@ private fun PickSheet(title: String, options: List<Option>, chosen: List<String>
         }
         Spacer(Modifier.height(16.dp))
     }
+}
+
+/** [label] with the searched text in bold, so the eye finds why it matched. */
+private fun boldMatch(label: String, q: String) = androidx.compose.ui.text.buildAnnotatedString {
+    val t = q.trim(); val i = if (t.isEmpty()) -1 else label.indexOf(t, ignoreCase = true)
+    if (i < 0) { append(label); return@buildAnnotatedString }
+    append(label.substring(0, i))
+    withStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold)) { append(label.substring(i, i + t.length)) }
+    append(label.substring(i + t.length))
 }
 
 @Composable
