@@ -22,7 +22,7 @@ from .formula import Choice, Outcome
 from .formula import evaluate as evaluate_formula
 from .formula import refs as formula_refs
 
-FORMS = ("booking", "start", "end", "inspection")
+FORMS = ("booking", "start", "end", "inspection", "review")
 # Deliberately small. Everything form logic needs (conditions, "is empty", defect counts) fits in
 # these. Arithmetic other than "+" (used to count inside reduce), string and min/max operators are
 # banned: the Python and JS libraries disagree on null handling there, and no form needs them.
@@ -35,7 +35,8 @@ SYSTEM_FILLED = TYPE_SYSTEM_FILLED
 SPECIAL_VARS = {"_today", "_defects"}
 # what a Calculation may use (docs/plan-review-and-calculation.md, "Values")
 FORMULA_TYPES = {"number", "currency", "calc", "yes_no", "single_choice", "short_text",
-                 "long_text", "phone", "date", "time", "datetime", "master_list", "form_choice"}
+                 "long_text", "phone", "date", "time", "datetime", "master_list", "form_choice",
+                 "user_picker"}
 MEDIA = NOT_VALUES   # not checks: a photo cannot show one (the field-type registry)
 
 
@@ -206,9 +207,11 @@ def _work_out(spec: FormSpec, visible: dict[str, bool], base: dict, labels: dict
         v = base.get(form, {}).get(key)
         if form == own and not visible.get(key, True):
             v = None
-        if isinstance(v, str) and ref in choices:
-            return Choice(v, choices[ref].get(v, v))
-        return None if isinstance(v, list | dict) else v
+        if isinstance(v, list | dict):
+            return None
+        if v is not None and ref in choices:           # a choice, or a user by their username
+            return Choice(str(v), choices[ref].get(str(v), str(v)))
+        return v
 
     calcs = [f for f in spec.fields if f.type == "calc" and f.tree is not None]
     done: dict[str, Outcome | None] = {}
@@ -350,15 +353,26 @@ def calc_values(version, answers: dict, today: str,
 def choice_labels(calcs: list, own: str) -> dict[str, dict[str, str]]:
     """{ref: {option key: label}} for the "choose one" questions of other forms that these
     Calculations use (their latest versions), so a formula may name an option by its label."""
+    from apps.accounts.models import User
+
     from .models import Field, Form, FormVersion
 
     wanted: dict[str, set[str]] = {}
     for f in calcs:
         for ref in formula_refs(f.config.get("ast") or {}):
             form, _, key = ref.partition(".")
-            if form != own:
-                wanted.setdefault(form, set()).add(key)
+            wanted.setdefault(form, set()).add(key)
     out: dict[str, dict[str, str]] = {}
+    users: dict[str, str] | None = None                     # a user question: by username
+    for form_ns, keys in wanted.items():
+        ftype = "custom" if form_ns == "inspection" else form_ns
+        for f in Field.objects.filter(version__form__type=ftype, key__in=keys,
+                                      type="user_picker"):
+            if users is None:
+                users = {str(pk): name for pk, name in
+                         User.objects.values_list("pk", "username")}
+            out[f"{form_ns}.{f.key}"] = users
+    wanted.pop(own, None)                               # this form's own choices: from its spec
     for form_ns, keys in wanted.items():
         ftype = "custom" if form_ns == "inspection" else form_ns
         versions = FormVersion.objects.filter(form__in=Form.objects.filter(type=ftype))
@@ -460,7 +474,13 @@ def _known_fields(version) -> dict[str, dict[str, str]]:
     own = version.form
     known = {own.ns: dict(Field.objects.filter(version=version).values_list("key", "type"))}
     wanted = ["booking"]
-    if own.type == "custom":
+    if own.type == "review":           # the review reads every part; inspection: any custom form
+        wanted += ["start", "end"]
+        known["inspection"] = dict(Field.objects.filter(
+            version__in=[v for f in Form.objects.filter(type="custom")
+                         if (v := FormVersion.objects.filter(form=f).order_by("-number").first())]
+        ).values_list("key", "type"))
+    elif own.type == "custom":
         wanted += [t for t, used in (("start", version.use_start), ("end", version.use_end))
                    if used]
     else:
@@ -610,6 +630,13 @@ def validate_version(version) -> list[Issue]:
             check_rule(f.config.get("rule"), f"fields.{f.key}.config.rule")
         if f.type == "calc":
             issues.extend(_calc_issues(f, own, known))
+        if f.type == "show_answer":
+            source = f.config.get("source", "")
+            form, _, key = source.partition(".")
+            if known.get(form, {}).get(key) is None or source == f"{own}.{f.key}":
+                issues.append(Issue(f"fields.{f.key}.config.source", "UNKNOWN_FIELD",
+                                    f"'{source}' is not a question this form can show.",
+                                    ref=source))
         if f.type == "photo" and f.config.get("photo_of"):
             target = Field.objects.filter(version=version, key=f.config["photo_of"]).first()
             if target is None or target.section_id != f.section_id or target.type in MEDIA:

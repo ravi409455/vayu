@@ -237,3 +237,39 @@ def test_choice_labels_come_from_other_forms(make_form, add_field, tree):
     f = Field(key="fee", type="calc", config={
         "ast": parse("{booking.grade} + {booking.note} + {inspection.km}")})
     assert choice_labels([f], "inspection") == {"booking.grade": {"ok": "Ok", "not_ok": "Not OK"}}
+
+
+# ---------------------------------------------------------------- users, the Review, Show answer
+
+def test_a_user_question_matches_the_persons_username(make_form, add_field, tree, make_user):
+    booking = make_form(key="booking", kind="booking")
+    bs = tree(booking["draft_version"]["id"])["pages"][0]["sections"][0]["id"]
+    add_field(bs, "inspector", type="user_picker", config={"role": "expert"})
+    add_field(bs, "owner", type="user_picker", config={"role": "ops"})
+    priya = make_user(username="priyanshu")
+    f = Field(key="fee", type="calc", config={
+        "ast": parse('IF({booking.inspector} = "Priyanshu", 450, 400) + 0 * {booking.owner}')})
+    labels = choice_labels([f], "inspection")
+    assert labels["booking.inspector"][str(priya.pk)] == "priyanshu"
+    assert labels["booking.owner"] is labels["booking.inspector"]        # one user list
+    s = spec(fee('IF({booking.inspector} = "Priyanshu", 450, 400)'))
+    r = evaluate_form(s, {"booking": {"inspector": priya.pk}}, "2026-12-02", labels=labels)
+    assert r.calc["fee"] == Outcome(value=450)
+
+
+def test_a_review_formula_and_show_answer_can_name_every_part(make_form, add_field, admin, tree):
+    from apps.forms.models import Form
+
+    pdi = make_form()
+    add_field(tree(pdi["draft_version"]["id"])["pages"][0]["sections"][0]["id"], "km",
+              type="number")
+    v = Form.objects.get(type="review").versions.get(status="draft").id
+    s = tree(v)["pages"][0]["sections"][0]["id"]
+    calc(add_field, s, "pay", "{inspection.km} + {review.conveyance}")
+    add_field(s, "selfie_shown", type="show_answer", config={"source": "start.selfie"})
+    add_field(s, "ghost", type="show_answer", config={"source": "start.nope"})
+    add_field(s, "itself", type="show_answer", config={"source": "review.itself"})
+    issues = validate(admin, v)
+    assert ("fields.ghost.config.source", "UNKNOWN_FIELD") in issues
+    assert ("fields.itself.config.source", "UNKNOWN_FIELD") in issues
+    assert not any(p.startswith(("fields.pay", "fields.selfie_shown")) for p, _ in issues)

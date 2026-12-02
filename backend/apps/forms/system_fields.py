@@ -42,10 +42,30 @@ SYSTEM_FIELDS: dict[str, list[dict]] = {
     ],
     # the wrap-up has no locked fields: payment is ordinary form fields (owner, 2026-11-24)
     "end": [],
+    # nor the review: everything in it is the Admin's (owner, 2026-12-02)
+    "review": [],
 }
+
+# the expert's pay (owner, 2026-12-02): bonuses T-shirt ₹50, on time ₹50, Google review ₹30; the
+# base fee differs by expert, written by Admin as IF({booking.assigned_expert} = "name", …)
+PAY = ('IF({review.tshirt}, 50, 0) + IF({review.on_time}, 50, 0) + '
+       'IF({review.google_review}, 30, 0) + {review.conveyance}')
 
 # fields a new form of a type starts with, as ordinary fields the Admin may change or remove
 STARTER_FIELDS: dict[str, list[dict]] = {
+    "review": [
+        {"section": "Expert conduct", "key": "tshirt", "label": "Wore the CarCID T-shirt?",
+         "type": "yes_no", "required": True},
+        {"section": "Expert conduct", "key": "on_time", "label": "Reached on time?",
+         "type": "yes_no", "required": True},
+        {"section": "Expert conduct", "key": "google_review", "label": "Google review taken?",
+         "type": "yes_no", "required": True},
+        {"section": "Expert pay", "key": "conveyance", "label": "Conveyance", "type": "currency",
+         "required": True},
+        {"section": "Expert pay", "key": "total_fee", "label": "Total inspection fee",
+         "type": "calc", "config": {"formula": PAY, "money": True}},
+        {"section": "Approval", "key": "approved", "label": "Approved?", "type": "yes_no"},
+    ],
     # a starting point for the wrap-up's payment questions
     "end": [
         {"section": "Payment",
@@ -68,4 +88,5 @@ STARTER_FIELDS: dict[str, list[dict]] = {
 }
 
 # the one page each of these forms starts with
-PAGE_TITLE = {"booking": "Page 1", "custom": "Page 1", "start": "Check-in", "end": "Wrap-up"}
+PAGE_TITLE = {"booking": "Page 1", "custom": "Page 1", "start": "Check-in", "end": "Wrap-up",
+              "review": "Review"}

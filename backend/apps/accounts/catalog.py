@@ -15,6 +15,7 @@ class Perm:
     label: str
     scoped: bool = False
     grantable: bool = True
+    experts: bool = True           # False: never for the Expert role, whatever is stored
 
 
 CATALOG: list[Perm] = [
@@ -61,6 +62,8 @@ CATALOG: list[Perm] = [
     Perm("media.manage", "Inspections", "Add and replace photos and videos once submitted"),
     Perm("media.download", "Inspections", "Download media as ZIP"),
     Perm("ratings.override", "Inspections", "Review: edit Key Checks and ratings"),
+    Perm("review.fill", "Inspections", "Fill in the Review of a completed booking (expert pay)",
+         experts=False),
     Perm("reports.view", "Reports", "View and download PDF reports", scoped=True),
     Perm("dashboards.view", "Reports", "View dashboards"),
     Perm("dashboards.export", "Reports", "Export dashboard data to CSV"),
@@ -75,7 +78,7 @@ DEFAULTS: dict[str, dict[str, str]] = {
         "bookings.view", "bookings.create", "bookings.edit", "bookings.assign",
         "bookings.reschedule", "bookings.cancel", "bookings.force_release", "bookings.delete",
         "submissions.view", "submissions.edit", "media.manage", "media.download",
-        "ratings.override", "reports.view",
+        "ratings.override", "review.fill", "reports.view",
         "dashboards.view", "dashboards.export", "settings.view", "bookings.review_timing")},
     "expert": {"bookings.view": "own", "submissions.view": "own", "submissions.fill": "own"},
 }

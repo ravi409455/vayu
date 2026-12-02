@@ -1,0 +1,564 @@
+<title>Vayu Admin Overview</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: Vayu app shell. Page "Business" = filters + 5 tabs. Every tab: a row of headline numbers, then 2-4 panels (charts, lists, watch-outs), then the detail table where one fits. Row click opens a side panel. Tokens from web/src/styles.css. */
+:root {
+  --bg:#f6f7f9; --panel:#fff; --ink:#1c2330; --muted:#5d6679; --line:#e3e6ec; --hover:#eef0f4; --subtle:#fafbfc;
+  --faint:#98a2b3; --brand:#a62830; --brand-tint:#fbeaec; --ok:#15703f; --ok-tint:#e6f4ec; --warn:#b54708; --warn-tint:#fdf0e1;
+  --bad:#b3261e; --bad-tint:#fbe9e7; --info:#1d5fd1; --info-tint:#e7effc; --overlay:rgba(16,24,40,.45);
+  --c1:#4f7fd9; --c2:#0f766e; --c3:#a9c2f2; --c4:#d97706; --grid:#eef0f4;
+  --font: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg:#0a0f1a; --panel:#121a2a; --ink:#e6eaf2; --muted:#9aa4b5; --line:#26324a; --hover:#1f2a40; --subtle:#162034;
+  --faint:#7f8aa0; --brand:#c83a45; --brand-tint:#3a1b22; --ok:#4cc283; --ok-tint:#123524; --warn:#f0994a; --warn-tint:#3b2a12;
+  --bad:#f2776f; --bad-tint:#3d1d1a; --info:#7aaaff; --info-tint:#16264a; --overlay:rgba(0,0,0,.6);
+  --c1:#7aaaff; --c2:#4cc2a8; --c3:#2d4f9a; --c4:#f0994a; --grid:#1c2638; color-scheme:dark } }
+:root[data-theme="dark"] {
+  --bg:#0a0f1a; --panel:#121a2a; --ink:#e6eaf2; --muted:#9aa4b5; --line:#26324a; --hover:#1f2a40; --subtle:#162034;
+  --faint:#7f8aa0; --brand:#c83a45; --brand-tint:#3a1b22; --ok:#4cc283; --ok-tint:#123524; --warn:#f0994a; --warn-tint:#3b2a12;
+  --bad:#f2776f; --bad-tint:#3d1d1a; --info:#7aaaff; --info-tint:#16264a; --overlay:rgba(0,0,0,.6);
+  --c1:#7aaaff; --c2:#4cc2a8; --c3:#2d4f9a; --c4:#f0994a; --grid:#1c2638; color-scheme:dark }
+* { box-sizing:border-box }
+[hidden] { display:none !important }
+body { background:var(--bg); color:var(--ink); font-family:var(--font); font-size:14px }
+.note { background:var(--info-tint); padding-block:8px; padding-left:max(16px,env(safe-area-inset-left,0px)); padding-right:max(16px,env(safe-area-inset-right,0px)); font-size:13px; display:flex; gap:12px; align-items:center; flex-wrap:wrap }
+.note b { color:var(--info) } .note button { margin-left:auto }
+.shell { display:grid; grid-template-columns:184px minmax(0,1fr); min-height:100vh }
+nav { background:var(--panel); border-right:1px solid var(--line); padding:16px 10px; display:flex; flex-direction:column; gap:2px }
+nav .logo { font-weight:800; color:var(--brand); font-size:18px; padding:4px 10px 14px }
+nav a { padding:8px 10px; border-radius:8px; color:var(--muted); text-decoration:none }
+nav a.on { background:var(--brand-tint); color:var(--brand); font-weight:600 }
+main { padding-block:20px 48px; padding-left:max(16px,env(safe-area-inset-left,0px)); padding-right:max(16px,env(safe-area-inset-right,0px)); display:grid; gap:16px; align-content:start; min-width:0 }
+.head { display:flex; gap:10px; align-items:center; flex-wrap:wrap }
+h1 { font-size:22px; margin:0 auto 0 0 }
+h2 { font-size:14px; margin:0; display:flex; gap:8px; align-items:baseline; flex-wrap:wrap }
+h2 small { font-weight:400; color:var(--muted); font-size:12px }
+.btn { border:1px solid var(--line); background:var(--panel); color:var(--ink); border-radius:8px; padding:6px 12px; font:inherit; font-size:13px; cursor:pointer; white-space:nowrap }
+.btn:hover { background:var(--hover) }
+button:focus-visible, tr.row:focus-visible { outline:2px solid var(--info); outline-offset:2px }
+.menu { position:relative }
+.pop { position:absolute; right:0; top:calc(100% + 4px); background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:6px; z-index:5; min-width:180px; box-shadow:0 8px 24px rgba(0,0,0,.12); display:grid }
+.pop button { text-align:left; border:0; background:none; color:var(--ink); padding:7px 10px; border-radius:6px; font:inherit; cursor:pointer }
+.pop button:hover { background:var(--hover) } .pop button.on { color:var(--brand); font-weight:600 }
+.pop label { display:flex; gap:8px; padding:6px 10px; cursor:pointer }
+.updated { color:var(--muted); font-size:12px }
+.tabs { display:flex; gap:4px; border-bottom:1px solid var(--line); overflow-x:auto }
+.tabs button { border:0; background:none; color:var(--muted); font:inherit; font-weight:600; padding:9px 14px; cursor:pointer; border-bottom:2px solid transparent; margin-bottom:-1px; white-space:nowrap }
+.tabs button[aria-selected="true"] { color:var(--brand); border-bottom-color:var(--brand) }
+.pane { display:grid; gap:16px }
+.card { background:var(--panel); border:1px solid var(--line); border-radius:12px; box-shadow:0 1px 2px rgba(16,24,40,.04) }
+.kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:10px }
+.kpi { padding:12px 14px; display:grid; gap:2px; align-content:start }
+.lbl { font-size:11px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted) }
+.kpi .v { font-size:22px; font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap }
+.kpi.warn .v { color:var(--warn) }
+.d { font-size:12px } .d.good { color:var(--ok) } .d.bad { color:var(--bad) } .d.flat { color:var(--muted) }
+.grid2 { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px }
+.grid3 { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px }
+.wide { grid-column:1 / -1 }
+.panel { padding:14px 16px; display:grid; gap:10px; align-content:start; min-width:0 }
+.sub { color:var(--muted); font-size:12px }
+.foot { color:var(--muted); font-size:12px; margin:0; max-width:95ch }
+a.bk { color:var(--info); text-decoration:none; font-weight:600 }
+.pulse { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)) }
+.pulse > div { padding:2px 14px; border-left:1px solid var(--line); display:grid; gap:2px; min-width:0 }
+.pulse > div:first-child { border-left:0; padding-left:0 }
+.big { font-size:17px; font-weight:700; white-space:nowrap }
+.ell { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.hb { display:grid; gap:7px }
+.hb .r { display:grid; grid-template-columns:110px minmax(0,1fr) 64px; gap:10px; align-items:center; font-size:13px }
+.hb .t { height:10px; background:var(--grid); border-radius:5px; overflow:hidden; display:flex }
+.hb .t i { display:block; height:100% }
+.hb .n { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap }
+.legend { display:flex; gap:14px; font-size:12px; color:var(--muted); flex-wrap:wrap }
+.legend i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:5px; vertical-align:-1px }
+.cols { display:flex; align-items:flex-end; gap:4px; height:150px; border-bottom:1px solid var(--line); padding-top:16px }
+.cols .c { flex:1; display:flex; align-items:flex-end; justify-content:center; gap:2px; height:100%; position:relative; min-width:0 }
+.cols .c i { display:block; width:42%; max-width:16px; border-radius:3px 3px 0 0; min-height:1px }
+.cols .c em { position:absolute; top:-15px; font-style:normal; font-size:10px; color:var(--muted) }
+.xl { display:flex; gap:4px } .xl span { flex:1; text-align:center; font-size:10px; color:var(--muted); min-width:0; overflow:hidden }
+.tl { display:grid; gap:6px; font-size:12px }
+.tl .r { display:grid; grid-template-columns:120px minmax(0,1fr); gap:10px; align-items:center }
+.tl .lane { position:relative; height:24px; background:var(--subtle); border:1px solid var(--line); border-radius:6px }
+.tl .blk { position:absolute; top:3px; bottom:3px; border-radius:4px; font-size:10px; display:flex; align-items:center; justify-content:center; overflow:hidden; white-space:nowrap; color:var(--ink); border:1px solid transparent }
+.blk.done { background:var(--ok-tint); border-color:var(--ok) } .blk.prog { background:var(--info-tint); border-color:var(--info) }
+.blk.in { background:var(--warn-tint); border-color:var(--warn) } .blk.asg { background:var(--panel); border-color:var(--line); border-style:dashed }
+.blk.cxl { background:var(--subtle); color:var(--faint); text-decoration:line-through } .blk.una { background:var(--bad-tint); border-color:var(--bad) }
+.tl .now { position:absolute; top:-4px; bottom:-4px; width:2px; background:var(--brand) }
+.tl .axis { display:grid; grid-template-columns:120px minmax(0,1fr); gap:10px } .tl .axis div { position:relative; height:14px }
+.tl .axis span { position:absolute; transform:translateX(-50%); color:var(--muted); font-size:10px }
+.list { display:grid }
+.list .i { display:grid; grid-template-columns:62px minmax(0,1fr) auto; gap:10px; padding:7px 0; border-bottom:1px solid var(--line); font-size:13px; align-items:center }
+.list .i:last-child { border-bottom:0 }
+.watch .i { grid-template-columns:minmax(0,1fr) auto }
+.tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:8px }
+.tile { padding:10px 12px; display:grid; gap:5px; cursor:pointer; text-align:left; font:inherit; color:inherit; background:var(--subtle); border:1px solid var(--line); border-radius:8px; align-content:start }
+.tile:hover { background:var(--hover) } .tile.hot { border-color:var(--warn) }
+.tile .v { font-size:20px; font-weight:700 }
+.chips { display:flex; gap:5px; flex-wrap:wrap }
+.chip { font-size:11px; background:var(--panel); border:1px solid var(--line); padding:1px 7px; border-radius:99px; white-space:nowrap }
+.old { font-size:12px; color:var(--warn) }
+.bar { display:flex; align-items:center; gap:8px } .bar .btn { margin-left:auto }
+.scroll { overflow-x:auto }
+table { width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums }
+th { text-align:right; font-size:11px; letter-spacing:.03em; text-transform:uppercase; color:var(--muted); font-weight:600; padding:9px 7px; border-bottom:1px solid var(--line); white-space:nowrap; cursor:pointer; user-select:none }
+th.l, td.l { text-align:left } th.grp { text-align:center; cursor:default; padding-bottom:4px }
+td { padding:9px 7px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap }
+tr:last-child td { border-bottom:0 }
+tr.row { cursor:pointer } tr.row:hover td { background:var(--hover) }
+tr.tot td { font-weight:700; background:var(--subtle) }
+.who { display:flex; gap:8px; align-items:center }
+.av { width:24px; height:24px; border-radius:50%; background:var(--brand-tint); color:var(--brand); display:grid; place-items:center; font-size:11px; font-weight:700; flex:none }
+.pill { display:inline-block; font-size:12px; padding:1px 8px; border-radius:99px; white-space:nowrap }
+.p-prog { background:var(--info-tint); color:var(--info) } .p-in { background:var(--warn-tint); color:var(--warn) }
+.p-free { background:var(--subtle); color:var(--muted); border:1px solid var(--line) } .p-off { color:var(--faint) }
+.p-ok { background:var(--ok-tint); color:var(--ok) }
+.flagv { color:var(--warn); font-weight:600 } .muted { color:var(--muted) } .stale { color:var(--warn) } .zero { color:var(--faint) }
+.rtabs { display:flex; gap:4px; border-bottom:1px solid var(--line) } .rtabs span { padding:8px 12px; color:var(--muted); font-weight:600 } .rtabs span.on { color:var(--brand); border-bottom:2px solid var(--brand); margin-bottom:-1px }
+.rbar { display:flex; gap:8px; align-items:center; flex-wrap:wrap } .rbar .grow { flex:1 }
+.btn.go { background:var(--ok); color:#fff; border-color:var(--ok) } .btn.pri { background:var(--ink); color:var(--panel); border-color:var(--ink) }
+.btn:disabled { opacity:.45; cursor:not-allowed }
+.pdf { height:220px; border:1px dashed var(--line); border-radius:10px; display:grid; place-items:center; color:var(--faint); background:var(--subtle) }
+.mock2 { display:grid; grid-template-columns:minmax(0,1fr) 260px; gap:16px; align-items:start }
+.phone { border:1px solid var(--line); border-radius:28px; padding:16px 14px; background:var(--panel); display:grid; gap:12px }
+.phone .acts { display:grid; grid-template-columns:repeat(4,1fr); gap:6px } .phone .acts button { display:grid; gap:4px; justify-items:center; font-size:11px; padding:8px 2px }
+.phone .ic { width:28px; height:28px; border-radius:50%; background:var(--subtle); border:1px solid var(--line); display:grid; place-items:center; font-size:14px }
+@media (max-width:900px) { .mock2 { grid-template-columns:1fr } }
+.cut { display:inline-block; max-width:230px; overflow:hidden; text-overflow:ellipsis; vertical-align:bottom }
+.scrim { position:fixed; inset:0; background:var(--overlay); z-index:20 }
+aside { position:fixed; top:0; right:0; bottom:0; width:min(480px,100%); background:var(--panel); border-left:1px solid var(--line); z-index:21; overflow:auto; padding:20px; padding-right:max(20px,env(safe-area-inset-right,0px)); padding-top:calc(20px + env(safe-area-inset-top,0px)); display:grid; gap:16px; align-content:start }
+aside .h { display:flex; gap:10px; align-items:center } aside .h h3 { margin:0 auto 0 0; font-size:18px }
+.kv { display:grid; grid-template-columns:repeat(3,1fr); gap:8px }
+.kv div { background:var(--subtle); border:1px solid var(--line); border-radius:8px; padding:8px 10px }
+.kv b { display:block; font-size:18px; font-variant-numeric:tabular-nums } .kv span { font-size:12px; color:var(--muted) }
+@media (max-width:1100px) { .grid3 { grid-template-columns:repeat(2,minmax(0,1fr)) } }
+@media (max-width:760px) { .shell { grid-template-columns:1fr } nav { display:none } .grid2, .grid3, .tiles, .pulse { grid-template-columns:1fr } .pulse > div { border-left:0; padding-left:0 } .tl .r, .tl .axis { grid-template-columns:70px minmax(0,1fr) } }
+@media (prefers-reduced-motion:no-preference) { aside { animation:slide .18s ease-out } @keyframes slide { from { transform:translateX(24px); opacity:.6 } } }
+</style>
+
+<div class="note"><b>Prototype</b> Admin home "Business". Example data only, Tuesday 1 Dec, 10:42 AM. Try the tabs, Date and City menus, tiles, table rows and column headings. <a class="bk" href="#report">See the Approve button on a booking →</a> <button class="btn" id="theme" type="button">Switch light / dark</button></div>
+<div class="shell">
+  <nav aria-label="Admin menu">
+    <div class="logo">Vayu</div>
+    <a class="on" href="#">Business</a><a href="#">Today</a><a href="#">Bookings</a><a href="#">Needs you</a><a href="#">Dashboards</a>
+    <a href="#">Users</a><a href="#">Forms</a><a href="#">Library</a><a href="#">Notices</a><a href="#">Settings</a><a href="#">Audit</a>
+  </nav>
+  <main>
+    <div class="head">
+      <h1>Business</h1>
+      <span class="updated" id="updated">Updated 10:42 AM</span>
+      <button class="btn" id="refresh" type="button">Refresh</button>
+      <div class="menu"><button class="btn" id="cityBtn" type="button">City: All</button><div class="pop" id="cityPop" hidden></div></div>
+      <div class="menu" id="dateMenu"><button class="btn" id="dateBtn" type="button">Date: Today</button><div class="pop" id="datePop" hidden></div></div>
+    </div>
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" data-tab="now">Now</button>
+      <button type="button" role="tab" data-tab="overview">Overview</button>
+      <button type="button" role="tab" data-tab="experts">Experts</button>
+      <button type="button" role="tab" data-tab="ops">Ops</button>
+      <button type="button" role="tab" data-tab="cities">Cities</button>
+    </div>
+    <div class="pane" data-pane="now" id="pNow"></div>
+    <div class="pane" data-pane="overview" id="pOverview"></div>
+    <div class="pane" data-pane="experts" id="pExperts"></div>
+    <div class="pane" data-pane="ops" id="pOps"></div>
+    <div class="pane" data-pane="cities" id="pCities"></div>
+    <div class="pane" data-pane="report" id="pReport"></div>
+  </main>
+</div>
+<div class="scrim" id="scrim" hidden></div>
+<aside id="panel" hidden aria-label="Details"></aside>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const RANGES = { today: ["Today", "yesterday", 1], yesterday: ["Yesterday", "the day before", 1], "7": ["Last 7 days", "the 7 days before", 7], month: ["This month", "the same days last month", 1], custom: ["Custom: 24 – 30 Nov", "the 7 days before", 7] };
+let range = "today", cities = new Set(), sortBy = {};
+const CITY = { blr: "Bengaluru", hyd: "Hyderabad", pune: "Pune" };
+const NOW = 10 * 60 + 42;
+// today's leads per expert: [slot, booking, state, flag]; states done | prog | in | asg | cxl
+const EXPERTS = [
+  { id: "vikrant", name: "Vikrant Rao", city: "blr", last: [6, "AA30021"], leads: [["08:30", "AA30019", "done"], ["09:00", "AA30021", "done", "late"], ["10:00", "AA30027", "prog"], ["11:30", "AA30031", "asg"], ["15:00", "AA30037", "asg"]], avg: 52, day: { a: 5, d: 4, c: 0.3, avg: 55, late: 0.5, q: 0.3 } },
+  { id: "nitish", name: "Nitish Kumar", city: "blr", last: [74, "AA30018"], leads: [["08:00", "AA30016", "cxl"], ["09:00", "AA30018", "done"], ["10:00", "AA30029", "in"], ["13:00", "AA30034", "asg"]], avg: 61, day: { a: 4, d: 3.5, c: 0.2, avg: 58, late: 0.3, q: 0.1 } },
+  { id: "priyanshu", name: "Priyanshu Jain", city: "hyd", last: [22, "AA30024"], leads: [["08:30", "AA30022", "done", "quick"], ["09:30", "AA30024", "done", "late"], ["12:15", "AA30032", "asg"], ["15:30", "AA30038", "asg"]], avg: 38, day: { a: 4, d: 3.2, c: 0.2, avg: 41, late: 0.8, q: 0.7 } },
+  { id: "arjun", name: "Arjun Menon", city: "hyd", last: [131, "AA30015"], leads: [["08:00", "AA30015", "done"], ["10:00", "AA30028", "prog"], ["14:30", "AA30036", "asg"]], avg: 47, day: { a: 3, d: 2.6, c: 0.1, avg: 49, late: 0.2, q: 0.1 } },
+  { id: "sana", name: "Sana Shaikh", city: "pune", last: [48, "AA30020"], leads: [["08:00", "AA30017", "done"], ["09:00", "AA30020", "done"]], avg: 56, day: { a: 3, d: 2.7, c: 0.2, avg: 54, late: 0.2, q: 0.1 } },
+  { id: "rahul", name: "Rahul Desai", city: "pune", last: [1210, "AA29988"], leads: [["16:00", "AA30039", "asg"]], avg: null, day: { a: 2, d: 1.8, c: 0.1, avg: 60, late: 0.4, q: 0 } },
+];
+const UNASSIGNED = [["16:30", "AA30041", "hyd"], ["17:00", "AA30040", "blr"]];
+const OPS = [
+  { id: "meera", name: "Meera Iyer", last: [2, "Edited answers on AA30021"], t: { cr: 6, as: 5, rs: 1, cx: 0, ed: 2, fl: 1, rm: 2, dl: 3, pc: 1, ap: 2 }, day: { cr: 7, as: 6, rs: 1, cx: 0.5, ed: 3, fl: 1, rm: 3, dl: 4, pc: 1, ap: 2 }, look: 34 },
+  { id: "kabir", name: "Kabir Singh", last: [14, "Assigned AA30034 to Nitish"], t: { cr: 5, as: 6, rs: 0, cx: 1, ed: 0, fl: 0, rm: 1, dl: 1, pc: 0, ap: 0 }, day: { cr: 6, as: 7, rs: 0.5, cx: 0.4, ed: 1, fl: 0.5, rm: 1, dl: 2, pc: 0.5, ap: 0 }, look: 95 },
+  { id: "divya", name: "Divya Nair", last: [205, "Made report for AA30015"], t: { cr: 0, as: 0, rs: 0, cx: 0, ed: 0, fl: 0, rm: 0, dl: 0, pc: 0, ap: 0 }, day: { cr: 2, as: 2, rs: 0.3, cx: 0.2, ed: 2, fl: 1, rm: 2, dl: 2, pc: 1, ap: 0 }, look: 160 },
+  { id: "anita", name: "Anita Rao", admin: true, last: [9, "Approved report AA30021"], t: { cr: 0, as: 0, rs: 0, cx: 0, ed: 0, fl: 0, rm: 0, dl: 1, pc: 0, ap: 5 }, day: { cr: 0, as: 0, rs: 0, cx: 0, ed: 0.5, fl: 0, rm: 0, dl: 1, pc: 0, ap: 5 }, look: 50 },
+];
+const WAIT = { blr: { late: 1, quick: 0, stuck: 1, failed: 0, ood: 1, conflict: 0, type: 0, untouched: 2, approve: 1 },
+               hyd: { late: 2, quick: 1, stuck: 0, failed: 1, ood: 0, conflict: 1, type: 0, untouched: 3, approve: 2 },
+               pune: { late: 0, quick: 0, stuck: 0, failed: 0, ood: 1, conflict: 0, type: 0, untouched: 0, approve: 0 } };
+const TYPES = [["Used car (PPI)", 0.6, "var(--c1)"], ["New car (PDI)", 0.25, "var(--c2)"], ["EV", 0.15, "var(--c4)"]];
+const REASONS = [["Customer cancelled", 0.5], ["Car not available", 0.3], ["Booked twice", 0.2]];
+
+const mins = (t) => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
+const ago = (m) => m < 60 ? `${m} min ago` : m < 1440 ? `${Math.floor(m / 60)} h ${m % 60} min ago` : `${Math.floor(m / 1440)} day ago`;
+const agoS = (m) => m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)} h ${m % 60} m` : `${Math.floor(m / 1440)} day`;
+const dur = (m) => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} m`;
+const initials = (n) => n.split(" ").map((x) => x[0]).join("");
+const pct = (n, of) => of ? Math.round(100 * n / of) + "%" : "–";
+const z = (v) => v ? v : `<span class="zero">0</span>`;
+const inCity = (c) => !cities.size || cities.has(c);
+const shown = () => EXPERTS.filter((e) => inCity(e.city));
+const k = () => range === "7" || range === "custom" ? 7 : 1;
+/** split total into whole numbers by weights, summing exactly to total */
+function split(total, weights) {
+  const w = weights.reduce((a, b) => a + b, 0), raw = weights.map((x) => total * x / w), out = raw.map(Math.floor);
+  let left = total - out.reduce((a, b) => a + b, 0);
+  raw.map((x, i) => [x - Math.floor(x), i]).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { if (left > 0) { out[i]++; left--; } });
+  return out;
+}
+function es(e) {
+  if (range === "today") {
+    const L = e.leads;
+    return { a: L.length, d: L.filter((l) => l[2] === "done").length, c: L.filter((l) => l[2] === "cxl").length, avg: e.avg,
+      st: L.filter((l) => ["done", "prog", "in"].includes(l[2])).length, late: L.filter((l) => l[3] === "late").length, q: L.filter((l) => l[3] === "quick").length };
+  }
+  const n = k(), f = range === "yesterday" ? 0.9 : 1, d = e.day;
+  const a = Math.round(d.a * n * f), c = Math.round(d.c * n), dn = Math.min(a - c, Math.round(d.d * n * f));
+  return { a, d: dn, c, avg: d.avg, st: dn, late: Math.round(d.late * n), q: Math.min(dn, Math.round(d.q * n)) };
+}
+function os(o) { if (range === "today") return { ...o.t }; const r = {}; for (const [key, v] of Object.entries(o.day)) r[key] = Math.round(v * k()); return r; }
+function sum(rows) {
+  const t = { a: 0, d: 0, c: 0, st: 0, late: 0, q: 0, m: 0, n: 0 };
+  for (const r of rows) { for (const x of ["a", "d", "c", "st", "late", "q"]) t[x] += r[x]; if (r.avg != null) { t.m += r.avg * r.d; t.n += r.d; } }
+  t.avg = t.n ? Math.round(t.m / t.n) : null; return t;
+}
+const unassigned = () => range === "today" ? UNASSIGNED.filter((u) => inCity(u[2])).length : 0;
+function totals() { const t = sum(shown().map(es)); t.a += unassigned(); return t; }
+function cityStats(c) { const s = sum(EXPERTS.filter((e) => e.city === c).map(es)); if (range === "today") s.a += UNASSIGNED.filter((u) => u[2] === c).length; return s; }
+
+/* ---------- building blocks ---------- */
+function delta(now, before, upGood, unit = "") {
+  if (now == null || before == null) return `<span class="d flat">&nbsp;</span>`;
+  const diff = now - before; if (!diff) return `<span class="d flat">same as before</span>`;
+  return `<span class="d ${(diff > 0) === upGood ? "good" : "bad"}">${diff > 0 ? "▲" : "▼"} ${Math.abs(diff)}${unit} vs before</span>`;
+}
+const kpi = (l, v, d = "", cls = "") => `<div class="card kpi ${cls}"><span class="lbl">${l}</span><span class="v">${v}</span>${d}</div>`;
+const panel = (title, body, cls = "") => `<section class="card panel ${cls}"><h2>${title}</h2>${body}</section>`;
+function hbars(rows, max) {
+  max = max || Math.max(1, ...rows.map((r) => r[1].reduce((a, s) => a + s[0], 0)));
+  return `<div class="hb">${rows.map(([l, segs, n]) => `<div class="r"><span class="ell">${l}</span><span class="t">${segs.map(([v, c]) => `<i style="width:${100 * v / max}%;background:${c}"></i>`).join("")}</span><span class="n">${n}</span></div>`).join("")}</div>`;
+}
+function columns(labels, series) {
+  const max = Math.max(1, ...series.flatMap((s) => s[1]));
+  return `<div class="legend">${series.map((s) => `<span><i style="background:${s[2]}"></i>${s[0]}</span>`).join("")}</div>
+    <div class="cols">${labels.map((_, i) => `<div class="c" title="${labels[i]}: ${series.map((s) => `${s[0]} ${s[1][i]}`).join(", ")}">${series.map((s) => `<i style="height:${100 * s[1][i] / max}%;background:${s[2]}"></i>`).join("")}<em>${series[0][1][i] || ""}</em></div>`).join("")}</div>
+    <div class="xl">${labels.map((l) => `<span>${l}</span>`).join("")}</div>`;
+}
+function th(table, cols) { return cols.map(([key, l, cls]) => `<th class="${cls || ""}" data-sort="${table}:${key}" title="Sort">${l}${sortBy[table] === key ? " ↓" : ""}</th>`).join(""); }
+function sorted(table, rows, get) { const key = sortBy[table]; return key ? [...rows].sort((a, b) => (get(b, key) ?? -1) - (get(a, key) ?? -1)) : rows; }
+const DAYS7 = ["Wed 25", "Thu 26", "Fri 27", "Sat 28", "Sun 29", "Mon 30", "Tue 1"];
+const W7 = [1, 1.1, 0.9, 1.2, 0.4, 1, 1.05];
+const HOURS = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
+const hourLbl = (h) => `${h > 12 ? h - 12 : h}${h >= 12 ? "pm" : "am"}`;
+/** bookings + completed over the chosen dates: by booked hour for one day, else by day */
+function trend() {
+  if (range === "today") {
+    const leads = shown().flatMap((e) => e.leads).concat(UNASSIGNED.filter((u) => inCity(u[2])).map((u) => [u[0], u[1], "asg"]));
+    const by = (f) => HOURS.map((h) => leads.filter((l) => Math.floor(mins(l[0]) / 60) === h && f(l)).length);
+    return { labels: HOURS.map(hourLbl), a: by(() => true), d: by((l) => l[2] === "done"), unit: "by booked hour" };
+  }
+  const t = totals();
+  if (k() === 1) { const w = [0.6, 1.4, 1.3, 1, 0.9, 1.1, 1.2, 1, 0.8, 0.5]; return { labels: HOURS.map(hourLbl), a: split(t.a, w), d: split(t.d, w), unit: "by booked hour" }; }
+  return { labels: range === "custom" ? ["Tue 24", "Wed 25", "Thu 26", "Fri 27", "Sat 28", "Sun 29", "Mon 30"] : DAYS7, a: split(t.a, W7), d: split(t.d, W7), unit: "by day" };
+}
+function waitCounts() {
+  const w = { late: 0, quick: 0, stuck: 0, failed: 0, ood: 0, conflict: 0, type: 0, untouched: 0, approve: 0 };
+  for (const [c, v] of Object.entries(WAIT)) if (inCity(c)) for (const x in w) w[x] += v[x];
+  w.flags = w.late + w.quick; w.problems = w.stuck + w.failed + w.ood + w.conflict + w.type;
+  w.una = UNASSIGNED.filter((u) => inCity(u[2])).length; w.all = w.flags + w.problems + w.untouched + w.una + w.approve; return w;
+}
+function waitTiles() {
+  const w = waitCounts(), chip = (n, l) => n ? `<span class="chip">${n} ${l}</span>` : "";
+  const tile = (title, n, chips, old, hot) => `<button type="button" class="tile ${hot && n ? "hot" : ""}" data-flash="1"><span class="lbl">${title}</span><span class="v">${n}</span><span class="chips">${chips || (n ? "" : `<span class="sub">Nothing waiting</span>`)}</span>${n ? `<span class="${hot ? "old" : "sub"}">Oldest: ${old}</span>` : ""}</button>`;
+  return `<div class="tiles">
+    ${tile("Reports to approve", w.approve, w.approve ? `<span class="chip">can't be shared yet</span>` : "", "2 h 10 m", true)}
+    ${tile("Timing flags", w.flags, chip(w.late, "Arrived late") + chip(w.quick, "Too quick"), "1 day 3 h", true)}
+    ${tile("Open problems", w.problems, chip(w.stuck, "Photos stuck") + chip(w.failed, "Report failed") + chip(w.ood, "Out of date") + chip(w.conflict, "Conflict"), "5 h", false)}
+    ${tile("Completed, no Ops action", w.untouched, "", "1 day 4 h", true)}
+    ${tile("No expert yet", w.una, w.una ? `<span class="chip">today + tomorrow</span>` : "", "today 4:30 PM", false)}</div>`;
+}
+
+/* ---------- Now ---------- */
+function renderNow() {
+  const ex = shown(), all = ex.flatMap((e) => e.leads), una = UNASSIGNED.filter((u) => inCity(u[2]));
+  const prog = all.filter((l) => l[2] === "prog").length, inn = all.filter((l) => l[2] === "in").length;
+  const busy = ex.filter((e) => e.leads.some((l) => l[2] === "prog" || l[2] === "in")).length;
+  const notOut = ex.filter((e) => !e.leads.some((l) => ["done", "prog", "in"].includes(l[2]))).length;
+  const left = all.filter((l) => l[2] === "asg").length + una.length, done = all.filter((l) => l[2] === "done").length, w = waitCounts();
+  const lastE = [...ex].sort((a, b) => a.last[0] - b.last[0])[0];
+  const soon = ex.flatMap((e) => e.leads.filter((l) => l[2] === "asg" && mins(l[0]) - NOW <= 180).map((l) => [l, e])).sort((a, b) => mins(a[0][0]) - mins(b[0][0]));
+  const pos = (t) => 100 * (mins(t) - 480) / 600;
+  const lane = (blocks) => `<div class="lane">${blocks}<span class="now" style="left:${pos("10:42")}%" title="Now 10:42"></span></div>`;
+  const blk = (l, cls = l[2]) => `<span class="blk ${cls}" style="left:${pos(l[0])}%;width:10%" title="${l[0]} ${l[1]}">${l[1]}</span>`;
+  const tl = `<div class="tl">${ex.map((e) => `<div class="r"><span class="ell">${e.name}</span>${lane(e.leads.map((l) => blk(l)).join(""))}</div>`).join("")}
+    ${una.length ? `<div class="r"><span class="ell" style="color:var(--bad)">No expert</span>${lane(una.map((u) => blk(u, "una")).join(""))}</div>` : ""}
+    <div class="axis"><span></span><div>${["8am", "10am", "12pm", "2pm", "4pm", "6pm"].map((h, i) => `<span style="left:${i * 20}%">${h}</span>`).join("")}</div></div></div>
+    <div class="legend"><span><i style="background:var(--ok-tint);border:1px solid var(--ok)"></i>Completed</span><span><i style="background:var(--info-tint);border:1px solid var(--info)"></i>In progress</span><span><i style="background:var(--warn-tint);border:1px solid var(--warn)"></i>Checked in</span><span><i style="border:1px dashed var(--muted)"></i>Assigned</span><span><i style="background:var(--subtle);border:1px solid var(--line)"></i>Cancelled</span><span><i style="background:var(--bad-tint);border:1px solid var(--bad)"></i>No expert</span><span><i style="background:var(--brand)"></i>Now</span></div>`;
+  const feed = [["10:40", `Meera Iyer edited answers on <a class="bk" href="#">AA30021</a>`], ["10:36", `Vikrant Rao finished <a class="bk" href="#">AA30021</a>`], ["10:31", `Nitish Kumar checked in at <a class="bk" href="#">AA30029</a>`],
+    ["10:30", `Kabir Singh created <a class="bk" href="#">AA30039</a>`], ["10:20", `Priyanshu Jain finished <a class="bk" href="#">AA30024</a>`], ["10:20", `Arjun Menon started <a class="bk" href="#">AA30028</a>`], ["10:12", `Meera Iyer reviewed "Arrived late" on <a class="bk" href="#">AA30019</a>`]];
+  $("pNow").innerHTML = `
+    <div class="kpis">${kpi("Experts busy now", `${busy} of ${ex.length}`, `<span class="d flat">${prog} in progress · ${inn} checked in</span>`)}
+      ${kpi("Completed today", done, `<span class="d flat">of ${all.filter((l) => l[2] !== "cxl").length + una.length} leads today</span>`)}
+      ${kpi("Leads left today", left, `<span class="d flat">${una.length} have no expert</span>`, una.length ? "warn" : "")}
+      ${kpi("Not out yet", notOut, `<span class="d flat">no lead started today</span>`)}
+      ${kpi("Waiting for Ops", w.all, `<span class="d flat">oldest 1 day 4 h</span>`, w.all ? "warn" : "")}</div>
+    ${panel("Latest", lastE ? `<div class="pulse">
+      <div><span class="lbl">Last inspection finished</span><span class="big">${ago(lastE.last[0])}</span><span class="sub ell"><a class="bk" href="#">${lastE.last[1]}</a> · ${lastE.name} · ${CITY[lastE.city]}</span></div>
+      <div><span class="lbl">Last booking created</span><span class="big">12 min ago</span><span class="sub ell"><a class="bk" href="#">AA30039</a> · by Kabir Singh</span></div>
+      <div><span class="lbl">Last booking updated</span><span class="big">2 min ago</span><span class="sub ell"><a class="bk" href="#">AA30021</a> · Meera Iyer edited answers</span></div></div>` : `<span class="sub">No experts in this city.</span>`)}
+    <div class="grid3">
+      ${panel(`Waiting for Ops <small>click to open the list</small>`, waitTiles())}
+      ${panel(`Next 3 hours <small>assigned, not started</small>`, `<div class="list">${soon.map(([l, e]) => `<div class="i"><span>${l[0]}</span><span class="ell"><a class="bk" href="#">${l[1]}</a> · ${e.name}</span><span class="pill p-free">in ${dur(mins(l[0]) - NOW)}</span></div>`).join("") || `<span class="sub">Nothing due.</span>`}</div>`)}
+      ${panel(`Activity <small>latest first</small>`, `<div class="list">${feed.map(([t, x]) => `<div class="i" style="grid-template-columns:44px minmax(0,1fr)"><span class="sub">${t}</span><span class="ell">${x}</span></div>`).join("")}</div>`)}
+    </div>`;
+}
+
+/* ---------- Overview ---------- */
+function renderOverview() {
+  const t = totals(), created = OPS.reduce((s, o) => s + os(o).cr, 0), live = t.a - t.c, on = t.st ? Math.round(100 * (t.st - t.late) / t.st) : null;
+  const prev = { a: Math.round(t.a * 0.9), d: Math.round(t.d * 0.85), c: t.c + 1, on: 78, rate: 81 };
+  const rate = live ? Math.round(100 * t.d / live) : null, tr = trend();
+  const types = split(t.a, TYPES.map((x) => x[1])), typesDone = split(t.d, TYPES.map((x) => x[1])), reasons = split(t.c, REASONS.map((x) => x[1]));
+  const cs = Object.keys(CITY).filter(inCity).map((c) => [c, cityStats(c)]);
+  $("pOverview").innerHTML = `
+    <h2>${RANGES[range][0]} <small>compared with ${RANGES[range][1]}${cities.size ? " · " + [...cities].map((c) => CITY[c]).join(", ") : ""}</small></h2>
+    <div class="kpis">${kpi("Bookings", t.a, delta(t.a, prev.a, true))}${kpi("Created", created, delta(created, created - 2, true))}
+      ${kpi("Completed", t.d, delta(t.d, prev.d, true))}${kpi("Completion rate", rate == null ? "–" : rate + "%", delta(rate, prev.rate, true, " pts"))}
+      ${kpi("Cancelled", t.c, delta(t.c, prev.c, false))}${kpi("Reports approved", `${Math.min(t.d, range === "today" ? 5 : Math.round(t.d * 0.8))} of ${t.d}`)}${kpi("On time", on == null ? "–" : on + "%", delta(on, prev.on, true, " pts"))}
+      ${kpi("Avg inspection", t.avg == null ? "–" : t.avg + " min", `<span class="d flat">was ${t.avg == null ? "–" : t.avg + 3} min</span>`)}</div>
+    <div class="grid2">
+      ${panel(`Bookings and completed <small>${tr.unit}</small>`, columns(tr.labels, [["Bookings", tr.a, "var(--c3)"], ["Completed", tr.d, "var(--c1)"]]), "wide")}
+      ${panel(`By inspection type <small>completed / bookings</small>`, hbars(TYPES.map((x, i) => [x[0], [[typesDone[i], x[2]], [types[i] - typesDone[i], "var(--grid)"]], `${typesDone[i]} / ${types[i]}`]), Math.max(1, ...types)))}
+      ${panel(`By city <small>completed / bookings</small>`, hbars(cs.map(([c, s]) => [CITY[c], [[s.d, "var(--c1)"], [s.a - s.d, "var(--c3)"]], `${s.d} / ${s.a}`]), Math.max(1, ...cs.map(([, s]) => s.a))))}
+      ${panel(`Why bookings were cancelled <small>${t.c} cancelled</small>`, t.c ? hbars(REASONS.map((r, i) => [r[0], [[reasons[i], "var(--c4)"]], reasons[i]])) : `<span class="sub">No cancellations.</span>`)}
+      ${panel(`Quality <small>same rules as the booking Timing card</small>`, hbars([["On time", [[t.st - t.late, "var(--ok)"], [t.late, "var(--warn)"]], `${t.st - t.late} of ${t.st}`], ["Not too quick", [[t.d - t.q, "var(--ok)"], [t.q, "var(--warn)"]], `${t.d - t.q} of ${t.d}`]]) +
+        `<span class="sub">${t.late} arrived late · ${t.q} finished too quickly · ${waitCounts().flags} flags not yet reviewed by Ops</span>`)}
+    </div>`;
+}
+
+/* ---------- Experts ---------- */
+function renderExperts() {
+  const ex = shown(), rows = ex.map((e) => [e, es(e)]), t = sum(rows.map((r) => r[1]));
+  const active = rows.filter(([, s]) => s.st > 0).length;
+  const nowOf = (e) => { const l = e.leads.find((x) => x[2] === "prog" || x[2] === "in"); return l ? [l[2], `${l[2] === "prog" ? "In progress" : "Checked in"} · ${l[1]}`] : e.leads.some((x) => x[2] === "done") ? ["free", "Free"] : ["off", "Not out yet"]; };
+  const nextOf = (e) => { const l = e.leads.find((x) => x[2] === "asg"); return l ? `${l[0]} · ${l[1]}` : "None today"; };
+  const top = [...rows].sort((a, b) => b[1].d - a[1].d);
+  const watch = [...rows.filter(([, s]) => s.late).map(([e, s]) => [e, `${s.late} arrived late`]), ...rows.filter(([, s]) => s.q).map(([e, s]) => [e, `${s.q} too quick`]),
+    ...ex.filter((e) => e.last[0] > 240).map((e) => [e, `nothing finished for ${agoS(e.last[0])}`]), ...rows.filter(([, s]) => s.c).map(([e, s]) => [e, `${s.c} cancelled`])];
+  const cols = [["name", "Expert", "l"], ["now", "Right now", "l"], ["last", "Last finished", "l"], ["next", "Next lead", "l"], ["a", "Bookings"], ["d", "Done"], ["c", "Cancelled"], ["avg", "Avg min"], ["on", "On time"], ["late", "Late"], ["q", "Too quick"]];
+  const get = (r, key) => { const s = r[1]; return key === "last" ? -r[0].last[0] : key === "on" ? (s.st ? (s.st - s.late) / s.st : null) : key in s ? s[key] : null; };
+  const trs = sorted("experts", rows, get).map(([e, s]) => { const n = nowOf(e); return `<tr class="row" tabindex="0" data-p="e:${e.id}">
+    <td class="l"><span class="who"><span class="av">${initials(e.name)}</span>${e.name}</span></td><td class="l"><span class="pill p-${n[0]}">${n[1]}</span></td>
+    <td class="l ${e.last[0] > 240 ? "stale" : ""}">${agoS(e.last[0])} · <a class="bk" href="#">${e.last[1]}</a></td><td class="l ${nextOf(e) === "None today" ? "muted" : ""}">${nextOf(e)}</td>
+    <td>${z(s.a)}</td><td>${z(s.d)}</td><td>${z(s.c)}</td><td>${s.avg ?? "–"}</td><td>${pct(s.st - s.late, s.st)}</td><td class="${s.late ? "flagv" : ""}">${z(s.late)}</td><td class="${s.q ? "flagv" : ""}">${z(s.q)}</td></tr>`; }).join("");
+  $("pExperts").innerHTML = `
+    <div class="kpis">${kpi("Experts working", `${active} of ${ex.length}`, `<span class="d flat">started at least one lead</span>`)}
+      ${kpi("Leads per expert", ex.length ? (t.a / ex.length).toFixed(1) : "–", `<span class="d flat">${t.a} leads in all</span>`)}
+      ${kpi("Completed", t.d, `<span class="d flat">${pct(t.d, t.a - t.c)} of live leads</span>`)}
+      ${kpi("Avg inspection", t.avg == null ? "–" : t.avg + " min")}
+      ${kpi("On time", pct(t.st - t.late, t.st), `<span class="d flat">${t.late} arrived late</span>`, t.late ? "warn" : "")}
+      ${kpi("Too quick", t.q, `<span class="d flat">${pct(t.q, t.d)} of completed</span>`, t.q ? "warn" : "")}</div>
+    <div class="grid3">
+      ${panel(`Workload <small>completed / leads</small>`, hbars(rows.map(([e, s]) => [e.name, [[s.d, "var(--c1)"], [s.a - s.d, "var(--c3)"]], `${s.d} / ${s.a}`])))}
+      ${panel(`Most completed`, `<div class="list">${top.slice(0, 5).map(([e, s], i) => `<div class="i" style="grid-template-columns:22px minmax(0,1fr) auto"><span class="sub">${i + 1}</span><span class="ell">${e.name} · ${CITY[e.city]}</span><b>${s.d}</b></div>`).join("")}</div>`)}
+      ${panel(`Watch <small>worth a word with the expert</small>`, `<div class="list watch">${watch.map(([e, x]) => `<div class="i"><span class="ell">${e.name}</span><span class="pill p-in">${x}</span></div>`).join("") || `<span class="sub">All good.</span>`}</div>`)}
+    </div>
+    <div class="bar"><h2>All experts <small>by inspection date · click a row for details</small></h2><button class="btn csv" type="button">Download CSV</button></div>
+    <div class="card scroll"><table><thead><tr>${th("experts", cols)}</tr></thead><tbody>${trs}
+      <tr class="tot"><td class="l" colspan="4">All experts shown</td><td>${t.a}</td><td>${t.d}</td><td>${t.c}</td><td>${t.avg ?? "–"}</td><td>${pct(t.st - t.late, t.st)}</td><td>${t.late}</td><td>${t.q}</td></tr></tbody></table></div>
+    <p class="foot">Counts only leads with an expert${unassigned() ? ` (${unassigned()} more have no expert yet)` : ""}. Last finished in orange = over 4 hours ago. Not out yet = no lead started today.</p>`;
+}
+
+/* ---------- Ops ---------- */
+function renderOps() {
+  const keys = ["cr", "as", "rs", "cx", "ed", "fl", "rm", "dl", "pc", "ap"], rows = OPS.map((o) => [o, os(o)]);
+  const tot = Object.fromEntries(keys.map((x) => [x, rows.reduce((a, [, s]) => a + s[x], 0)]));
+  const handled = tot.cr + tot.as + tot.rs + tot.cx, reviews = tot.ed + tot.fl + tot.rm + tot.dl + tot.pc + tot.ap, w = waitCounts();
+  const done = totals().d, approvedR = Math.min(done, range === "today" ? 5 : Math.round(done * 0.8)), dlR = Math.min(approvedR, range === "today" ? 4 : Math.round(done * 0.7));
+  const cols = [["name", "Ops", "l"], ["last", "Last action", "l"], ["cr", "Created"], ["as", "Assigned"], ["rs", "Moved"], ["cx", "Cancelled"], ["ed", "Edited"], ["fl", "Flags"], ["rm", "Reports"], ["dl", "Downloads"], ["pc", "Problems"], ["ap", "Approvals"], ["look", "First look"]];
+  const get = (r, key) => key === "last" ? -r[0].last[0] : key === "look" ? -r[0].look : r[1][key] ?? null;
+  const trs = sorted("ops", rows, get).map(([o, s]) => `<tr class="row" tabindex="0" data-p="o:${o.id}">
+    <td class="l"><span class="who"><span class="av">${initials(o.name)}</span>${o.name}${o.admin ? ` <span class="pill p-free">Admin</span>` : ""}</span></td>
+    <td class="l ${o.last[0] > 120 ? "stale" : ""}"><span class="cut" title="${o.last[1]}">${agoS(o.last[0])} · ${o.last[1]}</span></td>${keys.map((x) => `<td>${z(s[x])}</td>`).join("")}<td>${dur(o.look)}</td></tr>`).join("");
+  const act = split(handled + reviews, [3, 6, 5, 4, 3, 2, 3, 4, 4, 3]);
+  $("pOps").innerHTML = `
+    <div class="kpis">${kpi("Reports approved", `${approvedR} of ${done}`, `<span class="d flat">${tot.ap} approvals in all</span>`)}
+      ${kpi("Reports downloaded", `${dlR} of ${done}`, `<span class="d flat">completed inspections</span>`, dlR < done ? "warn" : "")}
+      ${kpi("Time to first look", "1 h 20 m", `<span class="d bad">▲ 15 min vs before</span>`)}
+      ${kpi("Flag review time", "5 h 10 m", `<span class="d good">▼ 40 min vs before</span>`)}
+      ${kpi("Waiting now", w.all, `<span class="d flat">oldest 1 day 4 h</span>`, w.all ? "warn" : "")}
+      ${kpi("Time to approve", "2 h 05 m", `<span class="d flat">completed → first approval</span>`)}</div>
+    ${panel(`Waiting for Ops <small>shared queue, right now · click a tile to open the list</small>`, waitTiles())}
+    <div class="grid3">
+      ${panel(`Completed reports <small>approved, then downloaded or shared</small>`, hbars([["Completed", [[done, "var(--c3)"]], done], ["Approved", [[approvedR, "var(--ok)"]], approvedR], ["Downloaded", [[dlR, "var(--c1)"]], dlR], ["Shared", [[Math.max(0, dlR - 1), "var(--c2)"]], Math.max(0, dlR - 1)]], Math.max(1, done)) + `<span class="sub">${done - approvedR} completed reports are waiting for approval and can't be sent yet.</span>`)}
+      ${panel(`Who did the work <small>bookings handled · reviews</small>`, `<div class="legend"><span><i style="background:var(--c3)"></i>Bookings handled</span><span><i style="background:var(--c1)"></i>Reviews</span></div>` +
+        hbars(rows.map(([o, s]) => { const h = s.cr + s.as + s.rs + s.cx, r = s.ed + s.fl + s.rm + s.dl + s.pc + s.ap; return [o.name, [[h, "var(--c3)"], [r, "var(--c1)"]], `${h} · ${r}`]; })))}
+      ${panel(`Approvals by person <small>each approval counts</small>`, hbars(rows.map(([o, s]) => [o.name, [[s.ap, "var(--ok)"]], s.ap])))}
+    </div>
+    <div class="bar"><h2>Ops and Admin <small>by when they did it · click a row for details</small></h2><button class="btn csv" type="button">Download CSV</button></div>
+    <div class="card scroll"><table><thead><tr><th class="grp" colspan="2"></th><th class="grp" colspan="4">Bookings handled</th><th class="grp" colspan="7">Reviews</th></tr><tr>${th("ops", cols)}</tr></thead><tbody>${trs}
+      <tr class="tot"><td class="l" colspan="2">Everyone</td>${keys.map((x) => `<td>${tot[x]}</td>`).join("")}<td>1 h 20 m</td></tr></tbody></table></div>
+    <p class="foot">Time to first look = from the expert submitting to the first Ops action on it (edit, report made, download). Flag review time = from the flag appearing to "reviewed". Moved = rescheduled. Edited = answers, ratings or Key Checks changed after submit. Problems = Needs-you items cleared. Approvals = report approvals given (default: Admin only; chosen Ops later, through user permissions). Last action in orange = over 2 hours ago. The City menu does not narrow this table (Ops are not tied to a city).</p>`;
+}
+
+/* ---------- Cities ---------- */
+function renderCities() {
+  const list = Object.keys(CITY).filter(inCity).map((c) => {
+    const ex = EXPERTS.filter((e) => e.city === c), s = cityStats(c), l = [...ex].sort((a, b) => a.last[0] - b.last[0])[0];
+    return { c, s, l, n: ex.length, busy: ex.filter((e) => e.leads.some((x) => x[2] === "prog" || x[2] === "in")).length, una: range === "today" ? UNASSIGNED.filter((u) => u[2] === c).length : 0 };
+  });
+  const t = sum(list.map((r) => r.s)), best = [...list].sort((a, b) => b.s.a - a.s.a)[0];
+  const cols = [["name", "City", "l"], ["last", "Last finished", "l"], ["busy", "Experts busy", "l"], ["a", "Bookings"], ["d", "Done"], ["c", "Cancelled"], ["una", "No expert"], ["load", "Per expert"], ["on", "On time"], ["late", "Late"], ["q", "Too quick"]];
+  const get = (r, key) => key === "last" ? -r.l.last[0] : key === "on" ? (r.s.st ? (r.s.st - r.s.late) / r.s.st : null) : key === "busy" ? r.busy : key === "una" ? r.una : key === "load" ? r.s.a / r.n : r.s[key] ?? null;
+  const trs = sorted("cities", list, get).map((r) => `<tr class="row" tabindex="0" data-p="c:${r.c}">
+    <td class="l">${CITY[r.c]}</td><td class="l">${agoS(r.l.last[0])} · <a class="bk" href="#">${r.l.last[1]}</a></td><td class="l">${r.busy} of ${r.n}</td>
+    <td>${z(r.s.a)}</td><td>${z(r.s.d)}</td><td>${z(r.s.c)}</td><td class="${r.una ? "flagv" : ""}">${z(r.una)}</td><td>${(r.s.a / r.n).toFixed(1)}</td><td>${pct(r.s.st - r.s.late, r.s.st)}</td><td class="${r.s.late ? "flagv" : ""}">${z(r.s.late)}</td><td class="${r.s.q ? "flagv" : ""}">${z(r.s.q)}</td></tr>`).join("");
+  const nEx = list.reduce((a, r) => a + r.n, 0), una = list.reduce((a, r) => a + r.una, 0);
+  $("pCities").innerHTML = `
+    <div class="kpis">${kpi("Cities with bookings", list.filter((r) => r.s.a).length)}
+      ${kpi("Busiest city", best ? CITY[best.c] : "–", `<span class="d flat">${best ? best.s.a : 0} bookings</span>`)}
+      ${kpi("Bookings", t.a, `<span class="d flat">${t.d} completed</span>`)}
+      ${kpi("Cancel rate", pct(t.c, t.a), `<span class="d flat">${t.c} cancelled</span>`)}
+      ${kpi("Leads per expert", nEx ? (t.a / nEx).toFixed(1) : "–", `<span class="d flat">${nEx} experts</span>`)}
+      ${kpi("No expert yet", una, `<span class="d flat">today</span>`, una ? "warn" : "")}</div>
+    <div class="grid3">
+      ${panel(`Bookings by city <small>completed / bookings</small>`, hbars(list.map((r) => [CITY[r.c], [[r.s.d, "var(--c1)"], [r.s.a - r.s.d, "var(--c3)"]], `${r.s.d} / ${r.s.a}`])))}
+      ${panel(`Load per expert <small>bookings ÷ experts in the city</small>`, hbars(list.map((r) => [CITY[r.c], [[r.s.a / r.n, "var(--c2)"]], `${(r.s.a / r.n).toFixed(1)}`])))}
+      ${panel(`Trouble spots`, `<div class="list watch">${list.flatMap((r) => [r.s.late && `${r.s.late} arrived late`, r.s.q && `${r.s.q} too quick`, r.s.c && `${r.s.c} cancelled`, r.una && `${r.una} with no expert`].filter(Boolean).map((x) => `<div class="i"><span>${CITY[r.c]}</span><span class="pill p-in">${x}</span></div>`)).join("") || `<span class="sub">All good.</span>`}</div>`)}
+    </div>
+    <div class="bar"><h2>All cities <small>by inspection date · click a row for details</small></h2><button class="btn csv" type="button">Download CSV</button></div>
+    <div class="card scroll"><table><thead><tr>${th("cities", cols)}</tr></thead><tbody>${trs}
+      <tr class="tot"><td class="l" colspan="3">All cities shown</td><td>${t.a}</td><td>${t.d}</td><td>${t.c}</td><td>${una}</td><td>${nEx ? (t.a / nEx).toFixed(1) : "–"}</td><td>${pct(t.st - t.late, t.st)}</td><td>${t.late}</td><td>${t.q}</td></tr></tbody></table></div>`;
+}
+
+/* ---------- booking report tab mock ---------- */
+let approvedByMe = false;
+function renderReport() {
+  const others = [], mine = approvedByMe ? [["You (Anita Rao)", "10:43"]] : [];
+  const list = [...others, ...mine], ok = list.length > 0, why = ok ? "" : "Needs approval first";
+  const appr = (who, at, rev, old) => `<div class="i"><span>${at}</span><span class="ell"><b>${who}</b> approved revision ${rev}${old ? ` <span class="sub">· before Regenerate</span>` : ""}</span><span class="pill ${old ? "p-off" : "p-ok"}">${old ? "old revision" : "counts"}</span></div>`;
+  $("pReport").innerHTML = `
+    <div class="head"><a class="bk" href="#" data-back="1">← Back to Business</a></div>
+    <h1 style="margin:0">AA30024 <span class="sub" style="font-size:14px;font-weight:400">· Priyanshu Jain · Hyderabad · Completed 10:20 · report revision 2 made 10:24</span></h1>
+    <div class="rtabs"><span>Summary</span><span>Inspection</span><span>Review</span><span class="on">Report</span><span>Activity</span></div>
+    <div class="mock2">
+      <div class="pane">
+        <div class="rbar">
+          <span class="pill p-ok">Ready</span>
+          <span class="pill ${ok ? "p-ok" : "p-in"}">${ok ? `Approved · ${list.length}` : "Not approved"}</span>
+          <span class="grow"></span>
+          <button class="btn ${approvedByMe ? "" : "go"}" id="approve" type="button">${approvedByMe ? "Withdraw approval" : "✓ Approve"}</button>
+          <button class="btn" type="button">↻ Regenerate</button>
+          <button class="btn" type="button" ${ok ? "" : "disabled"} title="${why}">Copy check link</button>
+          <button class="btn pri" type="button" ${ok ? "" : "disabled"} title="${why}">⤓ Download PDF</button>
+        </div>
+        ${ok ? "" : `<div class="card panel" style="background:var(--warn-tint);border-color:var(--warn)">Not approved yet: Download, Share, the customer's check link and integrations wait until someone approves this revision. Click Approve to try it.</div>`}
+        <div class="pdf">PDF preview</div>
+        <div class="pane">
+          ${panel(`Approvals <small>everyone who approved; each counts in metrics</small>`, `<div class="list">${list.map(([w, a]) => appr(w, a, 2)).join("")}${appr("Anita Rao", "10:22", 1, true)}${ok ? "" : `<span class="sub">Nobody has approved revision 2 yet.</span>`}</div>`)}
+          ${panel("Downloads and shares", ok ? `<span class="sub">Nobody has downloaded or shared it yet.</span>` : `<span class="sub">Blocked until approved.</span>`)}
+        </div>
+        <p class="foot">Approve is per revision: after Regenerate the new revision needs approval again; old approvals stay in history and still count. Anyone may withdraw only their own approval; if none are left, sharing is blocked again. Reports made before approval went live count as approved. Who may approve: the "Approve reports" permission (Admin by default).</p>
+      </div>
+      <div class="phone" aria-label="Android app">
+        <span class="lbl">Android app · booking AA30024</span>
+        <div class="rbar"><span class="pill p-ok">Ready</span><span class="pill ${ok ? "p-ok" : "p-in"}">${ok ? `Approved · ${list.length}` : "Not approved"}</span></div>
+        <div class="pdf" style="height:150px">PDF preview</div>
+        <div class="acts">
+          <button class="btn" type="button" ${ok ? "" : "disabled"}><span class="ic">▢</span>Open</button>
+          <button class="btn" type="button" ${ok ? "" : "disabled"}><span class="ic">↗</span>Share</button>
+          <button class="btn" type="button"><span class="ic">↻</span>Regenerate</button>
+          <button class="btn" type="button" id="approve2" onclick="document.getElementById('approve').click()"><span class="ic" style="${approvedByMe ? "" : "background:var(--ok);color:#fff;border-color:var(--ok)"}">✓</span>${approvedByMe ? "Withdraw" : "Approve"}</button>
+        </div>
+        <span class="sub">${ok ? list.map((x) => x[0]).join(", ") + " approved" : "Open and Share wait for an approval."}</span>
+      </div>
+    </div>`;
+}
+
+/* ---------- side panel ---------- */
+const STATE = { done: ["p-ok", "Completed"], prog: ["p-prog", "In progress"], in: ["p-in", "Checked in"], asg: ["p-free", "Assigned"], cxl: ["p-off", "Cancelled"] };
+function openPanel(key) {
+  const [kind, id] = key.split(":"); let html = "";
+  const close = `<button class="btn" id="close" type="button">Close</button>`;
+  if (kind === "e") {
+    const e = EXPERTS.find((x) => x.id === id), s = es(e);
+    const week = split(Math.round(e.day.d * 6), W7.slice(0, 6)).concat(e.leads.filter((l) => l[2] === "done").length);
+    html = `<div class="h"><span class="av">${initials(e.name)}</span><h3>${e.name}</h3>${close}</div><div class="sub">Expert · ${CITY[e.city]} · last finished ${ago(e.last[0])}</div>
+      <div class="kv"><div><b>${s.a}</b><span>Bookings</span></div><div><b>${s.d}</b><span>Completed</span></div><div><b>${s.c}</b><span>Cancelled</span></div>
+      <div><b>${s.avg ?? "–"}</b><span>Avg minutes</span></div><div><b>${s.late}</b><span>Arrived late</span></div><div><b>${s.q}</b><span>Too quick</span></div></div>
+      <div><span class="lbl">Completed, last 7 days</span>${columns(DAYS7, [["Completed", week, "var(--c1)"]])}</div>
+      <div><span class="lbl">Today's leads</span><div class="list">${e.leads.map((l) => `<div class="i"><span>${l[0]}</span><span><a class="bk" href="#">${l[1]}</a>${l[3] ? ` · <span class="flagv">${l[3] === "late" ? "Arrived late" : "Too quick"}</span>` : ""}</span><span class="pill ${STATE[l[2]][0]}">${STATE[l[2]][1]}</span></div>`).join("")}</div></div>
+      <button class="btn" type="button">Open Bookings list for ${e.name.split(" ")[0]}</button>`;
+  } else if (kind === "o") {
+    const o = OPS.find((x) => x.id === id), s = os(o);
+    html = `<div class="h"><span class="av">${initials(o.name)}</span><h3>${o.name}</h3>${close}</div><div class="sub">Ops · last action ${ago(o.last[0])} · first look on average ${dur(o.look)}</div>
+      <div class="kv"><div><b>${s.cr}</b><span>Created</span></div><div><b>${s.as}</b><span>Assigned</span></div><div><b>${s.rs + s.cx}</b><span>Moved / cancelled</span></div>
+      <div><b>${s.ed}</b><span>Edited after submit</span></div><div><b>${s.fl}</b><span>Flags reviewed</span></div><div><b>${s.rm + s.dl}</b><span>Reports made / downloaded</span></div><div><b>${s.ap}</b><span>Approvals</span></div></div>
+      <div><span class="lbl">What they did, latest first</span><div class="list">
+        <div class="i"><span>10:40</span><span class="ell">${o.last[1]}</span><a class="bk" href="#">Open</a></div><div class="i"><span>10:12</span><span class="ell">Reviewed "Arrived late" · AA30019</span><a class="bk" href="#">Open</a></div>
+        <div class="i"><span>09:55</span><span class="ell">Downloaded report · AA30018</span><a class="bk" href="#">Open</a></div><div class="i"><span>09:30</span><span class="ell">Created booking AA30035</span><a class="bk" href="#">Open</a></div></div></div>`;
+  } else {
+    const ex = EXPERTS.filter((e) => e.city === id), s = cityStats(id);
+    html = `<div class="h"><h3>${CITY[id]}</h3>${close}</div>
+      <div class="kv"><div><b>${s.a}</b><span>Bookings</span></div><div><b>${s.d}</b><span>Completed</span></div><div><b>${s.c}</b><span>Cancelled</span></div>
+      <div><b>${pct(s.st - s.late, s.st)}</b><span>On time</span></div><div><b>${s.late}</b><span>Arrived late</span></div><div><b>${s.q}</b><span>Too quick</span></div></div>
+      <div><span class="lbl">Experts in ${CITY[id]}</span><div class="list">${ex.map((e) => `<div class="i" style="grid-template-columns:28px minmax(0,1fr) auto"><span class="av">${initials(e.name)}</span><span class="ell">${e.name} · last finished ${agoS(e.last[0])} ago</span><span>${es(e).d} done</span></div>`).join("")}</div></div>
+      <button class="btn" type="button" data-only="${id}">Show only ${CITY[id]} on every tab</button>`;
+  }
+  $("panel").innerHTML = html; $("panel").hidden = false; $("scrim").hidden = false; $("close").focus();
+}
+const closePanel = () => { $("panel").hidden = true; $("scrim").hidden = true; };
+
+/* ---------- wiring ---------- */
+const TABS = ["now", "overview", "experts", "ops", "cities", "report"];
+function showTab() {
+  const tab = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "now";
+  document.querySelectorAll("[data-tab]").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === tab));
+  document.querySelectorAll("[data-pane]").forEach((p) => (p.hidden = p.dataset.pane !== tab));
+  $("dateMenu").hidden = tab === "now" || tab === "report";
+  document.querySelector(".tabs").hidden = tab === "report"; document.querySelector(".head").hidden = tab === "report";
+}
+function render() {
+  $("dateBtn").textContent = "Date: " + RANGES[range][0];
+  $("datePop").innerHTML = Object.entries(RANGES).map(([key, v]) => `<button type="button" data-r="${key}" class="${key === range ? "on" : ""}">${v[0]}</button>`).join("");
+  $("cityBtn").textContent = "City: " + (cities.size ? [...cities].map((c) => CITY[c]).join(", ") : "All");
+  $("cityPop").innerHTML = Object.entries(CITY).map(([key, v]) => `<label><input type="checkbox" id="c-${key}" data-c="${key}" ${cities.has(key) ? "checked" : ""}> ${v}</label>`).join("") + `<button type="button" data-c="">Clear</button>`;
+  renderNow(); renderOverview(); renderExperts(); renderOps(); renderCities(); renderReport();
+}
+addEventListener("hashchange", showTab);
+document.addEventListener("click", (ev) => {
+  const t = ev.target;
+  const tb = t.closest("[data-tab]"); if (tb) { location.hash = tb.dataset.tab; return; }
+  if (t.id === "dateBtn") { $("datePop").hidden = !$("datePop").hidden; $("cityPop").hidden = true; return; }
+  if (t.id === "cityBtn") { $("cityPop").hidden = !$("cityPop").hidden; $("datePop").hidden = true; return; }
+  if (t.dataset.r) { range = t.dataset.r; $("datePop").hidden = true; render(); return; }
+  if (t.tagName === "INPUT" && t.dataset.c) { t.checked ? cities.add(t.dataset.c) : cities.delete(t.dataset.c); render(); $("cityPop").hidden = false; return; }
+  if (t.dataset.c === "") { cities.clear(); render(); return; }
+  if (!t.closest(".menu")) { $("datePop").hidden = true; $("cityPop").hidden = true; }
+  if (t.dataset.only) { cities = new Set([t.dataset.only]); closePanel(); render(); return; }
+  if (t.dataset.sort) { const [tbl, key] = t.dataset.sort.split(":"); sortBy[tbl] = sortBy[tbl] === key ? null : key; render(); return; }
+  if (t.id === "refresh") { $("updated").textContent = "Updated " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); return; }
+  if (t.id === "close" || t.id === "scrim") { closePanel(); return; }
+  if (t.closest(".csv")) { const b = t.closest(".csv"); b.textContent = "Downloaded ✓"; setTimeout(() => (b.textContent = "Download CSV"), 1200); return; }
+  if (t.id === "theme") { const r = document.documentElement, dark = r.dataset.theme ? r.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches; r.dataset.theme = dark ? "light" : "dark"; return; }
+  const tile = t.closest("[data-flash]"); if (tile) { tile.querySelector(".lbl").textContent = "→ opens the filtered list"; setTimeout(render, 1000); return; }
+  if (t.id === "approve") { approvedByMe = !approvedByMe; renderReport(); return; }
+  if (t.closest("a") && !t.closest("a").getAttribute("href").startsWith("#report") && !t.closest("a").dataset.back) { ev.preventDefault(); return; }
+  if (t.closest("a")?.dataset.back) { ev.preventDefault(); location.hash = "ops"; return; }
+  if (!t.closest("aside")) { const row = t.closest("tr.row"); if (row) openPanel(row.dataset.p); }
+});
+document.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape") closePanel();
+  if (ev.key === "Enter" && ev.target.matches("tr.row")) openPanel(ev.target.dataset.p);
+});
+render(); showTab();
+</script>

@@ -1,0 +1,266 @@
+<title>Vayu List Search</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Roboto:wght@400;500;700&display=swap">
+<style>
+/* Layout: Admin screens (form builder field, master list) on the left drive the expert's phone on the right, live. Colours are the app's own theme. */
+:root {
+  --bg: #F6F7F9; --panel: #FFFFFF; --soft: #F2F4F7; --ink: #1C2330; --ink2: #344054; --muted: #5D6679;
+  --line: #E3E6EC; --line2: #D0D5DD; --brand: #A62830; --ok: #15703F; --okTint: #E6F4EC;
+  --info: #1D5FD1; --infoTint: #E7EFFC; --primary: #1C2330; --onPrimary: #FFFFFF; --scrim: rgba(16,22,34,.42);
+  --phone: #0E1320; --screen: #FFFFFF;
+  --web: "Inter", system-ui, sans-serif; --app: "Roboto", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #070B14; --panel: #0F1626; --soft: #162034; --ink: #E6EAF2; --ink2: #C3CAD6; --muted: #9AA4B5;
+  --line: #26324A; --line2: #364562; --brand: #C83A45; --ok: #4CC283; --okTint: #123524;
+  --info: #7AAAFF; --infoTint: #16264A; --primary: #E6EAF2; --onPrimary: #0B1220; --scrim: rgba(0,0,0,.55);
+  --phone: #000; --screen: #0A0F1A; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #070B14; --panel: #0F1626; --soft: #162034; --ink: #E6EAF2; --ink2: #C3CAD6; --muted: #9AA4B5;
+  --line: #26324A; --line2: #364562; --brand: #C83A45; --ok: #4CC283; --okTint: #123524;
+  --info: #7AAAFF; --infoTint: #16264A; --primary: #E6EAF2; --onPrimary: #0B1220; --scrim: rgba(0,0,0,.55);
+  --phone: #000; --screen: #0A0F1A; color-scheme: dark }
+
+* { box-sizing: border-box }
+body { background: var(--bg); color: var(--ink); font: 14px/1.5 var(--web); }
+.wrap { max-width: 1120px; margin: 0 auto; padding-block: 28px 60px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 24px }
+h1 { font-size: 24px; margin: 0; text-wrap: balance }
+h2 { font-size: 15px; margin: 0 }
+.lede { color: var(--muted); margin: 4px 0 0; max-width: 72ch }
+.eyebrow { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted) }
+.top { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 28px; align-items: start }
+@media (max-width: 900px) { .top { grid-template-columns: minmax(0, 1fr) } .phone-col { justify-self: center } }
+:focus-visible { outline: 2px solid var(--info); outline-offset: 2px }
+button { font-family: inherit }
+
+/* web side */
+.col { display: grid; gap: 16px; min-width: 0 }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; display: grid; gap: 12px; min-width: 0 }
+.ph { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; flex-wrap: wrap }
+.where { color: var(--muted); font-size: 12px }
+.fld { display: grid; gap: 4px } .fl { font-size: 12px; font-weight: 600; color: var(--ink2) }
+input.t { font: 13px var(--web); color: var(--ink); background: var(--panel); border: 1px solid var(--line2); border-radius: 8px; padding: 7px 10px; width: 100%; min-width: 0 }
+.optlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 236px; overflow: auto; padding-right: 2px }
+.optlist li { display: flex; gap: 6px; align-items: center }
+.optlist .n { width: 20px; color: var(--muted); font-size: 12px; text-align: right; flex: none; font-variant-numeric: tabular-nums }
+.icon { border: 0; background: none; color: var(--muted); width: 28px; height: 28px; border-radius: 6px; cursor: pointer; font-size: 16px; flex: none }
+.icon:hover { background: var(--soft); color: var(--ink) }
+.addbtn { justify-self: start; border: 1px dashed var(--line2); background: none; color: var(--ink2); border-radius: 8px; padding: 6px 12px; font-size: 13px; cursor: pointer }
+.addbtn:hover { border-color: var(--ink2) }
+.check-row { display: flex; align-items: center; gap: 8px; font-size: 13px; padding-top: 4px; border-top: 1px solid var(--line) ; padding-top: 12px }
+.check-row.inline { border: 0; padding: 0 }
+.check-row input { width: 16px; height: 16px; margin: 0; accent-color: var(--info) }
+.tip { position: relative; width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--line2); color: var(--muted); font: 600 10px/14px var(--web); text-align: center; cursor: help; flex: none }
+.tipbox { display: none; position: absolute; right: -8px; top: 22px; width: 230px; background: var(--ink); color: var(--panel); font: 12px/1.4 var(--web); text-align: left; padding: 7px 9px; border-radius: 6px; z-index: 2 }
+.tip:hover .tipbox, .tip:focus .tipbox { display: block }
+.tbl { border: 1px solid var(--line); border-radius: 8px; overflow: hidden }
+.tblscroll { max-height: 200px; overflow: auto }
+table { width: 100%; border-collapse: collapse; font-size: 13px }
+th { text-align: left; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; padding: 7px 10px; background: var(--soft); position: sticky; top: 0 }
+td { padding: 6px 10px; border-top: 1px solid var(--line) }
+.pill { font-size: 11px; font-weight: 600; color: var(--ok); background: var(--okTint); border-radius: 999px; padding: 1px 8px }
+.foot { display: flex; gap: 8px; padding: 8px 10px; border-top: 1px solid var(--line); background: var(--soft) }
+.btn-p { background: var(--primary); color: var(--onPrimary); border: 0; border-radius: 8px; padding: 6px 12px; font-size: 13px; font-weight: 500; cursor: pointer; flex: none }
+.btn-p:disabled { opacity: .4; cursor: default }
+.new { background: var(--infoTint) }
+
+/* phone */
+.phone-col { display: grid; gap: 10px; justify-items: center }
+.tabs { display: flex; gap: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 4px; flex-wrap: wrap; justify-content: center }
+.tabs button { font: 500 12px var(--web); border: 0; background: none; color: var(--muted); padding: 6px 10px; border-radius: 7px; cursor: pointer }
+.tabs button[aria-pressed=true] { background: var(--soft); color: var(--ink) }
+.phone { width: 340px; max-width: 100%; height: 700px; background: var(--phone); border-radius: 40px; padding: 10px; }
+.screen { position: relative; height: 100%; background: var(--screen); border-radius: 31px; overflow: hidden; font-family: var(--app); color: var(--ink); display: flex; flex-direction: column }
+.status { height: 30px; display: flex; justify-content: space-between; align-items: center; padding: 0 22px; font-size: 12px; font-weight: 500; flex: none }
+.appbar { padding: 4px 18px 10px; display: grid; gap: 2px; border-bottom: 1px solid var(--line); flex: none }
+.appbar small { color: var(--muted); font-size: 12px } .appbar b { font-size: 17px }
+.body { flex: 1; overflow: auto; padding: 16px 18px; display: grid; gap: 18px; align-content: start }
+.f { display: grid; gap: 8px } .f > .lab { font-weight: 500; font-size: 14px } .f > .lab i { color: var(--brand); font-style: normal }
+.pick { display: flex; align-items: center; gap: 8px; min-height: 52px; border-radius: 12px; background: var(--soft); padding: 8px 14px; border: 0; width: 100%; font: 15px var(--app); color: var(--ink); text-align: left; cursor: pointer }
+.pick .v { flex: 1; min-width: 0 } .pick .ph2 { color: var(--muted) }
+.chev { color: var(--muted); flex: none }
+.chips { display: flex; flex-wrap: wrap; gap: 8px }
+.chip { font: 14px var(--app); border: 1px solid var(--line2); background: var(--screen); color: var(--ink); border-radius: 999px; padding: 7px 14px; cursor: pointer }
+.chip[aria-pressed=true] { background: var(--primary); color: var(--onPrimary); border-color: var(--primary) }
+.chip.add { border-style: dashed; color: var(--muted) }
+.mini { display: flex; flex-wrap: wrap; gap: 6px }
+.mini span { background: var(--screen); border: 1px solid var(--line2); border-radius: 999px; padding: 2px 10px; font-size: 13px }
+.search { display: flex; align-items: center; gap: 8px; height: 46px; border-radius: 12px; background: var(--soft); padding: 0 12px; }
+.search input { flex: 1; min-width: 0; border: 0; background: none; font: 15px var(--app); color: var(--ink); outline: none }
+.search .clr { border: 0; background: none; color: var(--muted); font-size: 18px; cursor: pointer; padding: 0 2px }
+.box { width: 22px; height: 22px; border-radius: 6px; background: var(--soft); display: grid; place-items: center; flex: none; color: var(--onPrimary); font-size: 14px }
+.on .box { background: var(--primary) }
+mark { background: none; color: inherit; font-weight: 700 }
+.useas { display: flex; align-items: center; gap: 12px; min-height: 52px; cursor: pointer; border: 0; border-top: 1px solid var(--line); color: var(--info); font-size: 15px; background: none; width: 100%; text-align: left; font-family: var(--app); padding: 0 }
+.useas .ic { width: 22px; height: 22px; border-radius: 6px; border: 1.5px solid var(--info); display: grid; place-items: center; font-size: 15px; flex: none }
+.useas q { color: var(--ink); font-weight: 500; quotes: "“" "”" }
+.empty { color: var(--muted); font-size: 14px; padding: 10px 0 }
+
+/* sheet */
+.scrim { position: absolute; inset: 0; background: var(--scrim); display: flex; align-items: flex-end }
+.sheet { background: var(--screen); width: 100%; border-radius: 22px 22px 0 0; max-height: 92%; display: flex; flex-direction: column }
+.grab { width: 36px; height: 4px; border-radius: 2px; background: var(--line2); margin: 10px auto 4px; flex: none }
+.sh { padding: 6px 20px 10px; display: grid; gap: 10px; flex: none }
+.sh .ttl { display: flex; justify-content: space-between; align-items: center } .sh b { font-size: 17px }
+.done { border: 0; background: var(--primary); color: var(--onPrimary); font: 500 14px var(--app); border-radius: 10px; padding: 7px 16px; cursor: pointer }
+.list { overflow: auto; padding: 0 20px 6px; flex: 1; min-height: 0 }
+.row { display: flex; align-items: center; gap: 12px; min-height: 50px; cursor: pointer; font-size: 15px; border: 0; background: none; width: 100%; text-align: left; color: var(--ink); font-family: var(--app); padding: 0 }
+.row .lbl { flex: 1; min-width: 0 } .row.sel { font-weight: 600 }
+.sticky { padding: 0 20px 14px; flex: none }
+.kbd { height: 140px; background: var(--soft); border-top: 1px solid var(--line); flex: none; display: grid; place-items: center; color: var(--muted); font-size: 12px }
+.caption { font-size: 12px; color: var(--muted); text-align: center; max-width: 340px; margin: 0 }
+@media (prefers-reduced-motion: no-preference) { .sheet { animation: up .18s ease-out } @keyframes up { from { transform: translateY(30px); opacity: .6 } } }
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Prototype · not built</div>
+    <h1>Search lists, or type your own answer</h1>
+    <p class="lede">Add or remove options on the left and the phone follows. Tick or untick <b>Allow typed answers</b>. On the phone, try typing <b>ta</b>, <b>Toyota</b> or <b>Lexus</b>.</p>
+  </header>
+
+  <div class="top">
+    <div class="col">
+      <section class="panel" aria-labelledby="h-field">
+        <div class="ph"><h2 id="h-field">Field</h2><span class="where">Form builder · Used Car · right-hand panel</span></div>
+        <div class="fld"><span class="fl">Label</span><input class="t" id="fLabel" readonly></div>
+        <div class="fld"><span class="fl" id="fKind">Options</span>
+          <ol class="optlist" id="fOpts"></ol></div>
+        <button type="button" class="addbtn" id="addOpt">+ Add option</button>
+        <div class="check-row"><input type="checkbox" id="tField" checked><label for="tField">Allow typed answers</label>
+          <span class="tip" tabindex="0" aria-label="About Allow typed answers">i<span class="tipbox">Experts can type an answer that is not in the list.</span></span></div>
+      </section>
+
+      <section class="panel" aria-labelledby="h-ml">
+        <div class="ph"><h2 id="h-ml">Car make/model</h2><span class="where">Master lists page</span></div>
+        <div class="tbl">
+          <div class="tblscroll"><table><thead><tr><th>Label</th><th>Status</th></tr></thead><tbody id="mlRows"></tbody></table></div>
+          <div class="foot"><input class="t" id="mlNew" placeholder="New item label"><button class="btn-p" id="mlAdd" disabled>Add item</button></div>
+        </div>
+        <div class="check-row inline"><input type="checkbox" id="tMl"><label for="tMl">Allow typed answers</label>
+          <span class="tip" tabindex="0" aria-label="About Allow typed answers">i<span class="tipbox">Experts can type an answer that is not in this list. Every field that uses this list follows it.</span></span></div>
+      </section>
+    </div>
+
+    <div class="phone-col">
+      <div class="tabs" role="group" aria-label="Phone example">
+        <button type="button" data-v="single" aria-pressed="true">Long list</button>
+        <button type="button" data-v="multi" aria-pressed="false">Long multi</button>
+        <button type="button" data-v="short" aria-pressed="false">Short list</button>
+      </div>
+      <div class="phone"><div class="screen" id="screen"></div></div>
+      <p class="caption" id="cap"></p>
+    </div>
+  </div>
+</div>
+
+<script>
+const FIELDS = {
+  single: { label: "Car Company", kind: "Options · single choice", multi: false, allow: true, value: [],
+    opts: ["Audi","BMW","Chevrolet","Citroën","Datsun","Fiat","Ford","Force","Honda","Hyundai","Jaguar","Jeep","Kia","Mahindra","Maruti Suzuki","Mercedes","MG","Mitsubishi","Nissan","Renault","Skoda","Tata","Toyota","Volkswagen","Others"] },
+  multi: { label: "Driver - Front Door", kind: "Options · multi choice", multi: true, allow: true, value: ["Repainted", "Door handle loose"],
+    opts: ["Ok","Repainted","Minor Scratches","Minor Dents","Not Opening Comfortably","Panel Gaps","Major Scratches","Major Dents","Rusted","Replaced"] },
+  short: { label: "Fuel Type", kind: "Options · multi choice", multi: true, allow: true, value: ["Petrol"],
+    opts: ["Petrol","Diesel","Electric","Hybrid","CNG"] },
+};
+const ML = ["Maruti Suzuki Swift","Maruti Suzuki Baleno","Hyundai Creta","Hyundai i20","Tata Nexon","Tata Punch","Mahindra XUV700","Kia Seltos","Honda City","Toyota Innova Crysta"];
+const S = { view: "single", sheet: false, q: "", fresh: -1 };
+const $ = id => document.getElementById(id);
+const F = () => FIELDS[S.view];
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const norm = s => s.trim().replace(/\s+/g, " ");
+const low = s => norm(s).toLowerCase();
+
+function match(list, q) {
+  q = low(q); if (!q) return list.slice();
+  const hit = list.filter(o => o.toLowerCase().includes(q));
+  return hit.filter(o => o.toLowerCase().startsWith(q)).concat(hit.filter(o => !o.toLowerCase().startsWith(q)));
+}
+function hl(label, q) {
+  q = norm(q); const i = q ? label.toLowerCase().indexOf(q.toLowerCase()) : -1;
+  return i < 0 ? esc(label) : esc(label.slice(0, i)) + "<mark>" + esc(label.slice(i, i + q.length)) + "</mark>" + esc(label.slice(i + q.length));
+}
+
+/* ---------- web side ---------- */
+function renderField() {
+  const f = F();
+  $("fLabel").value = f.label; $("fKind").textContent = f.kind; $("tField").checked = f.allow;
+  $("fOpts").innerHTML = f.opts.map((o, i) => `<li><span class="n">${i + 1}</span><input class="t ${i === S.fresh ? "new" : ""}" data-oi="${i}" value="${esc(o)}" aria-label="Option ${i + 1}"><button type="button" class="icon" data-rm="${i}" aria-label="Remove ${esc(o)}">×</button></li>`).join("");
+  document.querySelectorAll("[data-oi]").forEach(inp => inp.oninput = () => { f.opts[+inp.dataset.oi] = inp.value; renderPhone(); });
+  document.querySelectorAll("[data-rm]").forEach(b => b.onclick = () => { const o = f.opts.splice(+b.dataset.rm, 1)[0]; S.fresh = -1; renderField(); renderPhone(); });
+}
+$("addOpt").onclick = () => { const f = F(); f.opts.push(""); S.fresh = f.opts.length - 1; renderField();
+  const l = $("fOpts"); l.scrollTop = l.scrollHeight; const inp = document.querySelector(`[data-oi="${S.fresh}"]`); inp && inp.focus(); };
+$("tField").onchange = e => { F().allow = e.target.checked; renderPhone(); };
+function renderMl() {
+  $("mlRows").innerHTML = ML.map(m => `<tr><td>${esc(m)}</td><td><span class="pill">In use</span></td></tr>`).join("");
+}
+$("mlNew").oninput = e => { $("mlAdd").disabled = !norm(e.target.value); };
+$("mlAdd").onclick = () => { ML.push(norm($("mlNew").value)); $("mlNew").value = ""; $("mlAdd").disabled = true; renderMl();
+  const sc = document.querySelector(".tblscroll"); sc.scrollTop = sc.scrollHeight; };
+
+/* ---------- phone ---------- */
+const head = t => `<div class="status"><span>10:42</span><span>▾ ▮</span></div><div class="appbar"><small>AA30012 · Used Car · Page 1 of 6</small><b>${t}</b></div>`;
+function renderPhone() {
+  const f = F(), opts = f.opts.map(norm).filter(Boolean), sc = $("screen"); let h = "", cap = "";
+  const long = opts.length > 8;
+  // field on the page
+  if (long) {
+    const shown = f.value.length ? (f.multi ? `<span class="v mini">${f.value.map(v => `<span>${esc(v)}</span>`).join("")}</span>` : `<span class="v">${esc(f.value[0])}</span>`)
+                                 : `<span class="v ph2">${f.multi ? "Choose one or more…" : "Choose…"}</span>`;
+    h = head(S.view === "single" ? "Car details" : "Body · Doors") + `<div class="body"><div class="f"><span class="lab">${esc(f.label)} <i>*</i></span>
+      <button type="button" class="pick" id="open">${shown}<span class="chev">⌄</span></button></div></div>`;
+  } else {
+    const extra = f.value.filter(v => !opts.includes(v));
+    h = head("Car details") + `<div class="body"><div class="f"><span class="lab">${esc(f.label)} <i>*</i></span><div class="chips">
+      ${opts.map(o => `<button type="button" class="chip" aria-pressed="${f.value.includes(o)}" data-chip="${esc(o)}">${esc(o)}</button>`).join("")}
+      ${extra.map(v => `<button type="button" class="chip" aria-pressed="true" data-chip="${esc(v)}">${esc(v)}</button>`).join("")}
+      ${f.allow ? '<button type="button" class="chip add" id="open">+ Type your own</button>' : ""}</div></div></div>`;
+  }
+  // the one sheet every list uses
+  if (S.sheet) {
+    const typed = f.value.filter(v => !opts.includes(v));             // answers the expert typed earlier
+    const all = typed.concat(opts), m = match(all, S.q);
+    const q = norm(S.q), exact = q && all.some(o => o.toLowerCase() === q.toLowerCase());
+    const use = f.allow && q && !exact;
+    const row = o => { const on = f.value.includes(o);
+      return f.multi ? `<button type="button" class="row ${on ? "on" : ""}" role="checkbox" aria-checked="${on}" data-pick="${esc(o)}"><span class="box">${on ? "✓" : ""}</span><span class="lbl">${hl(o, S.q)}</span></button>`
+                     : `<button type="button" class="row ${on ? "sel" : ""}" data-pick="${esc(o)}"><span class="lbl">${hl(o, S.q)}</span>${on ? "✓" : ""}</button>`; };
+    h += `<div class="scrim" id="scrim"><div class="sheet" role="dialog" aria-label="${esc(f.label)}"><div class="grab"></div>
+      <div class="sh"><div class="ttl"><b>${esc(f.label)}</b>${f.multi ? '<button type="button" class="done" id="done">Done</button>' : ""}</div>
+        <div class="search"><span style="color:var(--muted)">⌕</span><input id="q" placeholder="${f.allow ? "Search or type your own" : "Search"}" value="${esc(S.q)}" autocomplete="off">${S.q ? '<button type="button" class="clr" id="clr" aria-label="Clear">×</button>' : ""}</div></div>
+      <div class="list">${m.map(row).join("") || `<div class="empty">No match for “${esc(q)}”.${f.allow ? "" : " Try another spelling."}</div>`}</div>
+      ${use ? `<div class="sticky"><button type="button" class="useas" id="use"><span class="ic">+</span><span>Use as is: <q>${esc(q)}</q></span></button></div>` : ""}
+      <div class="kbd">keyboard</div></div></div>`;
+    cap = f.multi ? "Same sheet as the long list. Tick as many as needed; “+ Use as is” adds the typed text as one more ticked answer. Tap Done to close."
+                  : "Matches first. “+ Use as is” sits at the bottom whenever typing is allowed, even when there are matches.";
+    if (!f.allow) cap = "Typing is not allowed for this field: search only, no “Use as is”.";
+  } else cap = long ? "Tap the field to open the list." : (f.allow ? "Short lists keep their buttons. “+ Type your own” opens the same sheet." : "Typing is not allowed: buttons only, as today.");
+  sc.innerHTML = h; $("cap").textContent = cap; wire();
+}
+function focusQ() { const i = $("q"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
+function choose(v) {
+  const f = F(), opts = f.opts.map(norm).filter(Boolean);
+  const hit = opts.find(o => o.toLowerCase() === v.toLowerCase()) || v;    // "toyota" picks Toyota
+  if (f.multi) { f.value = f.value.includes(hit) ? f.value.filter(x => x !== hit) : f.value.concat(hit); }
+  else { f.value = [hit]; S.sheet = false; }
+}
+function wire() {
+  const on = (id, ev, fn) => { const e = $(id); if (e) e.addEventListener(ev, fn); };
+  on("open", "click", () => { S.sheet = true; S.q = ""; renderPhone(); focusQ(); });
+  on("scrim", "click", e => { if (e.target.id === "scrim") { S.sheet = false; renderPhone(); } });
+  on("done", "click", () => { S.sheet = false; renderPhone(); });
+  on("q", "input", e => { S.q = e.target.value; renderPhone(); focusQ(); });
+  on("clr", "click", () => { S.q = ""; renderPhone(); focusQ(); });
+  on("use", "click", () => { choose(norm(S.q)); S.q = ""; renderPhone(); focusQ(); });
+  document.querySelectorAll("[data-pick]").forEach(b => b.onclick = () => { choose(b.dataset.pick); renderPhone(); });
+  document.querySelectorAll("[data-chip]").forEach(b => b.onclick = () => { const f = F(), v = b.dataset.chip; f.value = f.value.includes(v) ? f.value.filter(x => x !== v) : f.value.concat(v); renderPhone(); });
+}
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
+  document.querySelectorAll(".tabs button").forEach(x => x.setAttribute("aria-pressed", x === b));
+  S.view = b.dataset.v; S.sheet = b.dataset.v !== "short"; S.q = b.dataset.v === "single" ? "ta" : ""; S.fresh = -1;
+  renderField(); renderPhone(); });
+S.sheet = true; S.q = "ta";      // open on a working example
+renderField(); renderMl(); renderPhone();
+</script>

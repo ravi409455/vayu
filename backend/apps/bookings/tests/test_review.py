@@ -1,0 +1,209 @@
+"""Ops' Review of a completed booking: a system form Admin builds, answered by people with Fill
+review, worked out with Calculations over every part, never seen by experts."""
+import uuid
+
+import pytest
+
+from apps.bookings.models import Booking, BookingActivity, BookingReview
+from apps.forms.models import Field, Form, FormVersion
+
+from .conftest import create
+from .test_scoring import publish_form
+from .test_submissions import assign, start
+
+pytestmark = pytest.mark.django_db
+CHASSIS = {"chassis_no": "MA3YPKCSKTJ273129"}
+ANSWERS = {"tshirt": True, "on_time": True, "google_review": False, "conveyance": 120}
+
+
+def _review_draft() -> int:
+    return Form.objects.get(type="review").versions.get(status="draft").id
+
+
+def _field(admin, version_id, key, type, **config):
+    sec = admin.get(f"/api/v1/form-versions/{version_id}").json()["pages"][0]["sections"][0]["id"]
+    r = admin.post(f"/api/v1/sections/{sec}/fields", {"key": key, "label": key, "type": type,
+                                                      "config": config}, format="json")
+    assert r.status_code == 201, r.json()
+
+
+@pytest.fixture
+def renv(env):
+    """A published Review form (its starter questions) and a completed booking."""
+    publish_form(env.admin, Form.objects.get(type="review").id)
+    env.b = completed(env)
+    return env
+
+
+def completed(env, **inspection):
+    b = create(env.ops, booking_id="RV" + uuid.uuid4().hex[:6]).json()
+    assign(env, b)
+    assert start(env.expert, b).status_code == 200
+    body = {"client_submission_uuid": str(uuid.uuid4()),
+            "answers": {"inspection": {**CHASSIS, **inspection}}}
+    assert env.expert.post(f"/api/v1/bookings/{b['id']}/submit", body,
+                           format="json").status_code == 200
+    Booking.objects.filter(pk=b["id"]).update(stage="completed")
+    return b
+
+
+def url(b):
+    return f"/api/v1/bookings/{b['id']}/review"
+
+
+def save(client, b, answers, row_version=None, **extra):
+    rv = client.get(url(b)).json()["row_version"] if row_version is None else row_version
+    return client.patch(url(b), {"answers": answers, "row_version": rv, **extra}, format="json")
+
+
+def test_the_review_form_is_a_system_form_with_the_pay_questions():
+    form = Form.objects.get(type="review")
+    keys = list(Field.objects.filter(version__form=form).values_list("key", flat=True))
+    assert keys == ["tshirt", "on_time", "google_review", "conveyance", "total_fee", "approved"]
+    fee = Field.objects.get(version__form=form, key="total_fee")
+    assert fee.type == "calc" and fee.config["ast"]                      # read, as when saved
+
+
+def test_ops_fill_it_and_the_fee_is_worked_out(renv):
+    r = save(renv.ops, renv.b, ANSWERS)
+    assert r.status_code == 200, r.json()
+    body = r.json()
+    assert body["open"] is True and body["answers"]["total_fee"] == 220      # 50 + 50 + 0 + 120
+    assert body["who"]["tshirt"]["by"] == renv.ops_user.name
+    row = BookingActivity.objects.get(kind="review_edited")
+    assert row.changes["review.total_fee"] == [None, 220]
+
+
+def test_only_what_is_sent_changes_and_approved_records_who(renv):
+    save(renv.ops, renv.b, ANSWERS)
+    r = save(renv.admin, renv.b, {"approved": True})
+    assert r.json()["answers"]["total_fee"] == 220
+    assert r.json()["who"]["approved"]["by"] == renv.admin_user.name
+    assert r.json()["who"]["conveyance"]["by"] == renv.ops_user.name
+
+
+def test_it_opens_only_when_the_booking_is_completed(renv):
+    Booking.objects.filter(pk=renv.b["id"]).update(stage="submitted")
+    assert renv.ops.get(url(renv.b)).json()["open"] is False
+    r = save(renv.ops, renv.b, ANSWERS)
+    assert r.status_code == 409 and r.json()["code"] == "REVIEW_NOT_OPEN"
+
+
+def test_a_stale_save_is_refused(renv):
+    save(renv.ops, renv.b, ANSWERS)
+    r = save(renv.ops, renv.b, {"conveyance": 10}, row_version=0)
+    assert r.status_code == 409 and r.json()["code"] == "STALE_REVIEW"
+
+
+def test_answers_are_checked_like_any_form(renv):
+    r = save(renv.ops, renv.b, {"conveyance": "lots", "nope": 1})
+    assert r.status_code == 400
+    r = save(renv.ops, renv.b, "not an object")
+    assert r.status_code == 400 and r.json()["code"] == "INVALID_ANSWERS"
+
+
+def test_experts_never_reach_it(renv):
+    assert renv.expert.get(url(renv.b)).status_code == 403
+    assert save(renv.expert, renv.b, ANSWERS, row_version=0).status_code == 403
+    save(renv.ops, renv.b, ANSWERS)
+    rows = renv.expert.get(f"/api/v1/bookings/{renv.b['id']}/activity").json()
+    assert not [r for r in rows if r["kind"] == "review_edited"]
+    ops_rows = renv.ops.get(f"/api/v1/bookings/{renv.b['id']}/activity").json()
+    assert "review.total_fee" in [r for r in ops_rows if r["kind"] == "review_edited"][0]["keys"]
+
+
+def test_fill_review_can_never_be_given_to_experts(renv):
+    from apps.accounts.models import RolePermission
+
+    r = renv.admin.put("/api/v1/roles/expert/permissions",
+                       {"permissions": {"review.fill": "all"}}, format="json")
+    assert r.status_code == 400 and r.json()["code"] == "NOT_FOR_EXPERTS"
+    RolePermission.objects.create(role="expert", permission="review.fill", scope="all")
+    assert renv.expert.get(url(renv.b)).status_code == 403               # a stored row is ignored
+
+
+def test_without_a_published_review_form_it_says_so(env):
+    b = completed(env)
+    r = env.ops.get(url(b))
+    assert r.status_code == 409 and r.json()["code"] == "NO_REVIEW_FORM"
+
+
+def test_a_formula_reads_the_inspection_and_names_the_expert_by_username(env):
+    from .conftest import custom_form
+
+    pdi = custom_form(env.admin, "pdi", "PDI")
+    _field(env.admin, pdi["draft_version"]["id"], "km", "number")
+    publish_form(env.admin, pdi["id"])
+    v = _review_draft()
+    expert = env.expert_user.username
+    _field(env.admin, v, "base", "calc",
+           formula=f'IF({{booking.assigned_expert}} = "{expert}", 450, 400) + {{inspection.km}}')
+    publish_form(env.admin, Form.objects.get(type="review").id)
+    b = completed(env, km=10)
+    r = save(env.ops, b, {})
+    assert r.status_code == 200, r.json()
+    assert r.json()["answers"]["base"] == 460
+
+
+def test_ops_type_over_a_calculation_that_allows_it(env):
+    v = _review_draft()
+    _field(env.admin, v, "bonus", "calc", formula="{review.conveyance} * 2", overwrite=True)
+    publish_form(env.admin, Form.objects.get(type="review").id)
+    b = completed(env)
+    r = save(env.ops, b, ANSWERS, calc={"bonus": 999})
+    assert r.json()["answers"]["bonus"] == 999 and r.json()["overrides"]["calc"] == {"bonus": 999}
+    r = save(env.ops, b, {}, calc={"bonus": None})
+    assert r.json()["answers"]["bonus"] == 240 and r.json()["overrides"]["calc"] == {}
+    for calc in ({"total_fee": 5}, {"bonus": "x"}, []):                  # not allowed / bad
+        assert save(env.ops, b, {}, calc=calc).status_code == 400
+    assert save(env.ops, b, {}, calc={}).status_code == 200             # nothing changes
+    r = save(env.ops, b, {}, calc={"bonus": 240})        # typed what it works out to anyway
+    assert r.json()["overrides"]["calc"] == {"bonus": 240}
+    # kept, but no answer moved: nothing to log
+    assert BookingActivity.objects.filter(kind="review_edited").count() == 2
+
+
+def test_a_save_says_which_version_it_was_made_on(renv):
+    r = renv.ops.patch(url(renv.b), {"answers": ANSWERS}, format="json")
+    assert r.status_code == 400 and "row_version" in r.json()["fields"]
+
+
+def test_a_question_hidden_from_ops_is_neither_shown_nor_written(renv):
+    from apps.forms import access
+
+    save(renv.ops, renv.b, ANSWERS)
+    version = BookingReview.objects.get().version
+    Field.objects.filter(version=version, key="conveyance").update(
+        access={"ops": {"completed": "hidden"}})
+    access._published_levels.cache_clear()
+    body = renv.ops.get(url(renv.b)).json()
+    assert "conveyance" not in body["answers"] and "conveyance" not in body["who"]
+    r = save(renv.ops, renv.b, {"conveyance": 1})
+    assert r.status_code == 403 and r.json()["code"] == "FIELD_ACCESS"
+    Field.objects.filter(version=version, key="total_fee").update(
+        config={**Field.objects.get(version=version, key="total_fee").config, "overwrite": True},
+        access={"ops": {"completed": "view"}})
+    access._published_levels.cache_clear()
+    assert save(renv.ops, renv.b, {}, calc={"total_fee": 1}).status_code == 403
+
+
+def test_the_review_keeps_the_version_it_started_on(renv):
+    save(renv.ops, renv.b, ANSWERS)
+    first = BookingReview.objects.get().version_id
+    Form.objects.get(type="review").versions.update(status="draft")      # no live version now
+    assert renv.ops.get(url(renv.b)).json()["version"] == first
+
+
+def test_show_answer_needs_a_question_this_form_can_show(env):
+    v = _review_draft()
+    r = env.admin.post(f"/api/v1/sections/{env.admin.get(f'/api/v1/form-versions/{v}').json()['pages'][0]['sections'][0]['id']}/fields",
+                       {"key": "photo", "label": "Photo", "type": "show_answer",
+                        "config": {"source": "nope"}}, format="json")
+    assert r.status_code == 400 and r.json()["code"] == "INVALID_CONFIG"
+    _field(env.admin, v, "selfie_shown", "show_answer", source="start.selfie")
+    _field(env.admin, v, "ghost", "show_answer", source="start.nope")
+    issues = {(i["path"], i["code"]) for i in
+              env.admin.post(f"/api/v1/form-versions/{v}/validate").json()["issues"]}
+    assert ("fields.ghost.config.source", "UNKNOWN_FIELD") in issues
+    assert not any(p.startswith("fields.selfie_shown") for p, _ in issues)
+    assert FormVersion.objects.get(pk=v).form.type == "review"

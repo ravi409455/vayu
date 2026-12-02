@@ -17,7 +17,7 @@ COLUMNS = {"alert", "stage", "conflict", "revision", "how", "missing", "began_at
 TIMING_KINDS = ("late_reviewed", "quick_reviewed", "start_corrected")
 REPORT_KINDS = ("report_downloaded", "report_shared")   # who passed the report on: not Experts
 # Ops' review of an inspection: experts never see or set ratings (REQUIREMENTS §5.4, F-237)
-REVIEW_KINDS = ("ratings_changed", "key_checks_changed", "alert_cleared")
+REVIEW_KINDS = ("ratings_changed", "key_checks_changed", "alert_cleared", "review_edited")
 
 
 MAX_TEXT = 200   # a long note keeps its first 200 characters in the timeline
@@ -109,7 +109,7 @@ def for_bookings(bookings, user, since=None, values: bool = True) -> dict:
     def shown(b, row, key: str) -> bool:
         if admin or key in COLUMNS:
             return True
-        if key.startswith("check."):          # a Key Check: Ops' review, never for experts
+        if key.startswith(("check.", "review.")):  # Key Checks and the Review: never experts
             return role != "expert"
         if row.inspection_id is None:
             return level(booking_version, b.stage, key) != "hidden"

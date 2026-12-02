@@ -1,0 +1,136 @@
+"""Ops' Review of a completed booking (docs/plan-review-and-calculation.md): one per booking,
+answered by people with "Fill review", never seen by experts. It reads the booking and the
+inspection Ops keep (after a conflict, the one they chose) and keeps its own answers apart."""
+from typing import Any
+
+from django.db import transaction
+
+from apps.core.concurrency import check_row_version
+from apps.core.errors import fail
+from apps.forms.access import levels_for
+from apps.forms.fieldtypes import AnswerError, clean_answer
+from apps.forms.models import Field, FormType, FormVersion
+from apps.forms.rules import validate_answers
+
+from . import activity
+from .changes import stamp
+from .models import Booking, BookingActivity, BookingReview, Inspection
+from .services import today
+from .submissions import system_version
+
+OPENS_AT = "completed"            # the stage at which a booking can be reviewed
+
+
+def kept_inspection(b: Booking) -> Inspection | None:
+    """The inspection the booking carries on with: the submitted one (a conflict leaves one)."""
+    return b.inspections.filter(status="submitted").order_by("-submitted_at").first()
+
+
+def _version(b: Booking) -> FormVersion:
+    review = BookingReview.objects.filter(booking=b).select_related("version").first()
+    version = review.version if review else system_version(FormType.REVIEW)
+    if version is None:
+        raise fail("NO_REVIEW_FORM", "Publish the Review form first.", 409)
+    return version
+
+
+def _context(b: Booking) -> dict:
+    """Every part a Review question can read: the booking, check-in, inspection and wrap-up."""
+    insp = kept_inspection(b)
+    return {"booking": b.answers, **((insp.answers or {}) if insp else {})}
+
+
+def _who(b: Booking) -> dict[str, dict]:
+    """{key: {by, at}}: who last set each Review answer, from the booking's activity."""
+    out: dict[str, dict] = {}
+    for row in BookingActivity.objects.filter(booking=b, kind="review_edited") \
+            .select_related("actor").order_by("-at", "-id"):
+        for k in row.keys:
+            key = k.removeprefix("review.")
+            if key not in out:
+                out[key] = {"by": row.actor.name or row.actor.username if row.actor else "system",
+                            "at": row.at.isoformat()}
+    return out
+
+
+def read(user, b: Booking) -> dict[str, Any]:
+    """What the Review tab shows. Answers and typed-over values of questions hidden from the
+    role are left out."""
+    version = _version(b)
+    review = BookingReview.objects.filter(booking=b).first()
+    shown = levels_for(version, user.role, b.stage)
+
+    def visible(values: dict) -> dict:
+        return {k: v for k, v in values.items() if shown.get(k, "hidden") != "hidden"}
+
+    return {"open": b.stage == OPENS_AT, "version": version.id,
+            "answers": visible(review.answers if review else {}),
+            "overrides": {"calc": visible((review.overrides if review else {}).get("calc", {}))},
+            "row_version": review.row_version if review else 0,
+            "who": visible(_who(b))}
+
+
+def _overwrites(version: FormVersion, sent: Any, levels: dict) -> dict[str, Any]:
+    """Ops' Calculation overwrites, {key: number or None}: only where the question allows it."""
+    if not isinstance(sent, dict):
+        raise fail("INVALID_OVERRIDES", "calc must be {key: number or null}.")
+    fields = {f.key: f for f in Field.objects.filter(version=version, type="calc")}
+    out: dict[str, Any] = {}
+    for key, v in sent.items():
+        f = fields.get(key)
+        if f is None or not f.config.get("overwrite"):
+            raise fail("INVALID_OVERRIDES", f"'{key}' is not a Calculation Ops may overwrite.")
+        if levels.get(key) != "edit":
+            raise fail("FIELD_ACCESS", "You cannot change these fields.", 403, keys=[key])
+        try:
+            out[key] = None if v is None else clean_answer(f, v)
+        except AnswerError as e:
+            raise fail("INVALID_OVERRIDES", str(e)) from e
+    return out
+
+
+@transaction.atomic
+def save(actor, b: Booking, answers: Any, calc: Any, row_version: Any) -> BookingReview:
+    """Save Review answers (only those sent change) and Calculation overwrites, checked like
+    any form (field access, types, rules) except that a required question may still be empty;
+    Calculations worked out again; each change logged."""
+    if not isinstance(answers, dict):
+        raise fail("INVALID_ANSWERS", "answers must be an object.")
+    b = Booking.objects.select_for_update().get(pk=b.pk)
+    if b.stage != OPENS_AT:
+        raise fail("REVIEW_NOT_OPEN", "The Review opens once the booking is Completed.", 409)
+    version = _version(b)
+    review = BookingReview.objects.select_for_update().filter(booking=b).first() \
+        or BookingReview(booking=b, version=version)
+    check_row_version(review, row_version, "STALE_REVIEW",
+                      "Someone changed this Review since you opened it.", who=True)
+    levels = levels_for(version, actor.role, b.stage)
+    # unknown keys are left to validation
+    locked = sorted(k for k, v in answers.items() if k in levels and (
+        levels[k] == "hidden" or (levels[k] != "edit" and v != review.answers.get(k))))
+    if locked:
+        raise fail("FIELD_ACCESS", "You cannot change these fields.", 403, keys=locked)
+    typed = {**(review.overrides.get("calc") or {}),
+             **_overwrites(version, {} if calc is None else calc, levels)}
+    typed = {k: v for k, v in typed.items() if v is not None}
+    messages: dict = {}
+    cleaned, errors = validate_answers(
+        version, {**_context(b), "review": {**review.answers, **answers}}, today(),
+        kept=review.answers, messages=messages, calc_overrides=typed)
+    # saved as Ops go: a required question still empty doesn't stop a save, it is "still to
+    # answer" on the tab; a wrong answer does
+    errors = {k: v for k, v in errors.items() if v != "required"}
+    if errors:
+        raise fail("INVALID_ANSWERS", "Some answers are invalid.", errors=errors,
+                   messages={k: messages.get(k, v) for k, v in errors.items()})
+    changes = {f"review.{k}": [review.answers.get(k), cleaned.get(k)]
+               for k in sorted(set(cleaned) | set(review.answers))
+               if review.answers.get(k) != cleaned.get(k)}
+    if not changes and typed == (review.overrides.get("calc") or {}):
+        return review
+    review.answers, review.overrides = cleaned, ({"calc": typed} if typed else {})
+    stamp(review, actor, sorted(changes) or ["overrides"])
+    review.save()
+    if changes:
+        activity.log(b, actor, "review_edited", changes)
+    return review

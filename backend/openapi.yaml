@@ -2686,6 +2686,126 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/bookings/{id}/review:
+    get:
+      operationId: bookings_review_retrieve
+      description: 'Ops'' Review of a completed booking (never experts: review.fill
+        is not theirs).'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this booking.
+        required: true
+      tags:
+      - bookings
+      security:
+      - deviceToken: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Review'
+          description: ''
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict with the current state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    patch:
+      operationId: bookings_review_partial_update
+      description: 'Ops'' Review of a completed booking (never experts: review.fill
+        is not theirs).'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this booking.
+        required: true
+      tags:
+      - bookings
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedReviewSave'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedReviewSave'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedReviewSave'
+      security:
+      - deviceToken: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Review'
+          description: ''
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict with the current state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/v1/bookings/{id}/start:
     post:
       operationId: bookings_start_create
@@ -11442,6 +11562,7 @@ components:
       - derived
       - rating
       - calc
+      - show_answer
       type: string
       description: |-
         * `single_choice` - Single Choice
@@ -11467,6 +11588,7 @@ components:
         * `derived` - Derived
         * `rating` - Rating
         * `calc` - Calc
+        * `show_answer` - Show Answer
     Form:
       type: object
       properties:
@@ -11514,12 +11636,14 @@ components:
       - booking
       - start
       - end
+      - review
       - custom
       type: string
       description: |-
         * `booking` - Booking
         * `start` - Start
         * `end` - End
+        * `review` - Review
         * `custom` - Custom
     Inspection:
       type: object
@@ -12258,6 +12382,17 @@ components:
           items:
             $ref: '#/components/schemas/Section'
           readOnly: true
+    PatchedReviewSave:
+      type: object
+      properties:
+        answers:
+          type: object
+          additionalProperties: {}
+        calc:
+          type: object
+          additionalProperties: {}
+        row_version:
+          type: integer
     PatchedSection:
       type: object
       properties:
@@ -12397,6 +12532,31 @@ components:
       - old_date
       - old_time
       - reason
+    Review:
+      type: object
+      properties:
+        open:
+          type: boolean
+        version:
+          type: integer
+        answers:
+          type: object
+          additionalProperties: {}
+        overrides:
+          type: object
+          additionalProperties: {}
+        row_version:
+          type: integer
+        who:
+          type: object
+          additionalProperties: {}
+      required:
+      - answers
+      - open
+      - overrides
+      - row_version
+      - version
+      - who
     RoleEnum:
       enum:
       - expert

@@ -267,7 +267,8 @@ def test_every_field_type_is_one_registry_entry(monkeypatch):
     from apps.forms.models import FieldType
 
     assert set(fieldtypes.TYPES) == set(FieldType.values)
-    assert fieldtypes.NOT_VALUES == {"photo", "video", "file", "signature", "image"}
+    assert fieldtypes.NOT_VALUES == {"photo", "video", "file", "signature", "image",
+                                     "show_answer"}
     assert fieldtypes.SYSTEM_FILLED == {"derived", "rating"}
     monkeypatch.setitem(fieldtypes.TYPES, "barcode", fieldtypes.FieldType(
         frozenset({"length"}), lambda f, v: v.upper()))

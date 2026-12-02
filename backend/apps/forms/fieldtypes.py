@@ -185,6 +185,13 @@ def _check_calc(type: str, config: dict) -> None:
             raise ConfigError(f"{k} must be true or false.")
 
 
+def _check_show_answer(type: str, config: dict) -> None:
+    from .formula import REF_RE
+
+    if not isinstance(config.get("source"), str) or not REF_RE.fullmatch(config["source"]):
+        raise ConfigError("source is required: the question to show, as form.key.")
+
+
 def _check_rating(type: str, config: dict) -> None:
     if not LIST_KEY_RE.fullmatch(str(config.get("category", ""))):
         raise ConfigError("category is required (a lowercase key).")
@@ -491,6 +498,8 @@ TYPES: dict[str, FieldType] = {
     # may type over it (kept in the inspection's overrides). What a client sends is never kept.
     "calc": FieldType(_keys("formula", "ast", "decimals", "money", "overwrite"), _clean_calc,
                       _check_calc, worked_out=True),
+    # shows another form's answer (source: "start.selfie"), photos and videos too; no answer
+    "show_answer": FieldType(_keys("source"), _no_answer, _check_show_answer, value=False),
 }
 ALLOWED_KEYS: dict[str, set[str]] = {t: set(s.config_keys) for t, s in TYPES.items()}
 NOT_VALUES = frozenset(t for t, s in TYPES.items() if not s.value)     # photo, video, ... image

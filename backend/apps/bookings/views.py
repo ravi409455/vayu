@@ -36,7 +36,7 @@ ACTION_PERMISSIONS = {
     "inspections": "submissions.view", "timing_review": "bookings.review_timing",
     "begin": "submissions.fill", "start_time": "bookings.review_timing",
     "answer_fields": "submissions.view", "clear_alert": "bookings.edit",
-    "count": "bookings.view",
+    "count": "bookings.view", "review": "review.fill",
 }
 
 
@@ -353,6 +353,24 @@ class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
 
         phone = isinstance(request.successful_authenticator, DeviceJWTAuthentication)
         return Response(activity.for_user(self.get_object(), request.user, values=not phone))
+
+    @extend_schema(request=obj("ReviewSave", answers=s_.DictField(), calc=s_.DictField(),
+                               row_version=s_.IntegerField()),
+                   responses=obj("Review", open=s_.BooleanField(), version=s_.IntegerField(),
+                                 answers=s_.DictField(), overrides=s_.DictField(),
+                                 row_version=s_.IntegerField(), who=s_.DictField()))
+    @action(detail=True, methods=["get", "patch"])
+    def review(self, request, pk=None):
+        """Ops' Review of a completed booking (never experts: review.fill is not theirs)."""
+        from . import review
+
+        b = self.get_object()
+        if request.method == "PATCH":
+            if "row_version" not in request.data:
+                raise ValidationError({"row_version": "This field is required."})
+            review.save(request.user, b, request.data.get("answers") or {},
+                        request.data.get("calc"), request.data["row_version"])
+        return Response(review.read(request.user, b))
 
     @action(detail=True, methods=["get"])
     def inspections(self, request, pk=None):
