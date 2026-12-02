@@ -5960,3 +5960,16 @@ textarea.formula {
   border-radius: 10px;
   background: var(--soft, var(--hover));
 }
+.shown-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.shown-file {
+  padding: 0;
+  border: 0;
+  background: none;
+  border-radius: 8px;
+  overflow: hidden;
+  cursor: zoom-in;
+}

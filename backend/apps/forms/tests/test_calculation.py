@@ -269,7 +269,9 @@ def test_a_review_formula_and_show_answer_can_name_every_part(make_form, add_fie
     add_field(s, "selfie_shown", type="show_answer", config={"source": "start.selfie"})
     add_field(s, "ghost", type="show_answer", config={"source": "start.nope"})
     add_field(s, "itself", type="show_answer", config={"source": "review.itself"})
+    add_field(s, "one_type_only", type="show_answer", config={"source": "inspection.ev_only"})
     issues = validate(admin, v)
+    assert not any(p.startswith("fields.one_type_only") for p, _ in issues)
     assert ("fields.ghost.config.source", "UNKNOWN_FIELD") in issues
     assert ("fields.itself.config.source", "UNKNOWN_FIELD") in issues
     assert not any(p.startswith(("fields.pay", "fields.selfie_shown")) for p, _ in issues)

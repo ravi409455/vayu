@@ -649,7 +649,10 @@ def validate_version(version) -> list[Issue]:
         if f.type == "show_answer":
             source = f.config.get("source", "")
             form, _, key = source.partition(".")
-            if known.get(form, {}).get(key) is None or source == f"{own}.{f.key}":
+            # each inspection type has its own form: a question one type lacks reads "not in
+            # this booking's forms" there, so only the single forms are checked here
+            if (form != "inspection" and known.get(form, {}).get(key) is None) \
+                    or source == f"{own}.{f.key}":
                 issues.append(Issue(f"fields.{f.key}.config.source", "UNKNOWN_FIELD",
                                     f"'{source}' is not a question this form can show.",
                                     ref=source))

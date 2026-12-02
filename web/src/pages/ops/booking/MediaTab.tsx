@@ -10,7 +10,7 @@ import { MoreMenu } from "../../../ui/Menu";
 import { Empty, useToast } from "../../../ui/kit";
 import { AnswerNear } from "./AnswerNear";
 import { OpsFileActions } from "./OpsFileActions";
-import { PreviewMedia } from "./PreviewMedia";
+import { PreviewMedia } from "../../../ui/PreviewMedia";
 import { defectFor, idsOf, mediaFields, type Trees } from "./parts";
 
 const TYPE_GROUPS = [

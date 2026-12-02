@@ -6,12 +6,15 @@ import { fetchAll } from "../api/hooks";
 import { ist } from "../lib/format";
 import { useInspectionTypes, useListItems } from "../api/labels";
 import type { FormField, Option, User } from "../api/types";
-import { Field } from "./kit";
+import { Field, Modal } from "./kit";
 import { keys } from "../api/keys";
 import type { RenderProps } from "./FormRenderer";
 import { MediaField } from "./MediaField";
 import { CalcOutcome } from "./Calc";
 import { AnswerValue } from "./AnswerSheet";
+import { Thumb } from "./MediaThumb";
+import { PreviewMedia } from "./PreviewMedia";
+import { MEDIA_TYPES } from "../lib/fieldTypes";
 import type { Outcome } from "../rules/formula";
 
 /** Another form's answer, read-only: the source question's own reader (photos, text, …). */
@@ -21,9 +24,37 @@ function ShownAnswer({ f, p }: { f: FormField; p: RenderProps }) {
   const source = p.sources?.[ref];
   const value = (p.ctx as Record<string, Record<string, unknown> | undefined> | undefined)?.[ns]?.[key];
   if (!source) return <p className="muted">This question isn't in this booking's forms.</p>;
+  if (MEDIA_TYPES.includes(source.type) && Array.isArray(value) && value.length > 0)
+    return <ShownFiles label={source.label || source.key} ids={value.map(String)} video={source.type === "video"} />;
   return (
     <div className="shown-answer">
       <AnswerValue f={source} v={value} />
+    </div>
+  );
+}
+
+/** Photos and videos of another form: large enough to judge by, and each opens full size (a video
+ *  plays) — a thumbnail alone is too small to check a T-shirt or a payment screenshot. */
+function ShownFiles({ label, ids, video }: { label: string; ids: string[]; video: boolean }) {
+  const [open, setOpen] = useState<string | null>(null);
+  return (
+    <div className="shown-answer shown-files">
+      {ids.map((id, i) => (
+        <button
+          key={id}
+          type="button"
+          className="shown-file"
+          aria-label={`Open ${label} ${i + 1} of ${ids.length}`}
+          onClick={() => setOpen(id)}
+        >
+          <Thumb id={id} video={video} size={160} />
+        </button>
+      ))}
+      {open && (
+        <Modal title={label} wide onClose={() => setOpen(null)}>
+          <PreviewMedia id={open} video={video} />
+        </Modal>
+      )}
     </div>
   );
 }

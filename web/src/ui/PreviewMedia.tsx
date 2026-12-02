@@ -1,5 +1,5 @@
 import { FileText, ImageOff } from "lucide-react";
-import { isPdf, REMOVED_NOTE, useMediaUrl } from "../../../ui/MediaThumb";
+import { isPdf, REMOVED_NOTE, useMediaUrl } from "./MediaThumb";
 
 export function PreviewMedia({ id, video }: { id: string; video: boolean }) {
   const links = useMediaUrl(id);
