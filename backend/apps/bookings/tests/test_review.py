@@ -356,3 +356,45 @@ def test_a_default_never_repeats_an_answer_hidden_from_the_person(env):
         access={"ops": {"completed": "hidden"}})
     access._published_levels.cache_clear()
     assert "city_copy" not in env.ops.get(url(b)).json()["defaults"]
+
+
+@pytest.fixture
+def three(renv):
+    """Three completed bookings: one approved, one reviewed but not approved, one not reviewed."""
+    renv.approved, renv.waiting, renv.unreviewed = renv.b, completed(renv), completed(renv)
+    assert save(renv.ops, renv.approved, {**ANSWERS, "approved": True}).status_code == 200
+    assert save(renv.ops, renv.waiting, ANSWERS).status_code == 200
+    return renv
+
+
+def test_the_bookings_list_filters_by_a_review_answer(three):
+    import json
+
+    fields = {r["field"]: r for r in three.ops.get("/api/v1/bookings/answer-fields").json()}
+    assert fields["review.approved"]["form"] == "Review"
+    assert "review.approved" not in {
+        r["field"] for r in three.expert.get("/api/v1/bookings/answer-fields").json()}
+
+    def codes(value: str) -> set[str]:
+        r = three.ops.get("/api/v1/bookings", {"answers": json.dumps([["review.approved", value]]),
+                                               "match": "all", "stage": "completed"})
+        assert r.status_code == 200, r.json()
+        return {b["booking_id"] for b in r.json()["results"]}
+
+    assert codes("true") == {three.approved["booking_id"]}
+    # not filled: reviewed without an answer; a booking with no Review isn't "reviewed"
+    assert codes("__none__") == {three.waiting["booking_id"]}
+
+
+def test_the_report_can_show_a_review_answer_and_goes_out_of_date_with_it(three):
+    from apps.bookings.models import Inspection
+    from apps.reports.context import Source
+    from apps.reports.models import Report
+
+    b = Booking.objects.get(pk=three.approved["id"])
+    values = Source(b, Inspection.objects.get(booking=b, status="submitted")).values()["review"]
+    assert (values["total_fee"], values["approved"]) == ("₹220", "Yes")
+    report = Report.objects.create(booking=b)
+    assert save(three.ops, three.approved, {"google_review": True}).status_code == 200
+    report.refresh_from_db()
+    assert report.stale is True

@@ -58,6 +58,98 @@ def _when(raw, name="client_started_at"):
     return at if timezone.is_aware(at) else timezone.make_aware(at)
 
 
+def filtered(qs, user, p, request=None):
+    """The bookings list's filters (stage, type, city, expert, problem, upcoming, timing,
+    answers, dates, search, order) on [qs] for [user]; [p]: the query parameters. Also the saved
+    filters of a Reports template (apps.exports)."""
+    for param, column in (("stage", "stage"), ("type", "inspection_type"), ("city", "city"),
+                          ("expert", "assigned_expert_id")):
+        if p.get(param):
+            if param == "expert":                 # one id or several: expert=3,7
+                ids = p[param].split(",")
+                if not all(i.isdigit() for i in ids):
+                    raise ValidationError({param: "Use user ids, separated by commas."})
+                qs = qs.filter(assigned_expert_id__in=ids)
+                continue
+            if param == "stage":                  # one stage or several: stage=draft,assigned
+                wanted = set(p[param].split(","))
+                if not wanted <= {*Stage.values, "checked_in"}:
+                    raise ValidationError({param: "Use stage words, separated by commas."})
+                # checked_in: "Start inspection" not tapped yet; in_progress: tapped
+                rule = Q(stage__in=wanted - {"in_progress", "checked_in"})
+                if "in_progress" in wanted:
+                    rule |= Q(stage="in_progress", began_at__isnull=False)
+                if "checked_in" in wanted:
+                    rule |= Q(stage="in_progress", began_at__isnull=True)
+                qs = qs.filter(rule)
+                continue
+            qs = qs.filter(**{f"{column}__in": p[param].split(",")})  # one or several: city=a,b
+    problem = p.get("problem")                    # the Ops problem queue
+    if problem == "conflict":
+        qs = qs.exclude(conflict="")
+    elif problem == "type_change":
+        qs = qs.filter(alerts__contains=[{"code": "TYPE_CHANGE_REJECTED"}])
+    elif problem == "unverified_time":            # stamped on an unchecked phone clock
+        qs = qs.filter(unverified_time=True)
+    elif problem:
+        raise ValidationError({"problem": "Use conflict, type_change or unverified_time."})
+    if p.get("upcoming"):                 # not started yet and booked for later than now
+        if p["upcoming"] != "1":
+            raise ValidationError({"upcoming": "Use 1."})
+        now = timezone.localtime()
+        slot = KT("answers__inspection_time")       # "HH:MM"; none yet counts as later today
+        later_today = Q(inspection_date=now.date()) & (
+            Q(slot__isnull=True) | Q(slot="") | Q(slot__gt=now.strftime("%H:%M")))
+        qs = qs.annotate(slot=slot).filter(
+            Q(stage__in=[Stage.DRAFT, Stage.ASSIGNED])
+            & (Q(inspection_date__gt=now.date()) | later_today))
+    if p.get("timing") or p.get("reviewed"):          # started late / finished too quickly
+        if scope_for(user, "bookings.review_timing", request) is None:
+            raise PermissionDenied("You may not see timing flags.")
+        cfg = timing.config()
+        flag = p.get("timing")
+        if flag not in ("late", "quick"):
+            raise ValidationError({"timing": "Use late or quick."})
+        qs = qs.filter(timing.late_q(cfg) if flag == "late" else timing.quick_q(cfg))
+        if p.get("reviewed") in ("0", "1"):
+            qs = qs.filter(**{f"{flag}_reviewed_at__isnull": p["reviewed"] == "0"})
+        elif p.get("reviewed"):
+            raise ValidationError({"reviewed": "Use 0 or 1."})
+    if p.get("answer") or p.get("answers"):       # choice / yes-no answers (answers_filter)
+        from . import answers_filter
+        scope = scope_for(user, "submissions.view", request)
+        if scope is None:
+            raise PermissionDenied("You may not see inspection answers.")
+        if p.get("answer"):                       # one question (older links)
+            qs = answers_filter.apply(qs, user, p["answer"], p.get("value", ""),
+                                      own=scope == "own")
+        if p.get("answers"):                      # several, all or any of them
+            qs = answers_filter.apply_many(qs, user, p["answers"],
+                                           p.get("match", "all"), own=scope == "own")
+    for param, lookup in (("date_from", "inspection_date__gte"),
+                          ("date_to", "inspection_date__lte")):
+        if p.get(param):
+            try:
+                qs = qs.filter(**{lookup: date.fromisoformat(p[param])})
+            except ValueError as e:
+                raise ValidationError({param: "Use YYYY-MM-DD."}) from e
+    term = (p.get("search") or "").strip()
+    if term:
+        stages = submissions.searchable_stages(getattr(user, "role", ""))
+        q = Q(pk__in=[])
+        for column in ("booking_id", "customer_name", "car_make_model", "chassis_no"):
+            q |= Q(**{f"{column}__icontains": term}, stage__in=stages.get(column, []))
+        digits = re.sub(r"\D", "", term)
+        if len(digits) >= 4:
+            q |= Q(customer_phone__contains=digits, stage__in=stages.get("customer_phone", []))
+        qs = qs.filter(q)
+    if p.get("order") == "schedule":                 # Today / Upcoming: soonest first
+        qs = qs.order_by("inspection_date", "answers__inspection_time", "booking_id")
+    elif p.get("order"):
+        raise ValidationError({"order": "Use schedule."})
+    return qs
+
+
 class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.CreateModelMixin,
                      mixins.UpdateModelMixin, mixins.DestroyModelMixin, viewsets.GenericViewSet):
     serializer_class = BookingSerializer
@@ -98,93 +190,7 @@ class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
             done.order_by("-submitted_at").values("submitted_at")[:1]))
 
     def _filtered(self, qs):
-        p = self.request.query_params
-        for param, column in (("stage", "stage"), ("type", "inspection_type"), ("city", "city"),
-                              ("expert", "assigned_expert_id")):
-            if p.get(param):
-                if param == "expert":                 # one id or several: expert=3,7
-                    ids = p[param].split(",")
-                    if not all(i.isdigit() for i in ids):
-                        raise ValidationError({param: "Use user ids, separated by commas."})
-                    qs = qs.filter(assigned_expert_id__in=ids)
-                    continue
-                if param == "stage":                  # one stage or several: stage=draft,assigned
-                    wanted = set(p[param].split(","))
-                    if not wanted <= {*Stage.values, "checked_in"}:
-                        raise ValidationError({param: "Use stage words, separated by commas."})
-                    # checked_in: "Start inspection" not tapped yet; in_progress: tapped
-                    rule = Q(stage__in=wanted - {"in_progress", "checked_in"})
-                    if "in_progress" in wanted:
-                        rule |= Q(stage="in_progress", began_at__isnull=False)
-                    if "checked_in" in wanted:
-                        rule |= Q(stage="in_progress", began_at__isnull=True)
-                    qs = qs.filter(rule)
-                    continue
-                qs = qs.filter(**{f"{column}__in": p[param].split(",")})  # one or several: city=a,b
-        problem = p.get("problem")                    # the Ops problem queue
-        if problem == "conflict":
-            qs = qs.exclude(conflict="")
-        elif problem == "type_change":
-            qs = qs.filter(alerts__contains=[{"code": "TYPE_CHANGE_REJECTED"}])
-        elif problem == "unverified_time":            # stamped on an unchecked phone clock
-            qs = qs.filter(unverified_time=True)
-        elif problem:
-            raise ValidationError({"problem": "Use conflict, type_change or unverified_time."})
-        if p.get("upcoming"):                 # not started yet and booked for later than now
-            if p["upcoming"] != "1":
-                raise ValidationError({"upcoming": "Use 1."})
-            now = timezone.localtime()
-            slot = KT("answers__inspection_time")       # "HH:MM"; none yet counts as later today
-            later_today = Q(inspection_date=now.date()) & (
-                Q(slot__isnull=True) | Q(slot="") | Q(slot__gt=now.strftime("%H:%M")))
-            qs = qs.annotate(slot=slot).filter(
-                Q(stage__in=[Stage.DRAFT, Stage.ASSIGNED])
-                & (Q(inspection_date__gt=now.date()) | later_today))
-        if p.get("timing") or p.get("reviewed"):          # started late / finished too quickly
-            if scope_for(self.request.user, "bookings.review_timing", self.request) is None:
-                raise PermissionDenied("You may not see timing flags.")
-            cfg = timing.config()
-            flag = p.get("timing")
-            if flag not in ("late", "quick"):
-                raise ValidationError({"timing": "Use late or quick."})
-            qs = qs.filter(timing.late_q(cfg) if flag == "late" else timing.quick_q(cfg))
-            if p.get("reviewed") in ("0", "1"):
-                qs = qs.filter(**{f"{flag}_reviewed_at__isnull": p["reviewed"] == "0"})
-            elif p.get("reviewed"):
-                raise ValidationError({"reviewed": "Use 0 or 1."})
-        if p.get("answer") or p.get("answers"):       # choice / yes-no answers (answers_filter)
-            from . import answers_filter
-            scope = scope_for(self.request.user, "submissions.view", self.request)
-            if scope is None:
-                raise PermissionDenied("You may not see inspection answers.")
-            if p.get("answer"):                       # one question (older links)
-                qs = answers_filter.apply(qs, self.request.user, p["answer"], p.get("value", ""),
-                                          own=scope == "own")
-            if p.get("answers"):                      # several, all or any of them
-                qs = answers_filter.apply_many(qs, self.request.user, p["answers"],
-                                               p.get("match", "all"), own=scope == "own")
-        for param, lookup in (("date_from", "inspection_date__gte"),
-                              ("date_to", "inspection_date__lte")):
-            if p.get(param):
-                try:
-                    qs = qs.filter(**{lookup: date.fromisoformat(p[param])})
-                except ValueError as e:
-                    raise ValidationError({param: "Use YYYY-MM-DD."}) from e
-        term = (p.get("search") or "").strip()
-        if term:
-            stages = submissions.searchable_stages(getattr(self.request.user, "role", ""))
-            q = Q(pk__in=[])
-            for column in ("booking_id", "customer_name", "car_make_model", "chassis_no"):
-                q |= Q(**{f"{column}__icontains": term}, stage__in=stages.get(column, []))
-            digits = re.sub(r"\D", "", term)
-            if len(digits) >= 4:
-                q |= Q(customer_phone__contains=digits, stage__in=stages.get("customer_phone", []))
-            qs = qs.filter(q)
-        if p.get("order") == "schedule":                 # Today / Upcoming: soonest first
-            qs = qs.order_by("inspection_date", "answers__inspection_time", "booking_id")
-        elif p.get("order"):
-            raise ValidationError({"order": "Use schedule."})
-        return qs
+        return filtered(qs, self.request.user, self.request.query_params, self.request)
 
     def create(self, request, *args, **kwargs):
         b = services.create(request.user, request.data.get("answers") or {})

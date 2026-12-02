@@ -67,8 +67,9 @@ CATALOG: list[Perm] = [
     Perm("reports.view", "Reports", "View and download PDF reports", scoped=True),
     Perm("dashboards.view", "Reports", "View dashboards"),
     Perm("dashboards.export", "Reports", "Export dashboard data to CSV"),
-    Perm("payouts.view", "Reports", "See what each expert is owed and download it (CSV)",
+    Perm("exports.manage", "Reports", "Create, edit and delete report templates (Excel)",
          experts=False),
+    Perm("exports.download", "Reports", "Download reports (Excel)", experts=False),
 ]
 KEYS: dict[str, Perm] = {p.key: p for p in CATALOG}
 

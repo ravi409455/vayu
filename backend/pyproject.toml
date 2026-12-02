@@ -30,6 +30,7 @@ dependencies = [
   # kombu 5.7 (Celery's Redis transport) imports it without declaring it: without this line every
   # worker in the production image crashes at start (found in the deploy rehearsal)
   "packaging>=24",
+  "xlsxwriter>=3.2",
 ]
 
 [dependency-groups]
@@ -45,6 +46,7 @@ dev = [
   "djangorestframework-stubs[compatible-mypy]~=3.15",
   "moto[s3,server]>=5.2.5",
   "pytest-xdist>=3.6",
+  "openpyxl>=3.1.5",
 ]
 
 [tool.pytest.ini_options]

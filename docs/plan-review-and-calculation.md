@@ -25,7 +25,7 @@ Agreed with the owner on 2026-12-02 (requirements interview, then prototype `doc
 
 PR 1 (formula engine + Calculation): PR #107. PR 2 (Review form, tab, Show answer, defaults,
 Fill review, who answered, Ratings rename) and 3 (Review on the Ops phone): all in PR #107 (one PR,
-owner's choice), and part 4: Payouts page (owner chose a separate Admin page over exporting the list), Review answers in the bookings list filter, the Review in the read API, Review questions in the report designer. Bookings list columns were dropped with the list export.
+owner's choice), and part 4: Review answers in the bookings list filter, the Review in the read API, Review questions in the report designer. The Payouts page built for pay was removed the same day for generic **Reports** (REQUIREMENTS §5.6): templates of booking columns downloaded as Excel.
 
 ## Build order
 

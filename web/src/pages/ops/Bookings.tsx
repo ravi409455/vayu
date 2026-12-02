@@ -175,7 +175,15 @@ function AnswerChip({ label, editor, onRemove }: { label: string; editor: ReactN
 
 /** "+ Answer": a new answer filter. It joins the list once one answer is ticked (and leaves it
  *  again if every tick is taken off before the pop-over closes). */
-function AddAnswer({ f, fields, onChange }: { f: Filters; fields: AnswerField[] | undefined; onChange: (answers: AnswerPair[]) => void }) {
+export function AddAnswer({
+  f,
+  fields,
+  onChange,
+}: {
+  f: Filters;
+  fields: AnswerField[] | undefined;
+  onChange: (answers: AnswerPair[]) => void;
+}) {
   const [open, setOpen, box] = usePopover();
   const [draft, setDraft] = useState<AnswerPair>(["", ""]);
   const [at, setAt] = useState<number | null>(null); // where the draft sits in the list, once in
@@ -220,8 +228,108 @@ function AddAnswer({ f, fields, onChange }: { f: Filters; fields: AnswerField[] 
   );
 }
 
+/** The City, Type, Expert and Stage pickers of the bookings list (also a Reports template's filters). */
+export function FilterPicks({
+  f,
+  set,
+  stage,
+  setStage,
+}: {
+  f: Filters;
+  set: (p: Partial<Filters>) => void;
+  stage: string;
+  setStage: (stage: string) => void;
+}) {
+  const experts = useList<User>(keys.users(), "users", { role: "expert" });
+  const cities = useListItems("city");
+  const types = useInspectionTypes();
+  return (
+    <>
+      <MultiPick
+        label="City"
+        all="All cities"
+        options={(cities.data ?? []).map((c) => ({ value: c.key, label: c.label }))}
+        value={many(f.city)}
+        onChange={(v) => set({ city: v.join(",") })}
+      />
+      <MultiPick
+        label="Type"
+        all="All types"
+        options={types.map((c) => ({ value: c.key, label: c.label }))}
+        value={many(f.type)}
+        onChange={(v) => set({ type: v.join(","), answers: [] })}
+      />
+      <MultiPick
+        label="Expert"
+        all="All experts"
+        options={(experts.data ?? []).map((u) => ({ value: String(u.id), label: u.name || u.username }))}
+        value={many(f.expert)}
+        onChange={(v) => set({ expert: v.join(",") })}
+      />
+      <MultiPick
+        label="Stage"
+        all="All stages"
+        options={Object.entries(STAGE_LABEL).map(([k, l]) => ({ value: k, label: l }))}
+        value={many(stage)}
+        onChange={(v) => setStage(v.join(","))}
+      />
+    </>
+  );
+}
+
+/** The answer filters as chips, with Match all / any once there are two. */
+export function AnswerRow({
+  f,
+  rules,
+  fields,
+  set,
+}: {
+  f: Filters;
+  rules: AnswerPair[];
+  fields: AnswerField[] | undefined;
+  set: (p: Partial<Filters>) => void;
+}) {
+  const { answers, match } = f;
+  if (rules.length === 0) return null;
+  return (
+    <div className="answer-row" aria-label="Answer filters">
+      {rules.length > 1 && (
+        <span className="seg sm" role="group" aria-label="Match">
+          <button aria-pressed={match === "all"} onClick={() => set({ match: "all" })}>
+            Match all
+          </button>
+          <button aria-pressed={match === "any"} onClick={() => set({ match: "any" })}>
+            Match any
+          </button>
+        </span>
+      )}
+      {rules.map((pair, i) => (
+        <Fragment key={pair[0]}>
+          {i > 0 && <span className="muted small">{match === "all" ? "and" : "or"}</span>}
+          <AnswerChip
+            label={answerWords(fields, pair)}
+            onRemove={() => set({ answers: answers.filter((x) => x[0] !== pair[0]) })}
+            editor={
+              <AnswerEditor
+                types={many(f.type)}
+                fields={fields}
+                used={rules.filter((x) => x[0] !== pair[0]).map(([q]) => q)}
+                pair={pair}
+                fixed
+                onChange={(p) =>
+                  set({ answers: p[1] ? answers.map((x) => (x[0] === pair[0] ? p : x)) : answers.filter((x) => x[0] !== pair[0]) })
+                }
+              />
+            }
+          />
+        </Fragment>
+      ))}
+    </div>
+  );
+}
+
 /** A filter that may hold several values keeps them comma-joined ("delhi,noida"), as the server reads them. */
-const many = (s: string) => (s ? s.split(",") : []);
+export const many = (s: string) => (s ? s.split(",") : []);
 /** "Tyres is Critical or Major", "Payment verified? is Not filled": one answer filter in words. */
 function answerWords(fields: AnswerField[] | undefined, [field, value]: AnswerPair): string {
   const q = fields?.find((a) => a.field === field);
@@ -458,34 +566,7 @@ export function Bookings() {
             if (e.target.value && view !== "all") setSp({ view: "all" });
           }}
         />
-        <MultiPick
-          label="City"
-          all="All cities"
-          options={(cities.data ?? []).map((c) => ({ value: c.key, label: c.label }))}
-          value={many(f.city)}
-          onChange={(v) => set({ city: v.join(",") })}
-        />
-        <MultiPick
-          label="Type"
-          all="All types"
-          options={types.map((c) => ({ value: c.key, label: c.label }))}
-          value={many(f.type)}
-          onChange={(v) => set({ type: v.join(","), answers: [] })}
-        />
-        <MultiPick
-          label="Expert"
-          all="All experts"
-          options={(experts.data ?? []).map((u) => ({ value: String(u.id), label: u.name || u.username }))}
-          value={many(f.expert)}
-          onChange={(v) => set({ expert: v.join(",") })}
-        />
-        <MultiPick
-          label="Stage"
-          all="All stages"
-          options={Object.entries(STAGE_LABEL).map(([k, l]) => ({ value: k, label: l }))}
-          value={many(stageShown)}
-          onChange={(v) => setStage(v.join(","))}
-        />
+        <FilterPicks f={f} set={set} stage={stageShown} setStage={setStage} />
         <select
           aria-label="Date"
           className={when !== "any" ? "set" : ""}
@@ -511,41 +592,7 @@ export function Bookings() {
         )}
         {can("submissions.view") && <AddAnswer f={f} fields={answerFields.data} onChange={(a) => set({ answers: a })} />}
       </div>
-      {rules.length > 0 && (
-        <div className="answer-row" aria-label="Answer filters">
-          {rules.length > 1 && (
-            <span className="seg sm" role="group" aria-label="Match">
-              <button aria-pressed={match === "all"} onClick={() => set({ match: "all" })}>
-                Match all
-              </button>
-              <button aria-pressed={match === "any"} onClick={() => set({ match: "any" })}>
-                Match any
-              </button>
-            </span>
-          )}
-          {rules.map((pair, i) => (
-            <Fragment key={pair[0]}>
-              {i > 0 && <span className="muted small">{match === "all" ? "and" : "or"}</span>}
-              <AnswerChip
-                label={answerWords(answerFields.data, pair)}
-                onRemove={() => set({ answers: answers.filter((x) => x[0] !== pair[0]) })}
-                editor={
-                  <AnswerEditor
-                    types={many(f.type)}
-                    fields={answerFields.data}
-                    used={rules.filter((x) => x[0] !== pair[0]).map(([q]) => q)}
-                    pair={pair}
-                    fixed
-                    onChange={(p) =>
-                      set({ answers: p[1] ? answers.map((x) => (x[0] === pair[0] ? p : x)) : answers.filter((x) => x[0] !== pair[0]) })
-                    }
-                  />
-                }
-              />
-            </Fragment>
-          ))}
-        </div>
-      )}
+      <AnswerRow f={f} rules={rules} fields={answerFields.data} set={set} />
       {applied.length > 0 && (
         <div className="filters-on" role="status" aria-label="Filters on">
           <Filter size={14} aria-hidden />

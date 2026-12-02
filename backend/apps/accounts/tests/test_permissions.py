@@ -419,6 +419,6 @@ def test_payment_permissions_are_gone_and_their_old_grants_removed(db):
 
 def test_expert_pay_permissions_are_never_given_to_experts(api_as):
     admin, _ = api_as(Role.ADMIN)
-    for key in ("review.fill", "payouts.view"):
+    for key in ("review.fill", "exports.manage", "exports.download"):
         r = put_perms(admin, "expert", {key: "all"})
         assert r.status_code == 400 and r.json()["code"] == "NOT_FOR_EXPERTS", key

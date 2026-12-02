@@ -60,6 +60,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `INVALID_BOOKING` | 400 | Pick a submitted booking inspected with this form. |
 | `INVALID_BUNDLE` | 400 | A picture in the bundle is damaged. |
 | `INVALID_CHECK` | 400 | A check needs a message. |
+| `INVALID_COLUMN` | 400 | '…' is not a column you can add, or is twice. |
 | `INVALID_CONFIG` | 400 | Unknown field type '…'. |
 | `INVALID_CONTENT_TYPE` | 400 | … is not allowed for a …. |
 | `INVALID_COUNTS` | 400 | drafts and files must be whole numbers, 0 or more. |
@@ -68,6 +69,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `INVALID_EVENT` | 400 | This form cannot use that event. |
 | `INVALID_EXPERT` | 400 | Choose an active expert. |
 | `INVALID_FIELDS` | 400 | fields must be a list of field keys. |
+| `INVALID_FILTERS` | 400 | Filters are text values of: …. |
 | `INVALID_FLAG` | 400 | Say which flag: late or quick. |
 | `INVALID_FORM` | 400 | Choose the booking form, an inspection form or the Check-in form. |
 | `INVALID_HEADERS` | 400 | Headers are a list of up to …. |
@@ -84,7 +86,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `INVALID_PERMISSION` | 400 | Unknown permission '…'. |
 | `INVALID_PERMISSIONS` | 400 | permissions must be an object. |
 | `INVALID_QUERY` | 400 | have and drafts must be version ids, since a date-time. |
-| `INVALID_RANGE` | 400 | to must be on or after from, at most … days. |
+| `INVALID_RANGE` | 400 | Choose up to one year, ending on or after it starts. |
 | `INVALID_RATING_CONFIG` | 400 | … |
 | `INVALID_REASON` | 400 | Choose a reschedule reason from the list. |
 | `INVALID_REORDER` | 400 | Send pages, sections and/or fields. |
@@ -93,8 +95,9 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `INVALID_SCOPE` | 400 | '…' must be one of: …. |
 | `INVALID_SETTINGS` | 400 | Send use_start and/or use_end as true/false. |
 | `INVALID_SHARED` | 400 | A shared item needs a kind and a key (a-z, 0-9, _). |
+| `INVALID_SORT` | 400 | Sort by up to two of the report's columns. |
 | `INVALID_STAGE` | 409 | A … booking cannot be assigned. |
-| `INVALID_TEMPLATE` | 400 | … |
+| `INVALID_TEMPLATE` | 400 | Send the template as an object. |
 | `INVALID_TEMPLATE_FILE` | 400 | This is not a Vayu report template file. |
 | `INVALID_TOGGLE` | 400 | … must be true or false. |
 | `INVALID_TOKEN` | 400 | Send the phone's push token. |
@@ -114,6 +117,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `LOCKED_HEADER` | 400 | … is set by the system and cannot be changed. |
 | `MEDIA_REMOVED` | 410 | This file was deleted after the storage time set in Settings (Photo and video storage). |
 | `METHOD_NOT_ALLOWED` | 405 | This endpoint does not take that method. |
+| `NAME_TAKEN` | 409 | Another report has this name. |
 | `NOTHING_TO_COPY` | 409 | This form has no published version yet. |
 | `NOT_ASSIGNED` | 409 | This lead is no longer assigned to you. |
 | `NOT_AUTHENTICATED` | 401 | Sign in first. |
@@ -165,6 +169,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `STALE_INSPECTION` | 409 | Someone changed this inspection since you opened it. |
 | `STALE_LIBRARY_ITEM` | 409 | Someone saved this item after you opened it; reload to see their changes. |
 | `STALE_REVIEW` | 409 | Someone changed this Review since you opened it. |
+| `STALE_TEMPLATE` | 409 | Someone changed this report since you opened it. |
 | `SYSTEM_FIELD` | 400 | System fields cannot go to the library. |
 | `SYSTEM_FORM` | 400 | The booking, start and end forms cannot be switched off. |
 | `SYSTEM_LIST` | 409 | The app itself uses this list, so it cannot be deleted. |

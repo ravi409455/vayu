@@ -6016,35 +6016,75 @@ textarea.formula {
   flex: 1;
   min-width: 0;
 }
-/* Payouts (pages/ops/Payouts.tsx): the two question pickers, the totals, the table per expert */
-.payout-pick {
+/* Reports (pages/admin/Reports.tsx, ReportEditor.tsx) */
+.seg.wrap {
+  flex-wrap: wrap;
+}
+.report-range {
+  margin: 10px 0;
+}
+.report-editor {
+  display: grid;
+  gap: 12px;
+}
+.report-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 14px;
+  align-items: start;
+}
+.report-pick {
+  display: grid;
+  gap: 6px;
+  max-height: 520px;
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.report-pick p {
+  margin: 8px 0 2px;
+}
+.report-add {
+  display: block;
+  text-align: left;
+  padding: 3px 0;
+}
+.report-chosen {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  min-height: 60px;
+}
+.report-chosen > p {
+  padding: 10px 12px;
+}
+.report-col {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) minmax(0, 1fr) 150px 24px;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+.report-col-name {
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.report-sort {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
-  margin-bottom: 14px;
-}
-.payout-pick label {
-  display: grid;
-  gap: 4px;
-  font-size: 12px;
-  color: var(--muted);
-}
-.payout-pick select {
-  min-width: 220px;
-}
-.payout-stats {
-  margin-bottom: 16px;
-}
-.payout-expert {
-  display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-weight: 600;
+  gap: 10px;
 }
-.payout-row td {
-  background: var(--soft, var(--hover));
-  font-size: 13px;
+.report-sort select {
+  width: auto;
+  min-width: 200px;
 }
-.payout-row td:first-child {
-  padding-left: 32px;
+@media (max-width: 900px) {
+  .report-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
