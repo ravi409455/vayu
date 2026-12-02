@@ -170,6 +170,11 @@ describe("typed answers", () => {
       ],
     });
     shell(<MasterLists />);
+    // the side list keeps the app's own lists apart from the ones an Admin made
+    const own = await screen.findByRole("group", { name: "Your lists" });
+    expect(await within(own).findByRole("button", { name: "Paint shade" })).toBeInTheDocument();
+    expect(within(screen.getByRole("group", { name: "System lists" })).getByRole("button", { name: "City" })).toBeInTheDocument();
+    await userEvent.click(within(own).getByRole("button", { name: "Paint shade" }));
     await userEvent.click(await screen.findByRole("button", { name: "Delete list" }));
     expect(calls.some((c) => c.init?.method === "DELETE")).toBe(false);
     const dialog = await screen.findByRole("dialog");

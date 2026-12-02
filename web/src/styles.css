@@ -2948,6 +2948,24 @@ th.num {
   width: auto;
   flex: 1;
 }
+.list-group {
+  margin: 0;
+  padding: 8px 8px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.list-nav [role="group"] + [role="group"] {
+  margin-top: 8px;
+  border-top: 1px solid var(--line);
+  padding-top: 4px;
+}
+.list-none {
+  margin: 0;
+  padding: 2px 8px 6px;
+}
 .new-list {
   display: flex;
   gap: 8px;

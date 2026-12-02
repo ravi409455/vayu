@@ -119,16 +119,26 @@ export function MasterLists() {
       {lists.isError && <LoadError error={lists.error} what="master lists" onRetry={lists.refetch} />}
       <div className="split-view">
         <nav className="card list-nav" aria-label="Lists">
-          {(lists.data ?? []).map((l) => (
-            <button
-              key={l.id}
-              className={`tree-item${current?.id === l.id ? " on" : ""}`}
-              aria-current={current?.id === l.id}
-              onClick={() => setOpen(l)}
-            >
-              <span className="grow">{l.name}</span>
-              {l.system && <Pill>System</Pill>}
-            </button>
+          {(
+            [
+              ["System lists", (lists.data ?? []).filter((l) => l.system)],
+              ["Your lists", (lists.data ?? []).filter((l) => !l.system)],
+            ] as const
+          ).map(([title, group]) => (
+            <div key={title} role="group" aria-label={title}>
+              <h3 className="list-group">{title}</h3>
+              {group.map((l) => (
+                <button
+                  key={l.id}
+                  className={`tree-item${current?.id === l.id ? " on" : ""}`}
+                  aria-current={current?.id === l.id}
+                  onClick={() => setOpen(l)}
+                >
+                  <span className="grow">{l.name}</span>
+                </button>
+              ))}
+              {lists.data && group.length === 0 && <p className="muted small list-none">None yet.</p>}
+            </div>
           ))}
         </nav>
         {current && (
