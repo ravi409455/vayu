@@ -2948,6 +2948,17 @@ th.num {
   width: auto;
   flex: 1;
 }
+.new-list {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 12px;
+  margin-bottom: 12px;
+}
+.list-note {
+  margin: 0;
+  padding: 0 16px 10px;
+}
 .add-item input.mono {
   flex: 0 1 180px;
 }

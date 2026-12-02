@@ -110,3 +110,16 @@ def test_a_list_may_allow_typed_answers_but_never_city(admin):
     r = admin.patch("/api/v1/master-lists/city", {"allow_typed": True}, format="json")
     assert r.status_code == 400 and "City" in str(r.json())
     assert MasterList.objects.get(key="city").allow_typed is False
+
+
+def test_a_list_says_if_the_app_itself_uses_it_and_why_typing_is_locked(admin):
+    make_list(admin)                                              # city
+    r = admin.post("/api/v1/master-lists", {"key": "paint_shade", "name": "Paint shade"},
+                   format="json")
+    assert r.status_code == 201
+    assert (r.json()["system"], r.json()["used_for"], r.json()["typed_locked"]) == (False, "", "")
+    by_key = {x["key"]: x for x in admin.get("/api/v1/master-lists").json()["results"]}
+    assert by_key["city"]["system"] is True and "expert" in by_key["city"]["used_for"]
+    assert "fixed list" in by_key["city"]["typed_locked"]
+    r = admin.patch("/api/v1/master-lists/paint_shade", {"allow_typed": True}, format="json")
+    assert r.status_code == 200 and r.json()["allow_typed"] is True

@@ -125,7 +125,18 @@ export type FormSummary = {
   draft_version: { id: number; number: number; use_start?: boolean; use_end?: boolean } | null;
   published_version: { id: number; number: number; use_start?: boolean; use_end?: boolean } | null;
 };
-export type MasterList = { id: number; key: string; name: string; allow_typed?: boolean; items?: MasterListItem[] };
+export type MasterList = {
+  id: number;
+  key: string;
+  name: string;
+  allow_typed?: boolean;
+  /** the app itself reads this list by key; `used_for` says what for */
+  system?: boolean;
+  used_for?: string;
+  /** why typed answers can never be turned on here ("" when they can) */
+  typed_locked?: string;
+  items?: MasterListItem[];
+};
 export type MasterListItem = { id: number; key: string; label: string; order: number; archived: boolean };
 export type Booking = {
   id: string;

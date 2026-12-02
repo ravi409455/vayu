@@ -119,7 +119,15 @@ describe("typed answers", () => {
     const calls = serve({
       "master-lists": () => [
         { id: 1, key: "car_make_model", name: "Car make/model", allow_typed: false },
-        { id: 2, key: "city", name: "City", allow_typed: false },
+        {
+          id: 2,
+          key: "city",
+          name: "City",
+          allow_typed: false,
+          system: true,
+          used_for: "Decides which experts can get a booking.",
+          typed_locked: "City picks the expert, so it stays a fixed list.",
+        },
       ],
       "master-lists/car_make_model": () => ({ id: 1, key: "car_make_model", name: "Car make/model", allow_typed: true }),
     });
@@ -129,7 +137,28 @@ describe("typed answers", () => {
     await waitFor(() => expect(calls.some((c) => c.init?.method === "PATCH" && c.url.includes("master-lists/car_make_model"))).toBe(true));
     const sent = calls.find((c) => c.init?.method === "PATCH")!;
     expect(JSON.parse(String(sent.init!.body))).toEqual({ allow_typed: true });
-    await userEvent.click(screen.getByRole("button", { name: "City" }));
-    await waitFor(() => expect(screen.queryByRole("checkbox", { name: "Allow typed answers" })).toBeNull());
+    // a locked list shows the tick switched off, with the server's reason beside it
+    await userEvent.click(screen.getByRole("button", { name: /^City/ }));
+    await waitFor(() => expect(screen.getByRole("checkbox", { name: "Allow typed answers" })).toBeDisabled());
+    expect(screen.getByText("City picks the expert, so it stays a fixed list.")).toBeInTheDocument();
+    expect(screen.getByText(/The app itself uses this list: Decides which experts/)).toBeInTheDocument();
+  });
+
+  it("Admin makes a new list; its key follows the name", async () => {
+    const calls = serve({
+      "master-lists": (init) =>
+        init?.method === "POST"
+          ? { id: 9, key: "paint_shade", name: "Paint shade", allow_typed: false, system: false, used_for: "", typed_locked: "" }
+          : [{ id: 2, key: "city", name: "City", allow_typed: false, system: true, used_for: "x", typed_locked: "y" }],
+    });
+    shell(<MasterLists />);
+    await userEvent.click(await screen.findByRole("button", { name: "New list" }));
+    await userEvent.type(screen.getByRole("textbox", { name: "List name" }), "Paint shade");
+    expect(screen.getByRole("textbox", { name: "List key" })).toHaveValue("paint_shade");
+    await userEvent.click(screen.getByRole("button", { name: "Create list" }));
+    await waitFor(() => expect(calls.some((c) => c.init?.method === "POST")).toBe(true));
+    const sent = calls.find((c) => c.init?.method === "POST")!;
+    expect(JSON.parse(String(sent.init!.body))).toEqual({ key: "paint_shade", name: "Paint shade" });
+    await waitFor(() => expect(screen.queryByRole("form", { name: "New list" })).toBeNull());
   });
 });
