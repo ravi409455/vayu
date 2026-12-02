@@ -11,7 +11,7 @@
       "fields": [
        {
         "key": "selfie",
-        "label": "Your photo with car's number plate",
+        "label": "Your selfie",
         "config": {
          "max_count": 1,
          "capture": "camera"

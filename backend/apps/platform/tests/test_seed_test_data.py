@@ -106,7 +106,7 @@ def test_it_fills_every_flow(settings, s3):  # noqa: F811
         assert made is not None
         src = context.Source(done, made, revision=1, token="t")
         counts.setdefault(done.inspection_type, set()).add(src.values()["sys"]["points"])
-    assert counts == {"pdi": {"335"}, "used_car": {"349"}, "ev": {"302"}, "quick_pdi": {"11"}}, counts
+    assert counts == {"pdi": {"336"}, "used_car": {"350"}, "ev": {"303"}, "quick_pdi": {"11"}}, counts
     # the expert's own summary text is never printed (as in Clappia): only Ops' comment is
     assert "Expert comments" in named and "Minor issues noted" not in named
     assert "Expert comments" not in plain and "Minor issues noted" not in plain
