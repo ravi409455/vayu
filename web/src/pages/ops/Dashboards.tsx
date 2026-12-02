@@ -82,7 +82,7 @@ export function rangeProblem(from: string, to: string, now = new Date()): string
 }
 
 /** The Custom button: shows the range it holds, and opens a small box to change it. */
-function CustomRange({ on, value, onApply }: { on: boolean; value: [string, string]; onApply: (r: [string, string]) => void }) {
+export function CustomRange({ on, value, onApply }: { on: boolean; value: [string, string]; onApply: (r: [string, string]) => void }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(value);
   const box = useRef<HTMLDivElement>(null);

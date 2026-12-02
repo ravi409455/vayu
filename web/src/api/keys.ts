@@ -38,6 +38,7 @@ export const keys = {
   permissions: () => ["permissions"],
   audit: (...parts: unknown[]) => with_("audit", ...parts),
   dashboards: (...parts: unknown[]) => with_("dashboards", ...parts),
+  payouts: (...parts: unknown[]) => with_("payouts", ...parts),
   library: (query?: Query) => with_("library", query),
   libraryItem: (id?: Id) => with_("library-item", id),
   libraryHistory: (id?: Id) => with_("library-history", id),

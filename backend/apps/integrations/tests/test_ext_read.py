@@ -248,3 +248,26 @@ def test_checked_in_at_is_the_bookings_arrival_and_stays(renv, booking, settings
     assert renv.ops.post(f"/api/v1/bookings/{booking['id']}/force-release").status_code == 200
     insp.refresh_from_db()
     assert insp.checked_in_at == arrived and insp.booking.arrived_at is None
+
+
+# ---------------------------------------------------------------- Ops' Review
+
+def test_a_key_given_the_review_reads_it_by_inspection_date(env):
+    from apps.bookings.tests.test_review import ANSWERS, completed, save
+    from apps.bookings.tests.test_scoring import publish_form
+
+    review = Form.objects.get(type="review")
+    publish_form(env.admin, review.id)
+    b = completed(env)                                         # inspected 2026-10-14
+    assert save(env.ops, b, {**ANSWERS, "approved": True}).status_code == 200
+    c = key_for(env, review.key)
+    [row] = rows(c, review, "2026-10-01", "2026-10-31")
+    assert row["booking"]["booking_id"] == b["booking_id"] and row["form_version"] == 1
+    assert row["data"]["approved"] is True and row["data"]["total_fee"] == 220
+    assert row["expert"]["id"] == env.expert_user.id
+    assert rows(c, review, "2026-10-01", "2026-10-31", expert=env.expert_user.id + 999) == []
+    assert rows(c, review, "2026-11-01", "2026-11-30") == []
+    # a key without the Review never reaches it
+    other = key_for(env, Form.objects.get(type="booking").key)
+    assert other.get(f"/api/v1/ext/forms/{review.id}/submissions",
+                     {"from": "2026-10-01", "to": "2026-10-31"}).json()["code"] == "OUT_OF_SCOPE"

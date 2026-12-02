@@ -20,6 +20,7 @@ const SECTION: Record<string, [string, string]> = {
   today: ["Today", "/today"],
   problems: ["Needs you", "/problems"],
   dashboards: ["Dashboard", "/dashboards"],
+  payouts: ["Payouts", "/payouts"],
   jobs: ["My leads", "/jobs"],
   forms: ["Forms", "/forms"],
   library: ["Library", "/library"],

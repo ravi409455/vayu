@@ -30,6 +30,7 @@ const BookingPage = lazyPage(() => import("./pages/ops/Booking").then((m) => ({ 
 const Problems = lazyPage(() => import("./pages/ops/Problems").then((m) => ({ default: m.Problems })));
 const Bookings = lazyPage(() => import("./pages/ops/Bookings").then((m) => ({ default: m.Bookings })));
 const Dashboards = lazyPage(() => import("./pages/ops/Dashboards").then((m) => ({ default: m.Dashboards })));
+const Payouts = lazyPage(() => import("./pages/ops/Payouts").then((m) => ({ default: m.Payouts })));
 const VerifyPage = lazyPage(() => import("./pages/Public").then((m) => ({ default: m.VerifyPage })));
 const ReportMediaPage = lazyPage(() => import("./pages/Public").then((m) => ({ default: m.ReportMediaPage })));
 const ZipPage = lazyPage(() => import("./pages/Public").then((m) => ({ default: m.ZipPage })));
@@ -114,6 +115,14 @@ export function App() {
               element={
                 <RequireAuth perm="dashboards.view">
                   <Dashboards />
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/payouts"
+              element={
+                <RequireAuth perm="payouts.view">
+                  <Payouts />
                 </RequireAuth>
               }
             />

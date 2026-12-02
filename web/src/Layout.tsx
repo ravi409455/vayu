@@ -16,6 +16,7 @@ import {
   Shield,
   SlidersHorizontal,
   Users,
+  Wallet,
   Webhook,
   type LucideIcon,
 } from "lucide-react";
@@ -39,6 +40,7 @@ const GROUPS: { title: string; items: Item[] }[] = [
       { to: "/bookings", label: "Bookings", icon: ClipboardList, perm: "bookings.view", role: "ops-admin" },
       { to: "/problems", label: "Needs you", icon: AlertTriangle, perm: "bookings.view", role: "ops-admin" },
       { to: "/dashboards", label: "Dashboard", icon: BarChart3, perm: "dashboards.view" },
+      { to: "/payouts", label: "Payouts", icon: Wallet, perm: "payouts.view" },
     ],
   },
   {

@@ -140,12 +140,14 @@ Each changed booking fires its own webhook.
   | `start` (Check-in) | a check-in, whatever happened after it (`draft`, `submitted`, `released`) | the check-in time |
   | `custom` (an inspection form) | a submitted inspection | when it was submitted |
   | `end` (Wrap-up) | a submitted inspection's wrap-up | when it was submitted |
+  | `review` (Ops' Review, expert pay) | a booking's Review | the booking's inspection date |
 
   Each row has `booking` (`id`, `booking_id`, `stage`, `inspection_type`), `expert`
   (`id`, `name`), `data` (the answers, only the fields in scope) and `files` (each photo, video,
   file or signature field in scope: links that work for 7 days). Inspection rows add
   `inspection` (`id`, `status`), `submitted_at` and `unverified_time` (the phone's clock was not
-  trusted). Check-in rows add:
+  trusted). Review rows add `inspection_date`, `last_edited_at` and `form_version`; their
+  `expert` is the booking's expert. Check-in rows add:
 
   ```json
   {"checked_in_at": "2026-11-20T04:00:00Z", "day": "2026-11-20", "last_of_day": true,

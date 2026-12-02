@@ -7,7 +7,7 @@ from typing import Any
 
 from django.utils import timezone
 
-from apps.bookings.models import Booking, Inspection
+from apps.bookings.models import Booking, BookingReview, Inspection
 from apps.bookings.services import booking_form_version
 from apps.forms.fieldtypes import NOT_VALUES
 from apps.forms.models import PARTS, Field, MasterListItem, Page, Section
@@ -129,7 +129,12 @@ class Source:
                         **{p: dict(self.insp.answers.get(p) or {}) for p in PARTS}}
         self.answers["inspection"].update({k: v for k, v in scores.get("derived", {}).items()})
         self.answers["inspection"].update(scores.get("fields", {}))
-        versions = (("booking", booking_form_version()), *self.insp.pinned().items())
+        # Ops' Review: in the report only where Admin places one of its questions
+        review = BookingReview.objects.filter(booking=self.booking).select_related("version") \
+            .first()
+        self.answers["review"] = dict(review.answers) if review else {}
+        versions = (("booking", booking_form_version()), *self.insp.pinned().items(),
+                    ("review", review.version if review else None))
         for kind, version in versions:
             self.fields[kind] = ({f.key: f for f in Field.objects.filter(version=version)
                                   .select_related("section__page")} if version else {})

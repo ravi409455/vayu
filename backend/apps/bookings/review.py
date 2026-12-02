@@ -5,7 +5,7 @@ from typing import Any
 
 from django.db import transaction
 
-from apps.core import log
+from apps.core import events, log
 from apps.core.concurrency import check_row_version
 from apps.core.errors import fail
 from apps.forms.access import levels_for
@@ -195,6 +195,7 @@ def save(actor, b: Booking, answers: Any, calc: Any, row_version: Any) -> Bookin
     review.save()
     if changes:
         activity.log(b, actor, "review_edited", changes)
+        events.emit("review.updated", booking=str(b.id), keys=sorted(changes))
     # the booking's story in the logs: which questions, never their answers
     log.event("review.saved", user=actor, booking=str(b.id), keys=sorted(changes),
               overwrites=sorted(typed))
@@ -222,3 +223,4 @@ def recalc(b: Booking) -> None:
     review.answers = new
     stamp(review, None, ["calc"], edited=False)          # the system's change
     review.save(update_fields=["answers", "row_version", "last_change"])
+    events.emit("review.updated", booking=str(b.id), keys=["calc"])
