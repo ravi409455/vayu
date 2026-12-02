@@ -77,7 +77,7 @@ describe("the Calculation editor", () => {
 
   it("offers no overwrite on the booking form", () => {
     render(<CalcEditor cfg={{ formula: "1" }} setCfg={() => {}} choices={[]} own="booking" fieldKey="fee" />);
-    expect(screen.queryByRole("switch", { name: "Ops can overwrite the result" })).toBeNull();
+    expect(screen.queryByRole("switch", { name: "Overwrite allowed" })).toBeNull();
     expect(screen.getByRole("switch", { name: "Money" })).toBeInTheDocument();
   });
 });

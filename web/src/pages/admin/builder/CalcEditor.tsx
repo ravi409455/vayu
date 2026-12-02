@@ -110,7 +110,7 @@ export function CalcEditor({ cfg, setCfg, choices, own, fieldKey }: Props) {
       </div>
       <div className="switch-list">
         <label className="switch-row">
-          <span className="grow">Money (shown with ₹)</span>
+          <span className="grow">Money</span>
           <input
             type="checkbox"
             role="switch"
@@ -122,17 +122,12 @@ export function CalcEditor({ cfg, setCfg, choices, own, fieldKey }: Props) {
         </label>
         {own !== "booking" && (
           <label className="switch-row">
-            <span className="grow">
-              Ops can overwrite the result
-              <span className="help" style={{ display: "block" }}>
-                Off: always the formula's answer. On: Ops can type over it; “Back to calculated” undoes it.
-              </span>
-            </span>
+            <span className="grow">Overwrite allowed</span>
             <input
               type="checkbox"
               role="switch"
               className="switch"
-              aria-label="Ops can overwrite the result"
+              aria-label="Overwrite allowed"
               checked={cfg.overwrite === true}
               onChange={(e) => setCfg({ overwrite: e.target.checked })}
             />
