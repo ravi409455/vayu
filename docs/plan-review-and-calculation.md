@@ -54,11 +54,11 @@ What an answer becomes inside a formula:
 
 | Question type | Value |
 |---|---|
-| Number, Money, Rating, Calculation | number |
-| Yes / No, Key Check | TRUE / FALSE |
+| Number, Money, Calculation | number |
+| Yes / No | TRUE / FALSE |
 | Choose one | the option, which equals both its key and its label (case ignored) |
-| Short / long text, phone, date, time, date and time, master list, user, form choice | text |
-| Choose several, photos, videos, files, signature, GPS, picture, Show answer | not allowed (design-time error) |
+| Short / long text, phone, date, time, date and time, master list, form choice | text |
+| Choose several, user, photos, videos, files, signature, GPS, picture, Key Check, rating, Show answer | not allowed (design-time error) |
 
 - `=` and `<>` compare numbers as numbers and text without regard to case. TRUE equals `"Yes"` and FALSE
   equals `"No"`, so `{T-shirt} = "Yes"` and `IF({T-shirt}, …)` both work. Values of different kinds are never equal.
@@ -96,6 +96,21 @@ places asked. All three platforms do the same, and the shared cases check it.
 - **Phone** (Kotlin): evaluator only, working from `config.ast`. It updates live as the expert answers.
 - `shared/formula-vectors/` holds the cases all three must pass: `parse_vectors.json` (text to tree or
   error; Python and TypeScript) and `eval_vectors.json` (tree and answers to result; all three).
+
+### Settled while building (PR 1)
+
+- **What a formula may name**, the same as rules: its own form, the booking, and for an
+  inspection form the check-in and wrap-up it includes. A check-in or wrap-up formula can't name
+  inspection answers, since there is one form per inspection type. Review (PR 2) will name them all.
+- **What a formula can't use:** photos, videos, files, signatures, GPS, several choices, users,
+  Key Checks and ratings. The builder lists only what a formula can use.
+- **Rules (show/hide, required) can't use a Calculation:** it is worked out after them.
+- **Two passes:** the parts of an inspection are checked once more when a Calculation reads
+  another part's Calculation (an inspection formula using a wrap-up total).
+- **A choice named by its label:** this works for the form's own choices, and on the server for
+  other forms (their latest versions). Keys always work, everywhere.
+- **Ops' overwrite** uses the inspection overrides endpoint, so it needs the "Override ratings"
+  permission and is logged like an answer edit.
 
 ### Ops can overwrite
 
