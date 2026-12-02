@@ -73,7 +73,8 @@ def validate_field_definition(d: Any, *, expect_key: str | None = None) -> dict[
             raise fail("INVALID_DEFINITION", f"{flag} must be true or false.")
     if not isinstance(d.get("helper_text", ""), str):
         raise fail("INVALID_DEFINITION", "helper_text must be text.")
-    return d
+    checked: dict[str, Any] = d
+    return checked
 
 
 def validate_section_definition(d: Any) -> dict[str, Any]:
