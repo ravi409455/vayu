@@ -2194,8 +2194,32 @@ a.btn:hover {
   border-radius: 999px;
   padding: 0 7px;
 }
+/* the slim icon rail: the count sits on the icon's corner */
+.shell.collapsed .side a {
+  position: relative;
+}
 .shell.collapsed .nav-badge {
-  display: none;
+  position: absolute;
+  top: 2px;
+  right: -10px;
+  font-size: 10px;
+  line-height: 15px;
+  padding: 0 4px;
+  margin: 0;
+}
+@media (max-width: 1199px) {
+  .shell .side a {
+    position: relative;
+  }
+  .shell .nav-badge {
+    position: absolute;
+    top: 2px;
+    right: -10px;
+    font-size: 10px;
+    line-height: 15px;
+    padding: 0 4px;
+    margin: 0;
+  }
 }
 .bell {
   position: relative;
