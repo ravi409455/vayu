@@ -75,6 +75,7 @@ Reference report: `SA37926PDI.pdf` (PDI, 35 pp). Clappia (garuda) was reviewed r
   - Date and place: date, time, datetime, GPS location.
   - Media: photo(s), video(s), file (photo or PDF ≤20 MB), signature.
   - **System-filled** (derived Key Checks, suggested ratings): read-only, and Ops can override.
+  - **Show answer:** shows another form's answer (any kind, photos and videos too) read-only inside this form.
   - **Calculation:** an Excel-style formula Admin writes over other answers (this form, the booking, check-in, wrap-up). Shown read-only, worked out live on web and phone and again by the server, which keeps its own value. Admin may let Ops type over it (`docs/plan-review-and-calculation.md`).
   - No repeating blocks.
 - **Conditions:** show/hide and required-if, based on **any field of the same booking, across forms** (e.g. a checklist rule reads fuel type from the Booking form).
@@ -134,6 +135,13 @@ forms at the end of the day; the app keeps its generic nature").
      - Overall = average of the categories: **≥4.5 Excellent, ≥3.5 Good, ≥2.5 Average, else Bad**. Any Critical defect anywhere caps the overall at **Average**.
 3. **Calculation questions** (§4): worked out from the formula Admin wrote. A Calculation waits ("Waiting for …") until every answer it uses is filled; Ops never see the formula. Where Admin allows it, Ops with permission to edit submissions may type over the value, and "Back to calculated" undoes it.
 4. **Recalculation:** when Ops edit answers after submit, or the booking's answers change, Key Checks, suggestions and Calculations recalculate, but **any value Ops overrode stays as Ops set it**.
+
+### 5.5 Ops' Review of a completed booking (owner, 2026-12-02)
+- A fourth system form, **Review**, built in the form builder like check-in and wrap-up. Ops fill it on the booking's **Review** tab (the old Review tab is now **Ratings**) once the booking is Completed and any inspection conflict is settled. One Review per booking; it reads the booking and the inspection that counts.
+- **Never experts:** the Review needs the **Fill review** permission, which the Expert role can never hold, and **See bookings**. Experts never see its questions, answers or activity.
+- It starts with the pay questions: T-shirt, on time, Google review, conveyance, the total fee (a Calculation: T-shirt ₹50 + on time ₹50 + Google review ₹30 + conveyance; Admin adds each expert's base fee, e.g. `IF({Booking · Assigned expert} = "priyanshu", 450, 400)`), and **Approved?**, which is a plain Yes/No question with no special behaviour.
+- Saved as Ops go: a required question still empty doesn't stop a save. Under each answer: who set it and when.
+- **Defaults** (Review only): a question may have a default formula. Ops see it filled in as a suggestion, worked out from what they may see, and it is saved with their next change. Review formulas can also read the booking's timing (late, minutes late, too quick, inspection minutes) for people allowed to see timing.
 
 ## 6. Offline & sync rules
 - **Fully offline-first.** Jobs and frozen form versions are pre-downloaded. Answers are saved on the phone instantly. **Drafts live on the phone only**: if the phone is lost before submit, the inspection is redone (only photos already uploaded survive).

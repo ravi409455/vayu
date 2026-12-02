@@ -67,3 +67,13 @@ def test_round_refuses_infinity():
     from apps.forms.formula import _Fail
     with pytest.raises(_Fail):
         round_half_away(float("inf"), 0)
+
+
+def test_a_default_may_be_any_kind_of_answer():
+    from apps.forms.formula import evaluate_any
+
+    assert evaluate_any(parse("NOT({timing.late})"), {"timing.late": False}) is True
+    assert evaluate_any(parse('"Fine"'), {}) == "Fine"
+    assert evaluate_any(parse("{review.grade}"), {"review.grade": Choice("ok", "OK")}) == "ok"
+    assert evaluate_any(parse("{review.km} + 1"), {"review.km": None}) is None   # waits
+    assert evaluate_any(parse("1 / 0"), {}) is None                               # can't

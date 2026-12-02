@@ -12542,6 +12542,9 @@ components:
         answers:
           type: object
           additionalProperties: {}
+        defaults:
+          type: object
+          additionalProperties: {}
         overrides:
           type: object
           additionalProperties: {}
@@ -12552,6 +12555,7 @@ components:
           additionalProperties: {}
       required:
       - answers
+      - defaults
       - open
       - overrides
       - row_version

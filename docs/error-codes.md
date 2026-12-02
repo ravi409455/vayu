@@ -36,7 +36,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `BUNDLE_TOO_NEW` | 400 | This bundle comes from a newer version of Vayu; upgrade this server first. |
 | `CANNOT_REGENERATE` | 409 | … |
 | `CONFIRM_REQUIRED` | 400 | Publishing cannot be undone: confirm it. |
-| `CONFLICT_OPEN` | 409 | Choose which inspection counts first. |
+| `CONFLICT_OPEN` | 409 | Choose which inspection to keep before the Review. |
 | `DELETE_NOT_ALLOWED` | 403 | Only an Admin can delete a booking that has been assigned or worked on. Cancel it instead. |
 | `DEVICE_HAS_UNSYNCED_DATA` | 409 | Your other phone still has work that hasn't been sent. Open the app there and let it sync, or ask an Admin to sign that phone out. |
 | `DEVICE_REVOKED` | 401 | This device was signed out. |

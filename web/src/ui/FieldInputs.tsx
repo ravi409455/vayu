@@ -28,11 +28,15 @@ function ShownAnswer({ f, p }: { f: FormField; p: RenderProps }) {
   );
 }
 
-/** ref -> label of this form's questions, for "Waiting for …". */
+/** ref -> label of the questions a formula here may name, for "Waiting for …": this form's and,
+ *  where given (the Review), the other forms'. */
 function questionNames(p: RenderProps): Record<string, string> {
-  return Object.fromEntries(
-    p.tree.pages.flatMap((pg) => pg.sections.flatMap((s) => s.fields.map((f) => [`${p.kind}.${f.key}`, f.label || f.key]))),
-  );
+  return {
+    ...Object.fromEntries(Object.entries(p.sources ?? {}).map(([ref, f]) => [ref, f.label || f.key])),
+    ...Object.fromEntries(
+      p.tree.pages.flatMap((pg) => pg.sections.flatMap((s) => s.fields.map((f) => [`${p.kind}.${f.key}`, f.label || f.key]))),
+    ),
+  };
 }
 
 type InputArgs = {
