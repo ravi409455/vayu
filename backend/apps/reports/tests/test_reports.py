@@ -392,7 +392,7 @@ def test_a_rating_row_takes_its_label_from_the_ratings_tab(renv, settings):
     rows = context.build(src, d)[0]["parts"][0]["rows"]
     assert [(r["label"], r["text"]) for r in rows] == [("Engine rating", "5/5"), ("Motor", "5/5")]
     src.insp.scores["ratings"] = {}                      # not scored yet: the row hides
-    assert context.build(src, d)[0]["parts"] == []
+    assert context.build(src, d) == []
     assert src.cell("rating.engine").text == ""
 
 
