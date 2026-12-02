@@ -82,6 +82,8 @@ export function Preview({
 
   useEffect(() => {
     let cancelled = false;
+    // the page being drawn: a newer run stops it, as one canvas takes one drawing at a time
+    let drawing: { cancel: () => void } | undefined;
     (async () => {
       try {
         const pdfjs = await import("pdfjs-dist");
@@ -103,7 +105,10 @@ export function Preview({
           const viewport = page.getViewport({ scale: (width / base.width) * ratio });
           canvas.width = viewport.width;
           canvas.height = viewport.height;
-          await page.render({ canvasContext: canvas.getContext("2d")!, viewport }).promise;
+          if (cancelled) return;
+          const task = page.render({ canvasContext: canvas.getContext("2d")!, viewport });
+          drawing = task;
+          await task.promise;
           if (!cancelled) canvas.dataset.drawn = drawn;
         }
         setFailed(false);
@@ -113,6 +118,7 @@ export function Preview({
     })();
     return () => {
       cancelled = true;
+      drawing?.cancel();
     };
   }, [sheets, width]);
 

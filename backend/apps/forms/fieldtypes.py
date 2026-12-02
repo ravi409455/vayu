@@ -199,11 +199,6 @@ def _check_show_answer(type: str, config: dict) -> None:
         raise ConfigError("source is required: the question to show, as form.key.")
 
 
-def _check_rating(type: str, config: dict) -> None:
-    if not LIST_KEY_RE.fullmatch(str(config.get("category", ""))):
-        raise ConfigError("category is required (a lowercase key).")
-
-
 def validate_config(type: str, config: Any) -> None:
     if not isinstance(config, dict):
         raise ConfigError("config must be an object.")
@@ -297,14 +292,6 @@ def _clean_derived(field, value: Any) -> Any:
 def _clean_calc(field, value: Any) -> Any:
     """An Ops overwrite of a Calculation: a number, at most the question's decimals."""
     return _number(value, decimals=field.config.get("decimals", 0))
-
-
-def _clean_rating(field, value: Any) -> Any:
-    if isinstance(value, bool) or not isinstance(value, int):
-        raise AnswerError("INVALID_TYPE", "Enter a whole number.")
-    if not 1 <= value <= 5:
-        raise AnswerError("OUT_OF_RANGE", "Ratings are 1 to 5.")
-    return value
 
 
 def _typed(allowed: bool, value: str, labels: dict[str, str]) -> str:
@@ -536,7 +523,6 @@ TYPES: dict[str, FieldType] = {
                       _clean_files, _check_file, value=False),
     "derived": FieldType(_keys("rule", "true_label", "false_label"), _clean_derived,
                          _check_derived, system=True),
-    "rating": FieldType(_keys("category"), _clean_rating, _check_rating, system=True),
     # worked out by the server from formula (its tree in ast); money: shown with ₹; overwrite: Ops
     # may type over it (kept in the inspection's overrides). What a client sends is never kept.
     "calc": FieldType(_keys("formula", "ast", "decimals", "money", "overwrite"), _clean_calc,

@@ -246,7 +246,7 @@ def fill(version, ns: str, booking: Booking | None, who: User | None, rng: rando
             answers[f.key] = overrides[f.key]
             continue
         t, c = f.type, f.config or {}
-        if t in ("rating", "derived", "image", "form_choice", "user_picker"):
+        if t in ("derived", "image", "form_choice", "user_picker"):
             continue
         if t in ("single_choice", "multi_choice"):
             opts = c.get("options", [])

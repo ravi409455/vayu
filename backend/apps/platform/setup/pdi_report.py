@@ -115,7 +115,7 @@ def pdf_definition(logo: str | None, watermark: str | None, disclaimer: str) -> 
             "rows": [
                 {
                     "label": "",
-                    "cells": [{"field": f"inspection.rating_{k}"} for k, _, _ in CATEGORIES]
+                    "cells": [{"field": f"rating.{k}"} for k, _, _ in CATEGORIES]
                     + [{"text": "{{ sys.overall }}"}],
                 }
             ],

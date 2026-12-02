@@ -82,6 +82,8 @@ def _known_keys(template: PdfTemplate) -> dict[str, set[str]]:
     return {"inspection": keys(latest), "booking": keys(booking),
             "check": {k["key"] for k in (latest.key_checks if latest else [])
                       if k.get("in_report", True)},
+            "rating": {c["key"] for c in ((latest.rating_config or {}) if latest else {})
+                       .get("categories", [])},
             "start": keys(system_version("start")) if use_start else set(),
             "end": keys(system_version("end")) if use_end else set()}
 
@@ -126,6 +128,8 @@ def definition_issues(template: PdfTemplate, definition: dict) -> list[dict]:
                         "suggestion": _suggest(form, _close(key, known.get(form, set()))),
                         "message": (f"'{key}' is not a Key Check the report may show."
                                     if form == "check" else
+                                    f"'{key}' is not a category on the form's Ratings tab."
+                                    if form == "rating" else
                                     f"'{form}.{key}' needs the {form} form, which this form does "
                                     "not include (see its form settings)."
                                     if form in ("start", "end") and not known.get(form)

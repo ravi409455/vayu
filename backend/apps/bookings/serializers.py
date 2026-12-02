@@ -111,12 +111,11 @@ class InspectionSerializer(serializers.ModelSerializer):
 
     @staticmethod
     def _hide_scores(scores: dict, levels: dict) -> None:
-        """Key Checks and rating fields follow the same field access as answers."""
+        """Key Checks follow the same field access as answers."""
 
         def shown(key: str) -> bool:
             return levels.get(key, "hidden") != "hidden"
 
-        for group in ("derived", "fields"):
-            scores[group] = {k: v for k, v in scores.get(group, {}).items() if shown(k)}
+        scores["derived"] = {k: v for k, v in scores.get("derived", {}).items() if shown(k)}
         scores["defects"] = [d for d in scores.get("defects", [])
                              if shown(d.split(".", 1)[-1])]

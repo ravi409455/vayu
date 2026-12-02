@@ -15,7 +15,7 @@ class FieldTypesTest {
 
     @Test fun mediaAndSystemTypesAreMarked() {
         assertEquals(setOf("photo", "video", "file", "signature"), FieldTypes.all.filter { it.media }.map { it.key }.toSet())
-        assertEquals(setOf("derived", "rating"), FieldTypes.all.filter { it.systemMade }.map { it.key }.toSet())
+        assertEquals(setOf("derived"), FieldTypes.all.filter { it.systemMade }.map { it.key }.toSet())
         assertEquals(false, FieldTypes.of("image").answerable)
         assertEquals(Kind.SYSTEM, FieldTypes.of("something_new").kind)
     }

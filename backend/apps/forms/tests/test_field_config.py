@@ -30,7 +30,6 @@ VALID = [
     ("signature", {}),
     ("derived", {"rule": {"some": [{"var": "_defects"}, {"in": [{"var": ""}, ["a"]]}]},
                  "true_label": "Found", "false_label": "Not Found"}),
-    ("rating", {"category": "engine"}),
 ]
 
 INVALID = [
@@ -59,7 +58,6 @@ INVALID = [
     ("photo", {"max_count": 99}),
     ("file", {"allowed": ["exe"]}),
     ("derived", {"true_label": "Found", "false_label": "Not Found"}),  # rule required
-    ("rating", {}),
     ("short_text", {"maxlength": 10}),                            # unknown key (typo)
 ]
 

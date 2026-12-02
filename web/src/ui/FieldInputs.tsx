@@ -233,7 +233,6 @@ export const INPUTS: Record<string, (a: InputArgs) => ReactNode> = {
       <strong>{derived === true ? String(f.config.true_label ?? "Yes") : String(f.config.false_label ?? "No")}</strong>
     </p>
   ),
-  rating: () => <p className="muted">Calculated from the defects found.</p>,
   calc: ({ f, derived, p }) => <CalcOutcome f={f} outcome={derived as Outcome | null} names={questionNames(p)} />,
   show_answer: ({ f, p }) => <ShownAnswer f={f} p={p} />,
 };

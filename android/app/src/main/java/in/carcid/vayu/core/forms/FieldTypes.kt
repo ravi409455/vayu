@@ -37,7 +37,7 @@ object FieldTypes {
         FieldType("file", Kind.MEDIA, media = true),
         FieldType("signature", Kind.SIGNATURE, media = true),
         FieldType("image", Kind.IMAGE),
-        FieldType("derived", Kind.SYSTEM, systemMade = true), FieldType("rating", Kind.SYSTEM, systemMade = true),
+        FieldType("derived", Kind.SYSTEM, systemMade = true),
         // worked out from a formula, live here and again by the server (Formula.kt); never typed
         FieldType("calc", Kind.CALC),
         // another form's answer shown here (config.source); nothing to answer

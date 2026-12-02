@@ -54,7 +54,7 @@ def staging(admin):
         access={"expert": {"in_progress": "edit"}})
     add(s1, "yard_pick", "master_list", config={"list": "yard"},
         show_if={"==": [V("inspection.door"), "dent"]}, helper_text="Where it is parked")
-    add(s1, "grade", "rating", config={"category": "engine"})
+    add(s1, "grade", "derived", config={"rule": {"!!": [{"var": "_defects"}]}, "true_label": "Y", "false_label": "N"})
     # a linked library field and a linked library section
     lf = admin.post("/api/v1/library", {"kind": "field", "key": "tyre_depth", "definition": {
         "key": "tyre_depth", "label": "Tyre depth", "type": "number",

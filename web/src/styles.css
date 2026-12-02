@@ -6057,14 +6057,30 @@ textarea.formula {
   gap: 14px;
   align-items: start;
 }
+/* the question picker stays in view while the column list scrolls (below the 52px top bar),
+   and its search box stays at its top while the questions scroll */
 .report-pick {
   display: grid;
+  align-content: start;
   gap: 6px;
-  max-height: 520px;
+  position: sticky;
+  top: 64px;
+  max-height: calc(100vh - 88px);
   overflow: auto;
-  padding: 8px;
+  padding: 0 8px 8px;
   border: 1px solid var(--line);
   border-radius: 10px;
+  background: var(--panel);
+}
+.report-pick > input {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0 -8px;
+  padding-top: 8px;
+  border-width: 0 0 1px;
+  border-radius: 10px 10px 0 0;
+  background: var(--panel);
 }
 .report-pick p {
   margin: 8px 0 2px;

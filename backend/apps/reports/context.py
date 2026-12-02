@@ -22,7 +22,7 @@ MEDIA = NOT_VALUES                          # the field-type registry
 NOT_CHECKED = {"not_checked", "not_able_to_check"}
 
 
-NOT_POINTS = ("rating", "derived", "image", "form_choice")    # never something the expert records
+NOT_POINTS = ("derived", "image", "form_choice")    # never something the expert records
 
 
 def _ops_only(f: Field) -> bool:
@@ -95,8 +95,6 @@ def display(f: Field | None, value: Any) -> tuple[str, str | None, bool]:
     if t == "derived":                         # a Key Check: true means an issue was found
         return (c.get("true_label", "Yes") if value else c.get("false_label", "No"),
                 "bad" if value else "ok", bool(value))
-    if t == "rating":
-        return f"{value}/5", None, False
     return str(value), None, False
 
 
@@ -168,10 +166,18 @@ class Source:
         return {kc["key"]: (values.get(kc["key"]) or {}).get("value", "")
                 for kc in self.version.key_checks or [] if kc.get("in_report", True)}
 
+    def ratings(self) -> dict[str, str]:
+        """Each rating category of the form's Ratings tab: key -> "4/5"."""
+        values = (self.insp.scores or {}).get("ratings") or {}
+        return {c["key"]: f"{values[c['key']]['value']}/5" if c["key"] in values else ""
+                for c in (self.version.rating_config or {}).get("categories", [])}
+
     def cell(self, ref: str) -> Cell:
         form, key = field_ref(ref)
         if form == "check":
             return Cell(self.key_checks().get(key, ""))
+        if form == "rating":
+            return Cell(self.ratings().get(key, ""))
         if not self.shown(ref):
             return Cell("")
         return Cell(*display(self.get_field(ref), self.answers.get(form, {}).get(key)))
@@ -200,6 +206,7 @@ class Source:
         from django.conf import settings
 
         out["check"] = self.key_checks()
+        out["rating"] = self.ratings()
         out["sys"] = {
             "booking_id": b.booking_id, "inspection_type": kind,
             "expert": insp.expert.name or insp.expert.username,
@@ -290,6 +297,14 @@ def _row(src: Source, ref: str, label: str | None, fallback: str | None) -> dict
             "bad" if c.text == (kc.get("true_label") or "Yes")
             else "ok" if c.text == (kc.get("false_label") or "No") else None)
         return {"label": label or kc["label"], "text": c.text or fallback, "tone": tone,
+                "problem": False, "empty": not c.text, "flags": []}
+    if form == "rating":                 # a rating row: its label from the form's Ratings tab
+        cats = {c["key"]: c["label"] for c in
+                (src.version.rating_config or {}).get("categories", [])}
+        c = src.cell(ref)
+        if key not in cats or (not c.text and fallback is None):
+            return None
+        return {"label": label or f"{cats[key]} rating", "text": c.text or fallback, "tone": None,
                 "problem": False, "empty": not c.text, "flags": []}
     f = src.get_field(ref)
     if f is None or not src.shown(ref):

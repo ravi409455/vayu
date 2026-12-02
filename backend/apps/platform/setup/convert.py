@@ -178,9 +178,6 @@ def inspection(form_key: str) -> tuple[dict, dict]:
     titles = {s["title"] for p in spec["pages"] for s in p["sections"]}
     cats = [{"key": k, "label": lb, "sections": [t for t in secs if t in titles]}
             for k, lb, secs in CATEGORIES[form_key]]
-    from .reports import ratings_section
-
-    spec["pages"].append(ratings_section(cats))     # Ops-only: the report prints these
     return spec, {"key_checks": key_checks(app), "rating_config": {"categories": cats}}
 
 

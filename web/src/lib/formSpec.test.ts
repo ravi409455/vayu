@@ -82,14 +82,9 @@ describe("wizard gap review", () => {
     ]);
     expect(missingFields("inspection", t, { door: "ok", remarks: "fine" })).toEqual([]);
   });
-  it("computed fields (Key Checks, ratings) never count as gaps", () => {
+  it("computed fields (Key Checks) never count as gaps", () => {
     const t = {
-      pages: [
-        page("P", [
-          field("kc", { type: "derived", required: true, config: { rule: { "!!": [1] } } }),
-          field("r", { type: "rating", required: true }),
-        ]),
-      ],
+      pages: [page("P", [field("kc", { type: "derived", required: true, config: { rule: { "!!": [1] } } })])],
       checks: [],
     };
     expect(missingFields("inspection", t, {})).toEqual([]);

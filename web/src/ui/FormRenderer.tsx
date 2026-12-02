@@ -47,7 +47,7 @@ export function FormRenderer(p: RenderProps) {
                 result.visible[f.key] &&
                 // the expert is chosen with the Assign action, never asked on the booking form
                 !(p.kind === "booking" && f.key === "assigned_expert") &&
-                !(p.role === "expert" && (f.type === "derived" || f.type === "rating")),
+                !(p.role === "expert" && f.type === "derived"),
             );
             if (fields.length === 0) return null;
             return (
@@ -61,9 +61,7 @@ export function FormRenderer(p: RenderProps) {
                     derived={f.type === "calc" ? result.calc[f.key] : result.derived[f.key]}
                     required={!!result.required[f.key]}
                     error={p.errors?.[f.key]}
-                    readOnly={
-                      p.readOnly || p.readOnlyKeys?.includes(f.key) || f.level === "view" || f.type === "derived" || f.type === "rating"
-                    }
+                    readOnly={p.readOnly || p.readOnlyKeys?.includes(f.key) || f.level === "view" || f.type === "derived"}
                     onChange={(v) => p.onChange(f.key, v)}
                     p={p}
                   />

@@ -11980,7 +11980,6 @@ components:
       - form_choice
       - image
       - derived
-      - rating
       - calc
       - show_answer
       type: string
@@ -12006,7 +12005,6 @@ components:
         * `form_choice` - Form Choice
         * `image` - Image
         * `derived` - Derived
-        * `rating` - Rating
         * `calc` - Calc
         * `show_answer` - Show Answer
     Form:

@@ -13048,61 +13048,6 @@
       "parent": "Car Images From All Directions"
      }
     ]
-   },
-   {
-    "title": "Ratings",
-    "sections": [
-     {
-      "title": "Ratings",
-      "fields": [
-       {
-        "key": "rating_exterior",
-        "label": "Exterior rating",
-        "type": "rating",
-        "config": {
-         "category": "exterior"
-        },
-        "required": false
-       },
-       {
-        "key": "rating_ac",
-        "label": "AC rating",
-        "type": "rating",
-        "config": {
-         "category": "ac"
-        },
-        "required": false
-       },
-       {
-        "key": "rating_drive_train",
-        "label": "Drive Train rating",
-        "type": "rating",
-        "config": {
-         "category": "drive_train"
-        },
-        "required": false
-       },
-       {
-        "key": "rating_engine",
-        "label": "Engine rating",
-        "type": "rating",
-        "config": {
-         "category": "engine"
-        },
-        "required": false
-       },
-       {
-        "key": "rating_tires",
-        "label": "Tyres rating",
-        "type": "rating",
-        "config": {
-         "category": "tires"
-        },
-        "required": false
-       }
-      ]
-     }
-    ]
    }
   ]
  },

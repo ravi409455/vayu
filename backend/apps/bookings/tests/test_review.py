@@ -412,6 +412,10 @@ def test_the_report_can_show_a_review_answer_and_goes_out_of_date_with_it(three)
     b = Booking.objects.get(pk=three.approved["id"])
     values = Source(b, Inspection.objects.get(booking=b, status="submitted")).values()["review"]
     assert (values["total_fee"], values["approved"]) == ("₹220", "Yes")
+    from apps.reports import placeholders
+
+    placeholders.check("Pay: {{ review.total_fee }}", "text")             # a PDF may say it
+    assert placeholders.render("{{ review.total_fee }}", {"review": values}) == "₹220"
     report = Report.objects.create(booking=b)
     assert save(three.ops, three.approved, {"google_review": True}).status_code == 200
     report.refresh_from_db()

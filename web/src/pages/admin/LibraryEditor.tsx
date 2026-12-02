@@ -479,7 +479,7 @@ function AddFieldHere({ onAdd, onClose, existing }: { onAdd: (f: FieldDef) => vo
       </Field>
       <Field label="Type">
         <select aria-label="Type" value={type} onChange={(e) => setType(e.target.value)}>
-          {FIELD_TYPES.filter((t) => !["derived", "rating", "image"].includes(t.id)).map((t) => (
+          {FIELD_TYPES.filter((t) => !["derived", "image"].includes(t.id)).map((t) => (
             <option key={t.id} value={t.id}>
               {t.label}
             </option>
