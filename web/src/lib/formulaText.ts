@@ -26,6 +26,7 @@ export const FORM_WORDS: Record<string, string> = {
   inspection: "Inspection",
   end: "Wrap-up",
   review: "Review",
+  timing: "Timing",
 };
 
 /** A question a formula can name. [name] is what goes between the braces; [form] its form's word. */

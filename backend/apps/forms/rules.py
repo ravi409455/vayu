@@ -22,7 +22,10 @@ from .formula import Choice, Outcome
 from .formula import evaluate as evaluate_formula
 from .formula import refs as formula_refs
 
-FORMS = ("booking", "start", "end", "inspection", "review")
+FORMS = ("booking", "start", "end", "inspection", "review", "timing")
+# what Vayu itself knows about a booking's timing (bookings/timing.py), for the Review's formulas
+TIMING_FACTS = {"late": "yes_no", "late_minutes": "number", "quick": "yes_no",
+                "duration_minutes": "number"}
 # Deliberately small. Everything form logic needs (conditions, "is empty", defect counts) fits in
 # these. Arithmetic other than "+" (used to count inside reduce), string and min/max operators are
 # banned: the Python and JS libraries disagree on null handling there, and no form needs them.
@@ -476,6 +479,7 @@ def _known_fields(version) -> dict[str, dict[str, str]]:
     wanted = ["booking"]
     if own.type == "review":           # the review reads every part; inspection: any custom form
         wanted += ["start", "end"]
+        known["timing"] = dict(TIMING_FACTS)
         known["inspection"] = dict(Field.objects.filter(
             version__in=[v for f in Form.objects.filter(type="custom")
                          if (v := FormVersion.objects.filter(form=f).order_by("-number").first())]
@@ -524,11 +528,20 @@ def _reference_issues(rule: Any, path: str, known: dict) -> list[Issue]:
 def _calc_issues(f, own: str, known: dict) -> list[Issue]:
     """A Calculation's formula: every question it names exists and holds a value a formula can
     use, and Ops may overwrite it only where overwrites are kept (not the booking form)."""
+    issues = _formula_issues(f.config.get("formula", ""), f"fields.{f.key}.config.formula",
+                             known)
+    if f.config.get("overwrite") and own == "booking":
+        issues.append(Issue(f"fields.{f.key}.config.overwrite", "NO_OVERWRITE_HERE",
+                            "Ops can't overwrite a Calculation on the booking form."))
+    return issues
+
+
+def _formula_issues(text: str, path: str, known: dict) -> list[Issue]:
+    """Every question a formula names exists and holds a value a formula can use."""
     from .formula import FormulaError, parse
 
-    path = f"fields.{f.key}.config.formula"
     try:
-        tree = parse(f.config.get("formula", ""))
+        tree = parse(text)
     except FormulaError:                  # validate_config already reported it
         return []
     issues = []
@@ -544,9 +557,6 @@ def _calc_issues(f, own: str, known: dict) -> list[Issue]:
         elif ftype not in FORMULA_TYPES:
             issues.append(Issue(path, "NOT_IN_FORMULA", f"'{name}' holds photos, files or "
                                 "several choices; a formula can't use it.", ref=name))
-    if f.config.get("overwrite") and own == "booking":
-        issues.append(Issue(f"fields.{f.key}.config.overwrite", "NO_OVERWRITE_HERE",
-                            "Ops can't overwrite a Calculation on the booking form."))
     return issues
 
 
@@ -630,6 +640,9 @@ def validate_version(version) -> list[Issue]:
             check_rule(f.config.get("rule"), f"fields.{f.key}.config.rule")
         if f.type == "calc":
             issues.extend(_calc_issues(f, own, known))
+        if "default" in f.config:
+            issues.extend(_formula_issues(f.config["default"], f"fields.{f.key}.config.default",
+                                          known))
         if f.type == "show_answer":
             source = f.config.get("source", "")
             form, _, key = source.partition(".")

@@ -5,11 +5,14 @@ import { uploadFile } from "../../../api/client";
 import { AccessEditor } from "../../../ui/AccessEditor";
 import { ConditionBuilder, type FieldChoice } from "../../../ui/ConditionBuilder";
 import { CalcEditor } from "./CalcEditor";
+import { FormulaBox } from "./FormulaBox";
+import { questions } from "../../../lib/formulaText";
 import { Check, Field, Pill, Tabs, useToast } from "../../../ui/kit";
 import { InfoTip } from "../../../ui/InfoTip";
 import { MoreMenu } from "../../../ui/Menu";
 import {
   CHOICE_TYPES,
+  DEFAULT_TYPES,
   iconFor,
   NO_TEXT_TYPES,
   NOT_ASKED_TYPES,
@@ -433,6 +436,16 @@ export function FieldEditor({
         )}
         {pane === "logic" && (
           <>
+            {!locked && DEFAULT_TYPES.includes(field.type) && (
+              <FormulaBox
+                key={`default-${field.id}`}
+                label="Default (optional)"
+                help="Filled in until someone answers; they can change it. Type { to pick a question."
+                value={String(cfg.default ?? "")}
+                onChange={(text) => setCfg({ default: text.trim() ? text : undefined })}
+                qs={questions(choices, kind === "custom" ? "inspection" : kind, field.key)}
+              />
+            )}
             {field.is_system ? (
               <p className="muted small">
                 System fields are always shown and always required: the platform relies on them. They can still have validations.

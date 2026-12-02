@@ -19,6 +19,8 @@ type Review = {
   open: boolean;
   version: number;
   answers: Answers;
+  /** suggested answers for questions still empty (their default formula) */
+  defaults: Answers;
   overrides: { calc?: Record<string, number> };
   row_version: number;
   who: Record<string, { by: string; at: string }>;
@@ -75,7 +77,7 @@ export function ReviewFormTab({
   useEffect(() => {
     if (!review.data) return;
     rv.current = review.data.row_version;
-    setValues({ ...review.data.answers, ...dirty });
+    setValues({ ...review.data.defaults, ...review.data.answers, ...dirty });
   }, [review.data]); // eslint-disable-line react-hooks/exhaustive-deps -- the server's answers, with what is still being typed on top
 
   const sources = useMemo(
@@ -94,8 +96,13 @@ export function ReviewFormTab({
   }, [users, sources, tree.data]);
 
   async function save(body: { answers: Answers; calc?: Record<string, number | null> }) {
+    // the suggestions Ops saw are confirmed with their first save
+    const suggested = review.data?.defaults ?? {};
     try {
-      const r = await api<Review>(`bookings/${booking.id}/review`, { method: "PATCH", body: { ...body, row_version: rv.current } });
+      const r = await api<Review>(`bookings/${booking.id}/review`, {
+        method: "PATCH",
+        body: { ...body, answers: { ...suggested, ...body.answers }, row_version: rv.current },
+      });
       rv.current = r.row_version;
       setDirty((d) => Object.fromEntries(Object.entries(d).filter(([k]) => !(k in body.answers))));
       setErrors({});
@@ -130,11 +137,14 @@ export function ReviewFormTab({
       .map((f) => f.key),
   );
   // who set each answer; a Calculation is worked out, not set by anyone
-  const notes = Object.fromEntries(
-    Object.entries(r.who)
-      .filter(([k]) => !worked.has(k))
-      .map(([k, w]) => [k, `by ${w.by} · ${fmtStamp(w.at)}`]),
-  );
+  const notes = {
+    ...Object.fromEntries(Object.keys(r.defaults).map((k) => [k, "Suggested · saved with your next change"])),
+    ...Object.fromEntries(
+      Object.entries(r.who)
+        .filter(([k]) => !worked.has(k))
+        .map(([k, w]) => [k, `by ${w.by} · ${fmtStamp(w.at)}`]),
+    ),
+  };
   const parts = insp?.answers ?? {};
   return (
     <div className="review-form">

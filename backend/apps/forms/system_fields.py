@@ -57,7 +57,7 @@ STARTER_FIELDS: dict[str, list[dict]] = {
         {"section": "Expert conduct", "key": "tshirt", "label": "Wore the CarCID T-shirt?",
          "type": "yes_no", "required": True},
         {"section": "Expert conduct", "key": "on_time", "label": "Reached on time?",
-         "type": "yes_no", "required": True},
+         "type": "yes_no", "required": True, "config": {"default": "NOT({timing.late})"}},
         {"section": "Expert conduct", "key": "google_review", "label": "Google review taken?",
          "type": "yes_no", "required": True},
         {"section": "Expert pay", "key": "conveyance", "label": "Conveyance", "type": "currency",

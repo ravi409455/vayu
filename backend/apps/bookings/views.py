@@ -359,7 +359,8 @@ class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
     @extend_schema(request=obj("ReviewSave", answers=s_.DictField(), calc=s_.DictField(),
                                row_version=s_.IntegerField()),
                    responses=obj("Review", open=s_.BooleanField(), version=s_.IntegerField(),
-                                 answers=s_.DictField(), overrides=s_.DictField(),
+                                 answers=s_.DictField(), defaults=s_.DictField(),
+                                 overrides=s_.DictField(),
                                  row_version=s_.IntegerField(), who=s_.DictField()))
     @action(detail=True, methods=["get", "patch"])
     def review(self, request, pk=None):

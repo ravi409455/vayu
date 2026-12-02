@@ -61,6 +61,14 @@ export function useRefChoices(customFormId?: number): RefChoice[] {
   );
 }
 
+/** What Vayu knows about a booking's timing (the server's TIMING_FACTS): only the Review reads it. */
+const TIMING: RefChoice[] = [
+  { value: "timing.late", label: "timing: Arrived late", type: "yes_no" },
+  { value: "timing.late_minutes", label: "timing: Minutes late", type: "number" },
+  { value: "timing.quick", label: "timing: Too quick", type: "yes_no" },
+  { value: "timing.duration_minutes", label: "timing: Inspection minutes", type: "number" },
+];
+
 /** For the form builder: fields a condition can point at: the version being edited plus the other
  *  forms' published ones (booking, start, end; never another custom form). */
 export function useFieldChoices(f: FormSummary | undefined, v: FormVersion | undefined): RefChoice[] {
@@ -83,6 +91,7 @@ export function useFieldChoices(f: FormSummary | undefined, v: FormVersion | und
     () => [
       ...(v ? fieldsOf([{ ns: f ? nsOf(f.type) : "inspection", v }]) : []),
       ...fieldsOf((trees ?? []).filter((t) => nsList.split(",").includes(t.ns))),
+      ...(f?.type === "review" ? TIMING : []),
     ],
     [f, v, trees, nsList],
   );

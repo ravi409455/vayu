@@ -9,10 +9,11 @@ from apps.core.concurrency import check_row_version
 from apps.core.errors import fail
 from apps.forms.access import levels_for
 from apps.forms.fieldtypes import AnswerError, clean_answer
+from apps.forms.formula import FormulaError, evaluate_any, parse, refs
 from apps.forms.models import Field, FormType, FormVersion
 from apps.forms.rules import validate_answers
 
-from . import activity
+from . import activity, timing
 from .changes import stamp
 from .models import Booking, BookingActivity, BookingReview, Inspection
 from .services import today
@@ -34,10 +35,48 @@ def _version(b: Booking) -> FormVersion:
     return version
 
 
+def _timing(b: Booking) -> dict[str, Any]:
+    """What Vayu knows about the booking's timing (rules.TIMING_FACTS); None while not known."""
+    flags = timing.flags(b, timing.config())
+    return {"late": flags["late"] if b.late_minutes is not None else None,
+            "late_minutes": b.late_minutes,
+            "quick": flags["quick"] if b.duration_minutes is not None else None,
+            "duration_minutes": b.duration_minutes}
+
+
 def _context(b: Booking) -> dict:
-    """Every part a Review question can read: the booking, check-in, inspection and wrap-up."""
+    """Every part a Review question can read: the booking, check-in, inspection, wrap-up and the
+    booking's timing facts."""
     insp = kept_inspection(b)
-    return {"booking": b.answers, **((insp.answers or {}) if insp else {})}
+    return {"booking": b.answers, **((insp.answers or {}) if insp else {}), "timing": _timing(b)}
+
+
+def _defaults(version: FormVersion, b: Booking, answers: dict) -> dict[str, Any]:
+    """{key: value} for the questions still empty that have a default formula: a suggestion Ops
+    see filled in and confirm with their next save. One that doesn't work out, or gives the
+    wrong kind of answer, is left empty."""
+    context = {**_context(b), "review": answers}
+    out: dict[str, Any] = {}
+    for f in Field.objects.filter(version=version, config__has_key="default"):
+        if f.key in answers:
+            continue
+        try:
+            tree = parse(f.config["default"])
+        except FormulaError:
+            continue
+        # ponytail: plain values, so a choice is named by its key here (not its label as in a
+        # Calculation); add the labels when a default needs them
+        values = {}
+        for ref in refs(tree):
+            form, _, key = ref.partition(".")
+            v = (context.get(form) or {}).get(key)
+            values[ref] = None if isinstance(v, list | dict) else v
+        value = evaluate_any(tree, values)
+        try:
+            out[f.key] = None if value is None else clean_answer(f, value)
+        except AnswerError:
+            continue
+    return {k: v for k, v in out.items() if v is not None}
 
 
 def _who(b: Booking) -> dict[str, dict]:
@@ -63,8 +102,10 @@ def read(user, b: Booking) -> dict[str, Any]:
     def visible(values: dict) -> dict:
         return {k: v for k, v in values.items() if shown.get(k, "hidden") != "hidden"}
 
+    answers = review.answers if review else {}
     return {"open": b.stage == OPENS_AT, "version": version.id,
-            "answers": visible(review.answers if review else {}),
+            "answers": visible(answers),
+            "defaults": visible(_defaults(version, b, answers)),
             "overrides": {"calc": visible((review.overrides if review else {}).get("calc", {}))},
             "row_version": review.row_version if review else 0,
             "who": visible(_who(b))}

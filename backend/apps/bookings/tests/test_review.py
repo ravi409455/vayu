@@ -234,3 +234,39 @@ def test_review_activity_follows_fill_review_and_each_questions_access(renv):
     renv.admin.put("/api/v1/roles/ops/permissions", {"permissions": perms}, format="json")
     rows = renv.ops.get(f"/api/v1/bookings/{renv.b['id']}/activity").json()
     assert not [r for r in rows if r["kind"] == "review_edited"]
+
+
+def test_on_time_is_suggested_from_the_booking_timing_until_answered(renv):
+    Booking.objects.filter(pk=renv.b["id"]).update(late_minutes=2)      # within the grace
+    assert renv.ops.get(url(renv.b)).json()["defaults"] == {"on_time": True}
+    Booking.objects.filter(pk=renv.b["id"]).update(late_minutes=45)
+    assert renv.ops.get(url(renv.b)).json()["defaults"] == {"on_time": False}
+    Booking.objects.filter(pk=renv.b["id"]).update(late_minutes=None)   # not known: no guess
+    assert renv.ops.get(url(renv.b)).json()["defaults"] == {}
+    save(renv.ops, renv.b, {"on_time": True})
+    Booking.objects.filter(pk=renv.b["id"]).update(late_minutes=45)
+    assert renv.ops.get(url(renv.b)).json()["defaults"] == {}            # answered: no suggestion
+
+
+def test_a_default_that_does_not_fit_its_question_is_left_empty(env):
+    v = _review_draft()
+    _field(env.admin, v, "note", "short_text", default='{booking.city} + 1')     # not a number
+    _field(env.admin, v, "km", "number", default='"many"')                        # wrong kind
+    _field(env.admin, v, "city_copy", "short_text", default="{booking.city}")
+    _field(env.admin, v, "quick_note", "yes_no", default="{timing.quick}")
+    publish_form(env.admin, Form.objects.get(type="review").id)
+    b = completed(env)
+    Field.objects.filter(key="note").update(config={"default": "1 +"})           # unreadable
+    Booking.objects.filter(pk=b["id"]).update(duration_minutes=5)
+    defaults = env.ops.get(url(b)).json()["defaults"]
+    assert defaults["city_copy"] == "delhi" and defaults["quick_note"] is True
+    assert "note" not in defaults and "km" not in defaults
+
+
+def test_a_formula_can_use_the_booking_timing(env):
+    v = _review_draft()
+    _field(env.admin, v, "late_fine", "calc", formula="IF({timing.late}, 0 - 50, 0)")
+    publish_form(env.admin, Form.objects.get(type="review").id)
+    b = completed(env)
+    Booking.objects.filter(pk=b["id"]).update(late_minutes=45)
+    assert save(env.ops, b, {}).json()["answers"]["late_fine"] == -50

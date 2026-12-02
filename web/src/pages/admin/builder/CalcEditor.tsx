@@ -1,11 +1,12 @@
 /** A Calculation's settings in the builder: the formula (type "{" to pick a question), a short
  *  help behind the i button, a try-it with example answers, places, money and Ops overwrite.
  *  docs/plan-review-and-calculation.md; agreed prototype docs/prototypes/ops-review.html. */
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { Field } from "../../../ui/kit";
 import type { FieldChoice } from "../../../ui/ConditionBuilder";
-import { FormulaError, evaluate, parse, refs, type Value } from "../../../rules/formula";
-import { openBrace, questions, toShown, toStored, type Question } from "../../../lib/formulaText";
+import { evaluate, parse, refs, type Value } from "../../../rules/formula";
+import { questions, type Question } from "../../../lib/formulaText";
+import { FormulaBox } from "./FormulaBox";
 import { fmtCalc } from "../../../ui/Calc";
 
 type Props = {
@@ -19,96 +20,14 @@ type Props = {
 
 const NUMERIC = ["number", "currency", "calc"];
 
-/** The ⓘ next to "Formula": what a formula can hold, each with an example. */
-function FormulaHelp() {
-  return (
-    <div className="formula-help">
-      <div>
-        <code>{"{Question}"}</code> uses an answer: from this form, the booking, check-in, the inspection or wrap-up.
-      </div>
-      <div>
-        <code>+ - * /</code> add, subtract, multiply, divide · <code>( )</code> group · <code>{"= <> < > <= >="}</code> compare
-      </div>
-      <div>
-        <code>IF(test, then, else)</code> <span className="muted">IF({"{On time}"} = "Yes", 100, 0)</span>
-      </div>
-      <div>
-        <code>AND(a, b, …)</code> <code>OR(a, b, …)</code> <code>NOT(a)</code>{" "}
-        <span className="muted">
-          IF(AND({"{T-shirt}"}, {"{On time}"}), 150, 0)
-        </span>
-      </div>
-      <div>
-        <code>ROUND(n, places)</code> <code>MIN(a, …)</code> <code>MAX(a, …)</code> <code>ABS(n)</code>{" "}
-        <span className="muted">MIN({"{Km}"} * 4.5, 300)</span>
-      </div>
-      <div>
-        Words go in quotes: <code>"Yes"</code>, <code>"PPI"</code>. A choice matches its name or its key. Until every question it uses is
-        answered, it shows “Waiting for …”.
-      </div>
-    </div>
-  );
-}
-
 export function CalcEditor({ cfg, setCfg, choices, own, fieldKey }: Props) {
   const qs = useMemo(() => questions(choices, own, fieldKey), [choices, own, fieldKey]);
-  const [typed, setTyped] = useState<string | null>(null); // null: nothing typed yet
-  // until Admin types, the names follow the question list, which fills in as other forms load
-  const shown = typed ?? toShown(String(cfg.formula ?? ""), qs);
-  const [sug, setSug] = useState<{ start: number; items: Question[]; pick: number } | null>(null);
   const [tries, setTries] = useState<Record<string, string>>({});
-  const box = useRef<HTMLTextAreaElement>(null);
-  const caret = useRef<number | null>(null); // where the caret goes once a picked name is drawn
-  useLayoutEffect(() => {
-    if (caret.current === null || !box.current) return;
-    box.current.focus();
-    box.current.setSelectionRange(caret.current, caret.current);
-    caret.current = null;
-  });
-
-  const stored = toStored(shown, qs);
-  let problem = "error" in stored ? stored.error : null;
   let tree = null;
-  if (!problem && "text" in stored) {
-    try {
-      tree = parse(stored.text);
-    } catch (e) {
-      problem = e instanceof FormulaError ? e.message : String(e);
-    }
-  }
-
-  function change(text: string, caret: number) {
-    setTyped(text);
-    const s = toStored(text, qs);
-    // a name no question has is kept as typed: the server refuses it on Save, so nothing older
-    // is saved quietly in its place
-    setCfg({ formula: "text" in s ? s.text : text });
-    const open = openBrace(text, caret);
-    if (!open) return setSug(null);
-    const items = qs.filter((q) => q.name.toLowerCase().includes(open.typed.trim().toLowerCase())).slice(0, 6);
-    setSug({ start: open.start, items, pick: 0 });
-  }
-  function put(q: Question) {
-    const end = box.current!.selectionStart; // what was typed after "{" is replaced
-    const text = `${shown.slice(0, sug!.start)}{${q.name}}${shown.slice(end)}`;
-    const at = sug!.start + q.name.length + 2;
-    change(text, at);
-    setSug(null);
-    caret.current = at;
-  }
-  function key(e: React.KeyboardEvent) {
-    if (!sug || sug.items.length === 0) return;
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      e.preventDefault();
-      const n = sug.items.length;
-      setSug({ ...sug, pick: (sug.pick + (e.key === "ArrowDown" ? 1 : n - 1)) % n });
-    } else if (e.key === "Enter" || e.key === "Tab") {
-      e.preventDefault();
-      put(sug.items[sug.pick]!);
-    } else if (e.key === "Escape") {
-      e.stopPropagation(); // closes the list, not the page around it
-      setSug(null);
-    }
+  try {
+    tree = parse(String(cfg.formula ?? ""));
+  } catch {
+    tree = null; // the box above says what is wrong
   }
 
   const used = tree ? refs(tree).map((r) => qs.find((q) => q.ref === r) ?? { ref: r, name: r, form: "", type: "" }) : [];
@@ -122,47 +41,13 @@ export function CalcEditor({ cfg, setCfg, choices, own, fieldKey }: Props) {
 
   return (
     <>
-      <Field label="Formula" tip={<FormulaHelp />} error={problem ?? undefined} help="Type { to pick a question.">
-        <div className="formula-wrap">
-          <textarea
-            ref={box}
-            className="formula"
-            aria-label="Formula"
-            aria-autocomplete="list"
-            aria-activedescendant={sug && sug.items.length ? `formula-q-${sug.pick}` : undefined}
-            spellCheck={false}
-            value={shown}
-            onChange={(e) => change(e.target.value, e.target.selectionStart)}
-            onKeyDown={key}
-            onBlur={() => setTimeout(() => setSug(null), 120)}
-          />
-          {sug && (
-            <div className="formula-suggest" role="listbox" aria-label="Questions">
-              {sug.items.length === 0 ? (
-                <div className="muted small">No question matches.</div>
-              ) : (
-                sug.items.map((q, i) => (
-                  <div
-                    key={q.ref}
-                    role="option"
-                    id={`formula-q-${i}`}
-                    tabIndex={-1}
-                    aria-selected={i === sug.pick}
-                    className={i === sug.pick ? "on" : ""}
-                    onMouseDown={(e) => {
-                      e.preventDefault();
-                      put(q);
-                    }}
-                  >
-                    <span>{q.name}</span>
-                    <small className="muted">{q.form}</small>
-                  </div>
-                ))
-              )}
-            </div>
-          )}
-        </div>
-      </Field>
+      <FormulaBox
+        label="Formula"
+        help="Type { to pick a question."
+        value={String(cfg.formula ?? "")}
+        onChange={(formula) => setCfg({ formula })}
+        qs={qs}
+      />
       {tree && (
         <Field label="Try it with example answers">
           <table className="try-table">

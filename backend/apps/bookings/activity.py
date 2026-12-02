@@ -87,12 +87,29 @@ def _plain(k: str) -> bool:
     return k in SAFE_KEYS or k.startswith("check.")
 
 
+def _rows_seen_by(user, bookings):
+    """The kinds of row this person may see at all (each key is then checked on its own)."""
+    from apps.accounts.permissions import scope_for
+
+    from .models import BookingActivity
+
+    rows = BookingActivity.objects.filter(booking__in=bookings).select_related(
+        "actor", "inspection__form_version", "inspection__start_version",
+        "inspection__end_version")
+    if scope_for(user, "bookings.review_timing") is None:
+        rows = rows.exclude(kind__in=TIMING_KINDS)
+    if user.role == "expert":
+        rows = rows.exclude(kind__in=REPORT_KINDS + REVIEW_KINDS)
+    if scope_for(user, "review.fill") is None:       # the Review is only for who may fill it
+        rows = rows.exclude(kind="review_edited")
+    return rows
+
+
 def for_bookings(bookings, user, since=None, values: bool = True) -> dict:
     """for_user of many bookings at once, in a fixed number of queries (the phone's sync, H-12)."""
-    from apps.accounts.permissions import scope_for
     from apps.forms.access import hidden_inspection_forms
 
-    from .models import BookingActivity, BookingReview
+    from .models import BookingReview
     from .services import booking_form_version
 
     role = user.role
@@ -120,15 +137,7 @@ def for_bookings(bookings, user, since=None, values: bool = True) -> dict:
         version = row.inspection.pinned().get(part)
         return version is not None and level(version, b.stage, field) != "hidden"
 
-    rows = BookingActivity.objects.filter(booking__in=bookings).select_related(
-        "actor", "inspection__form_version", "inspection__start_version",
-        "inspection__end_version")
-    if scope_for(user, "bookings.review_timing") is None:
-        rows = rows.exclude(kind__in=TIMING_KINDS)
-    if role == "expert":
-        rows = rows.exclude(kind__in=REPORT_KINDS + REVIEW_KINDS)
-    if scope_for(user, "review.fill") is None:       # the Review is only for who may fill it
-        rows = rows.exclude(kind="review_edited")
+    rows = _rows_seen_by(user, bookings)
     review_versions = {r.booking_id: r.version for r in
                        BookingReview.objects.filter(booking__in=bookings).select_related(
                            "version__form")}

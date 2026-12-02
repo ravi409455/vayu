@@ -273,3 +273,24 @@ def test_a_review_formula_and_show_answer_can_name_every_part(make_form, add_fie
     assert ("fields.ghost.config.source", "UNKNOWN_FIELD") in issues
     assert ("fields.itself.config.source", "UNKNOWN_FIELD") in issues
     assert not any(p.startswith(("fields.pay", "fields.selfie_shown")) for p, _ in issues)
+
+
+def test_defaults_are_read_and_checked_like_formulas(form_v, add_field, admin):
+    from apps.forms.models import Form
+
+    v, s = form_v
+    r = add_field(s, "km", type="number", config={"default": "1 +"})
+    assert r.status_code == 400 and r.json()["code"] == "INVALID_CONFIG"
+    r = add_field(s, "km", type="number", config={"default": 5})
+    assert r.status_code == 400 and r.json()["code"] == "INVALID_CONFIG"
+    add_field(s, "km", type="number", config={"default": "{inspection.nope} + {timing.late}"})
+    issues = validate(admin, v)
+    assert ("fields.km.config.default", "UNKNOWN_FIELD") in issues          # timing: Review only
+    rv = Form.objects.get(type="review").versions.get(status="draft").id
+    add_field(tree_section(admin, rv), "on_time_too", type="yes_no",
+              config={"default": "NOT({timing.late})"})
+    assert not any(p.startswith("fields.on_time_too") for p, _ in validate(admin, rv))
+
+
+def tree_section(admin, version_id):
+    return admin.get(f"/api/v1/form-versions/{version_id}").json()["pages"][0]["sections"][0]["id"]

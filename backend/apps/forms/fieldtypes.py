@@ -206,7 +206,21 @@ def validate_config(type: str, config: Any) -> None:
         raise ConfigError(f"Unknown config keys for {type}: {', '.join(sorted(unknown))}.")
     if "auto" in config and not isinstance(config["auto"], bool):
         raise ConfigError("auto must be true or false.")
+    if "default" in config:
+        _check_default(config["default"])
     spec.check_config(type, config)
+
+
+def _check_default(text: Any) -> None:
+    """A default is a formula (formula.py) whose value fills the question until someone answers."""
+    from .formula import FormulaError, parse
+
+    if not isinstance(text, str):
+        raise ConfigError("default must be a formula.")
+    try:
+        parse(text)
+    except FormulaError as e:
+        raise ConfigError(f"The default can't be read: {e}") from e
 
 
 # ---------------------------------------------------------------- runtime
@@ -459,12 +473,12 @@ def _keys(*names: str) -> frozenset:
 
 
 TYPES: dict[str, FieldType] = {
-    "single_choice": FieldType(_keys("options", "display"), _clean_single, _check_choices,
-                               choice=True),
+    "single_choice": FieldType(_keys("options", "display", "default"), _clean_single,
+                               _check_choices, choice=True),
     "multi_choice": FieldType(_keys("options", "display"), _clean_multi, _check_choices,
                               choice=True),
-    "yes_no": FieldType(_keys(), _clean_yes_no),
-    "currency": FieldType(_keys(), _clean_currency),
+    "yes_no": FieldType(_keys("default"), _clean_yes_no),
+    "currency": FieldType(_keys("default"), _clean_currency),
     "phone": FieldType(_keys(), _clean_phone),
     "signature": FieldType(_keys(), _clean_signature, value=False),
     "date": FieldType(_keys("auto"), _clean_date),
@@ -476,10 +490,11 @@ TYPES: dict[str, FieldType] = {
     "form_choice": FieldType(_keys(), _clean_form_choice),
     "user_picker": FieldType(_keys("role"), _clean_user, _check_user_picker),
     # scan: the Android app offers to read it with the camera (the expert can still type over it)
-    "short_text": FieldType(_keys("max_length", "pattern", "pattern_message", "scan"),
+    "short_text": FieldType(_keys("max_length", "pattern", "pattern_message", "scan", "default"),
                             _clean_text, _check_text),
-    "long_text": FieldType(_keys("max_length"), _clean_text, _check_text),
-    "number": FieldType(_keys("unit", "min", "max", "decimals"), _clean_number, _check_number),
+    "long_text": FieldType(_keys("max_length", "default"), _clean_text, _check_text),
+    "number": FieldType(_keys("unit", "min", "max", "decimals", "default"), _clean_number,
+                        _check_number),
     # issue_photo: always an issue photo when filled; photo_of: the check this photo shows
     # ops_upload: Ops and Admin may add or replace this field's files on the web (default yes)
     # camera: which camera the Android app opens first (default back); the expert can still flip

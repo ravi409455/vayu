@@ -21,7 +21,7 @@ FUNCTIONS: dict[str, tuple[int, int | None]] = {
     "IF": (3, 3), "AND": (1, None), "OR": (1, None), "NOT": (1, 1), "ROUND": (2, 2),
     "MIN": (1, None), "MAX": (1, None), "ABS": (1, 1)}
 COMPARE = ("=", "<>", "<", ">", "<=", ">=")
-REF_RE = re.compile(r"(booking|start|inspection|end|review)\.[a-z0-9_]{1,63}")
+REF_RE = re.compile(r"(booking|start|inspection|end|review|timing)\.[a-z0-9_]{1,63}")
 _TOKEN = re.compile(r"""
     (?P<space>\s+)
   | (?P<num>\d+(?:\.\d+)?)
@@ -321,8 +321,8 @@ def _function(node: dict, values: dict[str, Any]) -> Any:
 
 
 def evaluate(tree: dict, values: dict[str, Any], decimals: int = 0) -> Outcome:
-    """Work [tree] out. [values]: ref -> number, text, bool, Choice, or None for an empty answer.
-    Any empty answer the tree names makes it wait, even in an IF branch not taken."""
+    """Work [tree] out to a number. [values]: ref -> number, text, bool, Choice, or None for an
+    empty answer. Any empty answer the tree names makes it wait, even in an IF branch not taken."""
     names = refs(tree)
     empty = tuple(n for n in names if values.get(n) is None)
     if empty:
@@ -334,3 +334,15 @@ def evaluate(tree: dict, values: dict[str, Any], decimals: int = 0) -> Outcome:
         return Outcome(value=round_half_away(v, decimals))
     except _Fail as e:
         return Outcome(error=e.code)
+
+
+def evaluate_any(tree: dict, values: dict[str, Any]) -> Any:
+    """A default's value: a number, TRUE/FALSE, text or a choice's key; None while an answer it
+    names is empty or it can't be worked out (a default is only a suggestion)."""
+    if any(values.get(n) is None for n in refs(tree)):
+        return None
+    try:
+        v = _eval(tree, values)
+    except _Fail:
+        return None
+    return v.key if isinstance(v, Choice) else v
