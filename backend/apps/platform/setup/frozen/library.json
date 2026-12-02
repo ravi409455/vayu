@@ -232,7 +232,7 @@
       },
       "required": true,
       "helper_text": "",
-      "type": "number",
+      "type": "currency",
       "show_if": {
        "==": [
         {

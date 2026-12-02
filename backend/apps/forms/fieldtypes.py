@@ -395,7 +395,8 @@ def _clean_number(field, value: Any) -> Any:
 
 
 def _clean_currency(field, value: Any) -> Any:
-    return _number(value, decimals=2, lo=0)
+    c = field.config          # money is never below 0, whatever the minimum says
+    return _number(value, decimals=2, lo=max(0, c.get("min", 0)), hi=c.get("max"))
 
 
 def _clean_phone(field, value: Any) -> Any:
@@ -493,7 +494,7 @@ TYPES: dict[str, FieldType] = {
     "multi_choice": FieldType(_keys("options", "display", "allow_typed"), _clean_multi,
                               _check_choices, choice=True),
     "yes_no": FieldType(_keys("default"), _clean_yes_no),
-    "currency": FieldType(_keys("default"), _clean_currency),
+    "currency": FieldType(_keys("min", "max", "default"), _clean_currency, _check_number),
     "phone": FieldType(_keys(), _clean_phone),
     "signature": FieldType(_keys(), _clean_signature, value=False),
     "date": FieldType(_keys("auto"), _clean_date),

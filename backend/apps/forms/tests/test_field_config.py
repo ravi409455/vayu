@@ -22,6 +22,7 @@ VALID = [
     ("long_text", {"max_length": 2000}),
     ("number", {"unit": "mm", "min": 0, "max": 20, "decimals": 1}),
     ("currency", {}),
+    ("currency", {"min": 500, "max": 5000}),
     ("phone", {}),
     ("date", {}), ("time", {}), ("datetime", {}), ("gps", {}),
     ("photo", {"min_count": 1, "max_count": 4}),
@@ -55,6 +56,8 @@ INVALID = [
     ("number", {"min": 10, "max": 1}),
     ("number", {"decimals": 9}),
     ("photo", {"min_count": 5, "max_count": 2}),
+    ("currency", {"min": 10, "max": 5}),
+    ("currency", {"min": "a lot"}),
     ("photo", {"max_count": 99}),
     ("file", {"allowed": ["exe"]}),
     ("derived", {"true_label": "Found", "false_label": "Not Found"}),  # rule required
