@@ -583,6 +583,13 @@ Run again 2026-11-28 15:37–16:14 IST for a demo (same command, commit `dd01d41
 1,685 photos verified, 5 left "uploading" on purpose; the 16 reports were made by the worker in
 about 5 minutes after it ended.
 
+Run again 2026-12-02 for PR 104 (commit `d5aef8e`, after the deploy's staging step ended): the
+forms changed (check-in photo reads "Your selfie"; "Your photo with car's number plate" is the
+first question of Car Details on PDI, Used Car and EV) and forms live in the database. OK in
+3 min 55 s (about 22 min before the parallel uploads of PR 94). 44 bookings: assigned 16,
+completed 19, draft 6, submitted 2, cancelled 1. Same logins and password. Both changes checked in
+the published forms.
+
 Sign-in checked: `ops` and `expert` sign in; `admin` is refused by the phone app on purpose (Admins
 use the web portal).
 
