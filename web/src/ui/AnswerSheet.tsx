@@ -6,7 +6,7 @@ import type { FormField, FormPage, FormSection, FormVersion, Option, User } from
 import { evaluateTree, type Answers, type Ctx, type Kind } from "../lib/formSpec";
 import { fmtDay, fmtPhone, fmtStamp, fmtTime, mapsUrl } from "../lib/format";
 import { Thumb } from "./MediaThumb";
-import { NOT_ASKED_TYPES } from "../lib/fieldTypes";
+import { NOT_ASKED_TYPES, WORKED_OUT_TYPES } from "../lib/fieldTypes";
 import { fmtCalc } from "./Calc";
 import { isEmpty } from "../rules/rules";
 import { keys } from "../api/keys";
@@ -150,7 +150,7 @@ export function AnswerSheet({
     const v = part.values[f.key];
     if (filter === "defects") return !!defectOf(f, v);
     if (filter === "edited") return !!edited?.has(f.key);
-    if (filter === "empty") return isEmpty(v) && f.type !== "calc"; // worked out, never answered
+    if (filter === "empty") return isEmpty(v) && !WORKED_OUT_TYPES.includes(f.type);
     return true;
   };
   const pages = part.tree.pages
@@ -168,7 +168,7 @@ export function AnswerSheet({
         <div key={page.id} id={anchor?.(page)} className="sheet-page">
           {sections.map(({ s, fields }) => {
             const all = rows.filter((r) => r.section.id === s.id).map((r) => r.f);
-            const asked = all.filter((f) => f.type !== "calc"); // a Calculation is never answered
+            const asked = all.filter((f) => !WORKED_OUT_TYPES.includes(f.type));
             const answered = asked.filter((f) => !isEmpty(part.values[f.key])).length;
             const defects = all.filter((f) => defectOf(f, part.values[f.key])).length;
             const isEditing = editing?.sectionId === s.id;

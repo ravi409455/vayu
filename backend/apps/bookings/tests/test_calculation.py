@@ -122,6 +122,35 @@ def test_bad_overwrites_are_refused(cenv, calc):
     assert r.status_code == 400 and r.json()["code"] == "INVALID_OVERRIDES"
 
 
+def test_typing_over_needs_permission_to_edit_submissions(cenv):
+    from apps.accounts.catalog import DEFAULTS
+
+    _, insp = submit(cenv, {"km": 10, "tshirt": True})
+    perms = {k: v for k, v in DEFAULTS["ops"].items() if k != "submissions.edit"}
+    cenv.admin.put("/api/v1/roles/ops/permissions", {"permissions": perms}, format="json")
+    r = override(cenv.ops, insp, {"calc": {"inspection": {"fee": 999}}})
+    assert r.status_code == 403 and r.json()["code"] == "FORBIDDEN"
+    assert override(cenv.ops, insp, {"overall": "good"}).status_code == 200   # ratings still
+
+
+def test_typing_over_a_question_hidden_from_the_role_is_refused_and_not_shown(cenv):
+    from apps.forms.models import Field
+
+    _, insp = submit(cenv, {"km": 10, "tshirt": True})
+    override(cenv.ops, insp, {"calc": {"inspection": {"fee": 999}}})
+    from apps.forms import access
+
+    Field.objects.filter(version=insp.form_version, key="fee").update(
+        access={"ops": {"completed": "hidden", "submitted": "hidden"}})
+    access._published_levels.cache_clear()       # a live version changed behind the cache
+    r = override(cenv.ops, insp, {"calc": {"inspection": {"fee": 5}}})
+    assert r.status_code == 403 and r.json()["code"] == "FIELD_ACCESS"
+    shown = cenv.ops.get(f"/api/v1/inspections/{insp.id}").json()["overrides"]
+    assert shown["calc"]["inspection"] == {}
+    assert cenv.admin.get(f"/api/v1/inspections/{insp.id}").json()["overrides"]["calc"] == \
+        {"inspection": {"fee": 999}}
+
+
 def test_a_booking_change_works_its_inspections_out_again(cenv):
     from apps.forms.models import MasterList, MasterListItem
 
@@ -133,6 +162,7 @@ def test_a_booking_change_works_its_inspections_out_again(cenv):
                                                          "row_version": rv}, format="json")
     assert r.status_code == 200, r.json()
     assert stored(insp)["inspection"]["city_bonus"] == 0
+    assert insp.last_change["by"] == "system"            # open screens see the new value
     rv = r.json()["row_version"]
     r = cenv.admin.patch(f"/api/v1/bookings/{b['id']}", {"answers": {"customer_name": "Ravi"},
                                                          "row_version": rv}, format="json")

@@ -444,6 +444,7 @@ class FieldType:
     value: bool = True
     choice: bool = False
     system: bool = False
+    worked_out: bool = False      # from a formula, by the server; what a client sends is dropped
 
 
 def _keys(*names: str) -> frozenset:
@@ -489,12 +490,13 @@ TYPES: dict[str, FieldType] = {
     # worked out by the server from formula (its tree in ast); money: shown with ₹; overwrite: Ops
     # may type over it (kept in the inspection's overrides). What a client sends is never kept.
     "calc": FieldType(_keys("formula", "ast", "decimals", "money", "overwrite"), _clean_calc,
-                      _check_calc),
+                      _check_calc, worked_out=True),
 }
 ALLOWED_KEYS: dict[str, set[str]] = {t: set(s.config_keys) for t, s in TYPES.items()}
 NOT_VALUES = frozenset(t for t, s in TYPES.items() if not s.value)     # photo, video, ... image
 CHOICES = frozenset(t for t, s in TYPES.items() if s.choice)
 SYSTEM_FILLED = frozenset(t for t, s in TYPES.items() if s.system)
+WORKED_OUT = frozenset(t for t, s in TYPES.items() if s.worked_out)
 
 
 def clean_answer(field, value: Any, *, override: bool = False) -> Any:

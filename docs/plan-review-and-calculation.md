@@ -21,6 +21,10 @@ Agreed with the owner on 2026-12-02 (requirements interview, then prototype `doc
 - Outputs: Review answers can be filtered and shown as columns in the bookings list, exported for
   payouts, read through the API (with a permission), and placed in the report by Admin.
 
+## Status
+
+PR 1 (formula engine + Calculation) built on branch `feat/calculation-field`; PRs 2 to 4 not started.
+
 ## Build order
 
 1. **This PR: formula engine + Calculation** (server, web, phone; shared test cases).
@@ -109,8 +113,9 @@ places asked. All three platforms do the same, and the shared cases check it.
   another part's Calculation (an inspection formula using a wrap-up total).
 - **A choice named by its label:** this works for the form's own choices, and on the server for
   other forms (their latest versions). Keys always work, everywhere.
-- **Ops' overwrite** uses the inspection overrides endpoint, so it needs the "Override ratings"
-  permission and is logged like an answer edit.
+- **Ops' overwrite** is an answer edit: it needs permission to edit submissions and edit access
+  to that question for the role at that stage, and it is logged like any answer edit. Typed-over
+  values of questions hidden from a role are not returned to that role.
 
 ### Ops can overwrite
 

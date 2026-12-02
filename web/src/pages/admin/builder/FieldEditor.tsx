@@ -8,7 +8,7 @@ import { CalcEditor } from "./CalcEditor";
 import { Check, Field, Pill, Tabs, useToast } from "../../../ui/kit";
 import { InfoTip } from "../../../ui/InfoTip";
 import { MoreMenu } from "../../../ui/Menu";
-import { CHOICE_TYPES, iconFor, NO_TEXT_TYPES, slugKey, typeLabel, UPLOAD_TYPES } from "../../../lib/fieldTypes";
+import { CHOICE_TYPES, iconFor, NO_TEXT_TYPES, slugKey, typeLabel, UPLOAD_TYPES, WORKED_OUT_TYPES } from "../../../lib/fieldTypes";
 
 export type FieldDraft = Pick<
   FormField,
@@ -139,7 +139,7 @@ export function FieldEditor({
             </Field>
             {!field.is_system && (
               <div className="switch-list">
-                {field.type !== "calc" && ( // worked out, never answered: nothing to require
+                {!WORKED_OUT_TYPES.includes(field.type) && ( // never answered: nothing to require
                   <label className="switch-row">
                     <span className="grow">
                       Required <InfoTip label="About Required">It must be answered before the form can be submitted.</InfoTip>

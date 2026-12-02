@@ -16,7 +16,6 @@ from typing import Any
 
 MAX_LENGTH = 2000
 MAX_DEPTH = 64
-NAMESPACES = ("booking", "start", "inspection", "end", "review")
 # name -> (fewest, most) arguments; None: no upper limit
 FUNCTIONS: dict[str, tuple[int, int | None]] = {
     "IF": (3, 3), "AND": (1, None), "OR": (1, None), "NOT": (1, 1), "ROUND": (2, 2),

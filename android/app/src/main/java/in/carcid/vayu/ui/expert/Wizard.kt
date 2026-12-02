@@ -300,7 +300,7 @@ private fun Wizard(env: InspectionEnv, draft: Draft, filled: Filled, onClose: ()
                         // one per question for this page, made once (remember), kept by key for "go to the next gap"
                         val r = remember(step.id, f.key) { requesters.getOrPut(f.key) { BringIntoViewRequester() } }
                         Box(Modifier.bringIntoViewRequester(r)) {
-                            val v = if (f.type == "calc") filled.calcShown(part, f) else draft.answer(part, f.key)
+                            val v = if (f.fieldType.kind == `in`.carcid.vayu.core.forms.Kind.CALC) filled.calcShown(part, f) else draft.answer(part, f.key)
                             Question(f, v, filled.required(part, f.key),
                                 missing = blocked.isNotEmpty() && gaps.any { it.key == f.key },
                                 // what the server refused, or what its rules would refuse, right under the answer

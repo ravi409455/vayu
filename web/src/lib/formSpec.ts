@@ -4,7 +4,7 @@ import type { FormPage, FormVersion } from "../api/types";
 import { evaluateForm, isEmpty, type FieldSpec, type FormSpec, type Result } from "../rules/rules";
 import type { Tree } from "../rules/formula";
 import { today } from "./format";
-import { NOT_ASKED_TYPES } from "./fieldTypes";
+import { NOT_ASKED_TYPES, WORKED_OUT_TYPES } from "./fieldTypes";
 
 /** The name a form's answers go by in rules: the custom form is "inspection". */
 export type Kind = "booking" | "start" | "end" | "inspection";
@@ -64,7 +64,7 @@ export function missingFields(kind: Kind, tree: Pick<FormVersion, "pages" | "che
   tree.pages.forEach((p, i) =>
     p.sections.forEach((s) =>
       s.fields.forEach((f) => {
-        if (NOT_ASKED_TYPES.includes(f.type) || f.type === "calc") return; // worked out, not asked
+        if (NOT_ASKED_TYPES.includes(f.type) || WORKED_OUT_TYPES.includes(f.type)) return;
         if (r.visible[f.key] && r.required[f.key] && isEmpty(values[f.key]))
           out.push({ key: f.key, label: f.label || f.key, page: i, pageTitle: p.title });
       }),
@@ -86,7 +86,7 @@ export function submittable(kind: Kind, tree: Pick<FormVersion, "pages" | "check
   for (const p of tree.pages)
     for (const s of p.sections)
       for (const f of s.fields) {
-        if (NOT_ASKED_TYPES.includes(f.type) || f.type === "calc") continue; // the server works it out
+        if (NOT_ASKED_TYPES.includes(f.type) || WORKED_OUT_TYPES.includes(f.type)) continue;
         const v = values[f.key];
         if (r.visible[f.key] && !isEmpty(v)) out[f.key] = v;
       }

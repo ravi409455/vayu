@@ -3,7 +3,7 @@
 Decided across three grill sessions plus a spec review on 2026-11-22. This is a brand-new system: nothing is migrated from Clappia.
 Reference report: `SA37926PDI.pdf` (PDI, 35 pp). Clappia (garuda) was reviewed read-only as a domain reference.
 
-**Guiding principle:** the system **records data through admin-designed forms**. Ops apply the business judgement, and external systems compute things (distance, payouts) and write back through the API. Keep auto-calculation to a minimum. The only automatic logic is listed in §5.4.
+**Guiding principle:** the system **records data through admin-designed forms**. Ops apply the business judgement, and external systems compute things (distance) and write back through the API. Keep auto-calculation to a minimum. The only automatic logic is listed in §5.4; Admin's own **Calculation** questions are one of them (owner, 2026-12-02: e.g. an expert's fee from Ops' review answers).
 
 ---
 
@@ -75,6 +75,7 @@ Reference report: `SA37926PDI.pdf` (PDI, 35 pp). Clappia (garuda) was reviewed r
   - Date and place: date, time, datetime, GPS location.
   - Media: photo(s), video(s), file (photo or PDF ≤20 MB), signature.
   - **System-filled** (derived Key Checks, suggested ratings): read-only, and Ops can override.
+  - **Calculation:** an Excel-style formula Admin writes over other answers (this form, the booking, check-in, wrap-up). Shown read-only, worked out live on web and phone and again by the server, which keeps its own value. Admin may let Ops type over it (`docs/plan-review-and-calculation.md`).
   - No repeating blocks.
 - **Conditions:** show/hide and required-if, based on **any field of the same booking, across forms** (e.g. a checklist rule reads fuel type from the Booking form).
 - No built-in expert notes, photo annotation or damage diagram.
@@ -131,7 +132,8 @@ forms at the end of the day; the app keeps its generic nature").
        - Battery & Charging (EV) ← Battery/Charger/Hood, Auxiliary Battery
      - Each category starts at **5**. Each defect deducts **Minor 0.25 / Major 1 / Critical 3**, with a minimum of 1. Shown as a whole number, rounded half up.
      - Overall = average of the categories: **≥4.5 Excellent, ≥3.5 Good, ≥2.5 Average, else Bad**. Any Critical defect anywhere caps the overall at **Average**.
-3. **Recalculation:** when Ops edit answers after submit, Key Checks and suggestions recalculate, but **any value Ops overrode stays as Ops set it**.
+3. **Calculation questions** (§4): worked out from the formula Admin wrote. A Calculation waits ("Waiting for …") until every answer it uses is filled; Ops never see the formula. Where Admin allows it, Ops with permission to edit submissions may type over the value, and "Back to calculated" undoes it.
+4. **Recalculation:** when Ops edit answers after submit, or the booking's answers change, Key Checks, suggestions and Calculations recalculate, but **any value Ops overrode stays as Ops set it**.
 
 ## 6. Offline & sync rules
 - **Fully offline-first.** Jobs and frozen form versions are pre-downloaded. Answers are saved on the phone instantly. **Drafts live on the phone only**: if the phone is lost before submit, the inspection is redone (only photos already uploaded survive).

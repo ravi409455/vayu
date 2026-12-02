@@ -119,6 +119,8 @@ export const MEDIA_TYPES = ["photo", "video", "file", "signature"];
 export const UPLOAD_TYPES = ["photo", "video", "file"];
 /** Fields with no text value to show or pick: the file answers and the builder's own pictures. */
 export const NO_TEXT_TYPES = [...MEDIA_TYPES, "image"];
+/** Worked out from a formula, never typed in, never sent: the server works it out again (calc). */
+export const WORKED_OUT_TYPES = ["calc"];
 /** Fields nobody types into: the system works them out (derived, rating) or only shows them (image). */
 export const NOT_ASKED_TYPES = ["derived", "rating", "image"];
 

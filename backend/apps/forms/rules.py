@@ -10,6 +10,7 @@ import jsonlogic_rs
 from .fieldtypes import (
     CHOICES,
     NOT_VALUES,
+    WORKED_OUT,
     AnswerError,
     ConfigError,
     clean_answer,
@@ -288,7 +289,7 @@ def validate_answers(version, answers: dict, today: str, overrides: dict | None 
     own = version.form.ns
     fields = {f.key: f for f in Field.objects.filter(version=version)}
     raw = {k: v for k, v in (answers.get(own) or {}).items()
-           if k not in fields or fields[k].type != "calc"}
+           if k not in fields or fields[k].type not in WORKED_OUT}
     errors: dict[str, str] = {k: "UNKNOWN_FIELD" for k in raw if k not in fields}
     words: dict[str, str] = {}
     if errors:

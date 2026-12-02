@@ -129,7 +129,8 @@ object FormRules {
             if (form == own && key in done) return (done[key] as? Formula.Outcome.Value)?.value
             var v = base[form]?.get(key)
             if (form == own && visible[key] == false) v = null
-            if (v is String && ref in choices) return Formula.Choice(v, choices[ref]!![v] ?: v)
+            val options = choices[ref]
+            if (v is String && options != null) return Formula.Choice(v, options[v] ?: v)
             return v.takeUnless { it is List<*> || it is Map<*, *> }
         }
         repeat(calcs.size) {

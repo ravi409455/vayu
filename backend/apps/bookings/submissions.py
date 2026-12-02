@@ -426,7 +426,8 @@ def recalc(insp: Inspection) -> bool:
     if new == {p: insp.answers.get(p) or {} for p in PARTS}:
         return False
     insp.answers = new
-    insp.save(update_fields=["answers"])
+    stamp(insp, None, ["calc"], edited=False)          # the system's change: open screens see it
+    insp.save(update_fields=["answers", "row_version", "last_change"])
     return True
 
 
@@ -677,23 +678,32 @@ def searchable_stages(role: str) -> dict[str, list[str]]:
 
 
 @transaction.atomic
-def _calc_overrides(insp: Inspection, sent: Any) -> dict:
-    """Ops' Calculation overwrites, {part: {key: number or None (back to calculated)}}: only
-    Calculations that allow one, each a number with at most the question's decimals."""
+def _calc_overrides(actor, insp: Inspection, sent: Any) -> dict:
+    """Ops' Calculation overwrites, {part: {key: number or None (back to calculated)}}. Typing
+    over one is editing an answer: it needs that permission and edit access to the question;
+    only Calculations that allow it; a number with at most the question's decimals."""
+    from apps.accounts.permissions import scope_for
     from apps.forms.fieldtypes import AnswerError, clean_answer
 
     if not isinstance(sent, dict) or not all(isinstance(v, dict) for v in sent.values()):
         raise fail("INVALID_OVERRIDES", "calc must be {part: {key: number or null}}.")
+    if scope_for(actor, "submissions.edit") is None:
+        raise fail("FORBIDDEN", "Typing over a Calculation needs permission to edit submissions.",
+                   403)
     pinned = insp.pinned()
     out: dict = {}
     for part, values in sent.items():
         version = pinned.get(part)
         fields = {f.key: f for f in Field.objects.filter(version=version, type="calc")} \
             if version is not None else {}
+        levels = levels_for(version, actor.role, insp.booking.stage) if version else {}
         for key, v in values.items():
             f = fields.get(key)
             if f is None or not f.config.get("overwrite"):
                 raise fail("INVALID_OVERRIDES", f"'{key}' is not a Calculation Ops may overwrite.")
+            if levels.get(key) != "edit":
+                raise fail("FIELD_ACCESS", "You cannot change these fields at this stage.", 403,
+                           keys=[key])
             try:
                 out.setdefault(part, {})[key] = None if v is None else clean_answer(f, v)
             except AnswerError as e:
@@ -717,7 +727,7 @@ def set_overrides(actor, insp: Inspection, body: dict, row_version: int) -> Insp
     check_row_version(insp, row_version, "STALE_INSPECTION",
                       "Someone changed this inspection since you opened it.", who=True)
     body = dict(body) if isinstance(body, dict) else body
-    calc = _calc_overrides(insp, body.pop("calc")) \
+    calc = _calc_overrides(actor, insp, body.pop("calc")) \
         if isinstance(body, dict) and "calc" in body else {}
     try:
         scoring.validate_overrides(insp.form_version, body)
