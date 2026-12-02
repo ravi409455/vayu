@@ -15,6 +15,14 @@ const parse = (id: string | number): Ref => {
   return { kind: kind as Ref["kind"], id: Number(n) };
 };
 
+// a name cut short by "…" shows whole on hover, at once; a name that fits shows nothing
+function tipIfCut(e: React.MouseEvent<HTMLElement>) {
+  const row = e.currentTarget;
+  const name = row.querySelector<HTMLElement>(".ellipsis");
+  if (name && name.scrollWidth > name.clientWidth) row.dataset.tip = name.dataset.name ?? name.textContent ?? "";
+  else delete row.dataset.tip;
+}
+
 export function Handle({ listeners, attributes, label }: { listeners?: object; attributes?: object; label: string }) {
   return (
     <button type="button" className="grip" aria-label={label} title="Drag to reorder" {...attributes} {...listeners}>
@@ -30,7 +38,8 @@ function PageTab({ page, active, onSelect, readOnly }: { page: FormPage; active:
     <div
       ref={s.setNodeRef}
       style={{ transform: CSS.Transform.toString(s.transform), transition: s.transition, opacity: s.isDragging ? 0.5 : 1 }}
-      className={`rail-item${active ? " on" : ""}`}
+      className={`rail-item cut-tip${active ? " on" : ""}`}
+      onMouseEnter={tipIfCut}
       {...pressable(onSelect)}
     >
       {!readOnly && <Handle listeners={s.listeners} attributes={s.attributes} label={`Move page ${page.title}`} />}
@@ -65,7 +74,8 @@ function FieldRow({
     <div
       ref={s.setNodeRef}
       style={{ transform: CSS.Transform.toString(s.transform), transition: s.transition, opacity: s.isDragging ? 0.5 : 1 }}
-      className={`field-row${selected ? " on" : ""}`}
+      className={`field-row cut-tip${selected ? " on" : ""}`}
+      onMouseEnter={tipIfCut}
       onClick={(e) => {
         e.stopPropagation();
         onSelect();
@@ -80,8 +90,7 @@ function FieldRow({
       <span className="type-badge sm">
         <Icon size={14} aria-hidden />
       </span>
-      {/* a long name is cut short here: hovering shows it whole, with its key */}
-      <span className="grow ellipsis" title={field.label ? `${field.label} (${field.key})` : field.key}>
+      <span className="grow ellipsis" data-name={field.label || field.key}>
         <strong>{field.label || field.key}</strong>
         {(field.required || !!field.required_if) && (
           <span className="req" aria-label="required">

@@ -1025,6 +1025,34 @@ div.field > .label-row > span:first-child {
   cursor: pointer;
   font-size: 14px;
 }
+.rail-item > :not(.grow),
+.field-row > :not(.grow) {
+  flex-shrink: 0; /* a long name must not squeeze the icons */
+}
+.cut-tip {
+  position: relative;
+}
+.cut-tip[data-tip]:hover {
+  z-index: 41; /* the tip sits over the rows below */
+}
+.cut-tip[data-tip]:hover::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 8px;
+  top: calc(100% + 2px);
+  width: max-content;
+  max-width: min(420px, 80vw);
+  border: 1px solid var(--line);
+  white-space: normal;
+  background: #101828;
+  color: #fff;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  pointer-events: none;
+  z-index: 40;
+}
 .rail-item:hover {
   background: var(--subtle);
 }
