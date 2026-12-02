@@ -51,9 +51,9 @@ class TypedAnswersTest {
         compose.onNodeWithText("Tata").assertIsDisplayed()
         compose.onNodeWithText("Toyota").assertIsDisplayed()
         compose.onNodeWithText("Audi").assertDoesNotExist()
-        compose.onNodeWithText("“ta”").assertIsDisplayed()                          // + Use as is: “ta”
+        compose.onNodeWithText("Use as is: “ta”").assertIsDisplayed()
         compose.onNodeWithContentDescription("Search Car Company").performTextInput("ta Nexon")
-        compose.onNodeWithText("“tata Nexon”").performClick()
+        compose.onNodeWithText("Use as is: “tata Nexon”").performClick()
         assertEquals("tata Nexon", value)
         compose.onNodeWithText("tata Nexon").assertIsDisplayed()                    // on the field now
     }
@@ -62,7 +62,7 @@ class TypedAnswersTest {
         show(field("single_choice", cars))
         compose.onNodeWithText("Choose…").performClick()
         compose.onNodeWithContentDescription("Search Car Company").performTextInput("toyota")
-        compose.onNodeWithText("Use as is: ").assertDoesNotExist()
+        compose.onNodeWithText("Use as is", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Toyota").performClick()
         assertEquals("toyota", value)
     }
@@ -71,7 +71,7 @@ class TypedAnswersTest {
         show(field("single_choice", cars, typed = false))
         compose.onNodeWithText("Choose…").performClick()
         compose.onNodeWithContentDescription("Search Car Company").performTextInput("Lexus")
-        compose.onNodeWithText("Use as is: ").assertDoesNotExist()
+        compose.onNodeWithText("Use as is", substring = true).assertDoesNotExist()
         compose.onNodeWithText("No match for “Lexus”. Try another spelling.").assertIsDisplayed()
     }
 
@@ -79,7 +79,7 @@ class TypedAnswersTest {
         show(field("multi_choice", cars), listOf("kia"))
         compose.onNodeWithText("Kia").performClick()                               // the field: chosen answers
         compose.onNodeWithContentDescription("Search Car Company").performTextInput("Hinge noise")
-        compose.onNodeWithText("“Hinge noise”").performClick()
+        compose.onNodeWithText("Use as is: “Hinge noise”").performClick()
         assertEquals(listOf("kia", "Hinge noise"), value)
         compose.onNodeWithText("Hinge noise").assertIsDisplayed()                  // a ticked row of its own
         compose.onNodeWithText("Done").performClick()
@@ -90,7 +90,7 @@ class TypedAnswersTest {
         show(field("multi_choice", listOf("Petrol", "Diesel", "CNG")), listOf("petrol"))
         compose.onNodeWithText("+ Type your own").performClick()
         compose.onNodeWithContentDescription("Search Car Company").performTextInput("LPG")
-        compose.onNodeWithText("“LPG”").performClick()
+        compose.onNodeWithText("Use as is: “LPG”").performClick()
         assertEquals(listOf("petrol", "LPG"), value)
     }
 
