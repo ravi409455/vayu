@@ -316,7 +316,7 @@ def test_a_late_start_is_a_library_page_of_every_inspection_form_after_ops_pages
         sec = mine["inspection_45_minutes_delayed"].section
         assert sec.library_item is not None and not sec.access
         assert mine["delay_amount"].label == "Amount (Pending + 500)"
-        assert mine["delay_amount"].type == "number" and mine["delay_amount"].config == {
+        assert mine["delay_amount"].type == "currency" and mine["delay_amount"].config == {
             "min": 500}
         assert [o["label"] for o in mine["delay_payment_mode"].config["options"]] == [
             "Cash", "UPI"]
@@ -415,3 +415,26 @@ def test_booking_check_in_and_wrap_up_are_plain_information(admin):
                            for o in f.config.get("options", [])), (key, f.key)
     assert not {"obd_amount", "any_offer_given", "why_was_the_offer_given"} & set(
         live_fields("booking"))
+
+
+def test_the_review_form_is_live_and_the_payout_report_reads_it_once(admin):
+    from apps.exports.models import ReportTemplate
+    from apps.platform.setup import review
+
+    assert review.publish(admin) == "published v1"
+    assert review.payout_report(admin) == "made with 14 columns"       # every column was found
+    live = live_fields_of_review()
+    assert live["conveyance"].type == "currency" and live["total_fee"].type == "calc"
+    assert live["total_fee"].config["money"] is True
+    assert live["delay_amount_shown"].config == {"source": "inspection.delay_amount"}
+    payout = ReportTemplate.objects.get(name="Expert payout")
+    assert [c["ref"] for c in payout.columns] == [ref for ref, _ in review.PAYOUT_COLUMNS]
+    # a second run leaves the Admin's own work alone
+    ReportTemplate.objects.filter(pk=payout.pk).update(columns=payout.columns[:2])
+    assert (review.publish(admin), review.payout_report(admin)) == ("unchanged", "unchanged")
+    assert len(ReportTemplate.objects.get(name="Expert payout").columns) == 2
+
+
+def live_fields_of_review():
+    v = Form.objects.get(type="review").versions.get(status="published")
+    return {f.key: f for f in Field.objects.filter(version=v)}

@@ -272,11 +272,13 @@ export function FieldEditor({
                 </select>
               </Field>
             )}
-            {!locked && field.type === "number" && (
+            {!locked && (field.type === "number" || field.type === "currency") && (
               <div className="grid2">
-                <Field label="Unit">
-                  <input value={String(cfg.unit ?? "")} onChange={(e) => setCfg({ unit: e.target.value || undefined })} />
-                </Field>
+                {field.type === "number" && (
+                  <Field label="Unit">
+                    <input value={String(cfg.unit ?? "")} onChange={(e) => setCfg({ unit: e.target.value || undefined })} />
+                  </Field>
+                )}
                 <Field label="Smallest">
                   <input
                     type="number"

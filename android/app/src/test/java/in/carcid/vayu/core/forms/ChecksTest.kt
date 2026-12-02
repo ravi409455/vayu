@@ -27,6 +27,12 @@ class ChecksTest {
         assertNull(answerProblem(f("number", mapOf("decimals" to 1.0)), 12.5))
         assertNull(answerProblem(f("currency"), 1500.5))
         assertNotNull(answerProblem(f("currency"), 1.555))
+        // money has its own smallest and largest; never below 0
+        val late = f("currency", mapOf("min" to 500.0))
+        assertNull(answerProblem(late, 500.0))
+        assertEquals("Must be at least 500.", answerProblem(late, 499.0))
+        assertEquals("Must be between 0 and 900.", answerProblem(f("currency", mapOf("max" to 900.0)), 901.0))
+        assertEquals("Must be at least 0.", answerProblem(f("currency", mapOf("min" to -5.0)), -1.0))
         assertEquals("Enter a number.", answerProblem(km, "12a"))
     }
 
