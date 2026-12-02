@@ -466,7 +466,7 @@ describe("download links", () => {
     await u.click(screen.getByRole("button", { name: "Left" }));
     expect(onChange).toHaveBeenLastCalledWith({ align: "left" });
   });
-  it("shows the customer how many photos, then starts the ZIP download", async () => {
+  it("shows the customer how many photos, and downloads the ZIP only on a tap", async () => {
     const { render, screen } = await import("@testing-library/react");
     const { MemoryRouter, Route, Routes } = await import("react-router-dom");
     const { ReportMediaPage } = await import("./pages/Public");
@@ -490,7 +490,9 @@ describe("download links", () => {
     expect(screen.getByText("Car C.I.D.")).toBeTruthy(); // the customer's brand, not "Vayu"
     expect(screen.queryByText("Vayu")).toBeNull();
     expect(document.title).toBe("Car C.I.D.");
-    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith("https://files.test/DEMO-3%20photos.zip"));
+    // nothing downloads until the customer taps; the button goes to the server's own ZIP address
+    expect((await screen.findByRole("link", { name: "Download" })).getAttribute("href")).toBe("/api/v1/zips/abc");
+    expect(assign).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });

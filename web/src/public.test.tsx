@@ -1,7 +1,7 @@
 import { act, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { safeDownload, validToken, VerifyPage, ZipPage } from "./pages/Public";
+import { validToken, VerifyPage, ZipPage } from "./pages/Public";
 
 const res = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -27,12 +27,6 @@ describe("customer links stay on their own endpoints (F-063)", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("invalid");
     expect(validToken("R5UE8w_q2tpG5p6LQtOeTPxkM6xYG1z8")).toBe(true);
     expect(validToken("6f1c2b0e-8d6a-4c4e-9a59-0c3f1e1d2a3b:1t2u3v:AbC-dEf_123")).toBe(true);
-  });
-  it("only an https (or, on an http test server, http) download is followed", () => {
-    const here = { href: "https://app.carcid.in/zip/x", protocol: "https:" } as Location;
-    expect(safeDownload("javascript:alert(1)", here)).toBeNull();
-    expect(safeDownload("http://evil.example/x.zip", here)).toBeNull();
-    expect(safeDownload("https://r2.example/x.zip?sig=1", here)).toBe("https://r2.example/x.zip?sig=1");
   });
 });
 

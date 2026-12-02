@@ -20,16 +20,6 @@ function BrandLogo() {
 /** A report or ZIP token as the server makes them. Anything else never reaches the API (F-063). */
 const TOKEN = /^[A-Za-z0-9_:-]{1,200}$/; // report: url-safe base64; ZIP: signed "id:time:signature"
 export const validToken = (t: string | undefined): t is string => !!t && TOKEN.test(t);
-/** Only a download on https (or plain http while the page itself is, on a test server) is followed. */
-export function safeDownload(url: string | undefined, here = window.location): string | null {
-  if (!url) return null;
-  try {
-    const u = new URL(url, here.href);
-    return u.protocol === "https:" || (u.protocol === "http:" && here.protocol === "http:") ? u.href : null;
-  } catch {
-    return null;
-  }
-}
 const notFound = (e: unknown) => e instanceof ApiError && (e.status === 404 || e.status === 410);
 
 type Verify = {
@@ -110,7 +100,7 @@ export function VerifyPage() {
 
 type ZipState = { status: string; progress: number; url?: string };
 
-/** Polls a ZIP link until it is ready, then starts the download. `path` null: not known yet.
+/** Polls a ZIP link until it is ready; the customer then taps Download. `path` null: not known yet.
  *  It slows down as it waits (1.5 s up to 5 s, so two tabs stay under the server's limit), keeps
  *  going through a busy or failing server, and stops only when the link does not exist (F-176). */
 export function useZip(path: string | null): { state: ZipState | null; gone: boolean; slow: boolean } {
@@ -131,11 +121,7 @@ export function useZip(path: string | null): { state: ZipState | null; gone: boo
         if (stop) return;
         setState(r);
         setSlow(false);
-        const url = r.status === "ready" ? safeDownload(r.url) : null;
-        if (url) {
-          window.location.assign(url);
-          return;
-        }
+        if (r.status === "ready") return;
         wait = Math.min(5000, wait * 1.5);
         again(wait);
       } catch (e) {
@@ -164,6 +150,7 @@ function DownloadCard({
   kind,
   title,
   sub,
+  zip,
   state,
   slow,
   problem,
@@ -171,12 +158,14 @@ function DownloadCard({
   kind: "photos" | "videos" | "file";
   title: string;
   sub?: string;
+  zip: string | null;
   state: ZipState | null;
   slow: boolean;
   problem: string | null;
 }) {
   const pct = state?.progress ?? 0;
-  const url = state?.status === "ready" ? safeDownload(state.url) : null;
+  // the server's own ZIP address: it hands out a fresh file link at every tap, so a late tap still works
+  const url = zip && state?.status === "ready" ? `/api/v1/${zip}` : null;
   const Icon = problem ? AlertCircle : kind === "photos" ? Images : kind === "videos" ? Film : FileArchive;
   return (
     <main className="public-page download-page">
@@ -194,7 +183,6 @@ function DownloadCard({
             <a className="btn primary download-btn" href={url}>
               <Download size={18} aria-hidden /> Download
             </a>
-            <p className="muted small">Your download has started.</p>
           </div>
         ) : (
           <div role="status">
@@ -219,10 +207,12 @@ function DownloadCard({
 /** A ZIP link: prepares the file, then the download starts by itself. */
 export function ZipPage() {
   const { token } = useParams();
-  const { state, gone, slow } = useZip(validToken(token) ? `zips/${encodeURIComponent(token)}` : null);
+  const zip = validToken(token) ? `zips/${encodeURIComponent(token)}` : null;
+  const { state, gone, slow } = useZip(zip);
   return (
     <DownloadCard
       kind="file"
+      zip={zip}
       title="Your download"
       sub="ZIP file"
       state={state}
@@ -267,6 +257,7 @@ export function ReportMediaPage() {
   return (
     <DownloadCard
       kind={what}
+      zip={zip}
       title={`Inspection ${what}`}
       sub={info ? `Booking ${info.booking_id} · ${info.count} ${info.count === 1 ? what.slice(0, -1) : what}` : undefined}
       state={state}
