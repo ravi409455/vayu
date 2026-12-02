@@ -1004,6 +1004,7 @@ div.field > .label-row > span:first-child {
 .rail {
   position: sticky;
   top: 16px;
+  z-index: 1; /* a page name's tip sits over the questions */
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 14px;
@@ -1031,6 +1032,9 @@ div.field > .label-row > span:first-child {
 }
 .cut-tip {
   position: relative;
+}
+.cut-tip .ellipsis {
+  overflow: clip; /* hidden can be scrolled sideways (a text drag), cutting off the name's start */
 }
 .cut-tip[data-tip]:hover {
   z-index: 41; /* the tip sits over the rows below */
@@ -1096,8 +1100,7 @@ div.field > .label-row > span:first-child {
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 14px;
-  margin-bottom: 14px;
-  overflow: hidden;
+  margin-bottom: 14px; /* no overflow: hidden, it would cut off a question's name tip */
 }
 .sec-card.on {
   border-color: var(--ink);
@@ -1110,6 +1113,7 @@ div.field > .label-row > span:first-child {
   padding: 10px 12px;
   background: var(--subtle);
   border-bottom: 1px solid var(--line);
+  border-radius: 13px 13px 0 0;
   cursor: pointer;
 }
 .sec-body {
