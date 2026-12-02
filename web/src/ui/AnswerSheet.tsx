@@ -150,7 +150,7 @@ export function AnswerSheet({
     const v = part.values[f.key];
     if (filter === "defects") return !!defectOf(f, v);
     if (filter === "edited") return !!edited?.has(f.key);
-    if (filter === "empty") return isEmpty(v);
+    if (filter === "empty") return isEmpty(v) && f.type !== "calc"; // worked out, never answered
     return true;
   };
   const pages = part.tree.pages
@@ -168,7 +168,8 @@ export function AnswerSheet({
         <div key={page.id} id={anchor?.(page)} className="sheet-page">
           {sections.map(({ s, fields }) => {
             const all = rows.filter((r) => r.section.id === s.id).map((r) => r.f);
-            const answered = all.filter((f) => !isEmpty(part.values[f.key])).length;
+            const asked = all.filter((f) => f.type !== "calc"); // a Calculation is never answered
+            const answered = asked.filter((f) => !isEmpty(part.values[f.key])).length;
             const defects = all.filter((f) => defectOf(f, part.values[f.key])).length;
             const isEditing = editing?.sectionId === s.id;
             return (
@@ -179,7 +180,7 @@ export function AnswerSheet({
                     {!generic(page.title) && !generic(s.title) && s.title !== page.title && <span className="muted"> · {page.title}</span>}
                   </h3>
                   <span className="muted small">
-                    {answered} of {all.length} answered{defects ? ` · ${defects} defect${defects > 1 ? "s" : ""}` : ""}
+                    {answered} of {asked.length} answered{defects ? ` · ${defects} defect${defects > 1 ? "s" : ""}` : ""}
                   </span>
                   {onEdit && !isEditing && (
                     <button className="sm" onClick={() => onEdit(page, s)}>

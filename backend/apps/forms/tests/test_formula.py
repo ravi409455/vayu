@@ -58,6 +58,11 @@ def test_round_half_away(x, places, out):
     assert round_half_away(x, places) == out
 
 
+def test_a_whole_number_too_big_for_a_float_is_too_big():
+    assert evaluate(parse("{review.km} + 1"), {"review.km": 10**400}).as_json() == \
+        {"error": "TOO_BIG"}
+
+
 def test_round_refuses_infinity():
     from apps.forms.formula import _Fail
     with pytest.raises(_Fail):

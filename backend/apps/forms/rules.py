@@ -209,7 +209,7 @@ def _work_out(spec: FormSpec, visible: dict[str, bool], base: dict, labels: dict
             return Choice(v, choices[ref].get(v, v))
         return None if isinstance(v, list | dict) else v
 
-    calcs = [f for f in spec.fields if f.type == "calc"]
+    calcs = [f for f in spec.fields if f.type == "calc" and f.tree is not None]
     done: dict[str, Outcome | None] = {}
     for _ in range(len(calcs)):
         for f in calcs:
@@ -241,12 +241,25 @@ def spec_from_version(version) -> FormSpec:
                         show_if=f.show_if, required=f.required, required_if=f.required_if,
                         options=f.config.get("options", []), rule=f.config.get("rule"),
                         photo_of=f.config.get("photo_of") if f.type == "photo" else None,
-                        tree=f.config.get("ast") if f.type == "calc" else None,
+                        tree=_tree(f) if f.type == "calc" else None,
                         decimals=f.config.get("decimals", 0) if f.type == "calc" else 0)
               for f in Field.objects.filter(version=version)]
     checks = [CheckSpec(rule=c.rule, message=c.message, fields=c.fields, id=c.id)
               for c in VersionCheck.objects.filter(version=version)]
     return FormSpec(form=version.form.ns, containers=containers, fields=fields, checks=checks)
+
+
+def _tree(f) -> Any:
+    """A Calculation's tree: stored when saved through the builder; read here when a copy (a
+    library item, an older version) came without one. None: the formula can't be read."""
+    from .formula import FormulaError, parse
+
+    if f.config.get("ast"):
+        return f.config["ast"]
+    try:
+        return parse(f.config.get("formula", ""))
+    except FormulaError:
+        return None
 
 
 # what a value stored earlier may have become since: still accepted unchanged in an edit (H-07)
@@ -633,7 +646,8 @@ def dependent_issues(version) -> list[Issue]:
         if live is None:
             continue
         for issue in validate_version(live):
-            if issue.code in ("UNKNOWN_FIELD", "SYSTEM_FIELD_IN_RULE") \
+            if issue.code in ("UNKNOWN_FIELD", "SYSTEM_FIELD_IN_RULE", "NOT_IN_FORMULA",
+                              "CALC_IN_RULE") \
                     and issue.ref.startswith(kind + "."):
                 out.append(Issue(f"forms.{form.key}.{issue.path}", issue.code,
                                  f"Form '{form.key}' (live v{live.number}) uses {issue.ref}, "

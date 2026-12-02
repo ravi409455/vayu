@@ -388,7 +388,14 @@ export function FieldEditor({
               </>
             )}
             {!locked && field.type === "calc" && (
-              <CalcEditor cfg={cfg} setCfg={setCfg} choices={choices} own={kind === "custom" ? "inspection" : kind} fieldKey={field.key} />
+              <CalcEditor
+                key={field.id}
+                cfg={cfg}
+                setCfg={setCfg}
+                choices={choices}
+                own={kind === "custom" ? "inspection" : kind}
+                fieldKey={field.key}
+              />
             )}
             {extra}
           </>

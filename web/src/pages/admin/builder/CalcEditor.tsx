@@ -52,7 +52,9 @@ function FormulaHelp() {
 
 export function CalcEditor({ cfg, setCfg, choices, own, fieldKey }: Props) {
   const qs = useMemo(() => questions(choices, own, fieldKey), [choices, own, fieldKey]);
-  const [shown, setShown] = useState(() => toShown(String(cfg.formula ?? ""), qs));
+  const [typed, setTyped] = useState<string | null>(null); // null: nothing typed yet
+  // until Admin types, the names follow the question list, which fills in as other forms load
+  const shown = typed ?? toShown(String(cfg.formula ?? ""), qs);
   const [sug, setSug] = useState<{ start: number; items: Question[]; pick: number } | null>(null);
   const [tries, setTries] = useState<Record<string, string>>({});
   const box = useRef<HTMLTextAreaElement>(null);
@@ -76,9 +78,11 @@ export function CalcEditor({ cfg, setCfg, choices, own, fieldKey }: Props) {
   }
 
   function change(text: string, caret: number) {
-    setShown(text);
+    setTyped(text);
     const s = toStored(text, qs);
-    if ("text" in s) setCfg({ formula: s.text });
+    // a name no question has is kept as typed: the server refuses it on Save, so nothing older
+    // is saved quietly in its place
+    setCfg({ formula: "text" in s ? s.text : text });
     const open = openBrace(text, caret);
     if (!open) return setSug(null);
     const items = qs.filter((q) => q.name.toLowerCase().includes(open.typed.trim().toLowerCase())).slice(0, 6);

@@ -231,7 +231,10 @@ def round_half_away(x: float, places: int) -> int | float:
 def _num(v: Any) -> float:
     if isinstance(v, bool) or not isinstance(v, int | float):
         raise _Fail("NOT_A_NUMBER")
-    return float(v)
+    try:
+        return float(v)
+    except OverflowError:                 # a whole number bigger than a float holds
+        raise _Fail("TOO_BIG") from None
 
 
 def _truth(v: Any) -> bool:

@@ -62,6 +62,19 @@ describe("the Calculation editor", () => {
     expect(screen.getByText("The formula ends too early.")).toBeInTheDocument();
   });
 
+  it("shows other forms' names once they load, and keeps a bad name to be refused on save", async () => {
+    const setCfg = vi.fn();
+    const cfg = { formula: "{booking.city} + 1" };
+    const { rerender } = render(<CalcEditor cfg={cfg} setCfg={setCfg} choices={[]} own="review" fieldKey="fee" />);
+    expect(screen.getByRole("textbox", { name: "Formula" })).toHaveValue("{booking.city} + 1");
+    rerender(<CalcEditor cfg={cfg} setCfg={setCfg} choices={CHOICES} own="review" fieldKey="fee" />);
+    const box = screen.getByRole("textbox", { name: "Formula" });
+    expect(box).toHaveValue("{Booking · City} + 1");
+    await userEvent.clear(box);
+    await userEvent.type(box, "{{Nope}");
+    expect(setCfg).toHaveBeenLastCalledWith({ formula: "{Nope}" });
+  });
+
   it("offers no overwrite on the booking form", () => {
     render(<CalcEditor cfg={{ formula: "1" }} setCfg={() => {}} choices={[]} own="booking" fieldKey="fee" />);
     expect(screen.queryByRole("switch", { name: "Ops can overwrite the result" })).toBeNull();

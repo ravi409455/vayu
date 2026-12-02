@@ -159,12 +159,45 @@ def test_options_match_by_label_here_and_by_given_labels_elsewhere():
     s = spec({"key": "grade", "type": "single_choice", "options": OPTIONS},
              fee('IF({inspection.grade} = "not ok", 1, 0) + IF({end.mode} = "Cash", 10, 0)'
                  ' + IF({end.tags} = "a", 0, 0)'))
-    answers = {"inspection": {"grade": "not_ok"}, "end": {"mode": "cash", "tags": ["a"]}}
+    answers: dict[str, dict] = {"inspection": {"grade": "not_ok"},
+                                "end": {"mode": "cash", "tags": ["a"]}}
     r = evaluate_form(s, answers, "2026-12-02", labels={"end.mode": {"cash": "Cash"}})
     assert r.calc["fee"] == Outcome(waiting=("end.tags",))     # a list is never a value
     answers["end"]["tags"] = "a"
     r = evaluate_form(s, answers, "2026-12-02", labels={"end.mode": {"cash": "Cash"}})
     assert r.calc["fee"] == Outcome(value=11)
+
+
+def test_a_copy_without_its_tree_is_read_from_its_formula(form_v, add_field):
+    from apps.forms.rules import spec_from_version
+
+    v, s = form_v
+    add_field(s, "km", type="number")
+    f = calc(add_field, s, "fee", "{inspection.km} + 1").json()
+    calc(add_field, s, "broken", "1")
+    Field.objects.filter(pk=f["id"]).update(config={"formula": "{inspection.km} + 1"})
+    Field.objects.filter(key="broken").update(config={"formula": "1 +"})
+    version = FormVersion.objects.get(pk=v)
+    cleaned, _ = validate_answers(version, {"inspection": {"km": 2, **CHASSIS}}, "2026-12-02")
+    assert cleaned["fee"] == 3 and "broken" not in cleaned
+    assert {f.key: f.tree is None for f in spec_from_version(version).fields
+            if f.type == "calc"} == {"fee": False, "broken": True}
+
+
+def test_publishing_a_form_that_breaks_a_live_formula_is_reported(make_form, add_field, admin,
+                                                                   tree):
+    from apps.forms.rules import dependent_issues
+
+    booking = make_form(key="booking", kind="booking")
+    bv = booking["draft_version"]["id"]
+    bs = tree(bv)["pages"][0]["sections"][0]["id"]
+    add_field(bs, "km", type="photo")                    # a formula can't use a photo
+    form = make_form()
+    v = form["draft_version"]["id"]
+    calc(add_field, tree(v)["pages"][0]["sections"][0]["id"], "fee", "{booking.km} * 2")
+    FormVersion.objects.filter(pk=v).update(status="published")
+    issues = dependent_issues(FormVersion.objects.get(pk=bv))
+    assert [i.code for i in issues] == ["NOT_IN_FORMULA"]
 
 
 def test_a_loop_that_got_past_the_builder_is_an_error_not_a_hang():
