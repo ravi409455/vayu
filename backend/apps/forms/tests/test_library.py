@@ -633,3 +633,11 @@ def test_a_photo_kept_alone_in_the_library_gets_its_check_in_the_form(admin, dra
     assert admin.patch(f"/api/v1/fields/{f['id']}", {"config": {"max_count": 2}},
                        format="json").status_code == 200           # and the form may drop it
     assert "photo_of" not in find(tree(v), "pillar_image")["config"]
+
+
+def test_a_library_question_copied_with_its_default_tree_keeps_only_the_formula():
+    from apps.forms.library import validate_field_definition
+
+    d = validate_field_definition({"key": "km", "label": "Km", "type": "number", "config": {
+        "default": "1", "default_ast": {"num": 1}}})
+    assert d["config"] == {"default": "1"}

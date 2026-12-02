@@ -641,10 +641,7 @@ def validate_version(version) -> list[Issue]:
             check_rule(f.config.get("rule"), f"fields.{f.key}.config.rule")
         if f.type == "calc":
             issues.extend(_calc_issues(f, own, known))
-        if "default" in f.config and own != "review":
-            issues.append(Issue(f"fields.{f.key}.config.default", "NO_DEFAULT_HERE",
-                                "Defaults are filled in on the Review only; remove this one."))
-        elif "default" in f.config:
+        if "default" in f.config:
             issues.extend(_formula_issues(f.config["default"], f"fields.{f.key}.config.default",
                                           known))
         if f.type == "show_answer":       # in any form; only the Review may show the Review

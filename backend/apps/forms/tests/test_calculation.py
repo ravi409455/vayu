@@ -286,7 +286,7 @@ def test_defaults_are_read_and_checked_like_formulas(form_v, add_field, admin):
     r = add_field(s, "km", type="number", config={"default": 5})
     assert r.status_code == 400 and r.json()["code"] == "INVALID_CONFIG"
     add_field(s, "km", type="number", config={"default": "1"})
-    assert ("fields.km.config.default", "NO_DEFAULT_HERE") in validate(admin, v)  # Review only
+    assert not any(p.startswith("fields.km") for p, _ in validate(admin, v))  # any form
     add_field(s, "seen", type="show_answer", config={"source": "booking.city"})
     add_field(s, "pay", type="show_answer", config={"source": "review.total_fee"})
     issues = validate(admin, v)
@@ -303,3 +303,36 @@ def test_defaults_are_read_and_checked_like_formulas(form_v, add_field, admin):
 
 def tree_section(admin, version_id):
     return admin.get(f"/api/v1/form-versions/{version_id}").json()["pages"][0]["sections"][0]["id"]
+
+
+@pytest.mark.parametrize("type,config", [
+    ("multi_choice", {"options": [{"key": "a", "label": "A"}]}), ("date", {}), ("time", {}),
+    ("datetime", {}), ("phone", {}), ("master_list", {"list": "cities"}), ("user_picker", {"role": "expert"}),
+    ("form_choice", {}), ("currency", {}), ("yes_no", {})])
+def test_every_question_with_an_answer_may_have_a_default(form_v, add_field, type, config):
+    from apps.forms.models import MasterList
+
+    MasterList.objects.get_or_create(key="cities", defaults={"name": "Cities"})
+    v, s = form_v
+    r = add_field(s, "qq", type=type, config={**config, "default": "\"x\""})
+    assert r.status_code == 201, r.json()
+
+
+@pytest.mark.parametrize("type", ["photo", "gps", "calc", "show_answer", "signature"])
+def test_a_question_without_a_typed_answer_has_no_default(form_v, add_field, type):
+    v, s = form_v
+    config = {"formula": "1"} if type == "calc" else {"source": "booking.city"} \
+        if type == "show_answer" else {}
+    r = add_field(s, "qq", type=type, config={**config, "default": "1"})
+    assert r.status_code == 400 and r.json()["code"] == "INVALID_CONFIG"
+
+
+def test_a_default_goes_out_with_its_tree_and_the_tree_is_never_kept(form_v, add_field, admin):
+    from apps.forms.models import Field
+
+    v, s = form_v
+    f = add_field(s, "km", type="number", config={"default": "{booking.km} + 1"}).json()
+    assert f["config"]["default_ast"]["op"] == "+"        # the phone has no formula reader
+    r = admin.patch(f"/api/v1/fields/{f['id']}", {"config": f["config"]}, format="json")
+    assert r.status_code == 200, r.json()                 # sent back as it came: fine
+    assert "default_ast" not in Field.objects.get(pk=f["id"]).config

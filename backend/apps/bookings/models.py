@@ -156,7 +156,8 @@ class Inspection(models.Model):
 class BookingReview(models.Model):
     """Ops' Review of a completed booking (docs/plan-review-and-calculation.md): the answers to
     the Review form, kept apart from the inspection's so they can never reach an expert's phone.
-    One per booking; [version] is pinned at the first save."""
+    One per booking; [version]: the newest Review form until approved, then the one it was
+    approved on."""
 
     booking = models.OneToOneField(Booking, on_delete=models.CASCADE, related_name="review")
     version = models.ForeignKey("forms.FormVersion", on_delete=models.PROTECT, related_name="+")

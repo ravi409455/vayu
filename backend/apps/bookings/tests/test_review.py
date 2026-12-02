@@ -420,3 +420,49 @@ def test_the_report_can_show_a_review_answer_and_goes_out_of_date_with_it(three)
     assert save(three.ops, three.approved, {"google_review": True}).status_code == 200
     report.refresh_from_db()
     assert report.stale is True
+
+
+def _new_version(env, *fields):
+    """Publish a new Review form version with these extra questions (key, type, config)."""
+    from apps.forms import services as form_services
+
+    draft = form_services.create_draft(env.admin_user, Form.objects.get(type="review"))
+    for key, type, config in fields:
+        _field(env.admin, draft.id, key, type, **config)
+    return draft
+
+
+def test_an_answer_to_a_question_the_newer_form_dropped_never_blocks_a_save(renv):
+    _new_version(renv, ("remarks", "short_text", {}))
+    publish_form(renv.admin, Form.objects.get(type="review").id)
+    assert save(renv.ops, renv.b, {**ANSWERS, "remarks": "late"}).status_code == 200
+    draft = _new_version(renv)
+    gone = Field.objects.get(version=draft, key="remarks").id
+    assert renv.admin.delete(f"/api/v1/fields/{gone}").status_code == 204
+    publish_form(renv.admin, Form.objects.get(type="review").id)
+    assert save(renv.ops, renv.b, {"conveyance": 150}).status_code == 200
+    assert "remarks" not in BookingReview.objects.get().answers
+
+
+def test_a_new_review_form_reworks_the_fees_of_reviews_not_yet_approved(
+        renv, django_capture_on_commit_callbacks):
+    other = completed(renv)
+    save(renv.ops, renv.b, ANSWERS)
+    save(renv.ops, other, {**ANSWERS, "approved": True})
+    _new_version(renv, ("double", "calc", {"formula": "{review.conveyance} * 2"}))
+    with django_capture_on_commit_callbacks(execute=True):
+        publish_form(renv.admin, Form.objects.get(type="review").id)
+    assert BookingReview.objects.get(booking_id=renv.b["id"]).answers["double"] == 240
+    assert "double" not in BookingReview.objects.get(booking_id=other["id"]).answers  # approved
+
+
+def test_publishing_another_form_reworks_no_review(renv, django_capture_on_commit_callbacks):
+    from unittest import mock
+
+    from apps.forms import services as form_services
+
+    form_services.create_draft(renv.admin_user, Form.objects.get(type="booking"))
+    with mock.patch("apps.bookings.tasks.recalc_reviews.delay") as later, \
+            django_capture_on_commit_callbacks(execute=True):
+        publish_form(renv.admin, Form.objects.get(type="booking").id)
+    later.assert_not_called()

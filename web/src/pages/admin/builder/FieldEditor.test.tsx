@@ -347,3 +347,52 @@ describe("field editor", () => {
     expect(screen.queryByText("Always required")).toBeNull();
   });
 });
+
+describe("a default on the Logic tab", () => {
+  const editor = async (type: string, kind: string) => {
+    const { render, screen } = await import("@testing-library/react");
+    const userEvent = (await import("@testing-library/user-event")).default;
+    const { FieldEditor } = await import("./FieldEditor");
+    const f = {
+      id: 2,
+      section: 1,
+      key: "when",
+      label: "When",
+      helper_text: "",
+      type,
+      required: false,
+      required_if: null,
+      show_if: null,
+      config: {},
+      visible: true,
+      order: 0,
+      is_system: false,
+      access: {},
+      locked: false,
+      library: null,
+    };
+    const r = render(
+      <FieldEditor
+        field={f as never}
+        choices={[]}
+        lists={[]}
+        categories={[]}
+        onSave={() => {}}
+        onDelete={() => {}}
+        readOnly={false}
+        kind={kind}
+      />,
+    );
+    await userEvent.setup().click(screen.getByRole("tab", { name: "Logic" }));
+    const found = screen.queryByText("Default (optional)");
+    r.unmount();
+    return found;
+  };
+  it("may be set on any question with a typed answer, in any form", async () => {
+    expect(await editor("date", "custom")).not.toBeNull();
+    expect(await editor("multi_choice", "booking")).not.toBeNull();
+  });
+  it("is not offered where there is nothing to type (a photo)", async () => {
+    expect(await editor("photo", "custom")).toBeNull();
+  });
+});

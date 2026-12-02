@@ -1,5 +1,5 @@
 """A report for a span of inspection dates: the template's bookings, one row each, written to an
-Excel file: a bold frozen header with filter arrows and fitted widths; every cell is text, as the
+Excel file: a bold frozen header (no filter arrows) and fitted widths; every cell is text, as the
 app shows it (owner, 2026-12-02: converting is done in the sheet)."""
 import io
 from collections.abc import Callable

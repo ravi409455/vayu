@@ -87,6 +87,8 @@ fun BookingFormScreen(env: OpsEnv, id: String?, onBack: () -> Unit, onSaved: (St
         if (tree == null) { Text("Loading the booking form…", color = Vayu.colors.muted, modifier = Modifier.padding(20.dp)); return }
         // the booking form's own answers are "booking" in its rules
         val filled = Filled(mapOf("booking" to tree), emptyMap(), values, env.today().toString())
+        // a new booking: questions never answered take their default (never over an answer)
+        if (id == null) LaunchedEffect(values) { filled.defaults("booking").takeIf { it.isNotEmpty() }?.let { values = it + values } }
         // after a refused save: say so and bring the first marked question into view
         LaunchedEffect(refused) {
             if (refused == 0 || errors.isEmpty()) return@LaunchedEffect

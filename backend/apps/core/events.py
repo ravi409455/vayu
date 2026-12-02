@@ -13,7 +13,7 @@ NAMES = frozenset({
     "inspection.completed", "review.updated",
     "media.completed", "media.deleted", "pdf.ready",
     "alert.conflict", "alert.late_work", "alert.pdf_failed", "alert.stuck_upload",
-    "alert.type_change_rejected",
+    "alert.type_change_rejected", "form.published",
 })
 
 

@@ -289,3 +289,17 @@ export function evaluate(tree: Tree, values: Record<string, Value>, decimals = 0
     throw e;
   }
 }
+
+/** A default's value: a number, true/false, text or a choice's key; null while an answer it
+ *  names is empty or it can't be worked out (a default is only a suggestion). As the server's
+ *  formula.evaluate_any. */
+export function evaluateAny(tree: Tree, values: Record<string, Value>): number | string | boolean | null {
+  if (refs(tree).some((r) => values[r] === null || values[r] === undefined)) return null;
+  try {
+    const v = run(tree, values);
+    return v instanceof Choice ? v.key : (v as number | string | boolean | null);
+  } catch (e) {
+    if (e instanceof Fail) return null;
+    throw e;
+  }
+}

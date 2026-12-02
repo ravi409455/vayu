@@ -487,24 +487,26 @@ def _keys(*names: str) -> frozenset:
     return frozenset(names)
 
 
+# default (any question with an answer, any form): a formula whose value fills the question
+# until someone answers; clients get its tree as default_ast (serializers.FieldSerializer)
 TYPES: dict[str, FieldType] = {
     # allow_typed: an answer may also be text the expert typed (not one of the options)
     "single_choice": FieldType(_keys("options", "display", "allow_typed", "default"), _clean_single,
                                _check_choices, choice=True),
-    "multi_choice": FieldType(_keys("options", "display", "allow_typed"), _clean_multi,
+    "multi_choice": FieldType(_keys("options", "display", "allow_typed", "default"), _clean_multi,
                               _check_choices, choice=True),
     "yes_no": FieldType(_keys("default"), _clean_yes_no),
     "currency": FieldType(_keys("min", "max", "default"), _clean_currency, _check_number),
-    "phone": FieldType(_keys(), _clean_phone),
+    "phone": FieldType(_keys("default"), _clean_phone),
     "signature": FieldType(_keys(), _clean_signature, value=False),
-    "date": FieldType(_keys("auto"), _clean_date),
-    "time": FieldType(_keys("auto"), _clean_time),
-    "datetime": FieldType(_keys("auto"), _clean_datetime),
+    "date": FieldType(_keys("auto", "default"), _clean_date),
+    "time": FieldType(_keys("auto", "default"), _clean_time),
+    "datetime": FieldType(_keys("auto", "default"), _clean_datetime),
     "gps": FieldType(_keys("auto"), _clean_gps),
     "image": FieldType(_keys("asset", "name"), _no_answer, _check_image, value=False),
-    "master_list": FieldType(_keys("list"), _clean_master_list, _check_master_list),
-    "form_choice": FieldType(_keys(), _clean_form_choice),
-    "user_picker": FieldType(_keys("role"), _clean_user, _check_user_picker),
+    "master_list": FieldType(_keys("list", "default"), _clean_master_list, _check_master_list),
+    "form_choice": FieldType(_keys("default"), _clean_form_choice),
+    "user_picker": FieldType(_keys("role", "default"), _clean_user, _check_user_picker),
     # scan: the Android app offers to read it with the camera (the expert can still type over it)
     "short_text": FieldType(_keys("max_length", "pattern", "pattern_message", "scan", "default"),
                             _clean_text, _check_text),

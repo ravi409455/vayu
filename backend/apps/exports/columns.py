@@ -183,14 +183,15 @@ class Names:
             return ""
         if isinstance(v, bool):
             return "Yes" if v else "No"
-        if isinstance(v, datetime):
-            return timezone.localtime(v).strftime("%d-%m-%Y %I:%M %p")
+        if isinstance(v, datetime):           # India time; one saved without a zone as it is
+            return (timezone.localtime(v) if timezone.is_aware(v) else v).strftime(
+                "%d-%m-%Y %I:%M %p")
         named = self._named(f, v) if f is not None else None
         if named is not None:
             return named
         if isinstance(v, list):
             return ", ".join(str(x) for x in v)
-        return f"{v:g}" if isinstance(v, float) else str(v)
+        return _number(v) if isinstance(v, float) else str(v)
 
     def _named(self, f: Field, v: Any) -> str | None:
         """The words for a stored key or format, by question type; None: plain text will do."""
@@ -213,6 +214,11 @@ class Names:
                 return v
             return when.strftime("%d-%m-%Y") if f.type == "date" else self.text(None, when)
         return None
+
+
+def _number(v: float) -> str:
+    """12.50 -> "12.5", 3.0 -> "3", 123456.7 -> "123456.7": every digit, never 1.2e+05."""
+    return f"{v:.6f}".rstrip("0").rstrip(".")
 
 
 def cell(files: bool, f: Field | None, v: Any, names: Names, links: dict[str, str]) -> str | None:

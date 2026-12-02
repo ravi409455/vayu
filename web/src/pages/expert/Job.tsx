@@ -345,6 +345,8 @@ function Wizard({
   const step = Math.min(draft.step, steps.length - 1);
   const cur = steps[step]!;
   const set = (kind: Part) => (key: string, v: unknown) => setDraft((d) => ({ ...d, [kind]: { ...d[kind], [key]: v } }));
+  // never over an answer: only questions still missing from the draft take their default
+  const defaults = (kind: Part) => (found: Answers) => setDraft((d) => ({ ...d, [kind]: { ...found, ...d[kind] } }));
   const [blocked, setBlocked] = useState<string[]>([]);
   const [confirm, setConfirm] = useState<null | "discard" | "submit">(null);
   const stepId = steps[Math.min(draft.step, steps.length - 1)]?.id;
@@ -549,6 +551,7 @@ function Wizard({
             bookingId={id}
             errors={errors[cur.kind]}
             onChange={set(cur.kind)}
+            onDefaults={defaults(cur.kind)}
           />
         )}
         {cur.kind === "review" && (

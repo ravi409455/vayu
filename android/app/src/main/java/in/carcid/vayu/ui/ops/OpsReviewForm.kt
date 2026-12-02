@@ -130,7 +130,9 @@ fun ReviewFormScreen(env: OpsEnv, id: String, onBack: () -> Unit) {
             "quick" to tm?.durationMinutes?.let { tm.quick }, "duration_minutes" to tm?.durationMinutes)
         val filled = Filled(data.trees + ("review" to tree), data.answers + mapOf("review" to review.values, "timing" to timing),
             booking, env.today().toString())
-        val sources = questionsOf(data.trees + ("booking" to bookingTree))
+        // the Review may show its own questions too
+        val sources = questionsOf(data.trees + ("booking" to bookingTree) + ("review" to tree))
+        val parts = data.answers + ("review" to review.values)
         val today = env.today()
         Column(Modifier.weight(1f).verticalScroll(scroll)) {
             filled.visiblePages("review").forEach { page ->
@@ -150,7 +152,7 @@ fun ReviewFormScreen(env: OpsEnv, id: String, onBack: () -> Unit) {
                                 Column(Modifier.weight(1f)) {
                                     Text(f.label, fontSize = 12.sp, color = Vayu.colors.muted)
                                     when (f.fieldType.kind) {
-                                        Kind.SHOW -> ShownAnswer(env, f, sources, data.answers, booking, media) { viewing = it to f.label }
+                                        Kind.SHOW -> ShownAnswer(env, f, sources, parts, booking, media) { viewing = it to f.label }
                                         Kind.CALC -> {
                                             // live, as on the web; a number Ops typed over is what is saved
                                             val typed = (review.answers[f.key] as? Number)?.takeIf { f.key in review.typedOver }

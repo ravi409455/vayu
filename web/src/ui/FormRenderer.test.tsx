@@ -302,3 +302,18 @@ describe("picture, automatic and manual fields", () => {
     expect(nowAs("datetime", d)).toMatch(/^2026-11-23T09:05:07[+-]\d\d:\d\d$/);
   });
 });
+
+describe("defaults on a new fill", () => {
+  it("hands back the defaults of questions never answered, never over an answer", async () => {
+    const { parse } = await import("../rules/formula");
+    const yes = { default: "TRUE", default_ast: parse("TRUE") };
+    const tree = { pages: [pageOf([fld("ok", "yes_no", { config: yes }), fld("kept", "yes_no", { config: yes })])], checks: [] };
+    const onDefaults = vi.fn();
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <FormRenderer kind="inspection" tree={tree} values={{ kept: false }} onChange={() => {}} onDefaults={onDefaults} />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(onDefaults).toHaveBeenCalledWith({ ok: true }));
+  });
+});

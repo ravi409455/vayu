@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { FormField, FormPage } from "../api/types";
-import { evaluateTree, missingFields, pageGaps, submittable, visiblePages } from "./formSpec";
+import { parse } from "../rules/formula";
+import { defaultsFor, evaluateTree, missingFields, pageGaps, submittable, visiblePages } from "./formSpec";
 
 let n = 0;
 const field = (key: string, over: Partial<FormField> = {}): FormField => ({
@@ -140,5 +141,41 @@ describe("page gate", () => {
     expect(pageGaps("start", t, p1, {}).map((g) => g.key)).toEqual(["gps"]);
     expect(pageGaps("start", t, p2, {}).map((g) => g.key)).toEqual(["door"]);
     expect(pageGaps("start", t, p1, { gps: { lat: 1, lng: 2 } })).toEqual([]);
+  });
+});
+
+describe("defaults (any form): fill a question nobody has answered yet", () => {
+  const withDefault = (key: string, type: string, formula: string, over: Partial<FormField> = {}) =>
+    field(key, { type, config: { default: formula, default_ast: parse(formula) }, ...over });
+  const tree = {
+    pages: [
+      page("P", [
+        withDefault("km", "number", "{booking.km} + 10"),
+        withDefault("city", "short_text", "{booking.city}"),
+        withDefault("ok", "yes_no", "TRUE"),
+        withDefault("pick", "multi_choice", '"a"'),
+        withDefault("note", "short_text", "5"),
+        withDefault("wrong", "number", '"text"'), // not a number: left empty
+        withDefault("seen", "short_text", '"x"', { level: "view" }), // can't answer it: not filled
+      ]),
+    ],
+    checks: [],
+  };
+
+  it("works each one out from every part and fits it to the question", () => {
+    expect(defaultsFor("inspection", tree, {}, { booking: { km: 5, city: "Pune" } })).toEqual({
+      km: 15,
+      city: "Pune",
+      ok: true,
+      pick: ["a"],
+      note: "5",
+    });
+  });
+  it("never replaces an answer, nor fills one someone cleared", () => {
+    expect(defaultsFor("inspection", tree, { km: 3, city: null }, { booking: { km: 5, city: "Pune" } })).not.toHaveProperty("km");
+    expect(defaultsFor("inspection", tree, { km: 3, city: null }, { booking: { km: 5, city: "Pune" } })).not.toHaveProperty("city");
+  });
+  it("waits while an answer it reads is empty", () => {
+    expect(defaultsFor("inspection", tree, {}, {})).not.toHaveProperty("km");
   });
 });

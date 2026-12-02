@@ -68,6 +68,7 @@ import `in`.carcid.vayu.core.draft.Draft
 import `in`.carcid.vayu.core.draft.DraftStore
 import `in`.carcid.vayu.core.draft.LocalFile
 import `in`.carcid.vayu.core.forms.Field
+import `in`.carcid.vayu.core.forms.PARTS
 import `in`.carcid.vayu.core.forms.Filled
 import `in`.carcid.vayu.core.forms.refusalText
 import `in`.carcid.vayu.core.media.Locator
@@ -130,6 +131,10 @@ fun InspectionScreen(env: InspectionEnv, onClose: () -> Unit, startNow: Boolean 
             Text("This lead's form isn't on the phone yet. Connect to the internet once and tap Refresh.", color = Vayu.colors.ink)
         }
         return
+    }
+    // questions never answered take their default (an answer, cleared or not, is never replaced)
+    LaunchedEffect(tick) {
+        if (!draft.locked) PARTS.forEach { part -> filled.defaults(part).forEach { (k, v) -> env.model.set(part, k, v) } }
     }
     if (draft.locked) { SubmittedScreen(draft, onClose); return }
     // checked in (or no check-in form), not started: the inspection pages wait for the Start tap

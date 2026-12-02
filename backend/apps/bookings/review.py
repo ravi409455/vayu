@@ -173,6 +173,8 @@ def save(actor, b: Booking, answers: Any, calc: Any, row_version: Any) -> Bookin
     review.version = version                  # an unapproved Review follows the newest form
     check_row_version(review, row_version, "STALE_REVIEW",
                       "Someone changed this Review since you opened it.", who=True)
+    # answers to questions the newer form dropped are left behind, not refused
+    review.answers = _current(version, review.answers)
     levels = levels_for(version, actor.role, b.stage)
     # unknown keys are left to validation
     locked = sorted(k for k, v in answers.items() if k in levels and (
@@ -209,25 +211,31 @@ def save(actor, b: Booking, answers: Any, calc: Any, row_version: Any) -> Bookin
     return review
 
 
+def _current(version: FormVersion, answers: dict) -> dict:
+    """[answers] without those to questions [version] doesn't have."""
+    keys = set(Field.objects.filter(version=version).values_list("key", flat=True))
+    return {k: v for k, v in answers.items() if k in keys}
+
+
 @transaction.atomic
 def recalc(b: Booking) -> None:
     """Something the Review reads changed (the booking, the inspection Ops keep, its
     answers): work its Calculations out again so the stored fee is never stale."""
-    review = BookingReview.objects.select_for_update().filter(booking=b) \
-        .select_related("version__form").first()
+    review = BookingReview.objects.select_for_update().filter(booking=b).first()
     if review is None:
         return
+    version = _version(b)                     # the newest form until approved, as the tab shows
     typed = (review.overrides or {}).get("calc") or {}
-    values = calc_values(review.version, {**_context(b), "review": review.answers}, today(), typed)
-    new = dict(review.answers)
+    new = _current(version, review.answers)
+    values = calc_values(version, {**_context(b), "review": new}, today(), typed)
     for k, v in values.items():
         if v is None:
             new.pop(k, None)                 # waiting for an answer: no value
         else:
             new[k] = v
-    if new == review.answers:
+    if new == review.answers and version.id == review.version_id:
         return
-    review.answers = new
+    review.answers, review.version = new, version
     stamp(review, None, ["calc"], edited=False)          # the system's change
-    review.save(update_fields=["answers", "row_version", "last_change"])
+    review.save(update_fields=["answers", "version", "row_version", "last_change"])
     events.emit("review.updated", booking=str(b.id), keys=["calc"])

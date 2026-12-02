@@ -7,7 +7,7 @@ import { AuthProvider } from "../../auth";
 import { ToastProvider } from "../../ui/kit";
 import { fromServer, ReportEditor, toServer } from "./ReportEditor";
 import { Reports, spanDates } from "./Reports";
-import { EMPTY } from "../ops/Bookings";
+import { EMPTY } from "../../ui/BookingFilters";
 
 afterEach(() => vi.restoreAllMocks());
 const json = (x: unknown, status = 200) => new Response(JSON.stringify(x), { status, headers: { "Content-Type": "application/json" } });

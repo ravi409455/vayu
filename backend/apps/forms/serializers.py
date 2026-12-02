@@ -182,6 +182,17 @@ class FieldSerializer(serializers.ModelSerializer):
     def get_locked(self, obj) -> bool:
         return library.locked(obj)
 
+    def to_representation(self, instance):
+        """A default goes out with its tree (default_ast) too: the phone has no formula reader."""
+        data = super().to_representation(instance)
+        text = (data.get("config") or {}).get("default")
+        if isinstance(text, str):
+            try:
+                data["config"] = {**data["config"], "default_ast": formula.parse(text)}
+            except formula.FormulaError:
+                pass                              # an unreadable one is refused at publish
+        return data
+
     def validate_section(self, section):
         inst = self.instance
         if inst is not None and section.version_id != inst.version_id:
@@ -209,8 +220,10 @@ class FieldSerializer(serializers.ModelSerializer):
         if inst is None or "config" in attrs:
             type_ = attrs.get("type", inst.type if inst else None)
             config = attrs.get("config", inst.config if inst else {})
-            if type_ == "calc" and isinstance(config, dict):   # its tree is read here, not sent
-                config = {k: v for k, v in config.items() if k != "ast"}
+            if isinstance(config, dict):         # trees are read here, never taken as sent
+                config = {k: v for k, v in config.items() if k not in ("ast", "default_ast")}
+                if "config" in attrs:
+                    attrs["config"] = config
             try:
                 validate_config(type_, config)
             except ConfigError as e:

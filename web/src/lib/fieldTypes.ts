@@ -120,7 +120,22 @@ export const UPLOAD_TYPES = ["photo", "video", "file"];
 /** Fields with no text value to show or pick: the file answers and the builder's own pictures. */
 export const NO_TEXT_TYPES = [...MEDIA_TYPES, "image"];
 /** Questions that may have a default formula (the server's config key "default"). */
-export const DEFAULT_TYPES = ["yes_no", "number", "currency", "short_text", "long_text", "single_choice"];
+export const DEFAULT_TYPES = [
+  "yes_no",
+  "number",
+  "currency",
+  "short_text",
+  "long_text",
+  "phone",
+  "single_choice",
+  "multi_choice",
+  "date",
+  "time",
+  "datetime",
+  "master_list",
+  "user_picker",
+  "form_choice",
+];
 /** Worked out from a formula, never typed in, never sent: the server works it out again (calc). */
 export const WORKED_OUT_TYPES = ["calc"];
 /** Fields nobody types into: the system works them out (derived) or only shows them (image). */

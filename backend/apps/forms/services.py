@@ -8,6 +8,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
 from apps.accounts import audit
+from apps.core import events
 from apps.core.concurrency import check_row_version
 from apps.core.errors import CodedError
 
@@ -163,6 +164,7 @@ def publish_version(actor: Any, version_id: int, row_version: int) -> FormVersio
         version.refresh_from_db()
         audit.record(actor, "form.publish", "form_version", version.id,
                      f"Published {version.form.key} v{version.number}")
+        events.emit("form.published", version=version.id, form_type=version.form.type)
     return version
 
 

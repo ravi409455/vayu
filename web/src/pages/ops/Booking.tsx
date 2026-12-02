@@ -42,6 +42,7 @@ function NewBooking() {
   const nav = useNavigate();
   const { booking: tree, loading } = useTrees();
   const [values, setValues] = useState<Answers>({});
+  const addDefaults = (found: Answers) => setValues((v) => ({ ...found, ...v })); // never over an answer
   const [errors, setErrors] = useState<Record<string, string>>({});
   const create = useMutation({
     mutationFn: () => api<Booking>("bookings", { body: { answers: values } }),
@@ -73,6 +74,7 @@ function NewBooking() {
           values={values}
           errors={errors}
           readOnlyKeys={["assigned_expert"]}
+          onDefaults={addDefaults}
           onChange={(k, v) => {
             setValues({ ...values, [k]: v });
             setErrors({ ...errors, [k]: "" });

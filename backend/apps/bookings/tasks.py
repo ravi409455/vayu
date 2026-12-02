@@ -1,4 +1,5 @@
-"""Celery jobs for bookings: the check-in event (checkin.py). Both are safe to run twice."""
+"""Celery jobs for bookings: the check-in event (checkin.py) and Review Calculations after a new
+Review form. All are safe to run twice."""
 from celery import shared_task
 from django.utils import timezone
 
@@ -21,3 +22,17 @@ def checkin_due() -> int:
     for pk in due:
         checkin_check.delay(str(pk))
     return len(due)
+
+
+@shared_task(soft_time_limit=600, time_limit=660)
+def recalc_reviews() -> int:
+    """A new Review form was published: every Review not yet approved follows it, so its
+    Calculations are worked out again (each booking in its own transaction)."""
+    from . import review
+    from .models import Booking
+
+    ids = list(Booking.objects.filter(review__isnull=False, stage=review.OPENS_AT)
+               .exclude(review__answers__contains={review.APPROVED: True}).values_list("pk", flat=True))
+    for pk in ids:
+        review.recalc(Booking.objects.get(pk=pk))
+    return len(ids)

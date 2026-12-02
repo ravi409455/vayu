@@ -439,15 +439,14 @@ export function FieldEditor({
         {pane === "logic" && (
           <>
             {!locked &&
-              kind === "review" &&
-              DEFAULT_TYPES.includes(field.type) && ( // filled in on the Review only
+              DEFAULT_TYPES.includes(field.type) && ( // any form: filled in until someone answers
                 <FormulaBox
                   key={`default-${field.id}`}
                   label="Default (optional)"
                   help="Filled in until someone answers; they can change it. Type { to pick a question."
                   value={String(cfg.default ?? "")}
                   onChange={(text) => setCfg({ default: text.trim() ? text : undefined })}
-                  qs={questions(choices, "review", field.key)}
+                  qs={questions(choices, kind === "custom" ? "inspection" : kind, field.key)}
                 />
               )}
             {field.is_system ? (

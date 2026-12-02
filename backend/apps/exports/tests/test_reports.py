@@ -322,3 +322,19 @@ def test_review_fixes_sheet_names_hidden_filters_races_and_query_count(renv):
     with CaptureQueriesContext(connection) as q:
         renv.admin.get(f"{URL}/{t['id']}/download", OCTOBER)
     assert len(q) < 40, len(q)
+
+
+def test_a_number_cell_keeps_every_digit():
+    from apps.exports.columns import Names
+
+    text = Names.__new__(Names).text                   # no lookups needed for plain values
+    assert [text(None, v) for v in (123456.7, 1234567.0, 12.5, 0.1 + 0.2)] == \
+        ["123456.7", "1234567", "12.5", "0.3"]
+
+
+def test_a_moment_saved_without_a_zone_is_written_as_it_is():
+    from datetime import datetime
+
+    from apps.exports.columns import Names
+
+    assert Names.__new__(Names).text(None, datetime(2026, 11, 1, 10, 0)) == "01-11-2026 10:00 AM"

@@ -43,6 +43,8 @@ def validate_field_definition(d: Any, *, expect_key: str | None = None) -> dict[
     if not isinstance(d, dict) or set(d) - FIELD_KEYS or not {"key", "label", "type"} <= set(d):
         raise fail("INVALID_DEFINITION", "A field definition needs key, label and type, and only "
                    f"these properties: {', '.join(sorted(FIELD_KEYS))}.")
+    if isinstance(d.get("config"), dict):    # a default's tree is the server's own reading
+        d = {**d, "config": {k: v for k, v in d["config"].items() if k != "default_ast"}}
     if not KEY_RE.fullmatch(str(d["key"])):
         raise fail("INVALID_KEY", "Field keys are 2-63 chars: a-z, 0-9, _, starting with a letter.")
     if expect_key is not None and d["key"] != expect_key:

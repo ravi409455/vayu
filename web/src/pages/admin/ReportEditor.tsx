@@ -13,7 +13,7 @@ import { useRefresh } from "../../api/hooks";
 import { keys } from "../../api/keys";
 import { useAuth } from "../../auth";
 import { Confirm, LoadError, PageHeader, useToast } from "../../ui/kit";
-import { AddAnswer, AnswerRow, EMPTY, FilterPicks, many, type AnswerField, type AnswerPair, type Filters } from "../ops/Bookings";
+import { AddAnswer, AnswerRow, EMPTY, FilterPicks, many, type AnswerField, type AnswerPair, type Filters } from "../../ui/BookingFilters";
 import type { Column, ReportTemplate } from "./Reports";
 
 type Choice = { ref: string; label: string; form: string; page: string; section: string; files: boolean };
