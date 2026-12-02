@@ -167,3 +167,12 @@ def test_a_booking_change_works_its_inspections_out_again(cenv):
     r = cenv.admin.patch(f"/api/v1/bookings/{b['id']}", {"answers": {"customer_name": "Ravi"},
                                                          "row_version": rv}, format="json")
     assert r.status_code == 200 and stored(insp)["inspection"]["city_bonus"] == 0  # unmoved
+
+
+@pytest.mark.django_db(transaction=True)
+def test_overrides_run_in_their_own_transaction(cenv):
+    """As on the server, not inside a test's transaction: the row lock needs set_overrides to be
+    atomic (a misplaced decorator once broke every ratings override)."""
+    _, insp = submit(cenv, {"km": 10, "tshirt": True})
+    assert override(cenv.ops, insp, {"ratings": {}}).status_code == 200
+    assert override(cenv.ops, insp, {"calc": {"inspection": {"fee": 1}}}).status_code == 200

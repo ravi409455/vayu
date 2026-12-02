@@ -114,3 +114,10 @@ def test_a_good_config_validates_and_defaults_fill_in():
 def test_bad_configs_are_rejected(cfg):
     with pytest.raises(ValueError):
         validate_config(cfg)
+
+
+def test_other_overrides_keep_the_calculation_overwrites():
+    from apps.scoring.service import apply_overrides
+
+    out = apply_overrides({"calc": {"inspection": {"fee": 5}}}, {"ratings": {"engine": 4}})
+    assert out["calc"] == {"inspection": {"fee": 5}} and out["ratings"] == {"engine": 4}

@@ -677,7 +677,6 @@ def searchable_stages(role: str) -> dict[str, list[str]]:
     return out
 
 
-@transaction.atomic
 def _calc_overrides(actor, insp: Inspection, sent: Any) -> dict:
     """Ops' Calculation overwrites, {part: {key: number or None (back to calculated)}}. Typing
     over one is editing an answer: it needs that permission and edit access to the question;
@@ -722,6 +721,7 @@ def _merge_calc(current: dict, sent: dict) -> dict:
     return {p: v for p, v in out.items() if v}
 
 
+@transaction.atomic
 def set_overrides(actor, insp: Inspection, body: dict, row_version: int) -> Inspection:
     insp = Inspection.objects.select_for_update().get(pk=insp.pk)
     check_row_version(insp, row_version, "STALE_INSPECTION",
