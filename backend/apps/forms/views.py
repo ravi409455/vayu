@@ -1,5 +1,7 @@
 """Form builder API: master lists, forms, versions and their parts, the library, publish,
 promote (export / import) and form pictures."""
+import json
+
 from django.db.models import Max, Q
 from django.shortcuts import get_object_or_404
 from rest_framework import generics, mixins, serializers, status, viewsets
@@ -10,9 +12,11 @@ from rest_framework.views import APIView
 
 from apps.accounts import audit
 from apps.accounts.permissions import perm, perm_any
+from apps.core.errors import fail
 
 from . import assets, library, library_push, promote, services
 from .models import (
+    SYSTEM_LISTS,
     Field,
     Form,
     FormAsset,
@@ -46,16 +50,35 @@ def _next_order(qs) -> int:
 
 class MasterListViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin,
                         mixins.CreateModelMixin, mixins.UpdateModelMixin,
-                        viewsets.GenericViewSet):
+                        mixins.DestroyModelMixin, viewsets.GenericViewSet):
     queryset = MasterList.objects.order_by("key")
     serializer_class = MasterListSerializer
     permission_classes = [perm(None, "master_lists.manage")]
     lookup_field = "key"
-    http_method_names = ["get", "post", "patch", "head", "options"]
+    http_method_names = ["get", "post", "patch", "delete", "head", "options"]
 
     def perform_create(self, serializer):
         obj = serializer.save()
         audit.record(self.request.user, "master_list.create", "master_list", obj.id, obj.key)
+
+    def perform_destroy(self, instance):
+        """Only a list an Admin made, and only while no form or library item uses it."""
+        if instance.key in SYSTEM_LISTS:
+            raise fail("SYSTEM_LIST", "The app itself uses this list, so it cannot be deleted.", 409)
+        used = [f"{form} → {label}" for form, label in Field.objects.filter(
+            type="master_list", config__list=instance.key).order_by(
+            "version__form__name", "label").values_list("version__form__name", "label").distinct()]
+        # ponytail: a text match on the stored definition; walk the fields if it ever misfires
+        mark = json.dumps({"list": instance.key})[1:-1]
+        used += [f"Library → {name}" for name, definition in LibraryItem.objects.order_by(
+            "name").values_list("name", "definition") if mark in json.dumps(definition)]
+        if used:
+            raise fail("LIST_IN_USE", "This list is still used by: " + "; ".join(used[:5])
+                       + (f" and {len(used) - 5} more" if len(used) > 5 else "")
+                       + ". Change those fields first.", 409, used_by=used)
+        audit.record(self.request.user, "master_list.delete", "master_list", instance.id,
+                     instance.key)
+        instance.delete()
 
     def perform_update(self, serializer):
         obj = serializer.save()

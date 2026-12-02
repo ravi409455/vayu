@@ -1,7 +1,7 @@
 // Lists that also take a typed answer (owner, 2026-12-02): the "Allow typed answers" checkbox on a
 // choice field and on a master list, the search-or-type box Ops edit with, and the small "typed"
 // mark Ops and Admin see next to an answer that is not one of the options.
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
@@ -160,5 +160,22 @@ describe("typed answers", () => {
     const sent = calls.find((c) => c.init?.method === "POST")!;
     expect(JSON.parse(String(sent.init!.body))).toEqual({ key: "paint_shade", name: "Paint shade" });
     await waitFor(() => expect(screen.queryByRole("form", { name: "New list" })).toBeNull());
+  });
+
+  it("Admin deletes a list of their own after a question; a System list has no Delete", async () => {
+    const calls = serve({
+      "master-lists": () => [
+        { id: 9, key: "paint_shade", name: "Paint shade", allow_typed: false, system: false, used_for: "", typed_locked: "" },
+        { id: 2, key: "city", name: "City", allow_typed: false, system: true, used_for: "x", typed_locked: "y" },
+      ],
+    });
+    shell(<MasterLists />);
+    await userEvent.click(await screen.findByRole("button", { name: "Delete list" }));
+    expect(calls.some((c) => c.init?.method === "DELETE")).toBe(false);
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Delete list" }));
+    await waitFor(() => expect(calls.some((c) => c.init?.method === "DELETE" && c.url.includes("master-lists/paint_shade"))).toBe(true));
+    await userEvent.click(screen.getByRole("button", { name: /^City/ }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Delete list" })).toBeNull());
   });
 });

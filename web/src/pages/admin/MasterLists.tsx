@@ -4,7 +4,7 @@ import { api } from "../../api/client";
 import { fetchAll, useList, useRefresh } from "../../api/hooks";
 import type { MasterList, MasterListItem } from "../../api/types";
 import { useAuth } from "../../auth";
-import { Check, Empty, LoadError, PageHeader, Pill, useToast } from "../../ui/kit";
+import { Check, Confirm, Empty, LoadError, PageHeader, Pill, useToast } from "../../ui/kit";
 import { slugKey } from "../../lib/fieldTypes";
 import { keys } from "../../api/keys";
 
@@ -58,6 +58,21 @@ export function MasterLists() {
       void refresh(keys.masterLists());
     },
     onError: fail,
+  });
+  const [doomed, setDoomed] = useState<MasterList | null>(null);
+  const remove = useMutation({
+    mutationFn: () => api(`master-lists/${doomed!.key}`, { method: "DELETE" }),
+    onSuccess: () => {
+      setDoomed(null);
+      setOpen(null);
+      say("List deleted.");
+      void refresh(keys.masterLists());
+    },
+    // the server says which fields still use it
+    onError: (e) => {
+      setDoomed(null);
+      fail(e);
+    },
   });
   // the fresh row (allow_typed changes), not the one remembered when it was opened
   const current = (lists.data ?? []).find((l) => l.key === open?.key) ?? (lists.data ?? [])[0] ?? null;
@@ -195,11 +210,28 @@ export function MasterLists() {
                   tip="Experts can type an answer that is not in this list. Every field that uses this list follows it."
                 />
                 {current.typed_locked && <span className="muted small">{current.typed_locked}</span>}
+                {!current.system && (
+                  <button className="sm danger" style={{ marginLeft: "auto" }} onClick={() => setDoomed(current)}>
+                    Delete list
+                  </button>
+                )}
               </div>
             )}
           </section>
         )}
       </div>
+      {doomed && (
+        <Confirm
+          title={`Delete the list "${doomed.name}"?`}
+          confirmLabel="Delete list"
+          danger
+          busy={remove.isPending}
+          onCancel={() => setDoomed(null)}
+          onConfirm={() => remove.mutate()}
+        >
+          The list and its items are removed for good. It is refused while any form field or library item still uses the list.
+        </Confirm>
+      )}
     </>
   );
 }
