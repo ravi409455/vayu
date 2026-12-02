@@ -10,8 +10,14 @@ import { slugKey } from "../../lib/fieldTypes";
 import { ImportDialog } from "./builder/ImportForm";
 import { keys } from "../../api/keys";
 
-const TYPE_LABEL: Record<FormType, string> = { booking: "Booking form", start: "Start form", end: "End form", custom: "Custom form" };
-const SYSTEM_ORDER: FormType[] = ["booking", "start", "end"];
+const TYPE_LABEL: Record<FormType, string> = {
+  booking: "Booking form",
+  start: "Start form",
+  end: "End form",
+  review: "Review form (Ops only)",
+  custom: "Custom form",
+};
+const SYSTEM_ORDER: FormType[] = ["booking", "start", "end", "review"];
 
 function Versions({ x }: { x: FormSummary }) {
   return (

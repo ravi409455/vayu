@@ -1,25 +1,29 @@
 /** Ops type over a Calculation whose question allows it, and go back to the worked-out value.
- *  The typed value is kept in the inspection's overrides (submissions.set_overrides); the server
- *  then stores it as the answer. */
+ *  [send] keeps the typed value (null: back to calculated) where its form keeps overwrites: the
+ *  inspection's overrides, or the Review's; the server then stores it as the answer. */
 import { useState } from "react";
-import { api } from "../../../api/client";
-import type { FormField, Inspection } from "../../../api/types";
+import type { FormField } from "../../../api/types";
 import { useToast } from "../../../ui/kit";
 
-export function CalcOverwrite({ f, part, insp, onSaved }: { f: FormField; part: string; insp: Inspection; onSaved: () => void }) {
+export function CalcOverwrite({
+  f,
+  overwritten,
+  send: keep,
+  onSaved,
+}: {
+  f: FormField;
+  overwritten: boolean;
+  send: (value: number | null) => Promise<unknown>;
+  onSaved: () => void;
+}) {
   const { say, fail } = useToast();
   const [typing, setTyping] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const calc = (insp.overrides?.calc ?? {}) as Record<string, Record<string, number>>;
-  const overwritten = calc[part]?.[f.key] !== undefined;
 
   async function send(value: number | null) {
     setBusy(true);
     try {
-      await api(`inspections/${insp.id}/overrides`, {
-        method: "PATCH",
-        body: { calc: { [part]: { [f.key]: value } }, row_version: insp.row_version },
-      });
+      await keep(value);
       setTyping(null);
       say(value === null ? "Back to the calculated value." : "Saved.");
       onSaved();

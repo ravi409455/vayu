@@ -92,7 +92,7 @@ def for_bookings(bookings, user, since=None, values: bool = True) -> dict:
     from apps.accounts.permissions import scope_for
     from apps.forms.access import hidden_inspection_forms
 
-    from .models import BookingActivity
+    from .models import BookingActivity, BookingReview
     from .services import booking_form_version
 
     role = user.role
@@ -109,8 +109,11 @@ def for_bookings(bookings, user, since=None, values: bool = True) -> dict:
     def shown(b, row, key: str) -> bool:
         if admin or key in COLUMNS:
             return True
-        if key.startswith(("check.", "review.")):  # Key Checks and the Review: never experts
+        if key.startswith("check."):          # a Key Check: Ops' review, never for experts
             return role != "expert"
+        if key.startswith("review."):         # the Review: its own access, per question
+            version = review_versions.get(b.id)
+            return version is not None and level(version, b.stage, key[7:]) != "hidden"
         if row.inspection_id is None:
             return level(booking_version, b.stage, key) != "hidden"
         part, _, field = key.partition(".")
@@ -124,6 +127,11 @@ def for_bookings(bookings, user, since=None, values: bool = True) -> dict:
         rows = rows.exclude(kind__in=TIMING_KINDS)
     if role == "expert":
         rows = rows.exclude(kind__in=REPORT_KINDS + REVIEW_KINDS)
+    if scope_for(user, "review.fill") is None:       # the Review is only for who may fill it
+        rows = rows.exclude(kind="review_edited")
+    review_versions = {r.booking_id: r.version for r in
+                       BookingReview.objects.filter(booking__in=bookings).select_related(
+                           "version__form")}
     if since is not None:
         rows = rows.filter(at__gt=since).exclude(actor=user)
     by_booking: dict = {}

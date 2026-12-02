@@ -1,6 +1,7 @@
 import {
   AlignLeft,
   Calculator,
+  Eye,
   Calendar,
   Image as ImageIcon,
   CalendarClock,
@@ -96,6 +97,7 @@ export const TYPES: Record<string, TypeDef> = {
     config: () => ({ rule: { "!!": [{ var: "inspection.chassis_no" }] }, true_label: "Yes", false_label: "No" }),
   },
   rating: { label: "Rating (automatic)", group: "Automatic", icon: Gauge, config: () => ({ category: "" }) },
+  show_answer: { label: "Show answer", group: "Display", icon: Eye, config: () => ({ source: "" }) },
   calc: {
     label: "Calculation",
     group: "Automatic",
@@ -122,7 +124,7 @@ export const NO_TEXT_TYPES = [...MEDIA_TYPES, "image"];
 /** Worked out from a formula, never typed in, never sent: the server works it out again (calc). */
 export const WORKED_OUT_TYPES = ["calc"];
 /** Fields nobody types into: the system works them out (derived, rating) or only shows them (image). */
-export const NOT_ASKED_TYPES = ["derived", "rating", "image"];
+export const NOT_ASKED_TYPES = ["derived", "rating", "image", "show_answer"];
 
 /** What a new photo shows: the nearest check above it in its section (not a remark or another photo). */
 export function photoOfDefault(fields: { key: string; type: string }[]): string | undefined {

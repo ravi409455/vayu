@@ -95,6 +95,7 @@ export const READERS: Record<string, (a: ReadArgs) => ReactNode> = {
   ),
   currency: ({ v }) => <>₹{Number(v).toLocaleString("en-IN")}</>,
   calc: ({ f, v }) => <>{fmtCalc(f, v)}</>,
+  show_answer: text, // never on a sheet (not asked); here so every type has a reader
   date: ({ v }) => <>{fmtDay(v)}</>,
   time: ({ v }) => <>{fmtTime(v)}</>,
   datetime: ({ v }) => <>{fmtStamp(v)}</>,

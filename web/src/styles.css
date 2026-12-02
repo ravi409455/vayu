@@ -5948,3 +5948,15 @@ textarea.formula {
 .calc-overwrite input {
   width: 110px;
 }
+/* the Review tab: who set an answer and when, under it; another form's answer shown in it */
+.answer-note {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.shown-answer {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--soft, var(--hover));
+}

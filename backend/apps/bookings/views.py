@@ -75,6 +75,8 @@ class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
             "last_edited_by", "released_by", "late_reviewed_by", "quick_reviewed_by",
         ).prefetch_related("reschedules__by")
         key = ACTION_PERMISSIONS.get(self.action, "bookings.view")
+        if key == "review.fill":        # the Review: only of bookings this person may see at all
+            key = "bookings.view"
         scoped = ("bookings.view", "bookings.edit", "submissions.fill", "submissions.view")
         if key in scoped and scope_for(self.request.user, key, self.request) == "own":
             # start / submit: also a job moved away while its expert worked offline

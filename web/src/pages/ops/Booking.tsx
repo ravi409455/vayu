@@ -26,6 +26,7 @@ import { InspectionTab } from "./booking/InspectionTab";
 import { MediaTab } from "./booking/MediaTab";
 import { ReportTab, useReport } from "./booking/ReportTab";
 import { ReviewTab } from "./booking/ReviewTab";
+import { ReviewFormTab } from "./booking/ReviewFormTab";
 import { TimingCard } from "./booking/TimingCard";
 import { WaitingFiles } from "./booking/WaitingFiles";
 import { type Activity, idsOf, labelOf, mediaFields, type Part } from "./booking/parts";
@@ -82,7 +83,7 @@ function NewBooking() {
   );
 }
 
-type Tab = "booking" | "inspection" | "media" | "review" | "report";
+type Tab = "booking" | "inspection" | "media" | "ratings" | "review" | "report";
 type ActionKind = "assign" | "reschedule" | "cancel" | "release" | "type";
 
 function Detail({ id }: { id: string }) {
@@ -208,7 +209,9 @@ function Detail({ id }: { id: string }) {
           { id: "booking", label: "Booking" },
           { id: "inspection", label: "Inspection" },
           { id: "media", label: mediaCount ? `Media ${mediaCount}` : "Media" },
-          { id: "review", label: "Review" },
+          { id: "ratings", label: "Ratings" },
+          // Ops' Review (expert pay): only people with Fill review; never experts
+          ...(can("review.fill") ? [{ id: "review" as const, label: "Review" }] : []),
           { id: "report", label: "Report" },
         ]}
       />
@@ -295,7 +298,10 @@ function Detail({ id }: { id: string }) {
                 <InspectionTab booking={booking} insp={insp} trees={pinned} activity={activity.data ?? []} onSaved={reload} />
               )}
           {!insps.isError && current === "media" && <MediaTab booking={booking} insp={insp} trees={pinned} onChanged={reload} />}
-          {!insps.isError && current === "review" && <ReviewTab booking={booking} insp={insp} trees={pinned} onSaved={reload} />}
+          {!insps.isError && current === "ratings" && <ReviewTab booking={booking} insp={insp} trees={pinned} onSaved={reload} />}
+          {!insps.isError && current === "review" && can("review.fill") && (
+            <ReviewFormTab booking={booking} insp={insp} trees={pinned} bookingTree={trees.booking} />
+          )}
           {current === "report" && <ReportTab booking={booking} activity={activity.data ?? []} />}
         </div>
       </div>

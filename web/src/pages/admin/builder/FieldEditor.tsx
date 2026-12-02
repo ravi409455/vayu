@@ -8,7 +8,16 @@ import { CalcEditor } from "./CalcEditor";
 import { Check, Field, Pill, Tabs, useToast } from "../../../ui/kit";
 import { InfoTip } from "../../../ui/InfoTip";
 import { MoreMenu } from "../../../ui/Menu";
-import { CHOICE_TYPES, iconFor, NO_TEXT_TYPES, slugKey, typeLabel, UPLOAD_TYPES, WORKED_OUT_TYPES } from "../../../lib/fieldTypes";
+import {
+  CHOICE_TYPES,
+  iconFor,
+  NO_TEXT_TYPES,
+  NOT_ASKED_TYPES,
+  slugKey,
+  typeLabel,
+  UPLOAD_TYPES,
+  WORKED_OUT_TYPES,
+} from "../../../lib/fieldTypes";
 
 export type FieldDraft = Pick<
   FormField,
@@ -139,21 +148,22 @@ export function FieldEditor({
             </Field>
             {!field.is_system && (
               <div className="switch-list">
-                {!WORKED_OUT_TYPES.includes(field.type) && ( // never answered: nothing to require
-                  <label className="switch-row">
-                    <span className="grow">
-                      Required <InfoTip label="About Required">It must be answered before the form can be submitted.</InfoTip>
-                    </span>
-                    <input
-                      type="checkbox"
-                      role="switch"
-                      className="switch"
-                      checked={d.required}
-                      onChange={(e) => set({ required: e.target.checked })}
-                      aria-label="Required"
-                    />
-                  </label>
-                )}
+                {!WORKED_OUT_TYPES.includes(field.type) &&
+                  !NOT_ASKED_TYPES.includes(field.type) && ( // never answered: nothing to require
+                    <label className="switch-row">
+                      <span className="grow">
+                        Required <InfoTip label="About Required">It must be answered before the form can be submitted.</InfoTip>
+                      </span>
+                      <input
+                        type="checkbox"
+                        role="switch"
+                        className="switch"
+                        checked={d.required}
+                        onChange={(e) => set({ required: e.target.checked })}
+                        aria-label="Required"
+                      />
+                    </label>
+                  )}
                 <label className="switch-row">
                   <span className="grow">
                     Visible <InfoTip label="About Visible">Turned off, the field is hidden everywhere, for everyone.</InfoTip>
@@ -396,6 +406,27 @@ export function FieldEditor({
                 own={kind === "custom" ? "inspection" : kind}
                 fieldKey={field.key}
               />
+            )}
+            {!locked && field.type === "show_answer" && (
+              <Field
+                label="Show the answer of"
+                tip="Any question of the booking, check-in, inspection or wrap-up. It shows here read-only, photos and videos too; an empty one reads “Not answered”."
+              >
+                <select
+                  aria-label="Show the answer of"
+                  value={String(cfg.source ?? "")}
+                  onChange={(e) => setCfg({ source: e.target.value })}
+                >
+                  <option value="">Choose a question…</option>
+                  {choices
+                    .filter((c) => /^(booking|start|inspection|end)\./.test(c.value))
+                    .map((c) => (
+                      <option key={c.value} value={c.value}>
+                        {c.label}
+                      </option>
+                    ))}
+                </select>
+              </Field>
             )}
             {extra}
           </>

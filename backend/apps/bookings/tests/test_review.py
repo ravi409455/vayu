@@ -208,3 +208,29 @@ def test_show_answer_needs_a_question_this_form_can_show(env):
     assert ("fields.ghost.config.source", "UNKNOWN_FIELD") in issues
     assert not any(p.startswith("fields.selfie_shown") for p, _ in issues)
     assert FormVersion.objects.get(pk=v).form.type == "review"
+
+
+def test_ops_who_see_only_their_own_bookings_cannot_open_anothers_review(renv):
+    from apps.accounts.catalog import DEFAULTS
+
+    perms = {**DEFAULTS["ops"], "bookings.view": "own"}
+    renv.admin.put("/api/v1/roles/ops/permissions", {"permissions": perms}, format="json")
+    assert renv.ops.get(url(renv.b)).status_code == 404
+
+
+def test_review_activity_follows_fill_review_and_each_questions_access(renv):
+    from apps.accounts.catalog import DEFAULTS
+    from apps.forms import access
+
+    save(renv.ops, renv.b, ANSWERS)
+    version = BookingReview.objects.get().version
+    Field.objects.filter(version=version, key="conveyance").update(
+        access={"ops": {"completed": "hidden"}})
+    access._published_levels.cache_clear()
+    rows = renv.ops.get(f"/api/v1/bookings/{renv.b['id']}/activity").json()
+    keys = [r for r in rows if r["kind"] == "review_edited"][0]["keys"]
+    assert "review.tshirt" in keys and "review.conveyance" not in keys
+    perms = {k: v for k, v in DEFAULTS["ops"].items() if k != "review.fill"}
+    renv.admin.put("/api/v1/roles/ops/permissions", {"permissions": perms}, format="json")
+    rows = renv.ops.get(f"/api/v1/bookings/{renv.b['id']}/activity").json()
+    assert not [r for r in rows if r["kind"] == "review_edited"]

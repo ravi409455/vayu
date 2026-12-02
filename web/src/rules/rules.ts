@@ -3,7 +3,7 @@
 import jsonLogic from "json-logic-js";
 import { Choice, evaluate as evaluateFormula, refs as formulaRefs, type Outcome, type Tree, type Value } from "./formula";
 
-export const FORMS = ["booking", "start", "end", "inspection"] as const;
+export const FORMS = ["booking", "start", "end", "inspection", "review"] as const;
 type Values = Record<string, unknown>;
 
 export type Container = {
@@ -181,8 +181,10 @@ function workOut(
     }
     let v = base[form]?.[key] ?? null;
     if (form === own && visible[key] === false) v = null;
-    if (typeof v === "string" && choices[ref]) return new Choice(v, choices[ref]![v] ?? v);
-    return v === null || typeof v === "object" ? null : (v as Value);
+    if (v === null || typeof v === "object") return null;
+    // a choice, or a user by their username (the server does the same)
+    if (choices[ref]) return new Choice(String(v), choices[ref]![String(v)] ?? String(v));
+    return v as Value;
   };
   for (let round = 0; round < calcs.length; round++)
     for (const f of calcs) {

@@ -18,6 +18,7 @@ export const FORMULA_TYPES = [
   "datetime",
   "master_list",
   "form_choice",
+  "user_picker",
 ];
 export const FORM_WORDS: Record<string, string> = {
   booking: "Booking",

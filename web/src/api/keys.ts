@@ -24,7 +24,7 @@ export const keys = {
   bookings: (...parts: unknown[]) => with_("bookings", ...parts),
   /** One booking, and what hangs off it (inspections, activity, report, media, missing files). */
   booking: (id?: string) => with_("booking", id),
-  bookingPart: (id: string, part: "inspections" | "activity" | "report" | "media" | "missing-files", ...rest: unknown[]) => [
+  bookingPart: (id: string, part: "inspections" | "activity" | "report" | "media" | "missing-files" | "review", ...rest: unknown[]) => [
     "booking",
     id,
     part,

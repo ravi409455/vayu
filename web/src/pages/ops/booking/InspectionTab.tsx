@@ -244,7 +244,19 @@ export function InspectionTab({
               anchor={(p) => `${part}-p${p.id}`}
               action={(f) =>
                 f.type === "calc" && f.config.overwrite === true && insp?.status === "submitted" && can("ratings.override") ? (
-                  <CalcOverwrite f={f} part={part} insp={insp} onSaved={onSaved} />
+                  <CalcOverwrite
+                    f={f}
+                    overwritten={
+                      (insp.overrides?.calc as Record<string, Record<string, number>> | undefined)?.[part]?.[f.key] !== undefined
+                    }
+                    send={(value) =>
+                      api(`inspections/${insp.id}/overrides`, {
+                        method: "PATCH",
+                        body: { calc: { [part]: { [f.key]: value } }, row_version: insp.row_version },
+                      })
+                    }
+                    onSaved={onSaved}
+                  />
                 ) : null
               }
               onEdit={

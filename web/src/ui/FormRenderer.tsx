@@ -20,6 +20,12 @@ export type RenderProps = {
   mediaUrl?: (id: string) => Promise<{ url: string; preview_url: string | null; removed?: boolean } | null>;
   onMediaRemove?: (field: FormField, id: string) => void;
   mediaEditor?: (field: FormField, ids: string[]) => React.ReactNode; // Ops: their own Replace / Add
+  /** a line under an answer, e.g. who set it and when (the Review) */
+  notes?: Record<string, string>;
+  /** "form.key" -> that question, for Show answer questions (the other forms' trees) */
+  sources?: Record<string, FormField>;
+  /** something to do with one answer, shown after it (Ops typing over a Calculation) */
+  action?: (field: FormField) => React.ReactNode;
 };
 
 /** Draws a form tree: only what is visible, with the right input for each type, and the

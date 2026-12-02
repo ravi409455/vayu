@@ -11,7 +11,22 @@ import { keys } from "../api/keys";
 import type { RenderProps } from "./FormRenderer";
 import { MediaField } from "./MediaField";
 import { CalcOutcome } from "./Calc";
+import { AnswerValue } from "./AnswerSheet";
 import type { Outcome } from "../rules/formula";
+
+/** Another form's answer, read-only: the source question's own reader (photos, text, …). */
+function ShownAnswer({ f, p }: { f: FormField; p: RenderProps }) {
+  const ref = String(f.config.source ?? "");
+  const [ns, key] = ref.split(".") as [string, string];
+  const source = p.sources?.[ref];
+  const value = (p.ctx as Record<string, Record<string, unknown> | undefined> | undefined)?.[ns]?.[key];
+  if (!source) return <p className="muted">This question isn't in this booking's forms.</p>;
+  return (
+    <div className="shown-answer">
+      <AnswerValue f={source} v={value} />
+    </div>
+  );
+}
 
 /** ref -> label of this form's questions, for "Waiting for …". */
 function questionNames(p: RenderProps): Record<string, string> {
@@ -173,6 +188,7 @@ export const INPUTS: Record<string, (a: InputArgs) => ReactNode> = {
   ),
   rating: () => <p className="muted">Calculated from the defects found.</p>,
   calc: ({ f, derived, p }) => <CalcOutcome f={f} outcome={derived as Outcome | null} names={questionNames(p)} />,
+  show_answer: ({ f, p }) => <ShownAnswer f={f} p={p} />,
 };
 
 export function FieldInput({
@@ -224,9 +240,12 @@ export function FieldInput({
     );
   }
   const input = (INPUTS[f.type] ?? INPUTS.short_text!)({ f, value, str, derived, readOnly, onChange, p, common });
+  const note = p.notes?.[f.key];
   return (
     <Field bare label={label} help={f.helper_text || undefined} error={err} ids={ids}>
       {input}
+      {p.action?.(f)}
+      {note && <span className="answer-note">{note}</span>}
     </Field>
   );
 }

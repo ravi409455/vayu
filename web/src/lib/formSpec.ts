@@ -7,9 +7,17 @@ import { today } from "./format";
 import { NOT_ASKED_TYPES, WORKED_OUT_TYPES } from "./fieldTypes";
 
 /** The name a form's answers go by in rules: the custom form is "inspection". */
-export type Kind = "booking" | "start" | "end" | "inspection";
+export type Kind = "booking" | "start" | "end" | "inspection" | "review";
 export type Answers = Record<string, unknown>;
-export type Ctx = { booking?: Answers; start?: Answers; end?: Answers; inspection?: Answers };
+export type Ctx = {
+  booking?: Answers;
+  start?: Answers;
+  end?: Answers;
+  inspection?: Answers;
+  review?: Answers;
+  /** ref -> {stored value -> what a formula may call it}: a user question by the person's username */
+  labels?: Record<string, Record<string, string>>;
+};
 
 // `_today` is India's today (format.ts), as on the server; not UTC, which is yesterday before 05:30 IST
 
@@ -50,8 +58,10 @@ export function specFromTree(kind: Kind, tree: Pick<FormVersion, "pages" | "chec
 export function evaluateTree(kind: Kind, tree: Pick<FormVersion, "pages" | "checks">, values: Answers, ctx: Ctx = {}): Result {
   return evaluateForm(
     specFromTree(kind, tree),
-    { booking: ctx.booking, start: ctx.start, end: ctx.end, inspection: ctx.inspection, [kind]: values },
+    { booking: ctx.booking, start: ctx.start, end: ctx.end, inspection: ctx.inspection, review: ctx.review, [kind]: values },
     today(),
+    {},
+    ctx.labels,
   );
 }
 
