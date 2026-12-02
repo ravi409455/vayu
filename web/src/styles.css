@@ -2948,6 +2948,35 @@ th.num {
   width: auto;
   flex: 1;
 }
+.list-group {
+  margin: 0;
+  padding: 8px 8px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.list-nav [role="group"] + [role="group"] {
+  margin-top: 8px;
+  border-top: 1px solid var(--line);
+  padding-top: 4px;
+}
+.list-none {
+  margin: 0;
+  padding: 2px 8px 6px;
+}
+.new-list {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 12px;
+  margin-bottom: 12px;
+}
+.list-note {
+  margin: 0;
+  padding: 0 16px 10px;
+}
 .add-item input.mono {
   flex: 0 1 180px;
 }
@@ -5960,10 +5989,13 @@ textarea.formula {
   border-radius: 10px;
   background: var(--soft, var(--hover));
 }
-.shown-files {
+/* photos and videos sit on the page as thumbnails, without the text answer's grey box */
+.shown-answer.shown-files {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
+  padding: 0;
+  background: none;
 }
 .shown-file {
   padding: 0;
@@ -5972,4 +6004,15 @@ textarea.formula {
   border-radius: 8px;
   overflow: hidden;
   cursor: zoom-in;
+}
+/* a list that takes a typed answer: one more answer of your own, then Add */
+.typed-add {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+  max-width: 360px;
+}
+.typed-add input {
+  flex: 1;
+  min-width: 0;
 }

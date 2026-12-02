@@ -277,8 +277,45 @@ def test_a_formula_can_use_the_booking_timing(env):
 
 def test_a_review_waits_for_a_conflict_to_be_settled(renv):
     Booking.objects.filter(pk=renv.b["id"]).update(conflict="TWO_EXPERTS")
+    assert renv.ops.get(url(renv.b)).json()["open"] is False         # the tab says so, too
     r = save(renv.ops, renv.b, ANSWERS)
     assert r.status_code == 409 and r.json()["code"] == "CONFLICT_OPEN"
+
+
+def test_the_stored_fee_follows_the_booking_and_the_inspection(env):
+    from apps.bookings.models import Inspection
+    from apps.forms.models import MasterList, MasterListItem
+
+    from .conftest import custom_form
+
+    MasterListItem.objects.create(list=MasterList.objects.get(key="city"), key="pune",
+                                  label="Pune")
+    pdi = custom_form(env.admin, "pdi", "PDI")
+    _field(env.admin, pdi["draft_version"]["id"], "km", "number")
+    publish_form(env.admin, pdi["id"])
+    _field(env.admin, _review_draft(), "fee", "calc",
+           formula='{inspection.km} * 2 + IF({booking.city} = "pune", 100, 0)')
+    publish_form(env.admin, Form.objects.get(type="review").id)
+    b = completed(env, km=10)
+    assert save(env.ops, b, {}).json()["answers"]["fee"] == 20
+    insp = Inspection.objects.get(booking_id=b["id"], status="submitted")
+    r = env.ops.patch(f"/api/v1/inspections/{insp.id}",
+                      {"answers": {"inspection": {"km": 15}}, "row_version": insp.row_version},
+                      format="json")
+    assert r.status_code == 200, r.json()
+    review = BookingReview.objects.get(booking_id=b["id"])
+    assert review.answers["fee"] == 30 and review.last_change["by"] == "system"
+    rv = env.admin.get(f"/api/v1/bookings/{b['id']}").json()["row_version"]
+    r = env.admin.patch(f"/api/v1/bookings/{b['id']}", {"answers": {"city": "pune"},
+                                                        "row_version": rv}, format="json")
+    assert r.status_code == 200, r.json()
+    review.refresh_from_db()
+    assert review.answers["fee"] == 130
+    rv = review.row_version                          # unmoved: nothing written
+    env.admin.patch(f"/api/v1/bookings/{b['id']}", {"answers": {"customer_name": "Ravi"},
+                    "row_version": r.json()["row_version"]}, format="json")
+    review.refresh_from_db()
+    assert review.row_version == rv
 
 
 def test_fill_review_without_seeing_bookings_reaches_none(renv):

@@ -432,11 +432,15 @@ def recalc(insp: Inspection) -> bool:
 
 
 def recalc_booking(b: Booking) -> None:
-    """The booking's answers changed: its inspections' Calculations may use them."""
+    """The booking's answers changed: its inspections' and its Review's Calculations may use
+    them."""
+    from . import review
+
     for insp in b.inspections.exclude(status="superseded"):
         if _has_calcs(insp.pinned()) and recalc(insp):
             events.emit("inspection.updated", booking=str(b.id), inspection=str(insp.id),
                         keys=["calc"])
+    review.recalc(b)
 
 
 def _locked_keys(role: str, stage: str, pinned: dict, answers: dict, old: dict) -> list[str]:
@@ -641,6 +645,9 @@ def edit_inspection(actor, insp: Inspection, answers: dict, row_version: int) ->
                      {f"{p}.{k}": [(before.get(p) or {}).get(k), new[p].get(k)]
                       for p, k in changed}, inspection=insp)
         events.emit("inspection.updated", booking=str(b.id), inspection=str(insp.id), keys=keys)
+        from . import review
+
+        review.recalc(b)                 # the Review may read these answers
     return insp
 
 
@@ -754,6 +761,9 @@ def set_overrides(actor, insp: Inspection, body: dict, row_version: int) -> Insp
                  if calc_before[p].get(k) != (insp.answers.get(p) or {}).get(k)}
         if moved:
             activity.log(insp.booking, actor, "inspection_edited", moved, inspection=insp)
+            from . import review
+
+            review.recalc(insp.booking)      # the Review may read these Calculations
     scoring.recompute(insp)
     if set(body) - {"key_checks"}:
         activity.log(insp.booking, actor, "ratings_changed", keys=[], inspection=insp)

@@ -157,9 +157,50 @@ describe("the Review tab", () => {
     expect(screen.getAllByText(/^by Asha/)).toHaveLength(1);
   });
 
+  it("shows the number Ops typed over, not the calculated one", async () => {
+    mount({ ...REVIEW, defaults: {}, answers: { conveyance: 5, total: 999 }, overrides: { calc: { total: 999 } } });
+    expect(await screen.findByText("₹999")).toBeInTheDocument();
+  });
+
+  it("works a formula out from the booking's timing", async () => {
+    const tree = {
+      ...TREE,
+      pages: [
+        {
+          ...TREE.pages[0]!,
+          sections: [
+            {
+              ...TREE.pages[0]!.sections[0]!,
+              fields: [field("late", "Late fee", "calc", { ast: parse("IF({timing.late}, 0, 50)"), money: true })],
+            },
+          ],
+        },
+      ],
+    };
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      const u = String(url);
+      if (u.includes("/review")) return json({ ...REVIEW, defaults: {} });
+      if (u.includes("form-versions/9")) return json(tree);
+      return json({ results: [], next: null });
+    });
+    const timing = { late_minutes: 12, duration_minutes: 40, late: true, quick: false };
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ToastProvider>
+          <ReviewFormTab
+            booking={{ id: "b1", stage: "completed", answers: {}, timing } as unknown as Booking}
+            trees={{ start: START, inspection: null, end: null } as never}
+            bookingTree={null}
+          />
+        </ToastProvider>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText("₹0")).toBeInTheDocument();
+  });
+
   it("waits for the booking to be completed", async () => {
     mount({ ...REVIEW, open: false });
-    expect(await screen.findByText("The Review opens once the booking is Completed.")).toBeInTheDocument();
+    expect(await screen.findByText("The Review opens once the booking is Completed and any conflict is settled.")).toBeInTheDocument();
   });
 
   it("says when there is no Review form yet", async () => {

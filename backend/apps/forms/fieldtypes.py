@@ -33,6 +33,7 @@ CAMERAS = ("back", "front")                     # which camera the Android app o
 TONES = ("ok", "warn", "bad", "muted")           # print colour of a choice: green, amber, red, grey
 # a field without its own maximum takes one file (plan batch 4, F-010: the same everywhere)
 DEFAULT_MAX_COUNT = {"photo": 1, "video": 1, "file": 1}
+TYPED_MAX = 100                                  # a typed list answer, in characters
 
 
 class ConfigError(ValueError):
@@ -82,8 +83,14 @@ def _check_choices(type: str, config: dict) -> None:
                               f"({'/'.join(SEVERITIES)}).")
         if not defect and severity is not None:
             raise ConfigError(f"Option '{o['key']}' has a severity but is not a defect.")
+    _check_choice_look(config)
+
+
+def _check_choice_look(config: dict) -> None:
     if config.get("display", "buttons") not in ("buttons", "dropdown"):
         raise ConfigError("display must be 'buttons' or 'dropdown'.")
+    if not isinstance(config.get("allow_typed", False), bool):
+        raise ConfigError("allow_typed must be true or false.")
 
 
 def _check_master_list(type: str, config: dict) -> None:
@@ -300,21 +307,39 @@ def _clean_rating(field, value: Any) -> Any:
     return value
 
 
+def _typed(allowed: bool, value: str, labels: dict[str, str]) -> str:
+    """An answer that is not one of the keys: when the field allows typed answers, the text the
+    expert typed (spaces tidied), or the key of the option whose label it spells (any case)."""
+    if not allowed:
+        raise AnswerError("INVALID_OPTION", "Not one of the options.")
+    text = " ".join(value.split())
+    if not text:
+        raise AnswerError("INVALID_TYPE", "Type an answer.")
+    if len(text) > TYPED_MAX:
+        raise AnswerError("TOO_LONG", f"Keep it to {TYPED_MAX} characters.")
+    return next((k for k, label in labels.items() if label.strip().lower() == text.lower()), text)
+
+
+def _choice_labels(field) -> dict[str, str]:
+    return {k: str(o.get("label", "")) for k, o in _options(field).items()}
+
+
 def _clean_single(field, value: Any) -> Any:
     if not isinstance(value, str):
         raise AnswerError("INVALID_TYPE", "Choose one option.")
-    if value not in _options(field):
-        raise AnswerError("INVALID_OPTION", "Not one of the options.")
-    return value
+    if value in _options(field):
+        return value
+    return _typed(field.config.get("allow_typed") is True, value, _choice_labels(field))
 
 
 def _clean_multi(field, value: Any) -> Any:
     if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
         raise AnswerError("INVALID_TYPE", "Choose one or more options.")
-    if len(set(value)) != len(value):
+    options, allowed = _options(field), field.config.get("allow_typed") is True
+    labels = _choice_labels(field)
+    value = [v if v in options else _typed(allowed, v, labels) for v in value]
+    if len({v.lower() for v in value}) != len(value):
         raise AnswerError("DUPLICATE_OPTION", "An option was chosen twice.")
-    if set(value) - set(_options(field)):
-        raise AnswerError("INVALID_OPTION", "Not one of the options.")
     return value
 
 
@@ -329,7 +354,9 @@ def _clean_master_list(field, value: Any) -> Any:
         raise AnswerError("INVALID_TYPE", "Choose one option.")
     item = MasterListItem.objects.filter(list__key=field.config.get("list"), key=value).first()
     if item is None:
-        raise AnswerError("INVALID_OPTION", "Not one of the options.")
+        lst = MasterList.objects.filter(key=field.config.get("list")).first()
+        labels = dict(lst.items.filter(archived=False).values_list("key", "label")) if lst else {}
+        return _typed(bool(lst and lst.allow_typed), value, labels)
     if item.archived:
         raise AnswerError("ARCHIVED_OPTION", "This option is no longer available.")
     return value
@@ -473,10 +500,11 @@ def _keys(*names: str) -> frozenset:
 
 
 TYPES: dict[str, FieldType] = {
-    "single_choice": FieldType(_keys("options", "display", "default"), _clean_single,
+    # allow_typed: an answer may also be text the expert typed (not one of the options)
+    "single_choice": FieldType(_keys("options", "display", "allow_typed", "default"), _clean_single,
                                _check_choices, choice=True),
-    "multi_choice": FieldType(_keys("options", "display"), _clean_multi, _check_choices,
-                              choice=True),
+    "multi_choice": FieldType(_keys("options", "display", "allow_typed"), _clean_multi,
+                              _check_choices, choice=True),
     "yes_no": FieldType(_keys("default"), _clean_yes_no),
     "currency": FieldType(_keys("default"), _clean_currency),
     "phone": FieldType(_keys(), _clean_phone),

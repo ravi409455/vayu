@@ -189,3 +189,16 @@ def test_several_questions_match_all_or_any(ienv):
     pair = json.dumps([["inspection.door", "ok,dent"]])
     assert codes(ienv, answers=pair, match="any") == ["A1", "B1", "C1"]
     assert ienv.ops.get("/api/v1/bookings", {"answers": "[1]"}).status_code == 400
+
+
+def test_one_typed_answer_chip_where_the_field_allows_typing(ienv):
+    door = Field.objects.get(key="door")
+    rows = {r["field"]: r for r in ienv.ops.get("/api/v1/bookings/answer-fields").json()}
+    assert "__typed__" not in {o["value"] for o in rows["inspection.door"]["options"]}
+    Field.objects.filter(key="door").update(config={**door.config, "allow_typed": True})
+    rows = {r["field"]: r for r in ienv.ops.get("/api/v1/bookings/answer-fields").json()}
+    assert rows["inspection.door"]["options"][-1] == {"value": "__typed__", "label": "Typed answer"}
+    done(ienv, "A1")                                              # door: ok
+    done(ienv, "B1", door="Handle loose")
+    assert codes(ienv, answer="inspection.door", value="__typed__") == ["B1"]
+    assert codes(ienv, answer="inspection.door", value="ok,__typed__") == ["A1", "B1"]

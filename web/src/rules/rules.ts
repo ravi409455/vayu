@@ -3,7 +3,7 @@
 import jsonLogic from "json-logic-js";
 import { Choice, evaluate as evaluateFormula, refs as formulaRefs, type Outcome, type Tree, type Value } from "./formula";
 
-export const FORMS = ["booking", "start", "end", "inspection", "review"] as const;
+export const FORMS = ["booking", "start", "end", "inspection", "review", "timing"] as const;
 type Values = Record<string, unknown>;
 
 export type Container = {
@@ -152,19 +152,21 @@ export function evaluateForm(
     const runnable = check.fields.every((k) => visible[k] && values[k] !== null && values[k] !== undefined);
     if (runnable && !truthy(check.rule, data)) for (const k of check.fields) errors[k] ??= "check_failed";
   }
-  return { visible, required, errors, derived, defects: data._defects, calc: workOut(spec, visible, base, labels) };
+  return { visible, required, errors, derived, defects: data._defects, calc: workOut(spec, visible, base, labels, overrides) };
 }
 
 /**
  * Every Calculation of the form, in the order they need each other (the builder refuses loops),
  * as the server works them out (rules.py _work_out). A hidden one is null and counts as empty.
  * [labels]: other forms' "choose one" labels, when known, so a formula can name an option by label.
+ * [overrides]: a number Ops typed over a Calculation wins, as on the server.
  */
 function workOut(
   spec: FormSpec,
   visible: Record<string, boolean>,
   base: Record<string, Values>,
   labels: Record<string, Record<string, string>>,
+  overrides: Values,
 ): Record<string, Outcome | null> {
   const own = spec.form;
   const choices: Record<string, Record<string, string>> = { ...labels };
@@ -190,11 +192,14 @@ function workOut(
     for (const f of calcs) {
       const mine = formulaRefs(f.tree!).filter((r) => r.startsWith(`${own}.`) && keys.has(r.split(".")[1]!));
       if (done.has(f.key) || mine.some((r) => !done.has(r.split(".")[1]!))) continue;
+      const typed = overrides[f.key];
       done.set(
         f.key,
-        visible[f.key]
-          ? evaluateFormula(f.tree!, Object.fromEntries(formulaRefs(f.tree!).map((r) => [r, value(r)])), f.decimals ?? 0)
-          : null,
+        !visible[f.key]
+          ? null
+          : typeof typed === "number"
+            ? { value: typed }
+            : evaluateFormula(f.tree!, Object.fromEntries(formulaRefs(f.tree!).map((r) => [r, value(r)])), f.decimals ?? 0),
       );
     }
   return Object.fromEntries(calcs.map((f) => [f.key, done.has(f.key) ? done.get(f.key)! : { error: "CYCLE" }]));

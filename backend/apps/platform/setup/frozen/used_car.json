@@ -484,33 +484,14 @@
           {
            "key": "volkswagen",
            "label": "Volkswagen"
-          },
-          {
-           "key": "others",
-           "label": "Others"
           }
          ],
-         "display": "dropdown"
+         "display": "dropdown",
+         "allow_typed": true
         },
         "required": true,
         "helper_text": "",
         "type": "single_choice"
-       },
-       {
-        "key": "car_company_name",
-        "label": "Car Company Name",
-        "config": {},
-        "required": true,
-        "helper_text": "If Car Company is not mentioned in the drop down",
-        "type": "short_text",
-        "show_if": {
-         "==": [
-          {
-           "var": "inspection.car_company"
-          },
-          "others"
-         ]
-        }
        },
        {
         "key": "variant",

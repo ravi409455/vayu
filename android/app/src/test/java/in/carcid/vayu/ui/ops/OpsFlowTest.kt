@@ -490,7 +490,7 @@ class OpsFlowTest {
               ${f("odo", "Odometer seen", "show_answer", """{"source":"inspection.odometer"}""")},
               ${f("conveyance", "Conveyance", "currency")},
               ${f("total", "Total fee", "calc", """{"money":true,"overwrite":true,"ast":$ast}""")}]}]}]}""")
-        server.on("GET bookings/$B14/review", """{"open":true,"version":31,"answers":{"conveyance":120},"defaults":{"tshirt":true},
+        server.on("GET bookings/$B14/review", """{"open":true,"version":31,"answers":{"conveyance":120,"total":90},"defaults":{"tshirt":true},
             "overrides":{},"row_version":4,"who":{"conveyance":{"by":"Asha","at":"${TODAY}T09:00:00+05:30"}}}""")
         server.on("PATCH bookings/$B14/review", "{}")
         server.on("GET bookings/$B14", day[2].replace("\"stage\":\"submitted\"", "\"stage\":\"completed\""))
@@ -502,7 +502,7 @@ class OpsFlowTest {
         compose.onNodeWithText("12,400 km", substring = true).assertIsDisplayed()          // the inspection's answer
         compose.onNodeWithText("Suggested · saved with your next change").assertIsDisplayed()
         compose.onNodeWithText("by Asha · ", substring = true).assertIsDisplayed()
-        compose.onNodeWithText("₹170").assertIsDisplayed()                             // 50 (suggested T-shirt) + 120
+        compose.onNodeWithText("₹170").assertIsDisplayed()           // live: 50 (suggested T-shirt) + 120, not the stale ₹90 stored
         shot("ops_review_form")
         compose.onNodeWithText("Wore the T-shirt?").performClick()
         compose.onNodeWithText("No").performClick()

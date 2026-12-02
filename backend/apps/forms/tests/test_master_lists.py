@@ -68,7 +68,7 @@ def test_items_are_never_deleted(admin):
     make_list(admin)
     a = add_item(admin, "city", "delhi", "Delhi").json()
     assert admin.delete(f"/api/v1/master-list-items/{a['id']}").status_code == 405
-    assert admin.delete("/api/v1/master-lists/city").status_code == 405
+    assert admin.delete("/api/v1/master-lists/city").status_code == 409   # the app's own list
 
 
 @pytest.mark.parametrize("role", [Role.OPS, Role.EXPERT])
@@ -100,3 +100,49 @@ def test_seed_command_is_idempotent_and_has_launch_lists():
     cancel = set(MasterList.objects.get(key="cancel_reason").items.values_list("key", flat=True))
     assert "on_arrival" in cancel
     assert MasterList.objects.get(key="cancel_reason").items.count() == len(cancel)  # no dupes
+
+
+def test_a_list_may_allow_typed_answers_but_never_city(admin):
+    make_list(admin, key="car_make_model", name="Car")
+    r = admin.patch("/api/v1/master-lists/car_make_model", {"allow_typed": True}, format="json")
+    assert r.status_code == 200 and r.json()["allow_typed"] is True
+    make_list(admin)
+    r = admin.patch("/api/v1/master-lists/city", {"allow_typed": True}, format="json")
+    assert r.status_code == 400 and "City" in str(r.json())
+    assert MasterList.objects.get(key="city").allow_typed is False
+
+
+def test_a_list_says_if_the_app_itself_uses_it_and_why_typing_is_locked(admin):
+    make_list(admin)                                              # city
+    r = admin.post("/api/v1/master-lists", {"key": "paint_shade", "name": "Paint shade"},
+                   format="json")
+    assert r.status_code == 201
+    assert (r.json()["system"], r.json()["used_for"], r.json()["typed_locked"]) == (False, "", "")
+    by_key = {x["key"]: x for x in admin.get("/api/v1/master-lists").json()["results"]}
+    assert by_key["city"]["system"] is True and "expert" in by_key["city"]["used_for"]
+    assert "fixed list" in by_key["city"]["typed_locked"]
+    r = admin.patch("/api/v1/master-lists/paint_shade", {"allow_typed": True}, format="json")
+    assert r.status_code == 200 and r.json()["allow_typed"] is True
+
+
+def test_a_list_an_admin_made_is_deleted_only_while_nothing_uses_it(admin):
+    from apps.forms.models import Field, Form, FormVersion, Section
+    from apps.forms.models import Page as FormPage
+
+    make_list(admin)                                              # city: the app's own
+    make_list(admin, key="paint_shade", name="Paint shade")
+    r = admin.delete("/api/v1/master-lists/city")
+    assert r.status_code == 409 and r.json()["code"] == "SYSTEM_LIST"
+    form = Form.objects.create(key="pdi", name="PDI", type="custom")
+    version = FormVersion.objects.create(form=form, number=1)
+    page = FormPage.objects.create(version=version, title="P", order=1)
+    section = Section.objects.create(version=version, page=page, title="S", order=1)
+    field = Field.objects.create(version=version, section=section, key="shade", label="Shade",
+                                 type="master_list", config={"list": "paint_shade"}, order=1)
+    r = admin.delete("/api/v1/master-lists/paint_shade")
+    assert r.status_code == 409 and r.json()["code"] == "LIST_IN_USE"
+    assert r.json()["used_by"] == ["PDI → Shade"]
+    field.delete()
+    assert admin.delete("/api/v1/master-lists/paint_shade").status_code == 204
+    assert not MasterList.objects.filter(key="paint_shade").exists()
+    assert AuditLog.objects.filter(action="master_list.delete").exists()

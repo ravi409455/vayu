@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { fetchAll } from "../api/hooks";
 import { ist } from "../lib/format";
 import { useInspectionTypes, useListItems } from "../api/labels";
-import type { FormField, Option, User } from "../api/types";
+import type { FormField, MasterList, Option, User } from "../api/types";
 import { Field, Modal } from "./kit";
 import { keys } from "../api/keys";
 import type { RenderProps } from "./FormRenderer";
@@ -143,6 +143,8 @@ export const INPUTS: Record<string, (a: InputArgs) => ReactNode> = {
   ),
   single_choice: ({ f, value, str, readOnly, onChange, common }) => {
     const opts = (f.config.options as Option[]) ?? [];
+    if (f.config.allow_typed === true)
+      return <TypedPick label={f.label} options={opts} value={String(str)} disabled={readOnly} onChange={onChange} common={common} />;
     return f.config.display === "dropdown" || (f.config.display !== "buttons" && opts.length > 5) ? (
       <select {...common} value={String(str)} onChange={(e) => onChange(e.target.value || null)}>
         <option value="">Choose…</option>
@@ -179,14 +181,18 @@ export const INPUTS: Record<string, (a: InputArgs) => ReactNode> = {
             {o.label}
           </label>
         ))}
+        {f.config.allow_typed === true && (
+          <TypedMore label={f.label} options={opts} chosen={chosen} disabled={readOnly} onChange={onChange} />
+        )}
       </div>
     );
   },
   form_choice: ({ f, str, readOnly, onChange }) => (
     <TypeSelect value={String(str)} disabled={readOnly} label={f.label} onChange={(v) => onChange(v || null)} />
   ),
-  master_list: ({ f, str, readOnly, onChange }) => (
+  master_list: ({ f, str, readOnly, onChange, common }) => (
     <ListSelect
+      common={common}
       list={String(f.config.list ?? "")}
       value={String(str)}
       disabled={readOnly}
@@ -329,7 +335,9 @@ function ListSelect({
   onChange,
   disabled,
   label,
+  common,
 }: {
+  common?: Record<string, unknown>;
   list: string;
   value: string;
   onChange: (v: string) => void;
@@ -337,7 +345,23 @@ function ListSelect({
   label: string;
 }) {
   const q = useListItems(list);
+  const lists = useQuery({
+    queryKey: keys.masterLists(),
+    staleTime: 300_000,
+    queryFn: ({ signal }) => fetchAll<MasterList>("master-lists", undefined, signal),
+  });
   const items = (q.data ?? []).filter((i) => !i.archived || i.key === value);
+  if (lists.data?.find((l) => l.key === list)?.allow_typed)
+    return (
+      <TypedPick
+        label={label}
+        options={items.filter((i) => !i.archived)}
+        value={value}
+        disabled={disabled}
+        onChange={(v) => onChange(v === null ? "" : String(v))}
+        common={common}
+      />
+    );
   return (
     <select aria-label={label} disabled={disabled} value={value} onChange={(e) => onChange(e.target.value)}>
       <option value="">Choose…</option>
@@ -527,5 +551,123 @@ function Gps({
         </button>
       )}
     </div>
+  );
+}
+
+type Pickable = { key: string; label: string };
+/** The option a typed text spells (any case), or the text itself: the server does the same. */
+const keyFor = (options: Pickable[], text: string) => {
+  const t = text.trim().replace(/\s+/g, " ");
+  return options.find((o) => o.label.trim().toLowerCase() === t.toLowerCase())?.key ?? t;
+};
+
+/** A list that also takes a typed answer (owner, 2026-12-02): the browser's own suggestions
+ *  narrow the options as you type; text that is no option is kept as typed. */
+function TypedPick({
+  label,
+  options,
+  value,
+  disabled,
+  onChange,
+  common,
+}: {
+  label: string;
+  options: Pickable[];
+  value: string;
+  disabled: boolean;
+  onChange: (v: unknown) => void;
+  common?: Record<string, unknown>;
+}) {
+  const id = useId();
+  const shown = options.find((o) => o.key === value)?.label ?? value;
+  const [text, setText] = useState(shown);
+  // follow the value only when it changes from outside: never rewrite what is being typed
+  const sent = useRef(value);
+  useEffect(() => {
+    if (value !== sent.current) setText(shown);
+    sent.current = value;
+  }, [value, shown]);
+  return (
+    <>
+      <input
+        {...common}
+        list={id}
+        aria-label={label}
+        disabled={disabled}
+        value={text}
+        placeholder="Search or type your own"
+        maxLength={100}
+        onChange={(e) => {
+          const v = e.target.value.trim() ? keyFor(options, e.target.value) : null;
+          setText(e.target.value);
+          sent.current = v === null ? "" : v;
+          onChange(v);
+        }}
+      />
+      <datalist id={id}>
+        {options.map((o) => (
+          <option key={o.key} value={o.label} />
+        ))}
+      </datalist>
+    </>
+  );
+}
+
+/** Multi-choice: typed answers as ticked boxes (untick to remove), and a box to add one more. */
+function TypedMore({
+  label,
+  options,
+  chosen,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  options: Pickable[];
+  chosen: string[];
+  disabled: boolean;
+  onChange: (v: unknown) => void;
+}) {
+  const id = useId();
+  const [text, setText] = useState("");
+  const typed = chosen.filter((v) => !options.some((o) => o.key === v));
+  const add = () => {
+    const v = keyFor(options, text);
+    if (v && !chosen.some((c) => c.toLowerCase() === v.toLowerCase())) onChange([...chosen, v]);
+    setText("");
+  };
+  return (
+    <>
+      {typed.map((v) => (
+        <label className="check" key={v}>
+          <input type="checkbox" checked disabled={disabled} onChange={() => onChange(chosen.filter((x) => x !== v))} /> {v}
+        </label>
+      ))}
+      {!disabled && (
+        <div className="typed-add">
+          <input
+            list={id}
+            aria-label={`Type your own answer for ${label}`}
+            placeholder="Type your own"
+            maxLength={100}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                add();
+              }
+            }}
+          />
+          <datalist id={id}>
+            {options.map((o) => (
+              <option key={o.key} value={o.label} />
+            ))}
+          </datalist>
+          <button type="button" className="sm" disabled={!text.trim()} onClick={add}>
+            Add
+          </button>
+        </div>
+      )}
+    </>
   );
 }

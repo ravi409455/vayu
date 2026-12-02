@@ -12,7 +12,7 @@ from apps.forms.access import levels_for
 from apps.forms.fieldtypes import AnswerError, clean_answer
 from apps.forms.formula import FormulaError, evaluate_any, parse, refs
 from apps.forms.models import Field, FormType, FormVersion
-from apps.forms.rules import TIMING_FACTS, validate_answers
+from apps.forms.rules import TIMING_FACTS, calc_values, validate_answers
 
 from . import activity, timing
 from .changes import stamp
@@ -40,14 +40,14 @@ def _timing(b: Booking) -> dict[str, Any]:
             "duration_minutes": b.duration_minutes}
 
 
-def _context(b: Booking) -> dict:
+def _context(b: Booking, insp=None) -> dict:
     """Every part a Review question can read: the booking, check-in, inspection, wrap-up and the
-    booking's timing facts."""
-    insp = b.counted_inspection()          # the one the report and the API use too
+    booking's timing facts. [insp]: the counted inspection, when already looked up."""
+    insp = insp or b.counted_inspection()          # the one the report and the API use too
     return {"booking": b.answers, **((insp.answers or {}) if insp else {}), "timing": _timing(b)}
 
 
-def _seen_by(user, b: Booking, version: FormVersion) -> dict[str, dict[str, str]]:
+def _seen_by(user, b: Booking, version: FormVersion, insp) -> dict[str, dict[str, str]]:
     """form -> {key: level} as this person sees each part this booking's Review reads; the
     timing facts only with permission to see timing. A default is worked out per person, from
     what they may see (a hidden answer is empty)."""
@@ -55,7 +55,6 @@ def _seen_by(user, b: Booking, version: FormVersion) -> dict[str, dict[str, str]
 
     from .services import booking_form_version
 
-    insp = b.counted_inspection()
     versions = {"booking": booking_form_version(), "review": version,
                 **({p: v for p, v in insp.pinned().items() if v is not None} if insp else {})}
     seen = {form: levels_for(v, user.role, b.stage) for form, v in versions.items()}
@@ -68,8 +67,9 @@ def _defaults(user, version: FormVersion, b: Booking, answers: dict) -> dict[str
     """{key: value} for the questions still empty that have a default formula: a suggestion Ops
     see filled in and confirm with their next save. One that doesn't work out, or gives the
     wrong kind of answer, is left empty."""
-    context = {**_context(b), "review": answers}
-    seen = _seen_by(user, b, version)
+    insp = b.counted_inspection()
+    context = {**_context(b, insp), "review": answers}
+    seen = _seen_by(user, b, version, insp)
     out: dict[str, Any] = {}
     for f in Field.objects.filter(version=version, config__has_key="default"):
         if f.key in answers:
@@ -119,7 +119,8 @@ def read(user, b: Booking) -> dict[str, Any]:
         return {k: v for k, v in values.items() if shown.get(k, "hidden") != "hidden"}
 
     answers = review.answers if review else {}
-    return {"open": b.stage == OPENS_AT, "version": version.id,
+    # a conflict: which inspection the Review reads isn't settled yet (save refuses it too)
+    return {"open": b.stage == OPENS_AT and not b.conflict, "version": version.id,
             "answers": visible(answers),
             # only what this person may answer: a suggestion is confirmed by their next save
             "defaults": {k: v for k, v in _defaults(user, version, b, answers).items()
@@ -198,3 +199,26 @@ def save(actor, b: Booking, answers: Any, calc: Any, row_version: Any) -> Bookin
     log.event("review.saved", user=actor, booking=str(b.id), keys=sorted(changes),
               overwrites=sorted(typed))
     return review
+
+
+@transaction.atomic
+def recalc(b: Booking) -> None:
+    """Something the Review reads changed (the booking, the inspection Ops keep, its
+    answers): work its Calculations out again so the stored fee is never stale."""
+    review = BookingReview.objects.select_for_update().filter(booking=b) \
+        .select_related("version__form").first()
+    if review is None:
+        return
+    typed = (review.overrides or {}).get("calc") or {}
+    values = calc_values(review.version, {**_context(b), "review": review.answers}, today(), typed)
+    new = dict(review.answers)
+    for k, v in values.items():
+        if v is None:
+            new.pop(k, None)                 # waiting for an answer: no value
+        else:
+            new[k] = v
+    if new == review.answers:
+        return
+    review.answers = new
+    stamp(review, None, ["calc"], edited=False)          # the system's change
+    review.save(update_fields=["answers", "row_version", "last_change"])

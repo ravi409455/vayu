@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -109,7 +111,7 @@ fun ReviewFormScreen(env: OpsEnv, id: String, onBack: () -> Unit) {
         val message = when {
             review == null && load.error != null -> load.error
             review == null || tree == null || data == null -> "Loading…"
-            !review.open -> "The Review opens once the booking is Completed."
+            !review.open -> "The Review opens once the booking is Completed and any conflict is settled."
             else -> null
         }
         if (message != null || review == null || tree == null || data == null) {
@@ -145,8 +147,9 @@ fun ReviewFormScreen(env: OpsEnv, id: String, onBack: () -> Unit) {
                                     when (f.fieldType.kind) {
                                         Kind.SHOW -> ShownAnswer(env, f, sources, data.answers, booking, media) { viewing = it to f.label }
                                         Kind.CALC -> {
-                                            val stored = review.answers[f.key] as? Number
-                                            val shown = stored?.let { CalcShown(CalcShown.number(f, it.toDouble()), true) }
+                                            // live, as on the web; a number Ops typed over is what is saved
+                                            val typed = (review.answers[f.key] as? Number)?.takeIf { f.key in review.typedOver }
+                                            val shown = typed?.let { CalcShown(CalcShown.number(f, it.toDouble()), true) }
                                                 ?: filled.calcShown("review", f)
                                             Text(shown.text, fontSize = if (shown.ready) 20.sp else 14.sp,
                                                 fontWeight = if (shown.ready) FontWeight.Bold else FontWeight.Medium,
@@ -167,7 +170,8 @@ fun ReviewFormScreen(env: OpsEnv, id: String, onBack: () -> Unit) {
         }
         editing?.let { f ->
             val calc = f.fieldType.kind == Kind.CALC
-            var value by remember(f.key) { mutableStateOf(review.values[f.key]) }
+            // a Calculation's box starts empty unless Ops already typed over it
+            var value by remember(f.key) { mutableStateOf(review.values[f.key]?.takeIf { !calc || f.key in review.typedOver }) }
             var error by remember(f.key) { mutableStateOf<String?>(null) }
             // the suggestions shown are confirmed with every save, as on the web; a Calculation's
             // number goes in "calc" (null: back to calculated)
@@ -203,6 +207,7 @@ fun ReviewFormScreen(env: OpsEnv, id: String, onBack: () -> Unit) {
 }
 
 /** Another form's answer, read-only: photos and videos as tiles, anything else as text. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ShownAnswer(env: OpsEnv, f: Field, sources: Map<String, Field>, parts: Map<String, Map<String, Any?>>,
                         booking: Map<String, Any?>, media: List<MediaItem>, onOpen: (MediaItem) -> Unit) {
@@ -218,8 +223,9 @@ private fun ShownAnswer(env: OpsEnv, f: Field, sources: Map<String, Field>, part
             val ids = (value as? List<*>).orEmpty().map { it.toString() }.toSet()
             val files = media.filter { it.id in ids }
             if (files.isEmpty()) Text("Not answered", color = Vayu.colors.muted)
-            else Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                files.take(4).forEach { m -> MediaTile(env, m, size = 72.dp) { onOpen(m) } }
+            else FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                files.forEach { m -> MediaTile(env, m, size = 72.dp) { onOpen(m) } }
             }
         }
         value == null -> Text("Not answered", color = Vayu.colors.muted)

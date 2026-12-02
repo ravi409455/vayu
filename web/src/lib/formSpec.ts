@@ -15,6 +15,10 @@ export type Ctx = {
   end?: Answers;
   inspection?: Answers;
   review?: Answers;
+  /** the booking's timing facts (the server's TIMING_FACTS), for people who may see timing */
+  timing?: Answers;
+  /** Calculations Ops typed over: key -> their number */
+  overrides?: Answers;
   /** ref -> {stored value -> what a formula may call it}: a user question by the person's username */
   labels?: Record<string, Record<string, string>>;
 };
@@ -58,9 +62,17 @@ export function specFromTree(kind: Kind, tree: Pick<FormVersion, "pages" | "chec
 export function evaluateTree(kind: Kind, tree: Pick<FormVersion, "pages" | "checks">, values: Answers, ctx: Ctx = {}): Result {
   return evaluateForm(
     specFromTree(kind, tree),
-    { booking: ctx.booking, start: ctx.start, end: ctx.end, inspection: ctx.inspection, review: ctx.review, [kind]: values },
+    {
+      booking: ctx.booking,
+      start: ctx.start,
+      end: ctx.end,
+      inspection: ctx.inspection,
+      review: ctx.review,
+      timing: ctx.timing,
+      [kind]: values,
+    },
     today(),
-    {},
+    ctx.overrides ?? {},
     ctx.labels,
   );
 }

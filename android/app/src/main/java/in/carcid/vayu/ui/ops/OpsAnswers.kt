@@ -281,12 +281,18 @@ fun opsFieldEnv(env: OpsEnv, lists: Map<String, List<Pair<String, String>>> = em
     files = emptyMap(), now = { java.time.Instant.now() },
     onCamera = {}, onGallery = {}, onPickFile = {}, onSign = {}, onScan = {}, onOpenFile = { _, _ -> }, onLocate = { _, done -> done(null) },
     asset = { null },
-    people = env.labels.people.map { Triple(it.id?.toString().orEmpty(), it.shown, it.role) })
+    people = env.labels.people.map { Triple(it.id?.toString().orEmpty(), it.shown, it.role) },
+    typedList = { it in env.labels.typedLists })
+
+private fun typed(v: Any?) = "$v (typed)"
 
 internal fun answerText(f: Field, v: Any?, env: OpsEnv): String = when (f.fieldType.kind) {
-    Kind.CHOICE -> f.options.firstOrNull { it.key == v }?.label ?: shown(v)
-    Kind.MULTI -> (v as? List<*>)?.joinToString(", ") { k -> f.options.firstOrNull { it.key == k }?.label ?: k.toString() } ?: "—"
-    Kind.LIST -> (v as? String)?.let { if (f.config["list"] == "city") env.labels.city(it) else if (f.config["list"] == "car_make_model") env.labels.car(it) else it } ?: "—"
+    // an answer that is not one of the options was typed by the expert: marked for Ops (2026-12-02)
+    Kind.CHOICE -> f.options.firstOrNull { it.key == v }?.label ?: if (v == null) shown(v) else typed(v)
+    Kind.MULTI -> (v as? List<*>)?.joinToString(", ") { k -> f.options.firstOrNull { it.key == k }?.label ?: typed(k) } ?: "—"
+    Kind.LIST -> (v as? String)?.let {
+        val names = when (f.config["list"]) { "city" -> env.labels.cities; "car_make_model" -> env.labels.cars; else -> null }
+        names?.get(it) ?: if (names.isNullOrEmpty()) it else typed(it) } ?: "—"
     Kind.FORM_CHOICE -> (v as? String)?.let(env.labels::type) ?: "—"
     Kind.USER -> (v as? Number)?.let { env.labels.person(it.toInt()) } ?: "—"
     Kind.NUMBER -> if (v == null) "—" else if (f.type == "currency") "₹" + shown(v) else shown(v) + ((f.config["unit"] as? String)?.let { " $it" } ?: "")

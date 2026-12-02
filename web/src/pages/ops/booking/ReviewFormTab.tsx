@@ -137,7 +137,8 @@ export function ReviewFormTab({
   }
   if (tree.isError) return <LoadError error={tree.error} what="the Review form" onRetry={tree.refetch} />;
   if (!review.data || !tree.data) return <p className="muted">Loading…</p>;
-  if (!review.data.open) return <Empty title="Not open yet">The Review opens once the booking is Completed.</Empty>;
+  if (!review.data.open)
+    return <Empty title="Not open yet">The Review opens once the booking is Completed and any conflict is settled.</Empty>;
   const r = review.data;
   const worked = new Set(
     Object.values(sourcesOf({ review: tree.data }))
@@ -154,13 +155,29 @@ export function ReviewFormTab({
     ),
   };
   const parts = insp?.answers ?? {};
+  // what Vayu knows of the timing, as the server's TIMING_FACTS; unknown stays empty
+  const t = booking.timing;
+  const timing = t && {
+    late: t.late_minutes === null ? null : t.late,
+    late_minutes: t.late_minutes,
+    quick: t.duration_minutes === null ? null : t.quick,
+    duration_minutes: t.duration_minutes,
+  };
   return (
-    <div className="review-form">
+    <div className="review-form two-col">
       <FormRenderer
         kind="review"
         tree={tree.data}
         values={values}
-        ctx={{ booking: booking.answers, start: parts.start, inspection: parts.inspection, end: parts.end, labels }}
+        ctx={{
+          booking: booking.answers,
+          start: parts.start,
+          inspection: parts.inspection,
+          end: parts.end,
+          timing: timing ?? undefined,
+          overrides: r.overrides.calc,
+          labels,
+        }}
         errors={errors}
         notes={notes}
         sources={sources}

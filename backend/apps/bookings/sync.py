@@ -83,6 +83,9 @@ def payload(user, have: set[int], since, context, drafts: set[int] | None = None
                       for i in sorted(ml.items.all(), key=lambda i: (i.order, i.label))
                       if not i.archived]
              for ml in MasterList.objects.prefetch_related("items")}
+    # the lists where an expert may also type an answer of their own (a separate key: older apps
+    # read "lists" as plain arrays)
+    typed_lists = sorted(MasterList.objects.filter(allow_typed=True).values_list("key", flat=True))
     # names only for the types of the expert's own jobs
     mine = {b.inspection_type for b in bookings}
     types = dict(Form.objects.filter(type="custom", inspection_type__in=mine)
@@ -90,4 +93,4 @@ def payload(user, have: set[int], since, context, drafts: set[int] | None = None
     return {"server_time": timezone.now(), "jobs": jobs, "types": types,
             "forms": {str(i): form_for_role(v, user.role, "in_progress")
                       for i, v in versions.items()},
-            "lists": lists, "changes": changes}
+            "lists": lists, "typed_lists": typed_lists, "changes": changes}
