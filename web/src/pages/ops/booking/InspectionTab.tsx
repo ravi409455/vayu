@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { answerErrors, api, ApiError } from "../../../api/client";
 import type { Booking, FormPage, FormSection, Inspection } from "../../../api/types";
 import { useAuth } from "../../../auth";
-import { missingFields } from "../../../lib/formSpec";
+import { missingFields, sourcesOf } from "../../../lib/formSpec";
 import { fmtStamp } from "../../../lib/format";
 import { saveDirty } from "../../../lib/saveDirty";
 import { isEmpty } from "../../../rules/rules";
@@ -279,6 +279,7 @@ export function InspectionTab({
                             pages={onlySection(editing.page, editing.section)}
                             values={vals[part]}
                             ctx={ctxFor(part)}
+                            sources={sourcesOf({ inspection: trees.inspection, start: trees.start, end: trees.end })}
                             errors={errors}
                             bookingId={booking.id}
                             onChange={change(part)}

@@ -10,6 +10,7 @@ import { Field, Modal } from "./kit";
 import { keys } from "../api/keys";
 import type { RenderProps } from "./FormRenderer";
 import { MediaField } from "./MediaField";
+import { sourcesOf } from "../lib/formSpec";
 import { CalcOutcome } from "./Calc";
 import { AnswerValue } from "./AnswerSheet";
 import { Thumb } from "./MediaThumb";
@@ -21,9 +22,14 @@ import type { Outcome } from "../rules/formula";
 function ShownAnswer({ f, p }: { f: FormField; p: RenderProps }) {
   const ref = String(f.config.source ?? "");
   const [ns, key] = ref.split(".") as [string, string];
-  const source = p.sources?.[ref];
-  const value = (p.ctx as Record<string, Record<string, unknown> | undefined> | undefined)?.[ns]?.[key];
+  // this form's own questions are read live, as they are being answered
+  const own = ns === p.kind;
+  // a question hidden from this person never reaches the browser, so it can't be a source here
+  const source = p.sources?.[ref] ?? (own ? sourcesOf({ [ns]: p.tree })[ref] : undefined);
+  const value = own ? p.values[key] : (p.ctx as Record<string, Record<string, unknown> | undefined> | undefined)?.[ns]?.[key];
+  if (!source && ns === "booking" && value != null && value !== "") return <div className="shown-answer">{String(value)}</div>; // the booking form isn't loaded here
   if (!source) return <p className="muted">This question isn't in this booking's forms.</p>;
+  if (value == null || value === "" || (Array.isArray(value) && value.length === 0)) return <p className="muted">Not answered yet</p>;
   if (MEDIA_TYPES.includes(source.type) && Array.isArray(value) && value.length > 0)
     return <ShownFiles label={source.label || source.key} ids={value.map(String)} video={source.type === "video"} />;
   return (

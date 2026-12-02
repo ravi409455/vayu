@@ -143,7 +143,7 @@ forms at the end of the day; the app keeps its generic nature").
 - Saved as Ops go: a required question still empty doesn't stop a save. Under each answer: who set it and when.
 - **Defaults** (Review only): a question may have a default formula. Ops see it filled in as a suggestion, worked out from what they may see, and it is saved with their next change. Review formulas can also read the booking's timing (late, minutes late, too quick, inspection minutes) for people allowed to see timing.
 - **Outputs:** the bookings list can filter by a Review answer (people with Fill review). An API key can be given the Review form and read it like other forms (one row per booking, by inspection date). Admin may place Review questions in the PDF report; none are there unless placed, and a Review change marks the report out of date. Expert pay is worked out with **Reports** (§5.6), not a pay-specific page (owner, 2026-12-02: keep the product generic).
-- **Show answer** works on the Review only (the expert phones cannot show another form's answer); publishing it on another form is refused.
+- **Show answer** works in every form. On the expert's phone it reads the live draft and the photos on the phone (offline too), shows "Not answered yet" until the source is answered, and never shows a question hidden from experts; only the Review may show a Review answer.
 - **On the Ops phone too:** the booking shows a Review row (Completed bookings, Fill review); the questions read like the inspection's answers and a tap changes one. Photos and videos from other forms open full size there as on the web, and a Calculation Ops may type over can be typed over (and set back to calculated). Online only.
 
 ### 5.6 Reports: booking data as Excel (owner, 2026-12-02)

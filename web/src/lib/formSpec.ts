@@ -1,6 +1,6 @@
 // Turns a form tree from the API into what the shared rule engine needs, and answers the
 // questions screens ask: what is visible, what is still missing, which page holds it.
-import type { FormPage, FormVersion } from "../api/types";
+import type { FormField, FormPage, FormVersion } from "../api/types";
 import { evaluateForm, isEmpty, type FieldSpec, type FormSpec, type Result } from "../rules/rules";
 import type { Tree } from "../rules/formula";
 import { today } from "./format";
@@ -119,4 +119,12 @@ export function submittable(kind: Kind, tree: Pick<FormVersion, "pages" | "check
 export function pageGaps(kind: Kind, tree: Pick<FormVersion, "pages" | "checks">, page: FormPage, values: Answers, ctx: Ctx = {}): Gap[] {
   const index = tree.pages.findIndex((p) => p.id === page.id);
   return missingFields(kind, tree, values, ctx).filter((g) => g.page === index);
+}
+
+/** "form.key" -> question, for the forms a Show answer question may read (their trees by form). */
+export function sourcesOf(trees: Record<string, Pick<FormVersion, "pages"> | null | undefined>): Record<string, FormField> {
+  const out: Record<string, FormField> = {};
+  for (const [ns, t] of Object.entries(trees))
+    t?.pages.forEach((p) => p.sections.forEach((s) => s.fields.forEach((f) => (out[`${ns}.${f.key}`] = f))));
+  return out;
 }

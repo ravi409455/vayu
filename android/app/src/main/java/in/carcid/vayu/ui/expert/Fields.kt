@@ -82,6 +82,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import `in`.carcid.vayu.core.draft.LocalFile
 import `in`.carcid.vayu.core.forms.Field
+import `in`.carcid.vayu.core.forms.Shown
 import `in`.carcid.vayu.core.forms.Option
 import `in`.carcid.vayu.core.rules.FormRules
 import `in`.carcid.vayu.ui.components.ChoiceRow
@@ -122,7 +123,13 @@ class FieldEnv(
     val people: List<Triple<String, String, String>> = emptyList(),
     /** Does this master list take typed answers too (Admin's "Allow typed answers")? */
     val typedList: (String) -> Boolean = { false },
-)
+    /** Open a file only to look at it (a Show answer question's): no delete, no retake. */
+    val onViewFile: (Field, LocalFile) -> Unit = { _, _ -> },
+) {
+    /** The same, but opening a file only shows it. */
+    fun viewing() = FieldEnv(locked, list, types, files, now, onCamera, onGallery, onPickFile, onSign, onScan,
+        onViewFile, onLocate, asset, people, typedList, onViewFile)
+}
 
 /** One question: label (with * when needed), its input, help or what is missing. */
 @Composable
@@ -188,7 +195,7 @@ private fun Input(f: Field, value: Any?, missing: Boolean, readOnly: Boolean, en
         Kind.IMAGE -> FormImage(f, env)
         Kind.SYSTEM -> Text(value?.toString() ?: "—", color = Vayu.colors.muted)
         Kind.CALC -> CalcValue(f, value)
-        Kind.SHOW -> Text(value?.toString() ?: "—", color = Vayu.colors.muted)  // drawn by the screen that has the source
+        Kind.SHOW -> ShownAnswer(value as? Shown, env)
     }
 }
 
@@ -201,6 +208,39 @@ private fun CalcValue(f: Field, value: Any?) {
         ?: `in`.carcid.vayu.core.forms.CalcShown("Not worked out yet", false)
     if (shown.ready) Text(shown.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Vayu.colors.ink)
     else Text(shown.text, fontSize = 14.sp, color = Vayu.colors.warn, fontWeight = FontWeight.Medium)
+}
+
+/** Another question's answer, read-only, as it is now: photos and videos from the phone (offline
+ *  too), anything else in words. Its source isn't in these forms, or is hidden: said so. */
+@Composable
+private fun ShownAnswer(shown: Shown?, env: FieldEnv) {
+    val source = shown?.source
+    val value = shown?.value
+    when {
+        shown == null || (source == null && !shown.fromBooking) ->
+            Text("This question isn't in this inspection's forms.", color = Vayu.colors.muted)
+        FormRules.isEmpty(value) -> Text("Not answered yet", color = Vayu.colors.muted)
+        source != null && source.isMedia -> MediaTiles(source, value, readOnly = true, env = env.viewing())
+        else -> Text(shownText(source, value, env), color = Vayu.colors.ink)
+    }
+}
+
+/** An answer in the words the expert chose it by: option labels, list items, Yes/No, ₹. */
+internal fun shownText(f: Field?, v: Any?, env: FieldEnv): String {
+    fun one(x: Any?): String = when {
+        x == null -> ""
+        x is Boolean -> if (x) "Yes" else "No"
+        f != null && f.options.isNotEmpty() -> f.options.firstOrNull { it.key == x }?.label ?: x.toString()
+        f?.type == "master_list" -> env.list(f.config["list"] as? String ?: "").firstOrNull { it.first == x }?.second ?: x.toString()
+        f?.type == "form_choice" -> env.types.firstOrNull { it.first == x }?.second ?: x.toString()
+        x is Map<*, *> -> listOf(x["lat"], x["lng"]).joinToString(", ")
+        // no comma under 10,000, so a year reads 2022 (as on the Ops phone)
+        x is Number -> (if (x.toDouble() % 1.0 != 0.0) x.toString()
+            else if (kotlin.math.abs(x.toDouble()) < 10_000) x.toLong().toString() else "%,d".format(x.toLong()))
+            .let { if (f?.type == "currency") "₹$it" else it + ((f?.config?.get("unit") as? String)?.let { u -> " $u" } ?: "") }
+        else -> x.toString()
+    }
+    return if (v is List<*>) v.joinToString(", ") { one(it) } else one(v)
 }
 
 @Composable

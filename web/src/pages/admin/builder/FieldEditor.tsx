@@ -421,7 +421,7 @@ export function FieldEditor({
             {!locked && field.type === "show_answer" && (
               <Field
                 label="Show the answer of"
-                tip="Any question of the booking, check-in, inspection or wrap-up. It shows here read-only, photos and videos too; an empty one reads “Not answered”."
+                tip="Any question of the booking, check-in, inspection or wrap-up (this form's own too). It shows here read-only, photos and videos too, live on the expert's phone; an empty one reads “Not answered yet”."
               >
                 <select
                   aria-label="Show the answer of"
@@ -430,7 +430,11 @@ export function FieldEditor({
                 >
                   <option value="">Choose a question…</option>
                   {choices
-                    .filter((c) => /^(booking|start|inspection|end)\./.test(c.value))
+                    .filter(
+                      (c) =>
+                        /^(booking|start|inspection|end)\./.test(c.value) &&
+                        c.value !== `${kind === "custom" ? "inspection" : kind}.${field.key}`,
+                    )
                     .map((c) => (
                       <option key={c.value} value={c.value}>
                         {c.label}

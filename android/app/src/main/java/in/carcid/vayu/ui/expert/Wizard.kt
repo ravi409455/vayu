@@ -90,6 +90,8 @@ private sealed interface Tool {
     data class Sign(val part: String, val field: Field) : Tool
     data class Scan(val part: String, val field: Field) : Tool
     data class Review(val part: String, val field: Field, val file: LocalFile) : Tool
+    /** another question's file, shown by Show answer: looked at only */
+    data class View(val field: Field, val file: LocalFile) : Tool
 }
 
 /** What the inspection screens need from the app around them. */
@@ -228,6 +230,10 @@ private fun Wizard(env: InspectionEnv, draft: Draft, filled: Filled, onClose: ()
                 onClose = { tool = null })
             return
         }
+        is Tool.View -> {
+            val live = files[t.file.id] ?: run { tool = null; return }
+            FileReview(t.field, live, 1, 1, locked = true, onDelete = {}, onRetake = {}, onClose = { tool = null })
+        }
         is Tool.Review -> {
             val ids = (draft.answer(t.part, t.field.key) as? List<*>)?.filterIsInstance<String>() ?: listOfNotNull(draft.answer(t.part, t.field.key) as? String)
             val live = files[t.file.id] ?: run { tool = null; return }
@@ -302,7 +308,11 @@ private fun Wizard(env: InspectionEnv, draft: Draft, filled: Filled, onClose: ()
                         // one per question for this page, made once (remember), kept by key for "go to the next gap"
                         val r = remember(step.id, f.key) { requesters.getOrPut(f.key) { BringIntoViewRequester() } }
                         Box(Modifier.bringIntoViewRequester(r)) {
-                            val v = if (f.fieldType.kind == `in`.carcid.vayu.core.forms.Kind.CALC) filled.calcShown(part, f) else draft.answer(part, f.key)
+                            val v = when (f.fieldType.kind) {
+                                `in`.carcid.vayu.core.forms.Kind.CALC -> filled.calcShown(part, f)
+                                `in`.carcid.vayu.core.forms.Kind.SHOW -> filled.shown(f)          // live: the draft as it is now
+                                else -> draft.answer(part, f.key)
+                            }
                             Question(f, v, filled.required(part, f.key),
                                 missing = blocked.isNotEmpty() && gaps.any { it.key == f.key },
                                 // what the server refused, or what its rules would refuse, right under the answer
@@ -315,6 +325,7 @@ private fun Wizard(env: InspectionEnv, draft: Draft, filled: Filled, onClose: ()
                                     onPickFile = { pickingKey = "$part|${it.key}"; document.launch(arrayOf("image/jpeg", "image/png", "application/pdf")) },
                                     onSign = { tool = Tool.Sign(part, it) }, onScan = { tool = Tool.Scan(part, it) },
                                     onOpenFile = { fld, file -> tool = Tool.Review(part, fld, file) },
+                                    onViewFile = { fld, file -> tool = Tool.View(fld, file) },
                                     onLocate = { _, done -> scope.launch { done(Locator.fix(ctx)?.let(Locator::answer)) } },
                                     asset = env.asset)) { v ->
                                 model.set(part, f.key, v)

@@ -5,7 +5,7 @@ import { answerErrors, api, ApiError, explain } from "../../api/client";
 import { shownStage, STAGE_LABEL, STAGE_TONE, useLabels, useTypeLabels } from "../../api/labels";
 import type { Booking } from "../../api/types";
 import { useRefresh } from "../../api/hooks";
-import { missingFields, pageGaps, submittable, type Answers } from "../../lib/formSpec";
+import { missingFields, pageGaps, sourcesOf, submittable, type Answers } from "../../lib/formSpec";
 import { applyMedia, lockedFrom, reconcileMedia, unvisited, wizardSteps, type Part, type ServerMedia, type Tree } from "../../lib/wizard";
 import { loadJSON, removeKey, saveJSON } from "../../lib/store";
 import { discardFile, isLocalId, realId, resumeUploads, summary, uploadFor, useUploads, retryFailed } from "../../lib/uploadManager";
@@ -543,6 +543,7 @@ function Wizard({
             tree={trees[cur.kind]!}
             values={draft[cur.kind]}
             ctx={ctx}
+            sources={sourcesOf(trees)}
             pages={[cur.page]}
             role="expert"
             bookingId={id}

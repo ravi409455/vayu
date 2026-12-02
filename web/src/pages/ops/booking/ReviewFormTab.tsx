@@ -8,7 +8,7 @@ import { useList, useRefresh } from "../../../api/hooks";
 import { keys } from "../../../api/keys";
 import type { Booking, FormField, FormVersion, Inspection, User } from "../../../api/types";
 import { fmtStamp } from "../../../lib/format";
-import type { Answers } from "../../../lib/formSpec";
+import { sourcesOf, type Answers } from "../../../lib/formSpec";
 import { WORKED_OUT_TYPES } from "../../../lib/fieldTypes";
 import { FormRenderer } from "../../../ui/FormRenderer";
 import { Empty, LoadError, useToast } from "../../../ui/kit";
@@ -28,14 +28,6 @@ type Review = {
 
 /** Typing pauses this long before what changed is saved (no request per keystroke). */
 export const SAVE_AFTER_MS = 800;
-
-/** "form.key" -> question, for every form this booking's Review can show. */
-function sourcesOf(trees: Record<string, Pick<FormVersion, "pages"> | null | undefined>): Record<string, FormField> {
-  const out: Record<string, FormField> = {};
-  for (const [ns, t] of Object.entries(trees))
-    t?.pages.forEach((p) => p.sections.forEach((s) => s.fields.forEach((f) => (out[`${ns}.${f.key}`] = f))));
-  return out;
-}
 
 /** A booking's Review and the form version it uses (shared by the tab and the activity names). */
 export function useReview(bookingId: string, enabled = true) {

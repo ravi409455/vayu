@@ -302,5 +302,5 @@ internal fun answerText(f: Field, v: Any?, env: OpsEnv): String = when (f.fieldT
     Kind.SIGNATURE -> if (v == null) "—" else "Signed"
     Kind.TEXT, Kind.YES_NO, Kind.GPS, Kind.IMAGE, Kind.SYSTEM -> shown(v)
     Kind.CALC -> (v as? Number)?.let { `in`.carcid.vayu.core.forms.CalcShown.number(f, it.toDouble()) } ?: "—"
-    Kind.SHOW -> "—"                       // no answer of its own: the Review shows its source
+    Kind.SHOW -> "—"                       // never listed here (not answerable): a copy of another answer
 }

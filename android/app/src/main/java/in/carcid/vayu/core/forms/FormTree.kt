@@ -94,6 +94,13 @@ data class FormTree(val id: Int, val pages: List<Page>, val checks: List<FormRul
     }
 }
 
+/**
+ * What a Show answer question shows: the question it reads ([source], null when this inspection's
+ * forms don't have it, or hide it from this person) and its answer now. [fromBooking]: a booking
+ * answer, shown even without the booking form's question (the phone has the answers only).
+ */
+data class Shown(val source: Field?, val value: Any?, val fromBooking: Boolean = false)
+
 /** A question still to answer. */
 data class Gap(val part: String, val key: String, val label: String, val pageId: Int, val pageTitle: String)
 
@@ -119,6 +126,16 @@ class Filled(val trees: Map<String, FormTree?>, val answers: Map<String, Map<Str
         return CalcShown.of(f, result(part).calc[f.key], names)
     }
     fun required(part: String, key: String) = result(part).required[key] == true
+
+    /** A Show answer question's source and its answer as it is now (the live draft). */
+    fun shown(f: Field): Shown {
+        val ref = f.config["source"] as? String ?: return Shown(null, null)
+        val form = ref.substringBefore(".")
+        val key = ref.substringAfter(".")
+        if (form == "booking") return Shown(null, booking[key], fromBooking = true)
+        val source = trees[form]?.fields?.firstOrNull { it.key == key }?.takeIf { it.level != "hidden" }
+        return Shown(source, source?.let { answers[form]?.get(key) })
+    }
 
     /** The Admin's message of a broken answer rule on this field (first failing rule wins), else null. */
     fun checkMessage(part: String, key: String): String? = result(part).let { r ->
