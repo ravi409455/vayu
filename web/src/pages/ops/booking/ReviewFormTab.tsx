@@ -9,6 +9,7 @@ import { keys } from "../../../api/keys";
 import type { Booking, FormField, FormVersion, Inspection, User } from "../../../api/types";
 import { fmtStamp } from "../../../lib/format";
 import type { Answers } from "../../../lib/formSpec";
+import { WORKED_OUT_TYPES } from "../../../lib/fieldTypes";
 import { FormRenderer } from "../../../ui/FormRenderer";
 import { Empty, LoadError, useToast } from "../../../ui/kit";
 import { CalcOverwrite } from "./CalcOverwrite";
@@ -34,6 +35,23 @@ function sourcesOf(trees: Record<string, Pick<FormVersion, "pages"> | null | und
   return out;
 }
 
+/** A booking's Review and the form version it uses (shared by the tab and the activity names). */
+export function useReview(bookingId: string, enabled = true) {
+  const review = useQuery({
+    queryKey: keys.bookingPart(bookingId, "review"),
+    enabled,
+    queryFn: ({ signal }) => api<Review>(`bookings/${bookingId}/review`, { signal }),
+    retry: (n, e) => !(e instanceof ApiError && e.status === 409) && n < 2,
+  });
+  const version = review.data?.version;
+  const tree = useQuery({
+    queryKey: keys.formVersion(version),
+    enabled: version !== undefined,
+    queryFn: ({ signal }) => api<FormVersion>(`form-versions/${version}`, { signal }),
+  });
+  return { review, tree };
+}
+
 export function ReviewFormTab({
   booking,
   insp,
@@ -48,17 +66,7 @@ export function ReviewFormTab({
   const { say, fail } = useToast();
   const refresh = useRefresh();
   const key = keys.bookingPart(booking.id, "review");
-  const review = useQuery({
-    queryKey: key,
-    queryFn: ({ signal }) => api<Review>(`bookings/${booking.id}/review`, { signal }),
-    retry: (n, e) => !(e instanceof ApiError && e.status === 409) && n < 2,
-  });
-  const version = review.data?.version;
-  const tree = useQuery({
-    queryKey: keys.formVersion(version),
-    enabled: version !== undefined,
-    queryFn: ({ signal }) => api<FormVersion>(`form-versions/${version}`, { signal }),
-  });
+  const { review, tree } = useReview(booking.id);
   const users = useList<User>(keys.users(), "users").data;
   const [values, setValues] = useState<Answers>({});
   const [dirty, setDirty] = useState<Answers>({});
@@ -92,11 +100,11 @@ export function ReviewFormTab({
       setDirty((d) => Object.fromEntries(Object.entries(d).filter(([k]) => !(k in body.answers))));
       setErrors({});
       say("Saved.");
-      await refresh([key]);
+      await refresh(key, keys.bookingPart(booking.id, "activity"));
     } catch (e) {
       if (e instanceof ApiError && e.body.errors) setErrors(e.body.messages as Record<string, string>);
       fail(e);
-      if (e instanceof ApiError && e.status === 409) await refresh([key]); // someone else saved: show theirs
+      if (e instanceof ApiError && e.status === 409) await refresh(key); // someone else saved: show theirs
       throw e;
     }
   }
@@ -116,7 +124,17 @@ export function ReviewFormTab({
   if (!review.data || !tree.data) return <p className="muted">Loading…</p>;
   if (!review.data.open) return <Empty title="Not open yet">The Review opens once the booking is Completed.</Empty>;
   const r = review.data;
-  const notes = Object.fromEntries(Object.entries(r.who).map(([k, w]) => [k, `by ${w.by} · ${fmtStamp(w.at)}`]));
+  const worked = new Set(
+    Object.values(sourcesOf({ review: tree.data }))
+      .filter((f) => WORKED_OUT_TYPES.includes(f.type))
+      .map((f) => f.key),
+  );
+  // who set each answer; a Calculation is worked out, not set by anyone
+  const notes = Object.fromEntries(
+    Object.entries(r.who)
+      .filter(([k]) => !worked.has(k))
+      .map(([k, w]) => [k, `by ${w.by} · ${fmtStamp(w.at)}`]),
+  );
   const parts = insp?.answers ?? {};
   return (
     <div className="review-form">

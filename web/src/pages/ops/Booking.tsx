@@ -26,7 +26,7 @@ import { InspectionTab } from "./booking/InspectionTab";
 import { MediaTab } from "./booking/MediaTab";
 import { ReportTab, useReport } from "./booking/ReportTab";
 import { ReviewTab } from "./booking/ReviewTab";
-import { ReviewFormTab } from "./booking/ReviewFormTab";
+import { ReviewFormTab, useReview } from "./booking/ReviewFormTab";
 import { TimingCard } from "./booking/TimingCard";
 import { WaitingFiles } from "./booking/WaitingFiles";
 import { type Activity, idsOf, labelOf, mediaFields, type Part } from "./booking/parts";
@@ -130,6 +130,8 @@ function Detail({ id }: { id: string }) {
       .filter((i) => i.status === "submitted")
       .sort((a, c) => (c.submitted_at ?? "").localeCompare(a.submitted_at ?? ""))[0] ?? (insps.data ?? [])[0];
   const pinned = usePinnedTrees(insp); // the exact versions this inspection was started on
+  // the Review's questions name its activity (only for who may fill it; it opens once completed)
+  const reviewTree = useReview(id, can("review.fill") && b.data?.stage === "completed").tree;
   const report = useReport(id, booking?.stage === "completed" && can("reports.view")); // for the "PDF out of date" label
   if (b.isError) return <LoadError error={b.error} what="booking" onRetry={b.refetch} />;
   if (!booking) return <p className="muted pad">Loading…</p>;
@@ -280,6 +282,7 @@ function Detail({ id }: { id: string }) {
               labels={(k) => {
                 const [p, f] = k.split(".");
                 if (p === "check") return pinned.inspection?.key_checks?.find((x) => x.key === f)?.label ?? f!;
+                if (p === "review") return labelOf(reviewTree.data, f!);
                 return f ? labelOf(pinned[p as Part], f) : labelOf(trees.booking, k);
               }}
               typeLabel={typeLabel}
