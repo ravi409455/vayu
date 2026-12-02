@@ -347,7 +347,7 @@ def test_a_late_start_is_a_library_page_of_every_inspection_form_after_ops_pages
 def test_system_fields_take_clappias_place_and_rules_point_at_our_keys(admin):
     put_all(admin)
     start, end, booking = live_fields("start"), live_fields("end"), live_fields("booking")
-    assert start["selfie"].label == "Your photo with car's number plate"
+    assert start["selfie"].label == "Your selfie"
     assert [o["label"] for o in end["payment_mode"].config["options"]] == ["Cash", "UPI"]
     from apps.forms.models import FormAsset
 

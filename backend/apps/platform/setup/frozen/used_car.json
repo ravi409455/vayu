@@ -374,6 +374,17 @@
       "title": "Car Details",
       "fields": [
        {
+        "key": "photo_with_car",
+        "label": "Your photo with car's number plate",
+        "config": {
+         "max_count": 1,
+         "capture": "camera"
+        },
+        "required": true,
+        "helper_text": "",
+        "type": "photo"
+       },
+       {
         "key": "car_company",
         "label": "Car Company",
         "config": {

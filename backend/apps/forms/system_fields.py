@@ -37,7 +37,7 @@ SYSTEM_FIELDS: dict[str, list[dict]] = {
          "key": "checkin_time", "label": "Date and time", "type": "datetime", "required": True,
          "config": {"auto": True}},
         {"section": "Check-in",
-         "key": "selfie", "label": "Selfie at the car", "type": "photo", "required": True,
+         "key": "selfie", "label": "Your selfie", "type": "photo", "required": True,
          "config": {"max_count": 1, "capture": "camera", "camera": "front"}},
     ],
     # the wrap-up has no locked fields: payment is ordinary form fields (owner, 2026-11-24)
