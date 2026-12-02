@@ -43,8 +43,6 @@ def senv(env):
     add(ext, "door")
     add(ext, "bonnet", show_if={"==": [V("inspection.door"), "dent"]})
     add(ext, "paint")
-    add(ext, "engine_rating", "rating", config={"category": "engine"})
-    add(ext, "exterior_rating", "rating", config={"category": "exterior"})
     add(ext, "dents_found", "derived", config={
         "rule": {"some": [V("_defects"), {"in": [V(""), ["inspection.door", "inspection.paint"]]}]},
         "true_label": "Found", "false_label": "Not Found"})
@@ -106,7 +104,6 @@ def test_publish_checks_that_rated_sections_and_categories_exist(senv):
     issues = {(i["path"], i["code"]) for i in
               senv.admin.post(f"/api/v1/form-versions/{d}/validate").json()["issues"]}
     assert ("rating_config.categories.engine", "UNKNOWN_SECTION") in issues
-    assert ("fields.exterior_rating.config", "UNKNOWN_CATEGORY") in issues  # category removed
 
 
 # ---------------------------------------------------------------- scoring on submit
@@ -118,7 +115,7 @@ def test_ratings_overall_and_key_checks_are_computed_on_submit(senv):
     assert s["ratings"]["engine"]["value"] == 5 and s["ratings"]["exterior"]["value"] == 4
     assert s["overall"]["average"] == 4.5 and s["overall"]["word"] == "excellent"
     assert s["derived"]["dents_found"] is True
-    assert s["fields"] == {"engine_rating": 5, "exterior_rating": 4}
+    assert "fields" not in s          # a rating is kept once, under its category
 
 
 def test_a_critical_defect_caps_the_overall_at_average(senv):
@@ -174,7 +171,6 @@ def test_ops_override_ratings_overall_and_key_checks(senv):
     assert r.status_code == 200
     s = scores(insp)
     assert s["ratings"]["exterior"] == {"suggested": 4, "value": 2, "overridden": True}
-    assert s["fields"]["exterior_rating"] == 2
     assert s["derived"]["dents_found"] is False
     assert s["overall"]["word"] == "good" and s["overall"]["overridden"] is True
     assert s["overall"]["suggested_word"] == "excellent"   # from the suggested values, 5 and 4
@@ -265,19 +261,15 @@ def test_experts_do_not_receive_the_scoring_rules_in_their_form(senv):
     assert "rating_config" not in form
 
 
-def test_scores_hide_key_checks_and_rating_fields_the_role_may_not_see(senv):
+def test_scores_hide_key_checks_the_role_may_not_see(senv):
     from apps.forms.models import Field
 
     _, insp = run(senv, {"door": "dent"})
     Field.objects.filter(version=insp.form_version, key="dents_found").update(
         access={"ops": {s: "hidden" for s in ("submitted", "completed", "draft", "assigned",
                                               "in_progress", "cancelled")}})
-    Field.objects.filter(version=insp.form_version, key="engine_rating").update(
-        access={"ops": {s: "hidden" for s in ("submitted", "completed", "draft", "assigned",
-                                              "in_progress", "cancelled")}})
     seen = senv.ops.get(f"/api/v1/inspections/{insp.id}").json()["scores"]
-    assert "dents_found" not in seen["derived"] and "engine_rating" not in seen["fields"]
-    assert "exterior_rating" in seen["fields"]
+    assert "dents_found" not in seen["derived"]
     assert senv.admin.get(f"/api/v1/inspections/{insp.id}").json()["scores"]["derived"]
     assert "dents_found" in senv.admin.get(f"/api/v1/inspections/{insp.id}").json()["scores"]["derived"]
 

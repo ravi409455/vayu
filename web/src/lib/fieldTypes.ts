@@ -8,7 +8,6 @@ import {
   Clock,
   Camera,
   FileUp,
-  Gauge,
   Hash,
   IndianRupee,
   ListChecks,
@@ -94,7 +93,6 @@ export const TYPES: Record<string, TypeDef> = {
     icon: Sparkles,
     config: () => ({ rule: { "!!": [{ var: "inspection.chassis_no" }] }, true_label: "Yes", false_label: "No" }),
   },
-  rating: { label: "Rating (automatic)", group: "Automatic", icon: Gauge, config: () => ({ category: "" }) },
   form_choice: { label: "Pick of a custom form", group: "System", icon: CheckSquare, detail: choices, system: true },
 };
 
@@ -112,8 +110,8 @@ export const MEDIA_TYPES = ["photo", "video", "file", "signature"];
 export const UPLOAD_TYPES = ["photo", "video", "file"];
 /** Fields with no text value to show or pick: the file answers and the builder's own pictures. */
 export const NO_TEXT_TYPES = [...MEDIA_TYPES, "image"];
-/** Fields nobody types into: the system works them out (derived, rating) or only shows them (image). */
-export const NOT_ASKED_TYPES = ["derived", "rating", "image"];
+/** Fields nobody types into: the system works them out (derived) or only shows them (image). */
+export const NOT_ASKED_TYPES = ["derived", "image"];
 
 /** What a new photo shows: the nearest check above it in its section (not a remark or another photo). */
 export function photoOfDefault(fields: { key: string; type: string }[]): string | undefined {

@@ -36,7 +36,7 @@ export function isEmpty(a: Access): boolean {
 }
 
 export type LevelSource = "field" | "section" | "page" | "default";
-const SYSTEM_FILLED = ["derived", "rating"];
+const SYSTEM_FILLED = ["derived"];
 
 /** What applies when no field, section or page says anything (mirrors the server's policy). */
 export function defaultLevel(role: string, stage: string, kind: string, ftype: string): Level {

@@ -96,12 +96,11 @@ const files = ({ f, v }: ReadArgs) => {
 };
 
 /** How an answer of each field type reads (keyed like lib/fieldTypes TYPES; the types skipped on
- *  the sheet, derived / rating / image, read as text if they ever show). */
+ *  the sheet, derived / image, read as text if they ever show). */
 export const READERS: Record<string, (a: ReadArgs) => ReactNode> = {
   short_text: text,
   long_text: text,
   derived: text,
-  rating: text,
   image: text,
   single_choice: ({ v, opt }) => <>{opt(v)}</>,
   form_choice: text,

@@ -37,7 +37,7 @@ object FieldTypes {
         FieldType("file", Kind.MEDIA, media = true),
         FieldType("signature", Kind.SIGNATURE, media = true),
         FieldType("image", Kind.IMAGE),
-        FieldType("derived", Kind.SYSTEM, systemMade = true), FieldType("rating", Kind.SYSTEM, systemMade = true),
+        FieldType("derived", Kind.SYSTEM, systemMade = true),
     )
     private val byKey = all.associateBy { it.key }
 

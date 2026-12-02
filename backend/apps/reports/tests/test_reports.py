@@ -43,7 +43,7 @@ DEFN = {
             {"type": "table", "title": "Overall Rating", "look": {"header": True},
              "source": {"kind": "grid", "columns": [{"label": "Engine"}, {"label": "Expert"}],
                         "rows": [{"label": "Rating", "cells": [
-                            {"field": "inspection.engine_rating"},
+                            {"field": "rating.engine"},
                             {"text": "{{ sys.overall }}"}]}]}}]},
         {"title": "Detail", "parts": [
             {"type": "table", "title": "Exterior Body", "source": {"kind": "fields", "rows": [
@@ -77,7 +77,6 @@ def renv(env):
     add("door_photo", "photo", config={"max_count": 2, "photo_of": "door"}, show_if=DENT)
     add("odometer", "number", config={"unit": "km"})
     add("photo_a", "photo", config={"max_count": 2})
-    add("engine_rating", "rating", config={"category": "engine"})
     add("dents", "derived", config={"rule": {"some": [V("_defects"), {"in": [
         V(""), ["inspection.door"]]}]}, "true_label": "Found", "false_label": "Not Found"})
     extra = admin.post(f"/api/v1/pages/{page['id']}/sections", {"title": "Extra"},
@@ -401,8 +400,7 @@ def test_section_defects_and_grid_sources(renv, settings):
                                               {"label": "blank", "cells": [
                                                   {"field": "inspection.ghost"}]}]}})
     parts = context.build(src, d)[0]["parts"]
-    assert [r["label"] for r in parts[0]["rows"]] == ["Chassis number", "door", "engine_rating",
-                                                     "dents"]
+    assert [r["label"] for r in parts[0]["rows"]] == ["Chassis number", "door", "dents"]
     assert parts[1]["source"]["kind"] == "defects"                   # empty section part dropped
     assert parts[1]["rows"] == [{"section": "Section 1", "label": "door", "text": "Scratch",
                                  "tone": "warn", "problem": True, "empty": False,
@@ -460,7 +458,6 @@ def test_display_formats_every_field_type():
     assert display(f("datetime"), "2026-10-14T15:29:00+05:30")[0] == "14-10-2026 15:29"
     assert display(f("gps"), {"lat": 28.6, "lng": 77.2})[0] == "28.60000, 77.20000"
     assert display(f("photo"), ["a", "b"]) == ("", None, False)
-    assert display(f("rating"), 4)[0] == "4/5"
     assert display(f("short_text"), "hello")[0] == "hello"
     assert display(f("number"), 7.5)[0] == "7.5" and display(f("number", unit="km"), 7)[0] == "7 km"
     assert display(None, "x") == ("", None, False) and display(f("short_text"), "")[0] == ""
@@ -939,7 +936,7 @@ def test_columns_contents_big_numbers_and_header_slots(renv, settings):
                 {"type": "columns", "columns": [{"parts": []}, {"parts": []}]},     # dropped
                 {"type": "table", "look": {"emphasis": True, "header": False}, "source": {
                     "kind": "grid", "columns": [{"label": "Engine"}, {"label": "Word"}],
-                    "rows": [{"label": "", "cells": [{"field": "inspection.engine_rating"},
+                    "rows": [{"label": "", "cells": [{"field": "rating.engine"},
                                                      {"text": "{{ sys.checks }}"}]}]}}]},
             {"title": "Two", "parts": [{"type": "spacer"}]}]})
     assert definition.referenced_fields(d) >= {("inspection", "door_photo")}

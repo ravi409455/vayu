@@ -11486,7 +11486,6 @@ components:
       - form_choice
       - image
       - derived
-      - rating
       type: string
       description: |-
         * `single_choice` - Single Choice
@@ -11510,7 +11509,6 @@ components:
         * `form_choice` - Form Choice
         * `image` - Image
         * `derived` - Derived
-        * `rating` - Rating
     Form:
       type: object
       properties:

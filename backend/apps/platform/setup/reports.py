@@ -14,7 +14,6 @@ TITLES = {"pdi": "PDI", "used_car": "PPI", "ev": "EV"}       # the PDF's file na
 COVER = ("Car Details", "Car Documents")
 PICTURES = "Car Images From All Directions"
 FINAL = "Final Car Result"
-RATINGS = "Ratings"
 # long sections print two checks a row (four columns)
 TWO_PER_ROW = ("exterior", "body frame", "engine", "electrical", "tyres")
 # the Ops-only pages (common.py): never a page of checks, each prints in its own place
@@ -274,7 +273,7 @@ def definition(version, form_key: str, logo: str, watermark: str) -> dict:
              _heading("Overall rating"),
              _grid([{"label": c["label"]} for c in cats] + [{"label": "Expert rating",
                                                              "width": 22}],
-                   [{"field": f"inspection.rating_{c['key']}"} for c in cats]
+                   [{"field": f"rating.{c['key']}"} for c in cats]
                    + [{"text": "{{ sys.overall }}"}]),
              # what the customer sees at a glance: the problems, and how much was looked at
              # (every check, reading, photo and video the expert recorded)
@@ -310,7 +309,7 @@ def definition(version, form_key: str, logo: str, watermark: str) -> dict:
                  _cols([], [{"type": "contents", "columns": 2}], [], widths=(15, 70, 15))]}]
     pages += _together([_section_page(sec, page, kids(sec.title), same_everywhere(sec))
                         for sec, page in sections
-                        if sec.title not in (*COVER, PICTURES, FINAL, RATINGS, OPS_COMMENTS,
+                        if sec.title not in (*COVER, PICTURES, FINAL, OPS_COMMENTS,
                                              OPS_CHECKS, OPS_DETAILS, SERVICE, DELAY, *parent)])
     if pics is not None:
         # the overview photos are one shared part; a form's own extra pictures follow them
@@ -410,11 +409,5 @@ def apply(admin, form_key: str, force: bool = False) -> str:
     v = reports.publish(admin, saved, saved.row_version)
     return f"published v{v.number}"
 
-
-def ratings_section(categories: list[dict]) -> dict:
-    """The Ops-only page of rating fields the report prints (filled by scoring, not the expert)."""
-    return {"title": RATINGS, "sections": [{"title": RATINGS, "fields": [
-        {"key": f"rating_{c['key']}", "label": f"{c['label']} rating", "type": "rating",
-         "config": {"category": c["key"]}, "required": False} for c in categories]}]}
 
 

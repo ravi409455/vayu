@@ -292,7 +292,6 @@ class FieldType(models.TextChoices):
     FORM_CHOICE = "form_choice"  # the booking form's pick of a custom form (shown by name)
     IMAGE = "image"      # a picture the Admin uploads, shown to people filling the form (read-only)
     DERIVED = "derived"  # system-filled (Key Checks), Ops can override
-    RATING = "rating"    # system-filled (suggested rating), Ops can override
 
 
 class FieldKey(models.Model):

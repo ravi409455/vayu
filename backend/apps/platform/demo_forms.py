@@ -242,11 +242,7 @@ def build_inspection(admin, *, key, name, itype, pages):
             for item in items:
                 keys += _add(v, sec, item)
             section_keys[stitle] = keys
-    summary = Section.objects.get(version=v, title="Summary")
     cats = CATEGORIES[itype]
-    for ckey, clabel, _ in cats:
-        Field.objects.create(version=v, section=summary, key=f"rating_{ckey}", label=f"{clabel} rating",
-                             type="rating", order=summary.fields.count(), config={"category": ckey})
     frame = [f"inspection.{k}" for k in ("frame", "underbody_rust") if k in
              {f for ks in section_keys.values() for f in ks}]
     v.key_checks = [
@@ -377,7 +373,6 @@ def build_field_tour(admin, picture_id: str):
     field(media, "documents", "Documents", "file", config={"max_count": 3})
     field(media, "car_location", "Where the car is parked", "gps", config={"auto": False})
     field(media, "customer_sign", "Customer signature", "signature")
-    field(media, "rating_body", "Body rating", "rating", config={"category": "body"})
 
     v.rating_config = {"categories": [{"key": "body", "label": "Body", "sections": ["Body"]}]}
     v.key_checks = [{"key": "any_defect", "label": "Any defect found", "type": "rule",

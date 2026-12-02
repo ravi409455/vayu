@@ -76,9 +76,6 @@ def compute(insp) -> dict:
         "derived": result.derived, "defects": result.defects, "ratings": ratings,
         "overall": {"average": final["average"], "word": word, "suggested_word": suggested_word,
                     "overridden": overrides.get("overall") is not None},
-        "fields": {f.key: ratings[f.config["category"]]["value"] for f in fields
-                   if f.type == "rating" and f.config.get("category") in ratings
-                   and result.visible.get(f.key)},
     }
 
 
@@ -174,10 +171,4 @@ def config_issues(version) -> list[tuple[str, str, str]]:
             if t not in keys:
                 out.append((f"rating_config.categories.{c['key']}", "UNKNOWN_SECTION",
                             f"Category '{c['key']}' uses section '{t}' which does not exist."))
-    known = {c["key"] for c in cfg["categories"]}
-    for f in Field.objects.filter(version=version, type="rating"):
-        if f.config.get("category") not in known:
-            out.append((f"fields.{f.key}.config", "UNKNOWN_CATEGORY",
-                        f"Rating field '{f.key}' uses category '{f.config.get('category')}' "
-                        "which is not in the rating config."))
     return out
