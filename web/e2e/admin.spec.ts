@@ -86,10 +86,12 @@ test.describe("admin screens", () => {
       await json(await admin.post(`forms/${pdi.id}/drafts`, { data: {} }));
       pdi = await json(await admin.get(`forms/${pdi.id}`));
     }
-    // a rating field pointing at a category that does not exist
-    const v = await json(await admin.get(`form-versions/${pdi.draft_version.id}`));
-    const fld = v.pages[0].sections[0].fields.find((f: { key: string }) => f.key === "engine_rating");
-    await json(await admin.patch(`fields/${fld.id}`, { data: { config: { category: "nope" } } }));
+    // a rating category counting a section that does not exist
+    await json(
+      await admin.patch(`form-versions/${pdi.draft_version.id}/rating-config`, {
+        data: { config: { categories: [{ key: "exterior", label: "Exterior", sections: ["No such section"] }] } },
+      }),
+    );
     await page.goto(`/forms/${pdi.id}`);
     await page.getByRole("button", { name: /Check & publish/ }).click();
     await expect(page.getByText("Fix these first")).toBeVisible();
