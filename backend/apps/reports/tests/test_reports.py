@@ -384,6 +384,18 @@ def test_values_tones_and_problems(renv, settings):
     assert fuel.text == "Petrol" and fuel.tone is None               # a fact, not a check
 
 
+def test_a_rating_row_takes_its_label_from_the_ratings_tab(renv, settings):
+    src = source(complete_job(renv, door="scratch", photos=1, settings=settings))
+    d = one_page({"type": "table", "source": {"kind": "fields", "rows": [
+        {"field": "rating.engine"}, {"field": "rating.engine", "label": "Motor"},
+        {"field": "rating.ghost", "fallback": "-"}]}})
+    rows = context.build(src, d)[0]["parts"][0]["rows"]
+    assert [(r["label"], r["text"]) for r in rows] == [("Engine rating", "5/5"), ("Motor", "5/5")]
+    src.insp.scores["ratings"] = {}                      # not scored yet: the row hides
+    assert context.build(src, d)[0]["parts"] == []
+    assert src.cell("rating.engine").text == ""
+
+
 def test_section_defects_and_grid_sources(renv, settings):
     b = complete_job(renv, door="scratch", photos=1, settings=settings, fuel="petrol")
     src = source(b)

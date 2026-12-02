@@ -100,7 +100,6 @@ export async function seedForms(): Promise<Pdi> {
       show_if: { "==": [{ var: "inspection.door" }, "dent"] },
     },
     { key: "odometer", label: "Odometer", type: "number", config: { unit: "km", min: 0 } },
-    { key: "engine_rating", label: "Engine rating", type: "rating", config: { category: "exterior" } },
   ]);
   const page2 = await json(await admin.post(`form-versions/${v.id}/pages`, { data: { title: "Final" } }));
   const sec2 = await json(await admin.post(`pages/${page2.id}/sections`, { data: { title: "Notes" } }));
@@ -155,7 +154,7 @@ export async function seedForms(): Promise<Pdi> {
             source: {
               kind: "grid",
               columns: [{ label: "Exterior" }, { label: "Expert rating" }],
-              rows: [{ label: "Rating", cells: [{ field: "inspection.engine_rating" }, { text: "{{ sys.overall }}" }] }],
+              rows: [{ label: "Rating", cells: [{ field: "rating.exterior" }, { text: "{{ sys.overall }}" }] }],
             },
           },
           { type: "photos", title: "Photos", per_row: 2, source: { kind: "fields", fields: ["inspection.door_photo"] } },
