@@ -1,0 +1,125 @@
+import { act, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ToastProvider } from "../../../ui/kit";
+import type { Booking, FormVersion } from "../../../api/types";
+import { parse } from "../../../rules/formula";
+import { ReviewFormTab, SAVE_AFTER_MS } from "./ReviewFormTab";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+const json = (x: unknown, status = 200) => new Response(JSON.stringify(x), { status, headers: { "Content-Type": "application/json" } });
+
+const field = (key: string, label: string, type: string, config: Record<string, unknown> = {}) => ({
+  id: key.length,
+  section: 1,
+  key,
+  label,
+  helper_text: "",
+  type,
+  config,
+  required: false,
+  required_if: null,
+  show_if: null,
+  visible: true,
+  order: 0,
+  is_system: false,
+  access: {},
+  locked: false,
+  library: null,
+  level: "edit",
+});
+const FEE = "IF({review.tshirt}, 50, 0) + {review.conveyance}";
+const TREE = {
+  id: 9,
+  pages: [
+    {
+      id: 1,
+      title: "Review",
+      sections: [
+        {
+          id: 1,
+          title: "Pay",
+          fields: [
+            field("tshirt", "Wore the T-shirt?", "yes_no"),
+            field("selfie", "Selfie", "show_answer", { source: "start.note" }),
+            field("conveyance", "Conveyance", "currency"),
+            field("total", "Total fee", "calc", { formula: FEE, ast: parse(FEE), money: true }),
+          ],
+        },
+      ],
+    },
+  ],
+  checks: [],
+} as unknown as FormVersion;
+const START = { pages: [{ id: 2, title: "Check-in", sections: [{ id: 2, title: "S", fields: [field("note", "Note", "short_text")] }] }] };
+
+function mount(review: Record<string, unknown> | { status: number; body: unknown }) {
+  const sent: unknown[] = [];
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+    const u = String(url);
+    if (u.includes("/review") && init?.method === "PATCH") {
+      sent.push(JSON.parse(String(init.body)));
+      return json({ ...(review as object), answers: { tshirt: true, conveyance: 120, total: 170 }, row_version: 2 });
+    }
+    if (u.includes("/review")) return "status" in review ? json(review.body, review.status as number) : json(review);
+    if (u.includes("form-versions/9")) return json(TREE);
+    return json({ results: [], next: null });
+  });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ToastProvider>
+        <ReviewFormTab
+          booking={{ id: "b1", stage: "completed", answers: {} } as unknown as Booking}
+          insp={{ answers: { start: { note: "Looks fine" } } } as never}
+          trees={{ start: START, inspection: null, end: null } as never}
+          bookingTree={null}
+        />
+      </ToastProvider>
+    </QueryClientProvider>,
+  );
+  return sent;
+}
+
+const REVIEW = { open: true, version: 9, answers: {}, defaults: { tshirt: true }, overrides: {}, row_version: 1, who: {} };
+
+describe("the Review tab", () => {
+  it("shows a suggestion, works the fee out live and saves once typing pauses", async () => {
+    const sent = mount(REVIEW);
+    expect(await screen.findByText("Suggested · saved with your next change")).toBeInTheDocument();
+    expect(screen.getByText("Looks fine")).toBeInTheDocument(); // Show answer: the check-in's note
+    expect(screen.getByText(/Waiting for Conveyance/)).toBeInTheDocument();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await userEvent.type(screen.getByRole("spinbutton", { name: "Conveyance" }), "120");
+    expect(screen.getByText("₹170")).toBeInTheDocument();
+    expect(sent).toEqual([]); // nothing while typing
+    await act(async () => {
+      vi.advanceTimersByTime(SAVE_AFTER_MS + 50);
+    });
+    await waitFor(() => expect(sent).toEqual([{ answers: { tshirt: true, conveyance: 120 }, row_version: 1 }]));
+  });
+
+  it("says who set each answer, never on a Calculation", async () => {
+    mount({
+      ...REVIEW,
+      defaults: {},
+      answers: { tshirt: true, conveyance: 5, total: 55 },
+      who: { tshirt: { by: "Asha", at: "2026-12-02T09:00:00Z" }, total: { by: "Asha", at: "2026-12-02T09:00:00Z" } },
+    });
+    expect(await screen.findByText(/^by Asha · /)).toBeInTheDocument();
+    expect(screen.getAllByText(/^by Asha/)).toHaveLength(1);
+  });
+
+  it("waits for the booking to be completed", async () => {
+    mount({ ...REVIEW, open: false });
+    expect(await screen.findByText("The Review opens once the booking is Completed.")).toBeInTheDocument();
+  });
+
+  it("says when there is no Review form yet", async () => {
+    mount({ status: 409, body: { code: "NO_REVIEW_FORM", detail: "Publish the Review form first." } });
+    expect(await screen.findByText("No Review form yet")).toBeInTheDocument();
+  });
+});
