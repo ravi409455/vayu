@@ -38,7 +38,7 @@ function fieldsOf(trees: Tree[]): RefChoice[] {
 }
 
 /** For a PDF template: every field of the booking, start, end and the given custom form (drafts
- *  first), plus the Key Checks the report may show. */
+ *  first), plus the Key Checks the report may show and the categories of its Ratings tab. */
 export function useRefChoices(customFormId?: number): RefChoice[] {
   const forms = useList<FormSummary>(keys.forms(), "forms").data ?? [];
   const own = forms.find((f) => f.id === customFormId);
@@ -55,6 +55,13 @@ export function useRefChoices(customFormId?: number): RefChoice[] {
         (t.ns === "inspection" ? (t.v.key_checks ?? []) : [])
           .filter((k) => k.in_report !== false)
           .map((k) => ({ value: `check.${k.key}`, label: `Key Check: ${k.label}`, type: "text" })),
+      ),
+      ...(trees ?? []).flatMap((t) =>
+        (t.ns === "inspection" ? (t.v.rating_config?.categories ?? []) : []).map((c) => ({
+          value: `rating.${c.key}`,
+          label: `Rating: ${c.label}`,
+          type: "text",
+        })),
       ),
     ],
     [trees],

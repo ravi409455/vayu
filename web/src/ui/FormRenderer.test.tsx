@@ -46,7 +46,6 @@ describe("form renderer", () => {
       pageOf([
         fld("door", "short_text"),
         fld("kc", "derived", { config: { rule: { "!!": [1] }, true_label: "Found" } }),
-        fld("engine", "rating"),
         fld("view_only", "short_text", { level: "view" }),
       ]),
     ],
@@ -87,16 +86,14 @@ describe("form renderer", () => {
     ]);
     expect(picked.some((b) => b.className.includes("primary"))).toBe(false);
   });
-  it("never shows ratings or Key Checks to an expert", () => {
+  it("never shows Key Checks to an expert", () => {
     show("expert");
     expect(screen.getByLabelText("door")).toBeInTheDocument();
     expect(screen.queryByText("Found")).toBeNull();
-    expect(screen.queryByText(/Calculated from the defects/)).toBeNull();
   });
   it("shows them to Ops, read-only", () => {
     show("ops");
     expect(screen.getByText("Found")).toBeInTheDocument();
-    expect(screen.getByText(/Calculated from the defects/)).toBeInTheDocument();
   });
   it("a field the server marks view-only cannot be typed in", () => {
     show("ops");

@@ -172,13 +172,8 @@ def test_media_counts_and_ids():
 
 def test_system_filled_fields_reject_normal_writes_but_accept_overrides():
     derived = f("derived", rule={"var": "x"}, true_label="Found", false_label="Not Found")
-    rating = f("rating", category="engine")
     bad(derived, True, "SYSTEM_FILLED")
-    bad(rating, 4, "SYSTEM_FILLED")
     ok(derived, False, override=True)
-    ok(rating, 4, override=True)
-    bad(rating, 6, "OUT_OF_RANGE", override=True)
-    bad(rating, 0, "OUT_OF_RANGE", override=True)
     bad(derived, "maybe", "INVALID_TYPE", override=True)
 
 

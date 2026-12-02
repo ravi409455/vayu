@@ -174,11 +174,6 @@ def _check_derived(type: str, config: dict) -> None:
             raise ConfigError(f"{k} is required.")
 
 
-def _check_rating(type: str, config: dict) -> None:
-    if not LIST_KEY_RE.fullmatch(str(config.get("category", ""))):
-        raise ConfigError("category is required (a lowercase key).")
-
-
 def validate_config(type: str, config: Any) -> None:
     if not isinstance(config, dict):
         raise ConfigError("config must be an object.")
@@ -252,14 +247,6 @@ def _options(field) -> dict[str, dict]:
 def _clean_derived(field, value: Any) -> Any:
     if not isinstance(value, bool):
         raise AnswerError("INVALID_TYPE", "Choose yes or no.")
-    return value
-
-
-def _clean_rating(field, value: Any) -> Any:
-    if isinstance(value, bool) or not isinstance(value, int):
-        raise AnswerError("INVALID_TYPE", "Enter a whole number.")
-    if not 1 <= value <= 5:
-        raise AnswerError("OUT_OF_RANGE", "Ratings are 1 to 5.")
     return value
 
 
@@ -490,7 +477,6 @@ TYPES: dict[str, FieldType] = {
                       _clean_files, _check_file, value=False),
     "derived": FieldType(_keys("rule", "true_label", "false_label"), _clean_derived,
                          _check_derived, system=True),
-    "rating": FieldType(_keys("category"), _clean_rating, _check_rating, system=True),
 }
 ALLOWED_KEYS: dict[str, set[str]] = {t: set(s.config_keys) for t, s in TYPES.items()}
 NOT_VALUES = frozenset(t for t, s in TYPES.items() if not s.value)     # photo, video, ... image

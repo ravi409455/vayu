@@ -29,7 +29,7 @@ describe("what a person gets at a stage", () => {
     expect(defaultLevel("expert", "in_progress", "inspection", "short_text")).toBe("edit");
     expect(defaultLevel("expert", "submitted", "inspection", "short_text")).toBe("view");
     expect(defaultLevel("expert", "draft", "inspection", "short_text")).toBe("hidden");
-    expect(defaultLevel("expert", "in_progress", "inspection", "rating")).toBe("hidden");
+    expect(defaultLevel("expert", "in_progress", "inspection", "derived")).toBe("hidden");
     expect(defaultLevel("ops", "completed", "inspection", "derived")).toBe("view");
     expect(defaultLevel("ops", "completed", "inspection", "photo")).toBe("edit");
     expect(defaultLevel("admin", "draft", "booking", "short_text")).toBe("edit");
@@ -51,9 +51,9 @@ describe("what a person gets at a stage", () => {
     expect(effectiveLevel("expert", "in_progress", "inspection", "short_text", { page })).toEqual({ level: "hidden", source: "page" });
     expect(effectiveLevel("expert", "in_progress", "inspection", "short_text", {})).toEqual({ level: "edit", source: "default" });
   });
-  it("an expert never gets write access to ratings, even if a layer says so", () => {
+  it("an expert never gets write access to Key Checks, even if a layer says so", () => {
     const field = { expert: { in_progress: "edit" as const } };
-    expect(effectiveLevel("expert", "in_progress", "inspection", "rating", { field })).toEqual({ level: "hidden", source: "default" });
+    expect(effectiveLevel("expert", "in_progress", "inspection", "derived", { field })).toEqual({ level: "hidden", source: "default" });
   });
   it("presets produce sensible matrices", () => {
     const by = Object.fromEntries(PRESETS.map((p) => [p.id, p.apply()]));

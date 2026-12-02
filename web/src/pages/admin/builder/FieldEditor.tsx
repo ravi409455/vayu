@@ -362,18 +362,6 @@ export function FieldEditor({
                 {photoOf}
               </>
             )}
-            {!locked && field.type === "rating" && (
-              <Field label="Rating category" tip="Which category's rating this field shows. Categories are set on the Ratings tab.">
-                <select value={String(cfg.category ?? "")} onChange={(e) => setCfg({ category: e.target.value })}>
-                  <option value="">Choose…</option>
-                  {categories.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-            )}
             {!locked && field.type === "derived" && (
               <>
                 <ConditionBuilder

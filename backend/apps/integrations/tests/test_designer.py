@@ -54,7 +54,7 @@ def test_the_catalogue_groups_values_and_gives_each_a_type(ienv):
     got = refs(ienv.admin, ienv.form_id, "pdf.ready")
     assert got["booking.customer_name"]["group"] == "booking"
     assert got["inspection.odometer"]["type"] == "number"
-    assert got["inspection.grade"]["type"] == "number"          # a rating
+    assert got["inspection.grade"]["type"] == "boolean"         # a Key Check field
     assert got["inspection.door"]["group"] == "inspection"
     assert got["job.booking_id"]["label"] == "Booking ID"
     assert got["result.rating.engine"]["type"] == "number"
@@ -159,7 +159,7 @@ def test_a_custom_body_is_built_from_the_job(ienv, http, booking):
     assert body["fixed_null"] is None
     assert body["list"] == ["delhi", 3, {"deep": "inspection.submitted"}]
     assert body["car"] == {"city": "delhi", "door": "ok"}
-    assert body["overall"] and isinstance(body["ratings"], list) and body["checks"] == []
+    assert body["overall"] and isinstance(body["ratings"], list) and body["checks"] == [{"name": "grade", "result": False}]
     assert body["event"] == "inspection.submitted" and body["id"]
     assert "data" not in body                                   # custom: only what is mapped
 
@@ -443,7 +443,7 @@ def test_a_form_without_jobs_previews_with_sample_values(ienv):
         "odo": "{{inspection.odometer}}", "name": "{{booking.customer_name}}",
         "ok": "{{inspection.grade}}", "links": "{{link.photos.door_photo}}"}).json()
     assert out["sample"] is True and out["booking"] is None
-    assert json.loads(out["body"]) == {"odo": 42, "name": "sample", "ok": 42,
+    assert json.loads(out["body"]) == {"odo": 42, "name": "sample", "ok": True,
                                        "links": ["sample 1", "sample 2"]}
     std = preview(ienv.admin, ienv.form_id, event="pdf.ready", include_pdf=True,
                   fields=["odometer"]).json()
@@ -549,7 +549,7 @@ def test_every_kind_of_value_resolves_for_a_finished_job(renv, http, settings):
     rows = {ref.replace(".", "_"): "{{" + ref + "}}" for ref in (
         "link.pdf", "link.image_zip", "link.video_zip", "link.photos.photo_a",
         "result.overall", "result.average", "result.defects", "result.ratings",
-        "result.key_checks", "result.rating.engine", "inspection.engine_rating",
+        "result.key_checks", "result.rating.engine",
         "inspection.dents", "inspection.door", "inspection.odometer", "job.id", "job.type",
         "job.stage", "job.city", "job.expert", "job.created_at", "job.submitted_at",
         "job.revision", "event.time", "booking.customer_name")}
@@ -565,7 +565,6 @@ def test_every_kind_of_value_resolves_for_a_finished_job(renv, http, settings):
     assert body["result_ratings"][0]["category"] == "Engine"
     assert body["result_key_checks"] == [{"name": "dents", "result": True}]
     assert body["result_rating_engine"] == body["result_ratings"][0]["rating"]
-    assert body["inspection_engine_rating"] == body["result_rating_engine"]
     assert body["inspection_dents"] is True and body["inspection_door"] == "dent"
     assert body["inspection_odometer"] == 45
     assert body["job_id"] == b["id"] and body["job_type"] == "pdi" and body["job_stage"]

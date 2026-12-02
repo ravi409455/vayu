@@ -20,7 +20,7 @@ from . import clappia
 
 FORMS = ("pdi", "used_car", "ev")
 FUEL = ("pdi", "used_car")
-SEPARATE = ("Ratings", "Car Documents", "Engine")     # a title or its start: never in the library
+SEPARATE = ("Car Documents", "Engine")     # a title or its start: never in the library
 ALWAYS_OWN = {"chassis_no": "Chassis Number"}              # built into every form, not library
 
 # the same question under two names
@@ -482,8 +482,7 @@ class Sharing:
         groups: dict[str, dict[str, dict[str, list[dict]]]] = {}
         for k in FORMS:
             for row in plan[k]:
-                if "library" in row or row.get("parent") or row["title"] in ALWAYS_OWN.values() \
-                        or row["title"] == "Ratings":
+                if "library" in row or row.get("parent") or row["title"] in ALWAYS_OWN.values():
                     continue
                 for f in row["fields"]:
                     groups.setdefault(_base(row["title"]), {}).setdefault(

@@ -268,7 +268,7 @@ def test_every_field_type_is_one_registry_entry(monkeypatch):
 
     assert set(fieldtypes.TYPES) == set(FieldType.values)
     assert fieldtypes.NOT_VALUES == {"photo", "video", "file", "signature", "image"}
-    assert fieldtypes.SYSTEM_FILLED == {"derived", "rating"}
+    assert fieldtypes.SYSTEM_FILLED == {"derived"}
     monkeypatch.setitem(fieldtypes.TYPES, "barcode", fieldtypes.FieldType(
         frozenset({"length"}), lambda f, v: v.upper()))
     fieldtypes.validate_config("barcode", {"length": 8})

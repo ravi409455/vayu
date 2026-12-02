@@ -44,7 +44,7 @@ def ienv(env):
     add("door_photo", "photo", config={"max_count": 2},
         required_if={"==": [{"var": "inspection.door"}, "dent"]})
     add("odometer", "number", config={"min": 0})
-    add("grade", "rating", config={"category": "engine"})
+    add("grade", "derived", config={"rule": {"!!": [{"var": "_defects"}]}, "true_label": "Y", "false_label": "N"})
     admin.patch(f"/api/v1/form-versions/{v}/rating-config", {"config": {"categories": [
         {"key": "engine", "label": "Engine", "sections": ["Section 1"]}]}}, format="json")
     publish_form(admin, form["id"])
@@ -446,11 +446,11 @@ def test_the_experts_form_drops_sections_and_pages_with_nothing_to_show(ienv, bo
     sec = admin.post(f"/api/v1/pages/{page['id']}/sections", {"title": "Ratings"},
                      format="json").json()
     admin.post(f"/api/v1/sections/{sec['id']}/fields", {"key": "rating_two", "label": "R",
-               "type": "rating", "config": {"category": "ac"}}, format="json")
+               "type": "derived", "config": {"rule": {"!!": [{"var": "_defects"}]}, "true_label": "Y", "false_label": "N"}}, format="json")
     pg2 = admin.post(f"/api/v1/form-versions/{d}/pages", {"title": "Ops only"}, format="json").json()
     s2 = admin.post(f"/api/v1/pages/{pg2['id']}/sections", {"title": "S"}, format="json").json()
     admin.post(f"/api/v1/sections/{s2['id']}/fields", {"key": "rating_three", "label": "R",
-               "type": "rating", "config": {"category": "tyres"}}, format="json")
+               "type": "derived", "config": {"rule": {"!!": [{"var": "_defects"}]}, "true_label": "Y", "false_label": "N"}}, format="json")
     admin.patch(f"/api/v1/form-versions/{d}/rating-config", {"config": {"categories": [
         {"key": "engine", "label": "E", "sections": ["Section 1"]},
         {"key": "ac", "label": "A", "sections": ["Ratings"]},

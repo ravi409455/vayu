@@ -995,23 +995,11 @@ def build_pdi(admin):
                 keys.insert(0, "chassis_no")
                 Field.objects.filter(pk=chassis.pk).update(order=-1)
             made[stitle] = keys
-    summary = Section.objects.get(version=v, title="Summary")
     v.key_checks = [
         {"key": key, "label": label, "type": "rule", "rule": rule, "true_label": yes,
          "false_label": no}
         for key, label, rule, yes, no in key_checks(made)
     ]
-    for ckey, clabel, _ in CATEGORIES:
-        Field.objects.create(
-            version=v,
-            section=summary,
-            key=f"rating_{ckey}",
-            label=f"{clabel} rating",
-            type="rating",
-            order=summary.fields.count(),
-            config={"category": ckey},
-        )
-        made["Summary"].append(f"rating_{ckey}")
     v.rating_config = {
         "categories": [{"key": c, "label": lb, "sections": secs} for c, lb, secs in CATEGORIES]
     }
