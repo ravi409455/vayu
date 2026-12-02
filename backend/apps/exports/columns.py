@@ -95,9 +95,8 @@ def catalog(user) -> dict[str, Choice]:
     return out
 
 
-def _counted(insps: list[Inspection], b: Booking) -> Inspection | None:
-    """Booking.counted_inspection over already-loaded rows (oldest submitted first)."""
-    done = [i for i in insps if i.booking_id == b.id]
+def _counted(done: list[Inspection], b: Booking) -> Inspection | None:
+    """Booking.counted_inspection over its already-loaded submitted rows, oldest first."""
     if b.conflict:
         return done[0] if len(done) > 1 else None
     return done[-1] if done else None
@@ -109,16 +108,21 @@ class Values:
     def __init__(self, user, bookings: list[Booking]):
         self.user = user
         ids = [b.id for b in bookings]
-        insps = list(Inspection.objects.filter(booking_id__in=ids, status="submitted")
-                     .select_related("form_version", "start_version", "end_version")
-                     .order_by("submitted_at", "id"))
-        self.insp = {b.id: _counted(insps, b) for b in bookings}
+        by_booking: dict[Any, list[Inspection]] = {}
+        for i in (Inspection.objects.filter(booking_id__in=ids, status="submitted")
+                  .select_related("form_version", "start_version", "end_version")
+                  .order_by("submitted_at", "id")):
+            by_booking.setdefault(i.booking_id, []).append(i)
+        self.insp = {b.id: _counted(by_booking.get(b.id, []), b) for b in bookings}
         self.review = {r.booking_id: r for r in BookingReview.objects.filter(booking_id__in=ids)
                        .select_related("version")}
         self.hidden_forms = set(hidden_inspection_forms(user))
         self.see_answers = _may(user, "submissions.view")
         self.see_review = _may(user, "review.fill")
         self._levels: dict[tuple[int, str], dict[str, str]] = {}
+        from apps.bookings.services import booking_form_version
+
+        self.booking_version = booking_form_version()       # once, not per cell
 
     def _level(self, version, stage: str, key: str) -> str:
         if self.user.role == "admin":
@@ -134,9 +138,7 @@ class Values:
         if part == "sys":
             return _fact(b, key, self.insp.get(b.id))
         if part == "booking":
-            from apps.bookings.services import booking_form_version
-
-            if self._level(booking_form_version(), b.stage, key) == "hidden":
+            if self._level(self.booking_version, b.stage, key) == "hidden":
                 return None
             return b.answers.get(key)
         if part == "review":

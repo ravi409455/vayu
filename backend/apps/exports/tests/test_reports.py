@@ -301,3 +301,37 @@ def test_a_number_first_column_holds_its_total_and_a_hidden_sort_column_is_skipp
     RolePermission.objects.create(role="ops", permission="exports.download", scope="all")
     RolePermission.objects.filter(role="ops", permission="review.fill").delete()
     assert sheet(renv.ops.get(f"{URL}/{t['id']}/download", OCTOBER))[0] == ["Booking ID"]
+
+
+def test_review_fixes_sheet_names_hidden_filters_races_and_query_count(renv):
+    from unittest import mock
+
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    from apps.exports import views
+
+    t = make(renv.admin, name="'Pay: [Oct]'").json()                  # Excel-unsafe name
+    assert sheet(renv.admin.get(f"{URL}/{t['id']}/download", OCTOBER))[0][0] == "Engineer"
+    # a saved answer filter Ops may not use: a clear coded refusal
+    import json as j
+
+    t2 = make(renv.admin, name="Approved", filters={
+        "type": "pdi", "answers": j.dumps([["review.approved", "true"]])}).json()
+    RolePermission.objects.create(role="ops", permission="exports.download", scope="all")
+    RolePermission.objects.filter(role="ops", permission="review.fill").delete()
+    r = renv.ops.get(f"{URL}/{t2['id']}/download", OCTOBER)
+    assert r.status_code == 400 and r.json()["code"] == "INVALID_FILTERS"
+    # two saves of one name at once: NAME_TAKEN, never a server error
+    body = {"name": "Approved", "columns": COLUMNS[:1], "filters": {}, "sort": []}
+    with mock.patch.object(views, "_clean", return_value={**body, "columns": [
+            {"ref": "booking.booking_id", "header": "x", "type": "text"}]}):
+        assert renv.admin.post(URL, body, format="json").json()["code"] == "NAME_TAKEN"
+        r = renv.admin.patch(f"{URL}/{t['id']}", {"row_version": 0}, format="json")
+        assert r.json()["code"] == "NAME_TAKEN"
+    # a download's queries do not grow with its rows
+    for _ in range(3):
+        completed(renv)
+    with CaptureQueriesContext(connection) as q:
+        renv.admin.get(f"{URL}/{t['id']}/download", OCTOBER)
+    assert len(q) < 40, len(q)

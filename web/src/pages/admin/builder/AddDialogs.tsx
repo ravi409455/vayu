@@ -21,11 +21,14 @@ export function AddFieldDialog({
   onClose,
   onAdd,
   onLibrary,
+  review = false,
 }: {
   sectionTitle: string;
   onClose: () => void;
   onAdd: (body: Record<string, unknown>) => void;
   onLibrary: (itemId: number, link: boolean) => void;
+  /** the Review form: the only one that can show another form's answer */
+  review?: boolean;
 }) {
   const [tab, setTab] = useState<"new" | "library">("new");
   const [q, setQ] = useState("");
@@ -82,7 +85,7 @@ export function AddFieldDialog({
       {!type &&
         tab === "new" &&
         groups.map((g) => {
-          const types = FIELD_TYPES.filter((t) => t.group === g && match(t.label + t.id));
+          const types = FIELD_TYPES.filter((t) => t.group === g && match(t.label + t.id) && (review || t.id !== "show_answer"));
           return types.length === 0 ? null : (
             <div key={g}>
               <h3>{g}</h3>

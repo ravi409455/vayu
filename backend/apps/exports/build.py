@@ -10,9 +10,9 @@ import xlsxwriter
 from rest_framework.exceptions import PermissionDenied
 
 from apps.accounts.permissions import scope_for
+from apps.bookings.filters import filtered
 from apps.bookings.models import Booking
 from apps.bookings.submissions import own_filter
-from apps.bookings.views import filtered
 
 from .columns import Names, Values, catalog, cell, file_links
 from .models import ReportTemplate
@@ -69,7 +69,9 @@ def _sortable(v: Any) -> Any:
 def workbook(name: str, cols: list[dict], out: list[list[Any]]) -> bytes:
     buf = io.BytesIO()
     wb = xlsxwriter.Workbook(buf, {"in_memory": True})
-    ws = wb.add_worksheet((name[:31] or "Report").translate(str.maketrans("[]:*?/\\", "       ")))
+    # Excel's rules: up to 31 characters, none of []:*?/\ and no apostrophe at either end
+    sheet = name.translate(str.maketrans("[]:*?/\\", "       "))[:31].strip("' ")
+    ws = wb.add_worksheet(sheet or "Report")
     head = wb.add_format({"bold": True, "font_color": "#FFFFFF", "bg_color": "#374151",
                           "text_wrap": True, "valign": "vcenter", "align": "center",
                           "border": 1})

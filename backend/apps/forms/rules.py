@@ -647,7 +647,10 @@ def validate_version(version) -> list[Issue]:
         elif "default" in f.config:
             issues.extend(_formula_issues(f.config["default"], f"fields.{f.key}.config.default",
                                           known))
-        if f.type == "show_answer":
+        if f.type == "show_answer" and own != "review":     # the phones can't show it there
+            issues.append(Issue(f"fields.{f.key}.config.source", "NOT_HERE",
+                                "Show answer works on the Review only; remove this one."))
+        elif f.type == "show_answer":
             source = f.config.get("source", "")
             form, _, key = source.partition(".")
             # each inspection type has its own form: a question one type lacks reads "not in

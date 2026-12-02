@@ -26,6 +26,9 @@ export type ReportTemplate = {
   row_version: number;
 };
 
+/** How long after a download click the list asks again (the file is made by then). */
+const REFRESH_AFTER_MS = 3000;
+
 type Span = "today" | "7" | "week" | "last_week" | "month" | "last_month" | "custom";
 export const SPANS: [Span, string][] = [
   ["today", "Today"],
@@ -142,7 +145,8 @@ export function DownloadDialog({ t, onClose }: { t: ReportTemplate; onClose: () 
               href={href}
               download
               onClick={() => {
-                void refresh(keys.reportTemplates()); // "Last download" changes
+                // "Last download" changes once the server has made the file
+                setTimeout(() => void refresh(keys.reportTemplates()), REFRESH_AFTER_MS);
                 onClose();
               }}
             >

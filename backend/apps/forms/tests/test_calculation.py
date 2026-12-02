@@ -287,6 +287,8 @@ def test_defaults_are_read_and_checked_like_formulas(form_v, add_field, admin):
     assert r.status_code == 400 and r.json()["code"] == "INVALID_CONFIG"
     add_field(s, "km", type="number", config={"default": "1"})
     assert ("fields.km.config.default", "NO_DEFAULT_HERE") in validate(admin, v)  # Review only
+    add_field(s, "seen", type="show_answer", config={"source": "booking.city"})
+    assert ("fields.seen.config.source", "NOT_HERE") in validate(admin, v)   # Review only too
     rv = Form.objects.get(type="review").versions.get(status="draft").id
     add_field(tree_section(admin, rv), "on_time_too", type="yes_no",
               config={"default": "NOT({timing.late})"})

@@ -2,20 +2,21 @@
 from datetime import date
 from typing import Any
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.http import content_disposition_header
 from drf_spectacular.utils import extend_schema
 from rest_framework.exceptions import ValidationError
+from rest_framework.permissions import BasePermission
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts import audit
-from apps.accounts.permissions import perm
+from apps.accounts.permissions import perm, scope_for
+from apps.bookings.filters import filtered
 from apps.bookings.models import Booking
-from apps.bookings.views import filtered
 from apps.core import log
 from apps.core.concurrency import check_row_version
 from apps.core.errors import fail
@@ -86,11 +87,23 @@ def _clean(user, body: Any, own: ReportTemplate | None = None) -> dict[str, Any]
     return {"name": name.strip(), "columns": out_cols, "filters": filters, "sort": sort}
 
 
+class Either(BasePermission):
+    """Read the reports with either permission: who builds them and who downloads them."""
+
+    perm_keys = (MANAGE, DOWNLOAD)
+
+    def has_permission(self, request, view):
+        return request.user.is_authenticated and any(
+            scope_for(request.user, k, request) for k in self.perm_keys)
+
+
 class TemplateList(APIView):
     """GET: every report (to download or edit). POST: a new one."""
 
+    declared_permissions = (MANAGE, DOWNLOAD)
+
     def get_permissions(self):
-        return [perm(MANAGE)()] if self.request.method == "POST" else [_either()]
+        return [perm(MANAGE)()] if self.request.method == "POST" else [Either()]
 
     @extend_schema(operation_id="report_templates_list")
     def get(self, request):
@@ -98,31 +111,21 @@ class TemplateList(APIView):
         return Response([_row(t) for t in rows])
 
     def post(self, request):
-        t = ReportTemplate.objects.create(created_by=request.user, **_clean(request.user,
-                                                                            request.data))
+        body = _clean(request.user, request.data)
+        try:
+            with transaction.atomic():
+                t = ReportTemplate.objects.create(created_by=request.user, **body)
+        except IntegrityError as e:              # another save took the name meanwhile
+            raise fail("NAME_TAKEN", "Another report has this name.", 409) from e
         audit.record(request.user, "report_template.created", "report_template", t.id, t.name)
         return Response(_row(t), status=201)
 
 
-def _either():
-    """Read the list with either permission: who builds reports and who downloads them."""
-    from rest_framework.permissions import BasePermission
-
-    from apps.accounts.permissions import scope_for
-
-    class Either(BasePermission):
-        perm_keys = (MANAGE, DOWNLOAD)
-
-        def has_permission(self, request, view):
-            return request.user.is_authenticated and any(
-                scope_for(request.user, k, request) for k in (MANAGE, DOWNLOAD))
-
-    return Either()
-
-
 class TemplateDetail(APIView):
+    declared_permissions = (MANAGE, DOWNLOAD)
+
     def get_permissions(self):
-        return [_either()] if self.request.method == "GET" else [perm(MANAGE)()]
+        return [Either()] if self.request.method == "GET" else [perm(MANAGE)()]
 
     def get(self, request, pk):
         return Response(_row(get_object_or_404(ReportTemplate, pk=pk)))
@@ -135,7 +138,11 @@ class TemplateDetail(APIView):
         for k, v in _clean(request.user, request.data, t).items():
             setattr(t, k, v)
         t.row_version += 1
-        t.save()
+        try:
+            with transaction.atomic():
+                t.save()
+        except IntegrityError as e:
+            raise fail("NAME_TAKEN", "Another report has this name.", 409) from e
         audit.record(request.user, "report_template.changed", "report_template", t.id, t.name)
         return Response(_row(t))
 
@@ -176,7 +183,11 @@ class Download(APIView):
     def get(self, request, pk):
         t = get_object_or_404(ReportTemplate, pk=pk)
         start, end = _span(request.query_params)
-        found = build.bookings(request.user, t, start, end)
+        try:
+            found = build.bookings(request.user, t, start, end)
+        except ValidationError as e:              # a saved filter this person may not use
+            raise fail("INVALID_FILTERS", "This report filters on something you may not see; "
+                       "ask whoever manages reports.", errors=e.detail) from e
         if request.query_params.get("count") == "1":
             return Response({"bookings": len(found)})
         cols, out = build.rows(request.user, t, found)

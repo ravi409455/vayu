@@ -444,6 +444,7 @@ export function FormBuilder() {
       )}
       {adding?.kind === "field" && (
         <AddFieldDialog
+          review={ns === "review"}
           sectionTitle={pages.flatMap((p) => p.sections).find((s) => s.id === adding.id)?.title ?? ""}
           onClose={() => setAdding(null)}
           onAdd={(body) => {
