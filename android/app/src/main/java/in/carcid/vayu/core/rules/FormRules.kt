@@ -5,7 +5,7 @@ package `in`.carcid.vayu.core.rules
  * backend/apps/forms/rules.py and web/src/rules/rules.ts; all three pass the same shared cases.
  */
 object FormRules {
-    val FORMS = listOf("booking", "start", "end", "inspection")
+    val FORMS = listOf("booking", "start", "end", "inspection", "review", "timing")
     private val CHOICE = setOf("single_choice", "multi_choice")
 
     data class Container(val id: String, val kind: String, val parent: String? = null,

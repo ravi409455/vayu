@@ -182,6 +182,7 @@ private fun Input(f: Field, value: Any?, missing: Boolean, readOnly: Boolean, en
         Kind.IMAGE -> FormImage(f, env)
         Kind.SYSTEM -> Text(value?.toString() ?: "—", color = Vayu.colors.muted)
         Kind.CALC -> CalcValue(f, value)
+        Kind.SHOW -> Text(value?.toString() ?: "—", color = Vayu.colors.muted)  // drawn by the screen that has the source
     }
 }
 

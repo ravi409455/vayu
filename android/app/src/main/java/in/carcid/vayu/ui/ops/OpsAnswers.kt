@@ -283,7 +283,7 @@ fun opsFieldEnv(env: OpsEnv, lists: Map<String, List<Pair<String, String>>> = em
     asset = { null },
     people = env.labels.people.map { Triple(it.id?.toString().orEmpty(), it.shown, it.role) })
 
-private fun answerText(f: Field, v: Any?, env: OpsEnv): String = when (f.fieldType.kind) {
+internal fun answerText(f: Field, v: Any?, env: OpsEnv): String = when (f.fieldType.kind) {
     Kind.CHOICE -> f.options.firstOrNull { it.key == v }?.label ?: shown(v)
     Kind.MULTI -> (v as? List<*>)?.joinToString(", ") { k -> f.options.firstOrNull { it.key == k }?.label ?: k.toString() } ?: "—"
     Kind.LIST -> (v as? String)?.let { if (f.config["list"] == "city") env.labels.city(it) else if (f.config["list"] == "car_make_model") env.labels.car(it) else it } ?: "—"
@@ -296,4 +296,5 @@ private fun answerText(f: Field, v: Any?, env: OpsEnv): String = when (f.fieldTy
     Kind.SIGNATURE -> if (v == null) "—" else "Signed"
     Kind.TEXT, Kind.YES_NO, Kind.GPS, Kind.IMAGE, Kind.SYSTEM -> shown(v)
     Kind.CALC -> (v as? Number)?.let { `in`.carcid.vayu.core.forms.CalcShown.number(f, it.toDouble()) } ?: "—"
+    Kind.SHOW -> "—"                       // no answer of its own: the Review shows its source
 }

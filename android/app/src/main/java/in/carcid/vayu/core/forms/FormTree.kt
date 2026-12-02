@@ -31,7 +31,7 @@ data class Field(
     } }
     /** What this type is (FieldTypes: one place per type). */
     val fieldType: FieldType get() = FieldTypes.of(type)
-    val editable: Boolean get() = level == "edit" && !fieldType.systemMade && fieldType.kind != Kind.CALC
+    val editable: Boolean get() = level == "edit" && fieldType.answerable
     /** Never typed by the expert: computed, or only shown. */
     val answerable: Boolean get() = fieldType.answerable
     val isMedia: Boolean get() = fieldType.media
@@ -106,8 +106,9 @@ class Filled(val trees: Map<String, FormTree?>, val answers: Map<String, Map<Str
     private val results = HashMap<String, FormRules.Result>()
 
     fun result(part: String): FormRules.Result = results.getOrPut(part) {
+        // every part given (the Review also reads "review" and "timing"), then the booking's
         FormRules.evaluate(trees[part]!!.spec(part),
-            mapOf("booking" to booking) + PARTS.associateWith { answers[it] }, today)
+            PARTS.associateWith { answers[it] } + answers + mapOf("booking" to booking), today)
     }
 
     fun visible(part: String, key: String) = result(part).visible[key] == true

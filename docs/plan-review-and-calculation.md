@@ -24,8 +24,8 @@ Agreed with the owner on 2026-12-02 (requirements interview, then prototype `doc
 ## Status
 
 PR 1 (formula engine + Calculation): PR #107. PR 2 (Review form, tab, Show answer, defaults,
-Fill review, who answered, Ratings rename): branch `feat/ops-review`, on top of PR 1. PRs 3 and 4
-not started.
+Fill review, who answered, Ratings rename) and 3 (Review on the Ops phone): all in PR #107 (one PR,
+owner's choice). Part 4 not started.
 
 ## Build order
 

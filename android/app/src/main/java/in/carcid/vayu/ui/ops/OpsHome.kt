@@ -121,6 +121,7 @@ fun OpsHome(me: Me, data: OpsData, today: () -> LocalDate, onProfile: () -> Unit
                 Part.ANSWERS -> AnswersScreen(env, r.id, r.group) { pop() }
                 Part.MEDIA -> MediaScreen(env, r.id) { pop() }
                 Part.REVIEW -> ReviewScreen(env, r.id) { pop() }
+                Part.REVIEW_FORM -> ReviewFormScreen(env, r.id) { pop() }
                 Part.HISTORY -> HistoryScreen(env, r.id) { pop() }
             }
             is Route.Form -> BookingFormScreen(env, r.id, onBack = { pop() }) { saved, assign ->

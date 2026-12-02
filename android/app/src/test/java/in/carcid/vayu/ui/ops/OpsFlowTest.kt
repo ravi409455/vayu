@@ -480,6 +480,47 @@ class OpsFlowTest {
         assertTrue(kc["accident"] is kotlinx.serialization.json.JsonNull)
     }
 
+    /** Ops' Review on the phone: another form's answer, a suggestion, who set what, the fee worked out live, and a save. */
+    @Test fun theReviewShowsAnswersAndSavesAnEdit() {
+        fun f(key: String, label: String, type: String, config: String = "{}") =
+            """{"key":"$key","label":"$label","type":"$type","helper_text":"","required":false,"visible":true,"level":"edit","config":$config}"""
+        val ast = """{"op":"+","args":[{"fn":"IF","args":[{"ref":"review.tshirt"},{"num":50},{"num":0}]},{"ref":"review.conveyance"}]}"""
+        server.on("GET form-versions/31", """{"id":31,"checks":[],"pages":[{"id":1,"title":"Review","visible":true,"gate":false,"sections":[
+            {"id":1,"title":"Pay","visible":true,"fields":[${f("tshirt", "Wore the T-shirt?", "yes_no")},
+              ${f("odo", "Odometer seen", "show_answer", """{"source":"inspection.odometer"}""")},
+              ${f("conveyance", "Conveyance", "currency")},
+              ${f("total", "Total fee", "calc", """{"money":true,"overwrite":true,"ast":$ast}""")}]}]}]}""")
+        server.on("GET bookings/$B14/review", """{"open":true,"version":31,"answers":{"conveyance":120},"defaults":{"tshirt":true},
+            "overrides":{},"row_version":4,"who":{"conveyance":{"by":"Asha","at":"${TODAY}T09:00:00+05:30"}}}""")
+        server.on("PATCH bookings/$B14/review", "{}")
+        server.on("GET bookings/$B14", day[2].replace("\"stage\":\"submitted\"", "\"stage\":\"completed\""))
+        show(user = me.copy(permissions = me.permissions + "review.fill"))
+        compose.onNodeWithText("Bookings").performClick()
+        waitFor("Manoj Pillai"); compose.onNodeWithText("Manoj Pillai").performClick()
+        waitFor("Expert conduct"); compose.onNodeWithText("Expert conduct", substring = true).performScrollTo().performClick()
+        waitFor("Total fee")
+        compose.onNodeWithText("12,400 km", substring = true).assertIsDisplayed()          // the inspection's answer
+        compose.onNodeWithText("Suggested · saved with your next change").assertIsDisplayed()
+        compose.onNodeWithText("by Asha · ", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("₹170").assertIsDisplayed()                             // 50 (suggested T-shirt) + 120
+        shot("ops_review_form")
+        compose.onNodeWithText("Wore the T-shirt?").performClick()
+        compose.onNodeWithText("No").performClick()
+        compose.onNodeWithText("Save").performClick()
+        compose.waitUntil(5_000) { server.bodiesOf("PATCH bookings/$B14/review").isNotEmpty() }
+        val body = Json.parseToJsonElement(server.bodiesOf("PATCH bookings/$B14/review").single()).jsonObject
+        assertEquals(4, body["row_version"]!!.jsonPrimitive.int)
+        assertEquals("false", body["answers"]!!.jsonObject["tshirt"]!!.jsonPrimitive.content)
+        // a Calculation Ops may type over: its number goes in "calc", the suggestion still confirmed
+        compose.onNodeWithText("Total fee").performClick()
+        compose.onNodeWithContentDescription("Total fee").performTextInput("999")
+        compose.onNodeWithText("Save").performClick()
+        compose.waitUntil(5_000) { server.bodiesOf("PATCH bookings/$B14/review").size == 2 }
+        val typed = Json.parseToJsonElement(server.bodiesOf("PATCH bookings/$B14/review").last()).jsonObject
+        assertEquals(999, typed["calc"]!!.jsonObject["total"]!!.jsonPrimitive.int)
+        assertEquals("true", typed["answers"]!!.jsonObject["tshirt"]!!.jsonPrimitive.content)
+    }
+
     @Test fun withoutSignalTheLastCopyShowsAndActionsLock() {
         show()
         waitFor("Rohit Sharma")

@@ -142,6 +142,7 @@ forms at the end of the day; the app keeps its generic nature").
 - It starts with the pay questions: T-shirt, on time, Google review, conveyance, the total fee (a Calculation: T-shirt ₹50 + on time ₹50 + Google review ₹30 + conveyance; Admin adds each expert's base fee, e.g. `IF({Booking · Assigned expert} = "priyanshu", 450, 400)`), and **Approved?**, which is a plain Yes/No question with no special behaviour.
 - Saved as Ops go: a required question still empty doesn't stop a save. Under each answer: who set it and when.
 - **Defaults** (Review only): a question may have a default formula. Ops see it filled in as a suggestion, worked out from what they may see, and it is saved with their next change. Review formulas can also read the booking's timing (late, minutes late, too quick, inspection minutes) for people allowed to see timing.
+- **On the Ops phone too:** the booking shows a Review row (Completed bookings, Fill review); the questions read like the inspection's answers and a tap changes one. Photos and videos from other forms open full size there as on the web, and a Calculation Ops may type over can be typed over (and set back to calculated). Online only.
 
 ## 6. Offline & sync rules
 - **Fully offline-first.** Jobs and frozen form versions are pre-downloaded. Answers are saved on the phone instantly. **Drafts live on the phone only**: if the phone is lost before submit, the inspection is redone (only photos already uploaded survive).
