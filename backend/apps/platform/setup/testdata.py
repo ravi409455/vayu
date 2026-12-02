@@ -593,7 +593,7 @@ def payout_report(admin: User) -> str:
     from apps.exports.models import ReportTemplate
 
     have = catalog(admin)
-    columns = [{"ref": ref, "header": header, "type": have[ref].type}
+    columns = [{"ref": ref, "header": header}
                for ref, header in PAYOUT_COLUMNS if ref in have]
     ReportTemplate.objects.create(
         name="Expert payout", columns=columns, filters={"stage": "completed"},

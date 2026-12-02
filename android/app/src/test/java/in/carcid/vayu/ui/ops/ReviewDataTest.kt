@@ -10,7 +10,7 @@ import java.time.LocalDate
 
 class ReviewDataTest {
     private val review = ReviewData.parse(Json.parseToJsonElement("""{"open":true,"version":31,"answers":{"fee":5,"tip":1},
-        "defaults":{"tshirt":true,"tip":0},"row_version":2,"who":{"fee":{"by":"Asha","at":"x"},"tip":{"by":"Ravi","at":"x"}}}""").jsonObject)
+        "defaults":{"tshirt":true,"tip":0},"row_version":2,"last":{"by":"Ravi","at":"x"}}""").jsonObject)
     private val tree = FormTree.parse(Json.parseToJsonElement("""{"id":31,"checks":[],"pages":[{"id":1,"title":"R","visible":true,"gate":false,
         "sections":[{"id":1,"title":"S","visible":true,"fields":[
           {"key":"tshirt","label":"T","type":"yes_no","config":{},"visible":true,"level":"edit"},
@@ -28,7 +28,8 @@ class ReviewDataTest {
     @Test fun theNoteSaysWhoOrThatItIsASuggestion() {
         val today = LocalDate.parse("2026-12-02")
         assertEquals("Suggested · saved with your next change", reviewNote(review, f("tshirt"), today))
-        assertEquals("by Ravi · x", reviewNote(review, f("tip"), today))     // answered: who, not the suggestion
+        assertNull(reviewNote(review, f("tip"), today))                        // answered: no note (who: one line)
+        assertEquals("Ravi" to "x", review.last)
         assertNull(reviewNote(review, f("fee"), today))                        // a Calculation is set by no one
         assertEquals("Typed over by Ops", reviewNote(review.copy(typedOver = setOf("fee")), f("fee"), today))
     }

@@ -55,11 +55,11 @@ import kotlinx.serialization.json.put
 
 /**
  * Ops' Review of a booking as the server sends it (GET bookings/{id}/review): never for experts.
- * [who]: key -> (name, when) of the person who last set each answer; [defaults]: suggestions for
+ * [last]: (name, when) of whoever changed it last, null until someone does; [defaults]: suggestions for
  * questions still empty, confirmed with the next save.
  */
 data class ReviewData(val open: Boolean, val version: Int?, val answers: Map<String, Any?>,
-                      val defaults: Map<String, Any?>, val rowVersion: Int, val who: Map<String, Pair<String, String>>,
+                      val defaults: Map<String, Any?>, val rowVersion: Int, val last: Pair<String, String>?,
                       /** the Calculations Ops typed over (their number is in [answers]) */
                       val typedOver: Set<String> = emptySet()) {
     /** What a question shows: its answer, else its suggestion. */
@@ -73,7 +73,7 @@ data class ReviewData(val open: Boolean, val version: Int?, val answers: Map<Str
             answers = (JsonLogic.fromJson(o["answers"]) as? Map<String, Any?>).orEmpty(),
             defaults = (JsonLogic.fromJson(o["defaults"]) as? Map<String, Any?>).orEmpty(),
             rowVersion = o.int("row_version") ?: 0,
-            who = o.o("who").mapValues { (_, w) -> (w as? JsonObject).let { it?.s("by").orEmpty() to it?.s("at").orEmpty() } },
+            last = (o["last"] as? JsonObject)?.let { it.s("by") to it.s("at") },
             typedOver = o.o("overrides").o("calc").keys)
     }
 }
@@ -82,10 +82,9 @@ data class ReviewData(val open: Boolean, val version: Int?, val answers: Map<Str
 fun questionsOf(trees: Map<String, FormTree?>): Map<String, Field> =
     trees.flatMap { (ns, t) -> t?.fields.orEmpty().map { "$ns.${it.key}" to it } }.toMap()
 
-/** The line under an answer: who set it and when, or that it is only a suggestion so far. */
+/** The line under an answer: that it is only a suggestion so far, or a Calculation typed over. */
 fun reviewNote(r: ReviewData, f: Field, today: java.time.LocalDate): String? = when {
     f.fieldType.kind == Kind.CALC -> "Typed over by Ops".takeIf { f.key in r.typedOver }  // else worked out, set by no one
-    f.key in r.who -> r.who.getValue(f.key).let { (by, at) -> "by $by · ${whenStamp(at, today)}" }
     f.key in r.defaults && f.key !in r.answers -> "Suggested · saved with your next change"
     else -> null
 }
@@ -104,6 +103,8 @@ fun ReviewFormScreen(env: OpsEnv, id: String, onBack: () -> Unit) {
     val media = MediaItem.list(rememberLoad(env, "bookings/$id/media").value?.data?.rows().orEmpty()).filter { it.status in ARRIVED }
     var editing by remember { mutableStateOf<Field?>(null) }
     var viewing by remember { mutableStateOf<Pair<MediaItem, String>?>(null) }
+    // kept up here: opening a photo replaces the list, and coming back must not jump to the top
+    val scroll = rememberScrollState()
     viewing?.let { (m, label) -> MediaViewer(env, m, fieldLabel = label, onClose = { viewing = null }); return }
     BackHandler(onBack = onBack)
     Column(Modifier.fillMaxSize().background(Vayu.colors.bg)) {
@@ -118,6 +119,10 @@ fun ReviewFormScreen(env: OpsEnv, id: String, onBack: () -> Unit) {
             Text(message.orEmpty(), color = Vayu.colors.muted, modifier = Modifier.padding(20.dp)); return
         }
         OfflineNote(load.value)
+        review.last?.let { (by, at) ->
+            Text("Last changed by $by · ${whenStamp(at, env.today())}", fontSize = 12.sp, color = Vayu.colors.muted,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+        }
         val booking = (JsonLogic.fromJson(data.b.answers) as? Map<String, Any?>).orEmpty()
         val tm = data.b.t.timing
         // what Vayu knows of the timing (the server's TIMING_FACTS); unknown stays empty
@@ -127,7 +132,7 @@ fun ReviewFormScreen(env: OpsEnv, id: String, onBack: () -> Unit) {
             booking, env.today().toString())
         val sources = questionsOf(data.trees + ("booking" to bookingTree))
         val today = env.today()
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+        Column(Modifier.weight(1f).verticalScroll(scroll)) {
             filled.visiblePages("review").forEach { page ->
                 page.sections.forEach { sec ->
                     val fields = sec.fields.filter { filled.visible("review", it.key) }

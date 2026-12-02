@@ -1,15 +1,15 @@
 /** The Review tab: Ops' Review of a completed booking (docs/plan-review-and-calculation.md). The
  *  form Admin built, filled here and saved as Ops go; Show answer questions read the booking and
- *  the inspection, Calculations work out live, and under each answer: who set it and when. */
+ *  the inspection, Calculations work out live, and one line says who changed it last and when. */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { History } from "lucide-react";
 import { api, ApiError } from "../../../api/client";
 import { useList, useRefresh } from "../../../api/hooks";
 import { keys } from "../../../api/keys";
 import type { Booking, FormField, FormVersion, Inspection, User } from "../../../api/types";
 import { fmtStamp } from "../../../lib/format";
 import { sourcesOf, type Answers } from "../../../lib/formSpec";
-import { WORKED_OUT_TYPES } from "../../../lib/fieldTypes";
 import { FormRenderer } from "../../../ui/FormRenderer";
 import { Empty, LoadError, useToast } from "../../../ui/kit";
 import { CalcOverwrite } from "./CalcOverwrite";
@@ -23,7 +23,8 @@ type Review = {
   defaults: Answers;
   overrides: { calc?: Record<string, number> };
   row_version: number;
-  who: Record<string, { by: string; at: string }>;
+  /** who changed the Review last and when; null until someone does */
+  last: { by: string; at: string } | null;
 };
 
 /** Typing pauses this long before what changed is saved (no request per keystroke). */
@@ -132,20 +133,8 @@ export function ReviewFormTab({
   if (!review.data.open)
     return <Empty title="Not open yet">The Review opens once the booking is Completed and any conflict is settled.</Empty>;
   const r = review.data;
-  const worked = new Set(
-    Object.values(sourcesOf({ review: tree.data }))
-      .filter((f) => WORKED_OUT_TYPES.includes(f.type))
-      .map((f) => f.key),
-  );
-  // who set each answer; a Calculation is worked out, not set by anyone
-  const notes = {
-    ...Object.fromEntries(Object.keys(r.defaults).map((k) => [k, "Suggested · saved with your next change"])),
-    ...Object.fromEntries(
-      Object.entries(r.who)
-        .filter(([k]) => !worked.has(k))
-        .map(([k, w]) => [k, `by ${w.by} · ${fmtStamp(w.at)}`]),
-    ),
-  };
+  // a suggestion says so under its question; who changed the Review last is one line above it
+  const notes = Object.fromEntries(Object.keys(r.defaults).map((k) => [k, "Suggested · saved with your next change"]));
   const parts = insp?.answers ?? {};
   // what Vayu knows of the timing, as the server's TIMING_FACTS; unknown stays empty
   const t = booking.timing;
@@ -157,6 +146,11 @@ export function ReviewFormTab({
   };
   return (
     <div className="review-form two-col">
+      {r.last && (
+        <p className="muted small review-last">
+          <History size={13} aria-hidden /> Last changed by {r.last.by} · {fmtStamp(r.last.at)}
+        </p>
+      )}
       <FormRenderer
         kind="review"
         tree={tree.data}

@@ -6069,10 +6069,15 @@ textarea.formula {
 .report-pick p {
   margin: 8px 0 2px;
 }
+.report-pick .report-form {
+  font-weight: 600;
+  font-size: 13px;
+  margin-top: 12px;
+}
 .report-add {
   display: block;
   text-align: left;
-  padding: 3px 0;
+  padding: 3px 0 3px 10px;
 }
 .report-chosen {
   border: 1px solid var(--line);
@@ -6084,7 +6089,7 @@ textarea.formula {
 }
 .report-col {
   display: grid;
-  grid-template-columns: 20px minmax(0, 1fr) minmax(0, 1fr) 150px 24px;
+  grid-template-columns: 20px minmax(0, 1fr) minmax(0, 1fr) 48px 24px;
   gap: 8px;
   align-items: center;
   padding: 6px 10px;
@@ -6111,4 +6116,30 @@ textarea.formula {
   .report-cols {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+/* who changed the Review last: one quiet line, right-aligned over the cards */
+.review-last {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin: 0 0 10px;
+}
+/* rows inside a grouped list share the list's border (a standalone .switch-row, as on Notices,
+   has its own box) */
+.switch-list .switch-row {
+  border: 0;
+  border-radius: 0;
+  padding: 10px 12px;
+}
+.switch-list .switch-row + .switch-row {
+  border-top: 1px solid var(--line);
+}
+/* "Waiting for …" on a Calculation wraps inside its column instead of running out of it */
+.calc-wait .pill {
+  white-space: normal;
+  max-width: 100%;
+  line-height: 1.4;
+  padding: 4px 10px;
+  border-radius: 10px;
 }

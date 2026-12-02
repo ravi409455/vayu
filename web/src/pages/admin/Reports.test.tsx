@@ -15,8 +15,8 @@ const T = {
   id: 4,
   name: "Expert payout",
   columns: [
-    { ref: "booking.assigned_expert", header: "Engineer", type: "text" },
-    { ref: "review.total_fee", header: "Total Inspection Fee", type: "money" },
+    { ref: "booking.assigned_expert", header: "Engineer" },
+    { ref: "review.total_fee", header: "Total Inspection Fee" },
   ],
   filters: { stage: "completed" },
   sort: ["booking.assigned_expert"],
@@ -39,13 +39,14 @@ function serve(perms: Record<string, string> = ALL) {
     if (u.includes("inspection-types")) return json([{ key: "pdi", label: "PDI", available: true }]);
     if (u.includes("report-templates/columns"))
       return json([
-        { ref: "booking.assigned_expert", label: "Assigned expert", form: "Booking", type: "text", question_type: "user_picker" },
-        { ref: "booking.city", label: "City", form: "Booking", type: "text", question_type: "master_list" },
-        { ref: "review.total_fee", label: "Total inspection fee", form: "Review", type: "money", question_type: "calc" },
-        { ref: "start.selfie", label: "Your selfie", form: "Check-in", type: "links", question_type: "photo" },
+        { ref: "booking.assigned_expert", label: "Assigned expert", form: "Booking", page: "Booking", section: "Expert", files: false },
+        { ref: "booking.city", label: "City", form: "Booking", page: "Booking", section: "Place", files: false },
+        { ref: "review.total_fee", label: "Total inspection fee", form: "Review", page: "Review", section: "Expert pay", files: false },
+        { ref: "start.selfie", label: "Your selfie", form: "Check-in", page: "Check-in", section: "Arrival", files: true },
       ]);
     if (u.includes("report-templates/4") && method === "PATCH") return json({ ...T, row_version: 3 });
     if (u.includes("report-templates/4")) return json(T);
+    if (u.includes("report-templates/9")) return json({ ...T, id: 9 }); // the report just made
     if (u.endsWith("report-templates") && method === "POST") return json({ ...T, id: 9 }, 201);
     if (u.includes("report-templates")) return json([T]);
     return json({ results: [], next: null });
@@ -128,21 +129,22 @@ describe("the Reports page", () => {
 });
 
 describe("the report editor", () => {
-  it("adds, renames and types columns, and saves with the row version", async () => {
+  it("lists questions by form, page and section; adds and renames columns; saves with the row version", async () => {
     const sent = at("/reports/4");
     expect(await screen.findByLabelText("Header for Assigned expert")).toHaveValue("Engineer");
+    expect(await screen.findByText("Booking › Place")).toBeInTheDocument(); // page › section
+    expect(screen.queryByLabelText("Filter bookings")).toBeNull(); // no search box on a report
     await userEvent.click(await screen.findByRole("button", { name: "+ City" }));
     expect(screen.queryByRole("button", { name: "+ City" })).toBeNull(); // in the report now
     await userEvent.clear(screen.getByLabelText("Header for City"));
     await userEvent.type(screen.getByLabelText("Header for City"), "Where");
-    await userEvent.selectOptions(screen.getByLabelText("Type of Total Inspection Fee"), "number");
     await userEvent.selectOptions(screen.getByLabelText("Then by"), "booking.city");
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]!.method).toBe("PATCH");
     expect(sent[0]!.body).toEqual({
       name: "Expert payout",
-      columns: [T.columns[0], { ...T.columns[1], type: "number" }, { ref: "booking.city", header: "Where", type: "text" }],
+      columns: [T.columns[0], T.columns[1], { ref: "booking.city", header: "Where" }],
       filters: { stage: "completed" },
       sort: ["booking.assigned_expert", "booking.city"],
       row_version: 2,
@@ -163,7 +165,7 @@ describe("the report editor", () => {
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toMatchObject({
       method: "POST",
-      body: { name: "Selfies", columns: [{ ref: "start.selfie", type: "links" }], sort: [] },
+      body: { name: "Selfies", columns: [{ ref: "start.selfie", header: "Your selfie" }], sort: [] },
     });
   });
 

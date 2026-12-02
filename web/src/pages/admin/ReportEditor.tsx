@@ -16,20 +16,14 @@ import { Confirm, LoadError, PageHeader, useToast } from "../../ui/kit";
 import { AddAnswer, AnswerRow, EMPTY, FilterPicks, many, type AnswerField, type AnswerPair, type Filters } from "../ops/Bookings";
 import type { Column, ReportTemplate } from "./Reports";
 
-type Choice = { ref: string; label: string; form: string; type: string; question_type: string | null };
-export const TYPE_WORDS: Record<string, string> = {
-  text: "Text",
-  number: "Number",
-  money: "Money (₹)",
-  date: "Date",
-  datetime: "Date and time",
-  yes_no: "Yes/No",
-};
+type Choice = { ref: string; label: string; form: string; page: string; section: string; files: boolean };
+/** Where a question sits in its form, as the picker shows it: "Check-in › Selfie". */
+const place = (c: Choice) => [c.page, c.section].filter(Boolean).join(" › ");
 
 /** The bookings-list filters a template keeps, as the server reads them. */
 export function toServer(f: Filters): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const k of ["search", "city", "type", "expert", "stage"] as const) if (f[k]) out[k] = f[k];
+  for (const k of ["city", "type", "expert", "stage"] as const) if (f[k]) out[k] = f[k];
   if (f.answers.length) out.answers = JSON.stringify(f.answers);
   if (f.answers.length > 1) out.match = f.match;
   return out;
@@ -56,23 +50,15 @@ function Row({ c, choice, onChange, onRemove }: { c: Column; choice?: Choice; on
       <span className="rd-grip" {...s.attributes} {...s.listeners} aria-label={`Drag ${c.header} to move`}>
         <GripVertical size={14} aria-hidden />
       </span>
-      <span className="report-col-name">{choice ? `${choice.form} · ${choice.label}` : c.ref}</span>
+      <span className="report-col-name" title={choice ? [choice.form, place(choice), choice.label].filter(Boolean).join(" › ") : c.ref}>
+        {choice ? `${choice.form} · ${choice.label}` : c.ref}
+      </span>
       <input
         aria-label={`Header for ${choice?.label ?? c.ref}`}
         value={c.header}
         onChange={(e) => onChange({ ...c, header: e.target.value })}
       />
-      {c.type === "links" ? (
-        <span className="muted small">Links</span>
-      ) : (
-        <select aria-label={`Type of ${c.header}`} value={c.type} onChange={(e) => onChange({ ...c, type: e.target.value })}>
-          {Object.entries(TYPE_WORDS).map(([k, l]) => (
-            <option key={k} value={k}>
-              {l}
-            </option>
-          ))}
-        </select>
-      )}
+      {choice?.files && <span className="muted small">Links</span>}
       <button className="icon-only" aria-label={`Remove ${c.header}`} onClick={onRemove}>
         <X size={14} aria-hidden />
       </button>
@@ -116,11 +102,19 @@ export function ReportEditor() {
     queryFn: ({ signal }) => api<AnswerField[]>("bookings/answer-fields", { query: { type: f.type }, signal }),
   });
   const byRef = useMemo(() => Object.fromEntries((choices.data ?? []).map((c) => [c.ref, c])), [choices.data]);
+  // the picker reads like the forms: each form, then its pages and sections, in form order
   const groups = useMemo(() => {
-    const out: Record<string, Choice[]> = {};
-    for (const c of choices.data ?? [])
-      if (!cols.some((x) => x.ref === c.ref) && c.label.toLowerCase().includes(find.toLowerCase())) (out[c.form] ??= []).push(c);
-    return Object.entries(out);
+    const words = find.toLowerCase();
+    const out: { form: string; places: { place: string; list: Choice[] }[] }[] = [];
+    for (const c of choices.data ?? []) {
+      if (cols.some((x) => x.ref === c.ref) || !`${c.label} ${place(c)}`.toLowerCase().includes(words)) continue;
+      let form = out.at(-1);
+      if (form?.form !== c.form) out.push((form = { form: c.form, places: [] }));
+      let at = form.places.at(-1);
+      if (at?.place !== place(c)) form.places.push((at = { place: place(c), list: [] }));
+      at.list.push(c);
+    }
+    return out;
   }, [choices.data, cols, find]);
   const sensors = useSensors(useSensor(PointerSensor), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
   const onDragEnd = (e: DragEndEvent) => {
@@ -173,13 +167,6 @@ export function ReportEditor() {
         </label>
         <p className="muted small">Bookings in the report (the dates are picked when you download)</p>
         <div className="filters">
-          <input
-            aria-label="Filter bookings"
-            className={`filter-search${f.search ? " set" : ""}`}
-            placeholder="Filter: booking ID, customer, phone, chassis"
-            value={f.search}
-            onChange={(e) => set({ search: e.target.value })}
-          />
           <FilterPicks f={f} set={set} stage={f.stage} setStage={(stage) => set({ stage })} />
           {can("submissions.view") && <AddAnswer f={f} fields={fields.data} onChange={(answers) => set({ answers })} />}
         </div>
@@ -187,18 +174,19 @@ export function ReportEditor() {
         <div className="report-cols">
           <div className="report-pick">
             <input aria-label="Search questions" placeholder="Search questions" value={find} onChange={(e) => setFind(e.target.value)} />
-            {groups.map(([form, list]) => (
-              <div key={form}>
-                <p className="muted small">{form}</p>
-                {list.map((c) => (
-                  <button
-                    key={c.ref}
-                    className="link report-add"
-                    onClick={() => setCols([...cols, { ref: c.ref, header: c.label, type: c.type }])}
-                  >
-                    + {c.label}
-                    {c.type === "links" && <span className="muted"> (links)</span>}
-                  </button>
+            {groups.map((g) => (
+              <div key={g.form} className="report-group">
+                <p className="report-form">{g.form}</p>
+                {g.places.map((pl) => (
+                  <div key={pl.place || "-"}>
+                    {pl.place && <p className="muted small report-place">{pl.place}</p>}
+                    {pl.list.map((c) => (
+                      <button key={c.ref} className="link report-add" onClick={() => setCols([...cols, { ref: c.ref, header: c.label }])}>
+                        + {c.label}
+                        {c.files && <span className="muted"> (links)</span>}
+                      </button>
+                    ))}
+                  </div>
                 ))}
               </div>
             ))}
@@ -244,7 +232,7 @@ export function ReportEditor() {
               ))}
             </select>
           ))}
-          <span className="muted small">A Total row adds up Number and Money columns.</span>
+          <span className="muted small">Every cell is downloaded as text; photos and files as links.</span>
         </div>
       </div>
       {deleting && (

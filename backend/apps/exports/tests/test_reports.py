@@ -53,11 +53,9 @@ def sheet(r) -> list[list]:
     return [[c.value for c in row] for row in ws.iter_rows()]
 
 
-def test_admin_builds_a_report_and_downloads_it_as_formatted_excel(renv):
+def test_admin_builds_a_report_and_downloads_it_as_excel_text(renv):
     t = make(renv.admin).json()
-    assert t["columns"][2] == {"ref": "booking.inspection_date", "header": "Date",
-                               "type": "date"}                  # the question's own name and type
-    assert [c["type"] for c in t["columns"]][-3:] == ["yes_no", "money", "money"]
+    assert t["columns"][2] == {"ref": "booking.inspection_date", "header": "Date"}  # its own name
     r = renv.admin.get(f"{URL}/{t['id']}/download", OCTOBER)
     assert r["Content-Type"].startswith("application/vnd.openxmlformats")
     assert "Expert payout_01-10-2026_to_31-10-2026.xlsx" in r["Content-Disposition"]
@@ -68,16 +66,14 @@ def test_admin_builds_a_report_and_downloads_it_as_formatted_excel(renv):
     assert [r[1] for r in rows[1:3]] == ids
     a = next(r for r in rows if r[1] == renv.a["booking_id"])
     assert a[0] == renv.expert_user.name or renv.expert_user.username   # a person by name
-    assert a[2] == datetime(2026, 10, 14) and isinstance(a[3], datetime)  # real Excel dates
-    assert (a[4], a[5], a[6], a[7]) == ("Delhi", "Yes", 120, 220)         # labels, numbers
+    # every cell is text, as the app shows it (owner: converting is done in the sheet)
+    assert a[2] == "14-10-2026" and a[3].endswith(("AM", "PM"))
+    assert (a[4], a[5], a[6], a[7]) == ("Delhi", "Yes", "120", "220")
     b = next(r for r in rows if r[1] == renv.b["booking_id"])
     assert b[5:] == [None, None, None]                                    # not reviewed: blank
-    assert rows[3][0] == "Total" and rows[3][7] == 220 and rows[3][6] == 120
+    assert len(rows) == 3                                                 # no Total row
     ws = openpyxl.load_workbook(io.BytesIO(r.content)).active
     assert ws.freeze_panes == "A2" and ws.auto_filter.ref
-    row_a = next(c.row for c in ws["B"] if c.value == renv.a["booking_id"])
-    assert ws.cell(row_a, 8).number_format == '"₹"#,##0'
-    assert ws.cell(row_a, 3).number_format == "dd-mm-yyyy"
     t = ReportTemplate.objects.get(pk=t["id"])
     assert t.last_download_by == renv.admin_user and t.last_download_at is not None
     log = AuditLog.objects.get(action="report.downloaded")
@@ -112,9 +108,6 @@ def test_a_sort_and_a_header_can_be_changed_and_a_stale_edit_is_refused(renv):
     ({"columns": []}, "INVALID_TEMPLATE"),
     ({"columns": [{"ref": "booking.nope"}]}, "INVALID_COLUMN"),
     ({"columns": [{"ref": "booking.city"}, {"ref": "booking.city"}]}, "INVALID_COLUMN"),
-    ({"columns": [{"ref": "booking.city", "type": "links"}]}, "INVALID_COLUMN"),
-    ({"columns": [{"ref": "start.selfie", "type": "text"}]}, "INVALID_COLUMN"),
-    ({"columns": [{"ref": "booking.city", "type": "colour"}]}, "INVALID_COLUMN"),
     ({"columns": [{"ref": "booking.city", "header": "x" * 101}]}, "INVALID_COLUMN"),
     ({"filters": {"date_from": "2026-01-01"}}, "INVALID_FILTERS"),
     ({"filters": {"stage": 3}}, "INVALID_FILTERS"),
@@ -149,27 +142,21 @@ def test_files_come_as_links_valid_for_a_week(renv, settings):
                                   key="x/selfie.jpg")
     links = file_links([[str(m.id), "not-a-uuid"], None])
     assert list(links) == [str(m.id)] and "selfie.jpg" in links[str(m.id)]
-    assert cell("links", None, [str(m.id)], None, links) == links[str(m.id)]  # type: ignore[arg-type]
+    assert cell(True, None, [str(m.id)], None, links) == links[str(m.id)]  # type: ignore[arg-type]
     assert file_links([None, []]) == {}
 
 
-def test_column_types_turn_text_into_numbers_dates_and_yes_no():
+def test_cells_are_text_as_the_app_shows_them():
     from apps.exports.columns import Names, cell
+    from apps.forms.models import Field
 
     names = Names()
-    assert cell("money", None, "₹1,299", names, {}) == 1299.0
-    assert cell("number", None, True, names, {}) is None
-    assert cell("number", None, "abc", names, {}) is None
-    assert cell("date", None, "2026-10-14T10:00:00+05:30", names, {}) == date(2026, 10, 14)
-    assert cell("date", None, "", names, {}) is None
-    assert cell("datetime", None, "2026-10-14T04:30:00+00:00", names, {}) == datetime(
-        2026, 10, 14, 10, 0)
-    assert cell("datetime", None, "bad", names, {}) is None
-    assert cell("datetime", None, 5, names, {}) is None
-    assert cell("yes_no", None, "yes", names, {}) == "Yes"
-    assert cell("yes_no", None, False, names, {}) == "No"
-    assert cell("yes_no", None, None, names, {}) is None
-    assert cell("text", None, 4.5, names, {}) == "4.5"
+    assert cell(False, None, 4.5, names, {}) == "4.5"
+    assert cell(False, None, None, names, {}) is None
+    assert cell(False, Field(type="date", config={}), "2026-10-14", names, {}) == "14-10-2026"
+    assert cell(False, Field(type="datetime", config={}), "2026-10-14T04:30:00+00:00", names,
+                {}) == "14-10-2026 10:00 AM"
+    assert cell(False, Field(type="datetime", config={}), "bad", names, {}) == "bad"
 
 
 def test_who_may_build_and_download(renv):
@@ -214,8 +201,10 @@ def test_the_columns_list_and_timing_facts_follow_permissions(renv):
 
     _publish_with(renv.admin, "start")
     refs = {c["ref"]: c for c in renv.admin.get(f"{URL}/columns").json()}
-    assert refs["review.total_fee"]["type"] == "money" and "sys.late_minutes" in refs
-    assert refs["start.selfie"]["type"] == "links" and "review.checkin_selfie" not in refs
+    fee = refs["review.total_fee"]
+    assert (fee["form"], fee["section"], fee["files"]) == ("Review", "Expert pay", False)
+    assert fee["page"] and "sys.late_minutes" in refs
+    assert refs["start.selfie"]["files"] is True and "review.checkin_selfie" not in refs
     RolePermission.objects.create(role="ops", permission="exports.manage", scope="all")
     RolePermission.objects.filter(role="ops", permission="bookings.review_timing").delete()
     RolePermission.objects.filter(role="ops", permission="submissions.view").delete()
@@ -232,14 +221,14 @@ def test_every_part_and_fact_can_be_a_column(renv):
     t = make(renv.admin, columns=cols, filters={},
              sort=["booking.inspection_date", "sys.finished_at"]).json()
     Booking.objects.filter(pk=renv.b["id"]).update(conflict="TWO_EXPERTS")   # nothing counts yet
-    rows = sheet(renv.admin.get(f"{URL}/{t['id']}/download", OCTOBER))[:-1]    # no Total row
+    rows = sheet(renv.admin.get(f"{URL}/{t['id']}/download", OCTOBER))
     assert rows[0][:4] == ["Date", "Chassis number", "Inspection type", "Stage"]
     stages = sorted(r[3] for r in rows[1:])
     assert stages == ["Cancelled", "Completed", "Completed"]
     chassis = {r[1] for r in rows[1:]}
     assert chassis == {"MA3YPKCSKTJ273129", None}                 # the conflicted one: blank
     assert {r[4] for r in rows[1:]} == {renv.expert_user.username}
-    assert all(isinstance(r[5], datetime) for r in rows[1:])      # checked in
+    assert all(r[5].endswith(("AM", "PM")) for r in rows[1:])     # checked in, as text
     # Ops allowed to download see the same, through their own field access
     RolePermission.objects.create(role="ops", permission="exports.download", scope="all")
     assert sheet(renv.ops.get(f"{URL}/{t['id']}/download", OCTOBER))[0][:2] == [
@@ -277,7 +266,7 @@ def test_guards_blank_what_a_person_may_not_see(renv):
     from rest_framework.exceptions import PermissionDenied
 
     from apps.exports.build import bookings
-    from apps.exports.columns import Values, _date
+    from apps.exports.columns import Values
 
     b = Booking.objects.get(pk=renv.a["id"])
     RolePermission.objects.filter(role="ops", permission="review.fill").delete()
@@ -285,19 +274,17 @@ def test_guards_blank_what_a_person_may_not_see(renv):
     assert v.raw(b, "review.tshirt") is None                    # no Fill review
     assert v.raw(b, "start.selfie") is None                     # no check-in form in use
     assert Values(renv.admin_user, [b]).raw(b, "review.tshirt") is True
-    assert _date(datetime(2026, 10, 14, 10).astimezone()) == date(2026, 10, 14)
-    assert _date(date(2026, 10, 14)) == date(2026, 10, 14)
     t = ReportTemplate.objects.create(name="t", columns=[], filters={})
     RolePermission.objects.filter(role="ops", permission="bookings.view").delete()
     with pytest.raises(PermissionDenied):
         bookings(renv.ops_user, t, date(2026, 10, 1), date(2026, 10, 31))
 
 
-def test_a_number_first_column_holds_its_total_and_a_hidden_sort_column_is_skipped(renv):
+def test_rows_sort_by_the_answers_and_a_hidden_sort_column_is_skipped(renv):
     t = make(renv.admin, columns=[{"ref": "review.total_fee"}, {"ref": "booking.booking_id"}],
              sort=["review.total_fee"]).json()
     rows = sheet(renv.admin.get(f"{URL}/{t['id']}/download", OCTOBER))
-    assert rows[-1] == [220, None]                              # no "Total" over a number
+    assert [r[0] for r in rows[1:]] == ["220", None]            # empty answers last
     RolePermission.objects.create(role="ops", permission="exports.download", scope="all")
     RolePermission.objects.filter(role="ops", permission="review.fill").delete()
     assert sheet(renv.ops.get(f"{URL}/{t['id']}/download", OCTOBER))[0] == ["Booking ID"]
@@ -325,7 +312,7 @@ def test_review_fixes_sheet_names_hidden_filters_races_and_query_count(renv):
     # two saves of one name at once: NAME_TAKEN, never a server error
     body = {"name": "Approved", "columns": COLUMNS[:1], "filters": {}, "sort": []}
     with mock.patch.object(views, "_clean", return_value={**body, "columns": [
-            {"ref": "booking.booking_id", "header": "x", "type": "text"}]}):
+            {"ref": "booking.booking_id", "header": "x"}]}):
         assert renv.admin.post(URL, body, format="json").json()["code"] == "NAME_TAKEN"
         r = renv.admin.patch(f"{URL}/{t['id']}", {"row_version": 0}, format="json")
         assert r.json()["code"] == "NAME_TAKEN"

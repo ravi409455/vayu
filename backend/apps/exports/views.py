@@ -22,7 +22,7 @@ from apps.core.concurrency import check_row_version
 from apps.core.errors import fail
 
 from . import build
-from .columns import TYPES, catalog
+from .columns import catalog
 from .models import ReportTemplate
 
 MANAGE, DOWNLOAD = "exports.manage", "exports.download"
@@ -64,15 +64,10 @@ def _clean(user, body: Any, own: ReportTemplate | None = None) -> dict[str, Any]
         if ref not in choices or ref in seen:
             raise fail("INVALID_COLUMN", f"'{ref}' is not a column you can add, or is twice.")
         seen.add(ref)
-        kind = c.get("type") or choices[ref].type
-        files = choices[ref].type == "links"
-        if kind not in TYPES or (kind == "links") != files:
-            raise fail("INVALID_COLUMN", f"'{ref}' cannot be of type '{kind}'.")
         header = c.get("header") or choices[ref].label
         if not isinstance(header, str) or len(header) > 100:
             raise fail("INVALID_COLUMN", "A header is up to 100 characters.")
-        out_cols.append({"ref": ref, "header": header.strip() or choices[ref].label,
-                         "type": kind})
+        out_cols.append({"ref": ref, "header": header.strip() or choices[ref].label})
     filters = body.get("filters", {})
     if not isinstance(filters, dict) or set(filters) - set(FILTERS) or not all(
             isinstance(v, str) for v in filters.values()):
@@ -154,13 +149,14 @@ class TemplateDetail(APIView):
 
 
 class Columns(APIView):
-    """The columns this person may put in a report, grouped by form, in form order."""
+    """The columns this person may put in a report, in form order, each with its form, page
+    and section (the picker groups them so)."""
 
     permission_classes = [perm(MANAGE)]
 
     def get(self, request):
-        return Response([{"ref": c.ref, "label": c.label, "form": c.form, "type": c.type,
-                          "question_type": c.field.type if c.field else None}
+        return Response([{"ref": c.ref, "label": c.label, "form": c.form, "page": c.page,
+                          "section": c.section, "files": c.files}
                          for c in catalog(request.user).values()])
 
 

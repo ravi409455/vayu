@@ -84,7 +84,7 @@ function mount(review: Record<string, unknown> | { status: number; body: unknown
   return sent;
 }
 
-const REVIEW = { open: true, version: 9, answers: {}, defaults: { tshirt: true }, overrides: {}, row_version: 1, who: {} };
+const REVIEW = { open: true, version: 9, answers: {}, defaults: { tshirt: true }, overrides: {}, row_version: 1, last: null };
 
 describe("the Review tab", () => {
   it("shows a suggestion, works the fee out live and saves once typing pauses", async () => {
@@ -146,15 +146,15 @@ describe("the Review tab", () => {
     expect(sent[1]).toEqual({ answers: { conveyance: 120 }, row_version: 2 });
   });
 
-  it("says who set each answer, never on a Calculation", async () => {
+  it("says once who changed the Review last, not under each answer", async () => {
     mount({
       ...REVIEW,
       defaults: {},
       answers: { tshirt: true, conveyance: 5, total: 55 },
-      who: { tshirt: { by: "Asha", at: "2026-12-02T09:00:00Z" }, total: { by: "Asha", at: "2026-12-02T09:00:00Z" } },
+      last: { by: "Asha", at: "2026-12-02T09:00:00Z" },
     });
-    expect(await screen.findByText(/^by Asha · /)).toBeInTheDocument();
-    expect(screen.getAllByText(/^by Asha/)).toHaveLength(1);
+    expect(await screen.findByText(/^Last changed by Asha · /)).toBeInTheDocument();
+    expect(screen.queryByText(/^by Asha/)).toBeNull();
   });
 
   it("shows the number Ops typed over, not the calculated one", async () => {

@@ -72,7 +72,7 @@ def test_ops_fill_it_and_the_fee_is_worked_out(renv):
     assert r.status_code == 200, r.json()
     body = r.json()
     assert body["open"] is True and body["answers"]["total_fee"] == 220      # 50 + 50 + 0 + 120
-    assert body["who"]["tshirt"]["by"] == renv.ops_user.name
+    assert body["last"]["by"] == renv.ops_user.name and body["last"]["at"]
     row = BookingActivity.objects.get(kind="review_edited")
     assert row.changes["review.total_fee"] == [None, 220]
 
@@ -81,8 +81,7 @@ def test_only_what_is_sent_changes_and_approved_records_who(renv):
     save(renv.ops, renv.b, ANSWERS)
     r = save(renv.admin, renv.b, {"approved": True})
     assert r.json()["answers"]["total_fee"] == 220
-    assert r.json()["who"]["approved"]["by"] == renv.admin_user.name
-    assert r.json()["who"]["conveyance"]["by"] == renv.ops_user.name
+    assert r.json()["last"]["by"] == renv.admin_user.name       # the last change: Approved?
 
 
 def test_it_opens_only_when_the_booking_is_completed(renv):
@@ -181,7 +180,7 @@ def test_a_question_hidden_from_ops_is_neither_shown_nor_written(renv):
         access={"ops": {"completed": "hidden"}})
     access._published_levels.cache_clear()
     body = renv.ops.get(url(renv.b)).json()
-    assert "conveyance" not in body["answers"] and "conveyance" not in body["who"]
+    assert "conveyance" not in body["answers"]
     r = save(renv.ops, renv.b, {"conveyance": 1})
     assert r.status_code == 403 and r.json()["code"] == "FIELD_ACCESS"
     Field.objects.filter(version=version, key="total_fee").update(
@@ -196,6 +195,25 @@ def test_the_review_keeps_the_version_it_started_on(renv):
     first = BookingReview.objects.get().version_id
     Form.objects.get(type="review").versions.update(status="draft")      # no live version now
     assert renv.ops.get(url(renv.b)).json()["version"] == first
+
+
+def test_a_review_follows_the_newest_form_until_it_is_approved(renv):
+    from apps.forms import services as form_services
+
+    other = completed(renv)
+    save(renv.ops, renv.b, ANSWERS)                                   # not approved
+    save(renv.ops, other, {**ANSWERS, "approved": True})              # approved
+    v1 = BookingReview.objects.get(booking_id=renv.b["id"]).version_id
+    draft = form_services.create_draft(renv.admin_user, Form.objects.get(type="review"))
+    _field(renv.admin, draft.id, "late_fee", "currency")
+    publish_form(renv.admin, Form.objects.get(type="review").id)
+    v2 = Form.objects.get(type="review").versions.filter(status="published").order_by("-number")[0].id
+    assert v2 != v1
+    body = renv.ops.get(url(renv.b)).json()
+    assert body["version"] == v2 and body["answers"]["conveyance"] == 120   # answers carried over
+    assert save(renv.ops, renv.b, {"late_fee": 150}).status_code == 200
+    assert BookingReview.objects.get(booking_id=renv.b["id"]).version_id == v2
+    assert renv.ops.get(url(other)).json()["version"] == v1            # approved: as approved
 
 
 def test_show_answer_needs_a_question_this_form_can_show(env):

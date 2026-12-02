@@ -80,7 +80,8 @@ function FieldRow({
       <span className="type-badge sm">
         <Icon size={14} aria-hidden />
       </span>
-      <span className="grow ellipsis" title={field.key}>
+      {/* a long name is cut short here: hovering shows it whole, with its key */}
+      <span className="grow ellipsis" title={field.label ? `${field.label} (${field.key})` : field.key}>
         <strong>{field.label || field.key}</strong>
         {(field.required || !!field.required_if) && (
           <span className="req" aria-label="required">

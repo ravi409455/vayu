@@ -16,16 +16,25 @@ from apps.forms.rules import TIMING_FACTS, calc_values, validate_answers
 
 from . import activity, timing
 from .changes import stamp
-from .models import Booking, BookingActivity, BookingReview
+from .models import Booking, BookingReview
 from .services import today
 from .submissions import system_version
 
 OPENS_AT = "completed"            # the stage at which a booking can be reviewed
 
 
+# the starter question whose Yes keeps a Review on the version it was approved on
+APPROVED = "approved"
+
+
 def _version(b: Booking) -> FormVersion:
+    """The Review form version this booking's Review uses: the newest published one until the
+    Review is approved (answers carry over by question), then the one it was approved on
+    (owner, 2026-12-02)."""
     review = BookingReview.objects.filter(booking=b).select_related("version").first()
-    version = review.version if review else system_version(FormType.REVIEW)
+    if review is not None and review.answers.get(APPROVED) is True:
+        return review.version
+    version = system_version(FormType.REVIEW) or (review.version if review else None)
     if version is None:
         raise fail("NO_REVIEW_FORM", "Publish the Review form first.", 409)
     return version
@@ -95,24 +104,21 @@ def _defaults(user, version: FormVersion, b: Booking, answers: dict) -> dict[str
     return {k: v for k, v in out.items() if v is not None}
 
 
-def _who(b: Booking) -> dict[str, dict]:
-    """{key: {by, at}}: who last set each Review answer, from the booking's activity."""
-    out: dict[str, dict] = {}
-    for row in BookingActivity.objects.filter(booking=b, kind="review_edited") \
-            .select_related("actor").order_by("-at", "-id"):
-        for k in row.keys:
-            key = k.removeprefix("review.")
-            if key not in out:
-                out[key] = {"by": row.actor.name or row.actor.username if row.actor else "system",
-                            "at": row.at.isoformat()}
-    return out
+def _last(review: BookingReview | None) -> dict[str, str] | None:
+    """Who last changed the Review and when (one line on the tab, owner 2026-12-02); a change
+    the system made (a Calculation worked out again) doesn't count."""
+    if review is None or review.last_edited_at is None:
+        return None
+    u = review.last_edited_by
+    return {"by": (u.name or u.username) if u else "system",
+            "at": review.last_edited_at.isoformat()}
 
 
 def read(user, b: Booking) -> dict[str, Any]:
     """What the Review tab shows. Answers and typed-over values of questions hidden from the
     role are left out."""
     version = _version(b)
-    review = BookingReview.objects.filter(booking=b).first()
+    review = BookingReview.objects.filter(booking=b).select_related("last_edited_by").first()
     shown = levels_for(version, user.role, b.stage)
 
     def visible(values: dict) -> dict:
@@ -127,7 +133,7 @@ def read(user, b: Booking) -> dict[str, Any]:
                          if shown.get(k) == "edit"},
             "overrides": {"calc": visible((review.overrides if review else {}).get("calc", {}))},
             "row_version": review.row_version if review else 0,
-            "who": visible(_who(b))}
+            "last": _last(review)}
 
 
 def _overwrites(version: FormVersion, sent: Any, levels: dict) -> dict[str, Any]:
@@ -164,6 +170,7 @@ def save(actor, b: Booking, answers: Any, calc: Any, row_version: Any) -> Bookin
     version = _version(b)
     review = BookingReview.objects.select_for_update().filter(booking=b).first() \
         or BookingReview(booking=b, version=version)
+    review.version = version                  # an unapproved Review follows the newest form
     check_row_version(review, row_version, "STALE_REVIEW",
                       "Someone changed this Review since you opened it.", who=True)
     levels = levels_for(version, actor.role, b.stage)

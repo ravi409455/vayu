@@ -6,7 +6,7 @@ from django.utils import timezone
 class ReportTemplate(models.Model):
     """What a report holds: its columns, its saved bookings-list filters and its sort.
 
-    columns: [{"ref": "review.total_fee", "header": "Total Inspection Fee", "type": "money"}]
+    columns: [{"ref": "review.total_fee", "header": "Total Inspection Fee"}] (every cell is text)
     filters: the bookings list's query parameters, e.g. {"stage": "completed"}
     sort: up to two column refs, rows ascending by the first, then the second."""
 

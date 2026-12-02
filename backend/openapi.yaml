@@ -10185,8 +10185,9 @@ paths:
   /api/v1/report-templates/columns:
     get:
       operationId: report_templates_columns_retrieve
-      description: The columns this person may put in a report, grouped by form, in
-        form order.
+      description: |-
+        The columns this person may put in a report, in form order, each with its form, page
+        and section (the picker groups them so).
       tags:
       - report-templates
       security:

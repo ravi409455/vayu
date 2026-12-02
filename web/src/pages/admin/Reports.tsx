@@ -12,7 +12,7 @@ import { useAuth } from "../../auth";
 import { addDays, fmtStamp, today } from "../../lib/format";
 import { Empty, LoadError, Modal, PageHeader } from "../../ui/kit";
 
-export type Column = { ref: string; header: string; type: string };
+export type Column = { ref: string; header: string };
 export type ReportTemplate = {
   id: number;
   name: string;

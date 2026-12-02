@@ -1,12 +1,13 @@
 """The columns a report can hold and each booking's value in them.
 
 A column is a question of a form ("booking.city", "start.selfie", "inspection.odometer",
-"end.payment_amount", "review.total_fee") or a fact about the booking ("sys.stage"). Its type
-(Text, Number, Money, Date, Date and time, Yes/No; Links for files) says how a cell is written.
+"end.payment_amount", "review.total_fee") or a fact about the booking ("sys.stage"). Every cell
+is text, as the app shows the answer (owner, 2026-12-02: converting is done in the sheet);
+photos, videos and files are download links.
 A person only ever gets what they may see: a question hidden from them, a form whose answers
 they may not see, or the Review without "Fill review" is never offered and comes out blank."""
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import datetime
 from typing import Any
 
 from django.conf import settings
@@ -23,42 +24,37 @@ from apps.forms.models import Field, Form, FormType, MasterListItem
 from apps.media import storage as media_storage
 from apps.media.models import KINDS, MediaAsset
 
-TYPES = ("text", "number", "money", "date", "datetime", "yes_no", "links")
 PARTS: dict[str, str] = {FormType.BOOKING: "booking", FormType.START: "start",
                          FormType.CUSTOM: "inspection", FormType.END: "end",
                          FormType.REVIEW: "review"}
 FORM_WORDS = {"booking": "Booking", "start": "Check-in", "inspection": "Inspection",
               "end": "Wrap-up", "review": "Review", "sys": "Booking facts"}
-# facts about a booking: ref -> (name, type); timing ones need permission to see timing
-FACTS: dict[str, tuple[str, str]] = {
-    "sys.stage": ("Stage", "text"),
-    "sys.created_at": ("Created at", "datetime"),
-    "sys.expert_username": ("Expert username", "text"),
-    "sys.arrived_at": ("Checked in at", "datetime"),
-    "sys.finished_at": ("Submitted at", "datetime"),
-    "sys.late_minutes": ("Minutes late", "number"),
-    "sys.duration_minutes": ("Inspection minutes", "number"),
+# facts about a booking: ref -> name; timing ones need permission to see timing
+FACTS: dict[str, str] = {
+    "sys.stage": "Stage",
+    "sys.created_at": "Created at",
+    "sys.expert_username": "Expert username",
+    "sys.arrived_at": "Checked in at",
+    "sys.finished_at": "Submitted at",
+    "sys.late_minutes": "Minutes late",
+    "sys.duration_minutes": "Inspection minutes",
 }
 TIMING = {"sys.late_minutes", "sys.duration_minutes"}
 
 
-def default_type(f: Field) -> str:
-    """The column type a question starts with."""
-    if f.type in KINDS:
-        return "links"
-    if f.type == "currency" or (f.type == "calc" and f.config.get("money")):
-        return "money"
-    return {"number": "number", "calc": "number", "date": "date", "datetime": "datetime",
-            "yes_no": "yes_no"}.get(f.type, "text")
-
-
 @dataclass
 class Choice:
+    """A column one may add, where it sits in its form (page, section) for the picker."""
     ref: str
     label: str
     form: str
-    type: str                    # the column type it starts with
+    page: str = ""
+    section: str = ""
     field: Field | None = None
+
+    @property
+    def files(self) -> bool:
+        return self.field is not None and self.field.type in KINDS
 
 
 def _may(user, key: str) -> bool:
@@ -80,18 +76,19 @@ def catalog(user) -> dict[str, Choice]:
         if version is None:
             continue
         levels = {} if user.role == "admin" else levels_for(version, user.role, "completed")
-        for f in Field.objects.filter(version=version).order_by(
+        for f in Field.objects.filter(version=version).select_related("section__page").order_by(
                 "section__page__order", "section__order", "order", "id"):
             ref = f"{part}.{f.key}"
             wanted = FIELD_TYPES[f.type].value or f.type in KINDS
             if ref in out or not wanted or (
                     user.role != "admin" and levels.get(f.key, "hidden") == "hidden"):
                 continue
-            out[ref] = Choice(ref, f.label or f.key, FORM_WORDS[part], default_type(f), f)
+            out[ref] = Choice(ref, f.label or f.key, FORM_WORDS[part], f.section.page.title,
+                              f.section.title, f)
     timing = _may(user, "bookings.review_timing")
-    for ref, (label, kind) in FACTS.items():
+    for ref, label in FACTS.items():
         if ref not in TIMING or timing:
-            out[ref] = Choice(ref, label, FORM_WORDS["sys"], kind)
+            out[ref] = Choice(ref, label, FORM_WORDS["sys"])
     return out
 
 
@@ -188,8 +185,15 @@ class Names:
             return "Yes" if v else "No"
         if isinstance(v, datetime):
             return timezone.localtime(v).strftime("%d-%m-%Y %I:%M %p")
-        if f is None:
-            return str(v)
+        named = self._named(f, v) if f is not None else None
+        if named is not None:
+            return named
+        if isinstance(v, list):
+            return ", ".join(str(x) for x in v)
+        return f"{v:g}" if isinstance(v, float) else str(v)
+
+    def _named(self, f: Field, v: Any) -> str | None:
+        """The words for a stored key or format, by question type; None: plain text will do."""
         if f.type in ("single_choice", "multi_choice"):
             labels = {o.get("key"): o.get("label") for o in f.config.get("options") or []
                       if isinstance(o, dict)}
@@ -202,61 +206,18 @@ class Names:
             return self.types.get(v, str(v))
         if f.type == "gps" and isinstance(v, dict):
             return f"{v.get('lat')}, {v.get('lng')}"
-        if f.type == "date" and isinstance(v, str):
-            d = _date(v)
-            return d.strftime("%d-%m-%Y") if d else v
-        if isinstance(v, list):
-            return ", ".join(str(x) for x in v)
-        return f"{v:g}" if isinstance(v, float) else str(v)
-
-
-def _date(v: Any) -> date | None:
-    if isinstance(v, datetime):
-        return timezone.localtime(v).date()
-    if isinstance(v, date):
-        return v
-    try:
-        return date.fromisoformat(str(v)[:10])
-    except ValueError:
+        if f.type in ("date", "datetime") and isinstance(v, str):
+            try:
+                when = datetime.fromisoformat(v)
+            except ValueError:
+                return v
+            return when.strftime("%d-%m-%Y") if f.type == "date" else self.text(None, when)
         return None
 
 
-def _when(v: Any) -> datetime | None:
-    """A moment as India time without a zone (what Excel shows)."""
-    if isinstance(v, str):
-        try:
-            v = datetime.fromisoformat(v)
-        except ValueError:
-            return None
-    if not isinstance(v, datetime):
-        return None
-    return timezone.localtime(v).replace(tzinfo=None) if timezone.is_aware(v) else v
-
-
-def _number(v: Any) -> float | None:
-    if isinstance(v, bool) or v is None:
-        return None
-    if isinstance(v, int | float):
-        return float(v)
-    try:
-        return float(str(v).replace(",", "").replace("₹", "").strip())
-    except ValueError:
-        return None
-
-
-def cell(kind: str, f: Field | None, v: Any, names: Names, links: dict[str, str]) -> Any:
-    """One cell's value for Excel, by the column's type: a number, a date, a moment or text."""
-    if kind in ("number", "money"):
-        return _number(v)
-    if kind == "date":
-        return _date(v) if v not in (None, "") else None
-    if kind == "datetime":
-        return _when(v)
-    if kind == "yes_no":
-        if v in (None, "", []):
-            return None
-        return "Yes" if v is True or str(v).lower() in ("true", "yes", "1") else "No"
-    if kind == "links":
+def cell(files: bool, f: Field | None, v: Any, names: Names, links: dict[str, str]) -> str | None:
+    """One cell: the answer as text, or for a photo, video or file question its download links."""
+    if files:
         ids = [str(x) for x in (v if isinstance(v, list) else [v] if v else [])]
         return "\n".join(links[i] for i in ids if i in links) or None
     return names.text(f, v) or None
