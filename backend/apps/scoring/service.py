@@ -146,6 +146,8 @@ def apply_overrides(current: dict, body: dict) -> dict:
            "key_checks": dict(current.get("key_checks", {}))}
     if "overall" in current:
         out["overall"] = current["overall"]
+    if "calc" in current:                      # Calculation overwrites: submissions.set_overrides
+        out["calc"] = current["calc"]
     for group in ("ratings", "derived", "key_checks"):
         for key, v in (body.get(group) or {}).items():
             if v is None:

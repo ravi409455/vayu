@@ -52,7 +52,7 @@ export function FormRenderer(p: RenderProps) {
                     key={f.id}
                     f={f}
                     value={p.values[f.key]}
-                    derived={result.derived[f.key]}
+                    derived={f.type === "calc" ? result.calc[f.key] : result.derived[f.key]}
                     required={!!result.required[f.key]}
                     error={p.errors?.[f.key]}
                     readOnly={

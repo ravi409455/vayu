@@ -1,5 +1,6 @@
 import {
   AlignLeft,
+  Calculator,
   Calendar,
   Image as ImageIcon,
   CalendarClock,
@@ -95,6 +96,13 @@ export const TYPES: Record<string, TypeDef> = {
     config: () => ({ rule: { "!!": [{ var: "inspection.chassis_no" }] }, true_label: "Yes", false_label: "No" }),
   },
   rating: { label: "Rating (automatic)", group: "Automatic", icon: Gauge, config: () => ({ category: "" }) },
+  calc: {
+    label: "Calculation",
+    group: "Automatic",
+    icon: Calculator,
+    config: () => ({ formula: "0", decimals: 0, money: false, overwrite: false }),
+    detail: (c) => (c.money ? "money" : undefined),
+  },
   form_choice: { label: "Pick of a custom form", group: "System", icon: CheckSquare, detail: choices, system: true },
 };
 

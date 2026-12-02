@@ -5865,3 +5865,86 @@ dl.facts dd {
   margin: 0;
   min-width: 0;
 }
+/* a Calculation's value (ui/Calc.tsx): big when worked out, a quiet dash while it waits */
+.calc-value {
+  margin: 4px 0 0;
+  font-size: 24px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.calc-wait {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 4px 0 0;
+}
+.calc-dash {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--muted);
+}
+/* the builder's formula box (pages/admin/builder/CalcEditor.tsx) */
+.formula-wrap {
+  position: relative;
+}
+textarea.formula {
+  width: 100%;
+  min-height: 120px;
+  font:
+    13px/1.6 ui-monospace,
+    Menlo,
+    monospace;
+  resize: vertical;
+}
+.formula-suggest {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: calc(100% - 4px);
+  z-index: 5;
+  display: grid;
+  padding: 4px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+.formula-suggest [role="option"] {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.formula-suggest [role="option"].on {
+  background: var(--hover);
+}
+.formula-help {
+  display: grid;
+  gap: 6px;
+  max-width: 420px;
+  font-size: 12px;
+}
+.try-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.try-table td {
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--line);
+}
+.try-table td:first-child {
+  color: var(--muted);
+}
+.calc-overwrite {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-left: 8px;
+}
+.calc-overwrite input {
+  width: 110px;
+}

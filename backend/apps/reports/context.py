@@ -80,8 +80,10 @@ def display(f: Field | None, value: Any) -> tuple[str, str | None, bool]:
     if t == "number":
         n = f"{value:g}" if isinstance(value, float) else str(value)
         return (f"{n} {c['unit']}" if c.get("unit") else n), None, False
-    if t == "currency":
+    if t == "currency" or (t == "calc" and c.get("money")):
         return (f"₹{value:,.2f}" if value % 1 else f"₹{int(value):,}"), None, False
+    if t == "calc":
+        return (f"{value:g}" if isinstance(value, float) else str(value)), None, False
     if t == "date":
         return date.fromisoformat(value).strftime("%d-%m-%Y"), None, False
     if t == "datetime":

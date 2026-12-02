@@ -7,6 +7,7 @@ import { evaluateTree, type Answers, type Ctx, type Kind } from "../lib/formSpec
 import { fmtDay, fmtPhone, fmtStamp, fmtTime, mapsUrl } from "../lib/format";
 import { Thumb } from "./MediaThumb";
 import { NOT_ASKED_TYPES } from "../lib/fieldTypes";
+import { fmtCalc } from "./Calc";
 import { isEmpty } from "../rules/rules";
 import { keys } from "../api/keys";
 
@@ -93,6 +94,7 @@ export const READERS: Record<string, (a: ReadArgs) => ReactNode> = {
     </>
   ),
   currency: ({ v }) => <>₹{Number(v).toLocaleString("en-IN")}</>,
+  calc: ({ f, v }) => <>{fmtCalc(f, v)}</>,
   date: ({ v }) => <>{fmtDay(v)}</>,
   time: ({ v }) => <>{fmtTime(v)}</>,
   datetime: ({ v }) => <>{fmtStamp(v)}</>,
@@ -132,6 +134,7 @@ export function AnswerSheet({
   onEdit,
   editing,
   anchor,
+  action,
 }: {
   part: SheetPart;
   filter?: SheetFilter;
@@ -139,6 +142,8 @@ export function AnswerSheet({
   onEdit?: (page: FormPage, section: FormSection) => void;
   editing?: { sectionId: number; node: ReactNode } | null;
   anchor?: (page: FormPage) => string;
+  /** something to do with one answer (Ops typing over a Calculation), shown after it */
+  action?: (f: FormField) => ReactNode;
 }) {
   const rows = readableFields(part.kind, part.tree, part.values, part.ctx);
   const keep = (f: FormField) => {
@@ -197,6 +202,7 @@ export function AnswerSheet({
                             <AnswerValue f={f} v={v} />
                             {sev && <span className="pill bad">{sev}</span>}
                             {changed && <span className="pill">Edited by Ops</span>}
+                            {action?.(f)}
                           </div>
                         </div>
                       );

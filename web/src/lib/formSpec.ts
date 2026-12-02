@@ -2,6 +2,7 @@
 // questions screens ask: what is visible, what is still missing, which page holds it.
 import type { FormPage, FormVersion } from "../api/types";
 import { evaluateForm, isEmpty, type FieldSpec, type FormSpec, type Result } from "../rules/rules";
+import type { Tree } from "../rules/formula";
 import { today } from "./format";
 import { NOT_ASKED_TYPES } from "./fieldTypes";
 
@@ -31,6 +32,8 @@ export function specFromTree(kind: Kind, tree: Pick<FormVersion, "pages" | "chec
           options: (f.config.options as FieldSpec["options"]) ?? undefined,
           rule: f.type === "derived" ? f.config.rule : undefined,
           photo_of: f.type === "photo" ? (f.config.photo_of as string | undefined) : undefined,
+          tree: f.type === "calc" ? (f.config.ast as Tree | undefined) : undefined,
+          decimals: f.type === "calc" ? Number(f.config.decimals ?? 0) : undefined,
         });
       }
     }
@@ -61,7 +64,7 @@ export function missingFields(kind: Kind, tree: Pick<FormVersion, "pages" | "che
   tree.pages.forEach((p, i) =>
     p.sections.forEach((s) =>
       s.fields.forEach((f) => {
-        if (NOT_ASKED_TYPES.includes(f.type)) return;
+        if (NOT_ASKED_TYPES.includes(f.type) || f.type === "calc") return; // worked out, not asked
         if (r.visible[f.key] && r.required[f.key] && isEmpty(values[f.key]))
           out.push({ key: f.key, label: f.label || f.key, page: i, pageTitle: p.title });
       }),
@@ -83,7 +86,7 @@ export function submittable(kind: Kind, tree: Pick<FormVersion, "pages" | "check
   for (const p of tree.pages)
     for (const s of p.sections)
       for (const f of s.fields) {
-        if (NOT_ASKED_TYPES.includes(f.type)) continue;
+        if (NOT_ASKED_TYPES.includes(f.type) || f.type === "calc") continue; // the server works it out
         const v = values[f.key];
         if (r.visible[f.key] && !isEmpty(v)) out[f.key] = v;
       }

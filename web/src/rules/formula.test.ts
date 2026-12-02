@@ -11,7 +11,7 @@ const PARSE: ParseCase[] = load("parse_vectors.json");
 const EVAL: EvalCase[] = load("eval_vectors.json");
 
 const value = (v: unknown): Value =>
-  v !== null && typeof v === "object" ? new Choice(...((v as { choice: [string, string] }).choice)) : (v as Value);
+  v !== null && typeof v === "object" ? new Choice(...(v as { choice: [string, string] }).choice) : (v as Value);
 
 describe("shared parse cases", () => {
   it.each(PARSE.map((c) => [c.name, c] as const))("%s", (_, c) => {

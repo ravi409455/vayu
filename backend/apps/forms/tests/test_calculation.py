@@ -1,0 +1,198 @@
+"""The Calculation question on the forms side: saving one (the tree is the server's own), the
+builder's checks, and working values out while answers are validated."""
+import pytest
+
+from apps.forms.formula import Outcome, parse
+from apps.forms.models import Field, FormVersion
+from apps.forms.rules import (
+    Container,
+    FieldSpec,
+    FormSpec,
+    calc_values,
+    choice_labels,
+    evaluate_form,
+    validate_answers,
+)
+
+from .test_rule_validation import V, validate
+
+pytestmark = pytest.mark.django_db
+OPTIONS = [{"key": "ok", "label": "Ok"}, {"key": "not_ok", "label": "Not OK"}]
+CHASSIS = {"chassis_no": "MA3YPKCSKTJ273129"}
+
+
+@pytest.fixture
+def form_v(make_form, tree):
+    form = make_form()
+    v = form["draft_version"]["id"]
+    return v, tree(v)["pages"][0]["sections"][0]["id"]
+
+
+def calc(add_field, s, key, formula, **config):
+    return add_field(s, key, type="calc", config={"formula": formula, **config})
+
+
+# ---------------------------------------------------------------- saving
+
+def test_the_tree_is_read_from_the_formula_and_a_sent_one_is_replaced(form_v, add_field, admin):
+    _, s = form_v
+    add_field(s, "km", type="number")
+    r = calc(add_field, s, "fee", "400 + {inspection.km} * 2", ast={"num": 1})
+    assert r.status_code == 400 and r.json()["code"] == "INVALID_CONFIG"   # not its own tree
+    r = calc(add_field, s, "fee", "400 + {inspection.km} * 2", decimals=2, money=True)
+    assert r.status_code == 201, r.json()
+    assert Field.objects.get(key="fee").config["ast"] == parse("400 + {inspection.km} * 2")
+    r = admin.patch(f"/api/v1/fields/{r.json()['id']}", {"config": {"formula": "1 + 1"}},
+                    format="json")
+    assert r.status_code == 200 and Field.objects.get(key="fee").config["ast"] == parse("1 + 1")
+
+
+@pytest.mark.parametrize("config", [
+    {}, {"formula": 5}, {"formula": "1 +"}, {"formula": "1", "decimals": 5},
+    {"formula": "1", "money": "yes"}, {"formula": "1", "overwrite": 1},
+])
+def test_bad_config_is_refused(form_v, add_field, config):
+    _, s = form_v
+    r = add_field(s, "fee", type="calc", config=config)
+    assert r.status_code == 400 and r.json()["code"] == "INVALID_CONFIG"
+
+
+# ---------------------------------------------------------------- the builder's checks
+
+def test_a_clean_calculation_has_no_issues(form_v, add_field, admin, make_form, tree):
+    booking = make_form(key="booking", kind="booking")
+    bs = tree(booking["draft_version"]["id"])["pages"][0]["sections"][0]["id"]
+    add_field(bs, "grade", type="single_choice", config={"options": OPTIONS})
+    v, s = form_v
+    add_field(s, "km", type="number")
+    calc(add_field, s, "fee", 'IF({booking.grade} = "ok", 1, 0) + {inspection.km}')
+    calc(add_field, s, "double", "{inspection.fee} * 2")
+    assert validate(admin, v) == set()
+
+
+def test_unknown_and_unusable_questions(form_v, add_field, admin):
+    v, s = form_v
+    add_field(s, "pic", type="photo")
+    calc(add_field, s, "fee", "{inspection.nope} + {inspection.pic} + {start.x} + {booking.x}")
+    FormVersion.objects.filter(pk=v).update(use_start=False)
+    issues = validate(admin, v)
+    path = "fields.fee.config.formula"
+    assert {(path, "UNKNOWN_FIELD"), (path, "NOT_IN_FORMULA"), (path, "FORM_NOT_INCLUDED")} \
+        <= issues
+
+
+def test_calculations_in_a_loop(form_v, add_field, admin):
+    v, s = form_v
+    for key, formula in (("fa", "{inspection.fb} + 1"), ("fb", "{inspection.fa} + 1"),
+                         ("fc", "{inspection.fc}"),
+                         ("fd", "{inspection.fa}")):          # uses the loop, isn't in it
+        assert calc(add_field, s, key, formula).status_code == 201
+    issues = validate(admin, v)
+    assert ("fields.fa.config.formula", "CYCLE") in issues
+    assert ("fields.fc.config.formula", "CYCLE") in issues
+
+
+def test_rules_may_not_read_a_calculation(form_v, add_field, admin):
+    v, s = form_v
+    calc(add_field, s, "fee", "1")
+    add_field(s, "fb", show_if={">": [V("inspection.fee"), 0]})
+    assert ("fields.fb.show_if", "CALC_IN_RULE") in validate(admin, v)
+
+
+def test_no_overwrite_on_the_booking_form(make_form, add_field, admin, tree):
+    booking = make_form(key="booking", kind="booking")
+    v = booking["draft_version"]["id"]
+    s = tree(v)["pages"][0]["sections"][0]["id"]
+    calc(add_field, s, "fee", "1", overwrite=True)
+    assert ("fields.fee.config.overwrite", "NO_OVERWRITE_HERE") in validate(admin, v)
+
+
+def test_an_unreadable_formula_is_reported_once(form_v, add_field, admin):
+    v, s = form_v
+    f = calc(add_field, s, "fee", "1").json()
+    Field.objects.filter(pk=f["id"]).update(config={"formula": "1 +"})     # broken behind our back
+    issues = validate(admin, v)
+    assert ("fields.fee.config", "INVALID_CONFIG") in issues
+    assert not any(p == "fields.fee.config.formula" for p, _ in issues)
+
+
+# ---------------------------------------------------------------- working out
+
+def spec(*fields):
+    return FormSpec(form="inspection", containers=[Container("p", "page"),
+                                                   Container("s", "section", "p")],
+                    fields=[FieldSpec(section="s", **f) for f in fields])
+
+
+def km():
+    return {"key": "km", "type": "number"}
+
+
+def fee(formula, **kw):
+    return {"key": kw.pop("key", "fee"), "type": "calc", "tree": parse(formula), **kw}
+
+
+def test_calculations_use_each_other_in_order():
+    s = spec(fee("{inspection.fee} * 2", key="double"), km(), fee("{inspection.km} + 1"))
+    r = evaluate_form(s, {"inspection": {"km": 4}}, "2026-12-02")
+    assert r.calc == {"double": Outcome(value=10), "fee": Outcome(value=5)}
+
+
+def test_hidden_counts_as_empty_and_an_overwrite_wins():
+    s = spec({**km(), "visible": False}, fee("{inspection.km} + 1"),
+             fee("2", key="hid", visible=False), fee("{inspection.hid} + 1", key="uses_hid"))
+    r = evaluate_form(s, {"inspection": {"km": 4}}, "2026-12-02",
+                      calc_overrides={"uses_hid": 99})
+    assert r.calc == {"fee": Outcome(waiting=("inspection.km",)), "hid": None,
+                      "uses_hid": Outcome(value=99)}
+
+
+def test_options_match_by_label_here_and_by_given_labels_elsewhere():
+    s = spec({"key": "grade", "type": "single_choice", "options": OPTIONS},
+             fee('IF({inspection.grade} = "not ok", 1, 0) + IF({end.mode} = "Cash", 10, 0)'
+                 ' + IF({end.tags} = "a", 0, 0)'))
+    answers = {"inspection": {"grade": "not_ok"}, "end": {"mode": "cash", "tags": ["a"]}}
+    r = evaluate_form(s, answers, "2026-12-02", labels={"end.mode": {"cash": "Cash"}})
+    assert r.calc["fee"] == Outcome(waiting=("end.tags",))     # a list is never a value
+    answers["end"]["tags"] = "a"
+    r = evaluate_form(s, answers, "2026-12-02", labels={"end.mode": {"cash": "Cash"}})
+    assert r.calc["fee"] == Outcome(value=11)
+
+
+def test_a_loop_that_got_past_the_builder_is_an_error_not_a_hang():
+    s = spec(fee("{inspection.b}", key="a"), fee("{inspection.a}", key="b"))
+    r = evaluate_form(s, {}, "2026-12-02")
+    assert r.calc == {"a": Outcome(error="CYCLE"), "b": Outcome(error="CYCLE")}
+
+
+def test_validated_answers_hold_the_servers_value(form_v, add_field):
+    v, s = form_v
+    add_field(s, "km", type="number")
+    calc(add_field, s, "fee", "400 + {inspection.km} * 2", overwrite=True)
+    calc(add_field, s, "fixed", "{inspection.km}")
+    version = FormVersion.objects.get(pk=v)
+    cleaned, errors = validate_answers(version, {"inspection": {"km": 10, "fee": 1, **CHASSIS}},
+                                       "2026-12-02")
+    assert errors == {} and cleaned == {"km": 10, "fee": 420, "fixed": 10, **CHASSIS}
+    cleaned, _ = validate_answers(version, {"inspection": {**CHASSIS}}, "2026-12-02")
+    assert cleaned == CHASSIS                                    # waiting: left empty
+    cleaned, _ = validate_answers(version, {"inspection": {"km": 10, **CHASSIS}}, "2026-12-02",
+                                  calc_overrides={"fee": 500, "fixed": 7})
+    assert cleaned == {"km": 10, "fee": 500, "fixed": 10, **CHASSIS}   # only where allowed
+    assert calc_values(version, {"inspection": {"km": 1}}, "2026-12-02") == \
+        {"fee": 402, "fixed": 1}
+
+
+def test_calc_values_of_a_form_without_calculations(form_v):
+    v, _ = form_v
+    assert calc_values(FormVersion.objects.get(pk=v), {}, "2026-12-02") == {}
+
+
+def test_choice_labels_come_from_other_forms(make_form, add_field, tree):
+    booking = make_form(key="booking", kind="booking")
+    bs = tree(booking["draft_version"]["id"])["pages"][0]["sections"][0]["id"]
+    add_field(bs, "grade", type="single_choice", config={"options": OPTIONS})
+    add_field(bs, "note")
+    f = Field(key="fee", type="calc", config={
+        "ast": parse("{booking.grade} + {booking.note} + {inspection.km}")})
+    assert choice_labels([f], "inspection") == {"booking.grade": {"ok": "Ok", "not_ok": "Not OK"}}

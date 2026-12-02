@@ -4,6 +4,7 @@ import type { Access, Check as Validation, FormField, Option } from "../../../ap
 import { uploadFile } from "../../../api/client";
 import { AccessEditor } from "../../../ui/AccessEditor";
 import { ConditionBuilder, type FieldChoice } from "../../../ui/ConditionBuilder";
+import { CalcEditor } from "./CalcEditor";
 import { Check, Field, Pill, Tabs, useToast } from "../../../ui/kit";
 import { InfoTip } from "../../../ui/InfoTip";
 import { MoreMenu } from "../../../ui/Menu";
@@ -138,7 +139,7 @@ export function FieldEditor({
             </Field>
             {!field.is_system && (
               <div className="switch-list">
-                <label className="switch-row">
+                <label className="switch-row" hidden={field.type === "calc"}>
                   <span className="grow">
                     Required <InfoTip label="About Required">It must be answered before the form can be submitted.</InfoTip>
                   </span>
@@ -383,6 +384,9 @@ export function FieldEditor({
                   </Field>
                 </div>
               </>
+            )}
+            {!locked && field.type === "calc" && (
+              <CalcEditor cfg={cfg} setCfg={setCfg} choices={choices} own={kind === "custom" ? "inspection" : kind} fieldKey={field.key} />
             )}
             {extra}
           </>

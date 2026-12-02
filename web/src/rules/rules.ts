@@ -1,6 +1,7 @@
 // Vayu's form logic on top of JsonLogic. Semantics: /shared/rule-vectors/SCHEMA.md (normative;
 // mirrors backend/apps/forms/rules.py and the Kotlin adapter, all proven by the same cases).
 import jsonLogic from "json-logic-js";
+import { Choice, evaluate as evaluateFormula, refs as formulaRefs, type Outcome, type Tree, type Value } from "./formula";
 
 export const FORMS = ["booking", "start", "end", "inspection"] as const;
 type Values = Record<string, unknown>;
@@ -25,6 +26,9 @@ export type FieldSpec = {
   rule?: unknown;
   /** A photo of this check: shown only while the check is. */
   photo_of?: string | null;
+  /** A Calculation's formula, read by the server (config.ast), and its places. */
+  tree?: Tree | null;
+  decimals?: number;
 };
 export type CheckSpec = { rule: unknown; message: string; fields: string[] };
 export type FormSpec = { form: string; containers: Container[]; fields: FieldSpec[]; checks?: CheckSpec[] };
@@ -34,6 +38,8 @@ export type Result = {
   errors: Record<string, string>;
   derived: Record<string, unknown>;
   defects: string[];
+  /** Each Calculation's outcome; null while it is hidden. */
+  calc: Record<string, Outcome | null>;
 };
 
 const CHOICE = new Set(["single_choice", "multi_choice"]);
@@ -74,7 +80,13 @@ function isDefect(f: FieldSpec, value: unknown): boolean {
   return chosen.some((v) => defects.has(v as string));
 }
 
-export function evaluateForm(spec: FormSpec, answers: Record<string, Values | undefined>, today: string, overrides: Values = {}): Result {
+export function evaluateForm(
+  spec: FormSpec,
+  answers: Record<string, Values | undefined>,
+  today: string,
+  overrides: Values = {},
+  labels: Record<string, Record<string, string>> = {},
+): Result {
   const own = spec.form;
   const base: Record<string, Values> = Object.fromEntries(FORMS.map((f) => [f, normalise(answers[f])]));
   const values: Values = Object.fromEntries(spec.fields.map((f) => [f.key, base[own]?.[f.key] ?? null]));
@@ -140,5 +152,48 @@ export function evaluateForm(spec: FormSpec, answers: Record<string, Values | un
     const runnable = check.fields.every((k) => visible[k] && values[k] !== null && values[k] !== undefined);
     if (runnable && !truthy(check.rule, data)) for (const k of check.fields) errors[k] ??= "check_failed";
   }
-  return { visible, required, errors, derived, defects: data._defects };
+  return { visible, required, errors, derived, defects: data._defects, calc: workOut(spec, visible, base, labels) };
+}
+
+/**
+ * Every Calculation of the form, in the order they need each other (the builder refuses loops),
+ * as the server works them out (rules.py _work_out). A hidden one is null and counts as empty.
+ * [labels]: other forms' "choose one" labels, when known, so a formula can name an option by label.
+ */
+function workOut(
+  spec: FormSpec,
+  visible: Record<string, boolean>,
+  base: Record<string, Values>,
+  labels: Record<string, Record<string, string>>,
+): Record<string, Outcome | null> {
+  const own = spec.form;
+  const choices: Record<string, Record<string, string>> = { ...labels };
+  for (const f of spec.fields)
+    if (CHOICE.has(f.type)) choices[`${own}.${f.key}`] = Object.fromEntries((f.options ?? []).map((o) => [o.key, o.label ?? o.key]));
+  const calcs = spec.fields.filter((f) => f.type === "calc" && f.tree);
+  const keys = new Set(calcs.map((f) => f.key));
+  const done = new Map<string, Outcome | null>();
+  const value = (ref: string): Value => {
+    const [form, key] = ref.split(".") as [string, string];
+    if (form === own && done.has(key)) {
+      const out = done.get(key);
+      return out && "value" in out ? out.value : null;
+    }
+    let v = base[form]?.[key] ?? null;
+    if (form === own && visible[key] === false) v = null;
+    if (typeof v === "string" && choices[ref]) return new Choice(v, choices[ref]![v] ?? v);
+    return v === null || typeof v === "object" ? null : (v as Value);
+  };
+  for (let round = 0; round < calcs.length; round++)
+    for (const f of calcs) {
+      const mine = formulaRefs(f.tree!).filter((r) => r.startsWith(`${own}.`) && keys.has(r.split(".")[1]!));
+      if (done.has(f.key) || mine.some((r) => !done.has(r.split(".")[1]!))) continue;
+      done.set(
+        f.key,
+        visible[f.key]
+          ? evaluateFormula(f.tree!, Object.fromEntries(formulaRefs(f.tree!).map((r) => [r, value(r)])), f.decimals ?? 0)
+          : null,
+      );
+    }
+  return Object.fromEntries(calcs.map((f) => [f.key, done.has(f.key) ? done.get(f.key)! : { error: "CYCLE" }]));
 }

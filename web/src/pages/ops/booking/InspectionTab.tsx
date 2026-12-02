@@ -11,6 +11,7 @@ import { FormRenderer } from "../../../ui/FormRenderer";
 import { type Stale, StaleDialog } from "../../../ui/StaleDialog";
 import { Empty, Modal, useToast } from "../../../ui/kit";
 import { OpsMediaEditor } from "./OpsMediaEditor";
+import { CalcOverwrite } from "./CalcOverwrite";
 import { SectionEditor } from "./SectionEditor";
 import { type Activity, NO_ANSWERS, onlySection, type Part, PART_ORDER, type Parts, toMediaField, type Trees } from "./parts";
 
@@ -241,6 +242,11 @@ export function InspectionTab({
               filter={filter}
               edited={edited[part]}
               anchor={(p) => `${part}-p${p.id}`}
+              action={(f) =>
+                f.type === "calc" && f.config.overwrite === true && insp?.status === "submitted" && can("ratings.override") ? (
+                  <CalcOverwrite f={f} part={part} insp={insp} onSaved={onSaved} />
+                ) : null
+              }
               onEdit={
                 canEdit
                   ? (page, section) => {

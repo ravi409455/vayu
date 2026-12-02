@@ -11441,6 +11441,7 @@ components:
       - image
       - derived
       - rating
+      - calc
       type: string
       description: |-
         * `single_choice` - Single Choice
@@ -11465,6 +11466,7 @@ components:
         * `image` - Image
         * `derived` - Derived
         * `rating` - Rating
+        * `calc` - Calc
     Form:
       type: object
       properties:

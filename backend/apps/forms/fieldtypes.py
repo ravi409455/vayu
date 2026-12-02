@@ -167,6 +167,24 @@ def _check_derived(type: str, config: dict) -> None:
             raise ConfigError(f"{k} is required.")
 
 
+def _check_calc(type: str, config: dict) -> None:
+    """The formula must read (formula.py); its tree is the server's own (set when saved)."""
+    from .formula import FormulaError, parse
+
+    if not isinstance(config.get("formula"), str):
+        raise ConfigError("formula is required.")
+    try:
+        tree = parse(config["formula"])
+    except FormulaError as e:
+        raise ConfigError(f"The formula can't be read: {e}") from e
+    if "ast" in config and config["ast"] != tree:
+        raise ConfigError("ast must be the formula's own tree.")
+    _int_in(config, "decimals", 0, 4)
+    for k in ("money", "overwrite"):
+        if not isinstance(config.get(k, False), bool):
+            raise ConfigError(f"{k} must be true or false.")
+
+
 def _check_rating(type: str, config: dict) -> None:
     if not LIST_KEY_RE.fullmatch(str(config.get("category", ""))):
         raise ConfigError("category is required (a lowercase key).")
@@ -246,6 +264,11 @@ def _clean_derived(field, value: Any) -> Any:
     if not isinstance(value, bool):
         raise AnswerError("INVALID_TYPE", "Choose yes or no.")
     return value
+
+
+def _clean_calc(field, value: Any) -> Any:
+    """An Ops overwrite of a Calculation: a number, at most the question's decimals."""
+    return _number(value, decimals=field.config.get("decimals", 0))
 
 
 def _clean_rating(field, value: Any) -> Any:
@@ -463,6 +486,10 @@ TYPES: dict[str, FieldType] = {
     "derived": FieldType(_keys("rule", "true_label", "false_label"), _clean_derived,
                          _check_derived, system=True),
     "rating": FieldType(_keys("category"), _clean_rating, _check_rating, system=True),
+    # worked out by the server from formula (its tree in ast); money: shown with ₹; overwrite: Ops
+    # may type over it (kept in the inspection's overrides). What a client sends is never kept.
+    "calc": FieldType(_keys("formula", "ast", "decimals", "money", "overwrite"), _clean_calc,
+                      _check_calc),
 }
 ALLOWED_KEYS: dict[str, set[str]] = {t: set(s.config_keys) for t, s in TYPES.items()}
 NOT_VALUES = frozenset(t for t, s in TYPES.items() if not s.value)     # photo, video, ... image

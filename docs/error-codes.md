@@ -80,7 +80,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `INVALID_MEDIA` | 400 | kind must be one of …. |
 | `INVALID_METHOD` | 400 | Pick POST, PUT, PATCH, GET or DELETE. |
 | `INVALID_NAME` | 400 | Give the integration a name (up to 100 characters). |
-| `INVALID_OVERRIDES` | 400 | … |
+| `INVALID_OVERRIDES` | 400 | calc must be {part: {key: number or null}}. |
 | `INVALID_PERMISSION` | 400 | Unknown permission '…'. |
 | `INVALID_PERMISSIONS` | 400 | permissions must be an object. |
 | `INVALID_QUERY` | 400 | have and drafts must be version ids, since a date-time. |

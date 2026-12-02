@@ -1,7 +1,7 @@
 """Start, submit and Ops edits of inspections, including the offline conflict rules."""
 import logging
 from datetime import timedelta
-from typing import NoReturn
+from typing import Any, NoReturn
 
 from django.db import transaction
 from django.db.models import Q
@@ -13,7 +13,7 @@ from apps.core.concurrency import check_row_version
 from apps.core.errors import CodedError, fail
 from apps.forms.access import STAGES, levels_by_stage, levels_for, role_may_see_submissions
 from apps.forms.models import PARTS, Field, Form, FormType, FormVersion, VersionStatus
-from apps.forms.rules import validate_answers
+from apps.forms.rules import calc_values, validate_answers
 from apps.forms.serializers import VersionTreeSerializer
 from apps.scoring import service as scoring
 
@@ -353,28 +353,27 @@ def stamp_auto(version: FormVersion | None, answers: dict) -> dict:
     return out
 
 
-def _clean_all(b: Booking, pinned: dict, answers: dict, kept: dict | None = None):
+def _has_calcs(pinned: dict) -> bool:
+    return Field.objects.filter(version__in=[v for v in pinned.values() if v is not None],
+                                type="calc").exists()
+
+
+def _clean_all(b: Booking, pinned: dict, answers: dict, kept: dict | None = None,
+               calc_overrides: dict | None = None):
     """Validate each part against the version it was started on. A part with no version (its
     form is not used) holds no answers. [kept]: the answers stored before an Ops edit (see
-    validate_answers). Returns (cleaned by part, errors)."""
+    validate_answers). [calc_overrides]: Ops' Calculation overwrites by part. With
+    Calculations, a second pass works them out again from every part's cleaned answers (a
+    Calculation may read another part's). Returns (cleaned by part, errors)."""
     raw = {part: answers.get(part) or {} for part in PARTS}
-    cleaned: dict[str, dict] = {}
-    errors: dict = {}
-    messages: dict = {}
     unused = [part for part, v in pinned.items() if v is None and raw[part]]
     if unused:
         raise fail("INVALID_ANSWERS", "This inspection does not use that form.",
                    errors={k: "NOT_USED" for part in unused for k in raw[part]})
-    for part in PARTS:
-        version = pinned[part]
-        if version is None:
-            cleaned[part] = {}
-            continue
-        context = {"booking": b.answers, **{p: (cleaned.get(p) or raw[p]) for p in PARTS}}
-        cleaned[part], e = validate_answers(version, {**context, part: raw[part]}, today(),
-                                            kept=None if kept is None else kept.get(part) or {},
-                                            messages=messages)
-        errors = {**errors, **e}
+    cleaned: dict[str, dict] = {}
+    for _pass in range(2 if _has_calcs(pinned) else 1):
+        cleaned, errors, messages = _clean_parts(b, pinned, raw, cleaned, kept,
+                                                 calc_overrides or {})
     from apps.media.services import reference_errors
 
     errors = {**errors, **reference_errors(
@@ -383,6 +382,60 @@ def _clean_all(b: Booking, pinned: dict, answers: dict, kept: dict | None = None
         raise fail("INVALID_ANSWERS", "Some answers are invalid.", errors=errors,
                    messages={k: messages.get(k, v) for k, v in errors.items()})
     return cleaned
+
+
+def _clean_parts(b: Booking, pinned: dict, raw: dict, before: dict, kept: dict | None,
+                 calc_overrides: dict) -> tuple[dict, dict, dict]:
+    """One pass of _clean_all. Other parts are read as cleaned in this pass, else as cleaned in
+    the pass [before], else as sent."""
+    cleaned: dict[str, dict] = {}
+    errors: dict = {}
+    messages: dict = {}
+    for part in PARTS:
+        version = pinned[part]
+        if version is None:
+            cleaned[part] = {}
+            continue
+        context = {"booking": b.answers,
+                   **{p: cleaned.get(p) or before.get(p) or raw[p] for p in PARTS}}
+        cleaned[part], e = validate_answers(version, {**context, part: raw[part]}, today(),
+                                            kept=None if kept is None else kept.get(part) or {},
+                                            messages=messages,
+                                            calc_overrides=calc_overrides.get(part))
+        errors = {**errors, **e}
+    return cleaned, errors, messages
+
+
+def recalc(insp: Inspection) -> bool:
+    """Work the inspection's Calculations out again from what is stored (the booking's answers
+    changed). Saves and returns True when a value moved."""
+    pinned = insp.pinned()
+    overrides = (insp.overrides or {}).get("calc") or {}
+    new = {p: dict(insp.answers.get(p) or {}) for p in PARTS}
+    for _pass in range(2):
+        for part in PARTS:
+            if pinned[part] is None:
+                continue
+            values = calc_values(pinned[part], {"booking": insp.booking.answers, **new},
+                                 today(), overrides.get(part))
+            for k, v in values.items():
+                if v is None:
+                    new[part].pop(k, None)
+                else:
+                    new[part][k] = v
+    if new == {p: insp.answers.get(p) or {} for p in PARTS}:
+        return False
+    insp.answers = new
+    insp.save(update_fields=["answers"])
+    return True
+
+
+def recalc_booking(b: Booking) -> None:
+    """The booking's answers changed: its inspections' Calculations may use them."""
+    for insp in b.inspections.exclude(status="superseded"):
+        if _has_calcs(insp.pinned()) and recalc(insp):
+            events.emit("inspection.updated", booking=str(b.id), inspection=str(insp.id),
+                        keys=["calc"])
 
 
 def _locked_keys(role: str, stage: str, pinned: dict, answers: dict, old: dict) -> list[str]:
@@ -469,7 +522,8 @@ def _submit(actor, b: Booking, submission_uuid, answers: dict, form_version_id,
     if "start" not in answers:
         answers = {**answers, "start": (insp.answers or {}).get("start")}
     answers = {p: stamp_auto(pinned[p], answers.get(p) or {}) for p in PARTS}
-    insp.answers = _clean_all(b, pinned, answers)
+    insp.answers = _clean_all(b, pinned, answers,
+                              calc_overrides=(insp.overrides or {}).get("calc"))
     insp.status, insp.submitted_at = "submitted", timezone.now()
     insp.client_submission_uuid = submission_uuid
     insp.save()
@@ -566,7 +620,8 @@ def edit_inspection(actor, insp: Inspection, answers: dict, row_version: int) ->
         raise fail("FIELD_ACCESS", "You cannot change these fields at this stage.",
                    403, keys=locked)
     merged = {k: {**(insp.answers.get(k) or {}), **(answers.get(k) or {})} for k in PARTS}
-    new = _clean_all(b, pinned, merged, kept=insp.answers)
+    new = _clean_all(b, pinned, merged, kept=insp.answers,
+                     calc_overrides=(insp.overrides or {}).get("calc"))
     changed = [(part, k) for part in PARTS
                for k in sorted(set(new[part]) | set(insp.answers.get(part) or {}))
                if new[part].get(k) != (insp.answers.get(part) or {}).get(k)]
@@ -622,10 +677,48 @@ def searchable_stages(role: str) -> dict[str, list[str]]:
 
 
 @transaction.atomic
+def _calc_overrides(insp: Inspection, sent: Any) -> dict:
+    """Ops' Calculation overwrites, {part: {key: number or None (back to calculated)}}: only
+    Calculations that allow one, each a number with at most the question's decimals."""
+    from apps.forms.fieldtypes import AnswerError, clean_answer
+
+    if not isinstance(sent, dict) or not all(isinstance(v, dict) for v in sent.values()):
+        raise fail("INVALID_OVERRIDES", "calc must be {part: {key: number or null}}.")
+    pinned = insp.pinned()
+    out: dict = {}
+    for part, values in sent.items():
+        version = pinned.get(part)
+        fields = {f.key: f for f in Field.objects.filter(version=version, type="calc")} \
+            if version is not None else {}
+        for key, v in values.items():
+            f = fields.get(key)
+            if f is None or not f.config.get("overwrite"):
+                raise fail("INVALID_OVERRIDES", f"'{key}' is not a Calculation Ops may overwrite.")
+            try:
+                out.setdefault(part, {})[key] = None if v is None else clean_answer(f, v)
+            except AnswerError as e:
+                raise fail("INVALID_OVERRIDES", str(e)) from e
+    return out
+
+
+def _merge_calc(current: dict, sent: dict) -> dict:
+    out = {p: dict(v) for p, v in current.items()}
+    for part, values in sent.items():
+        for key, v in values.items():
+            if v is None:
+                out.get(part, {}).pop(key, None)
+            else:
+                out.setdefault(part, {})[key] = v
+    return {p: v for p, v in out.items() if v}
+
+
 def set_overrides(actor, insp: Inspection, body: dict, row_version: int) -> Inspection:
     insp = Inspection.objects.select_for_update().get(pk=insp.pk)
     check_row_version(insp, row_version, "STALE_INSPECTION",
                       "Someone changed this inspection since you opened it.", who=True)
+    body = dict(body) if isinstance(body, dict) else body
+    calc = _calc_overrides(insp, body.pop("calc")) \
+        if isinstance(body, dict) and "calc" in body else {}
     try:
         scoring.validate_overrides(insp.form_version, body)
     except ValueError as e:
@@ -637,8 +730,20 @@ def set_overrides(actor, insp: Inspection, body: dict, row_version: int) -> Insp
                    409)
     before = {k: v["value"] for k, v in ((insp.scores or {}).get("key_checks") or {}).items()}
     insp.overrides = scoring.apply_overrides(insp.overrides, body)
+    if calc:
+        insp.overrides["calc"] = _merge_calc(insp.overrides.get("calc") or {}, calc)
+        if not insp.overrides["calc"]:
+            del insp.overrides["calc"]           # nothing overwritten: keep the shape small
     stamp(insp, actor, ["overrides"])
     insp.save()
+    calc_before = {p: dict(insp.answers.get(p) or {}) for p in PARTS}
+    if calc:
+        recalc(insp)
+        moved = {f"{p}.{k}": [calc_before[p].get(k), (insp.answers.get(p) or {}).get(k)]
+                 for p, keys in calc.items() for k in keys
+                 if calc_before[p].get(k) != (insp.answers.get(p) or {}).get(k)}
+        if moved:
+            activity.log(insp.booking, actor, "inspection_edited", moved, inspection=insp)
     scoring.recompute(insp)
     if set(body) - {"key_checks"}:
         activity.log(insp.booking, actor, "ratings_changed", keys=[], inspection=insp)

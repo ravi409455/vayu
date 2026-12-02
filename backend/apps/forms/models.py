@@ -279,6 +279,7 @@ class FieldType(models.TextChoices):
     IMAGE = "image"      # a picture the Admin uploads, shown to people filling the form (read-only)
     DERIVED = "derived"  # system-filled (Key Checks), Ops can override
     RATING = "rating"    # system-filled (suggested rating), Ops can override
+    CALC = "calc"        # worked out from a formula by the server (formula.py); Ops may overwrite
 
 
 class FieldKey(models.Model):

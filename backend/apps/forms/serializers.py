@@ -7,7 +7,7 @@ from rest_framework import serializers
 
 from apps.core.errors import CodedError
 
-from . import library
+from . import formula, library
 from .access import validate_access
 from .fieldtypes import ConfigError, validate_config
 from .models import (
@@ -192,6 +192,8 @@ class FieldSerializer(serializers.ModelSerializer):
                 raise CodedError("INVALID_CONFIG", str(e), 400) from e
             if type_ == "derived":
                 _check_rules({"config.rule": config["rule"]}, "config.rule")
+            if type_ == "calc":                 # the tree is always the server's own reading
+                attrs["config"] = {**config, "ast": formula.parse(config["formula"])}
         return attrs
 
 

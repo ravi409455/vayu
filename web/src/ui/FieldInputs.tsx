@@ -10,6 +10,15 @@ import { Field } from "./kit";
 import { keys } from "../api/keys";
 import type { RenderProps } from "./FormRenderer";
 import { MediaField } from "./MediaField";
+import { CalcOutcome } from "./Calc";
+import type { Outcome } from "../rules/formula";
+
+/** ref -> label of this form's questions, for "Waiting for …". */
+function questionNames(p: RenderProps): Record<string, string> {
+  return Object.fromEntries(
+    p.tree.pages.flatMap((pg) => pg.sections.flatMap((s) => s.fields.map((f) => [`${p.kind}.${f.key}`, f.label || f.key]))),
+  );
+}
 
 type InputArgs = {
   f: FormField;
@@ -163,6 +172,7 @@ export const INPUTS: Record<string, (a: InputArgs) => ReactNode> = {
     </p>
   ),
   rating: () => <p className="muted">Calculated from the defects found.</p>,
+  calc: ({ f, derived, p }) => <CalcOutcome f={f} outcome={derived as Outcome | null} names={questionNames(p)} />,
 };
 
 export function FieldInput({

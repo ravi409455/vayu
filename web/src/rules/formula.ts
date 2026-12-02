@@ -3,12 +3,7 @@
 // run the cases in /shared/formula-vectors.
 
 export type Tree =
-  | { num: number }
-  | { text: string }
-  | { bool: boolean }
-  | { ref: string }
-  | { op: string; args: Tree[] }
-  | { fn: string; args: Tree[] };
+  { num: number } | { text: string } | { bool: boolean } | { ref: string } | { op: string; args: Tree[] } | { fn: string; args: Tree[] };
 
 export const MAX_LENGTH = 2000;
 export const MAX_DEPTH = 64;
