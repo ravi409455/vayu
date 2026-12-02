@@ -436,16 +436,18 @@ export function FieldEditor({
         )}
         {pane === "logic" && (
           <>
-            {!locked && DEFAULT_TYPES.includes(field.type) && (
-              <FormulaBox
-                key={`default-${field.id}`}
-                label="Default (optional)"
-                help="Filled in until someone answers; they can change it. Type { to pick a question."
-                value={String(cfg.default ?? "")}
-                onChange={(text) => setCfg({ default: text.trim() ? text : undefined })}
-                qs={questions(choices, kind === "custom" ? "inspection" : kind, field.key)}
-              />
-            )}
+            {!locked &&
+              kind === "review" &&
+              DEFAULT_TYPES.includes(field.type) && ( // filled in on the Review only
+                <FormulaBox
+                  key={`default-${field.id}`}
+                  label="Default (optional)"
+                  help="Filled in until someone answers; they can change it. Type { to pick a question."
+                  value={String(cfg.default ?? "")}
+                  onChange={(text) => setCfg({ default: text.trim() ? text : undefined })}
+                  qs={questions(choices, "review", field.key)}
+                />
+              )}
             {field.is_system ? (
               <p className="muted small">
                 System fields are always shown and always required: the platform relies on them. They can still have validations.

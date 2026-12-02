@@ -367,6 +367,8 @@ class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
         """Ops' Review of a completed booking (never experts: review.fill is not theirs)."""
         from . import review
 
+        if scope_for(request.user, "bookings.view", request) is None:
+            raise PermissionDenied("Seeing bookings is needed for their Review.")
         b = self.get_object()
         if request.method == "PATCH":
             if "row_version" not in request.data:

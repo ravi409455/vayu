@@ -283,13 +283,15 @@ def test_defaults_are_read_and_checked_like_formulas(form_v, add_field, admin):
     assert r.status_code == 400 and r.json()["code"] == "INVALID_CONFIG"
     r = add_field(s, "km", type="number", config={"default": 5})
     assert r.status_code == 400 and r.json()["code"] == "INVALID_CONFIG"
-    add_field(s, "km", type="number", config={"default": "{inspection.nope} + {timing.late}"})
-    issues = validate(admin, v)
-    assert ("fields.km.config.default", "UNKNOWN_FIELD") in issues          # timing: Review only
+    add_field(s, "km", type="number", config={"default": "1"})
+    assert ("fields.km.config.default", "NO_DEFAULT_HERE") in validate(admin, v)  # Review only
     rv = Form.objects.get(type="review").versions.get(status="draft").id
     add_field(tree_section(admin, rv), "on_time_too", type="yes_no",
               config={"default": "NOT({timing.late})"})
-    assert not any(p.startswith("fields.on_time_too") for p, _ in validate(admin, rv))
+    add_field(tree_section(admin, rv), "bad", type="yes_no", config={"default": "{start.nope}"})
+    issues = validate(admin, rv)
+    assert not any(p.startswith("fields.on_time_too") for p, _ in issues)
+    assert ("fields.bad.config.default", "UNKNOWN_FIELD") in issues
 
 
 def tree_section(admin, version_id):

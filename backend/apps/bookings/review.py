@@ -11,20 +11,15 @@ from apps.forms.access import levels_for
 from apps.forms.fieldtypes import AnswerError, clean_answer
 from apps.forms.formula import FormulaError, evaluate_any, parse, refs
 from apps.forms.models import Field, FormType, FormVersion
-from apps.forms.rules import validate_answers
+from apps.forms.rules import TIMING_FACTS, validate_answers
 
 from . import activity, timing
 from .changes import stamp
-from .models import Booking, BookingActivity, BookingReview, Inspection
+from .models import Booking, BookingActivity, BookingReview
 from .services import today
 from .submissions import system_version
 
 OPENS_AT = "completed"            # the stage at which a booking can be reviewed
-
-
-def kept_inspection(b: Booking) -> Inspection | None:
-    """The inspection the booking carries on with: the submitted one (a conflict leaves one)."""
-    return b.inspections.filter(status="submitted").order_by("-submitted_at").first()
 
 
 def _version(b: Booking) -> FormVersion:
@@ -47,15 +42,33 @@ def _timing(b: Booking) -> dict[str, Any]:
 def _context(b: Booking) -> dict:
     """Every part a Review question can read: the booking, check-in, inspection, wrap-up and the
     booking's timing facts."""
-    insp = kept_inspection(b)
+    insp = b.counted_inspection()          # the one the report and the API use too
     return {"booking": b.answers, **((insp.answers or {}) if insp else {}), "timing": _timing(b)}
 
 
-def _defaults(version: FormVersion, b: Booking, answers: dict) -> dict[str, Any]:
+def _seen_by(user, b: Booking, version: FormVersion) -> dict[str, dict[str, str]]:
+    """form -> {key: level} as this person sees each part this booking's Review reads; the
+    timing facts only with permission to see timing. A default is worked out per person, from
+    what they may see (a hidden answer is empty)."""
+    from apps.accounts.permissions import scope_for
+
+    from .services import booking_form_version
+
+    insp = b.counted_inspection()
+    versions = {"booking": booking_form_version(), "review": version,
+                **({p: v for p, v in insp.pinned().items() if v is not None} if insp else {})}
+    seen = {form: levels_for(v, user.role, b.stage) for form, v in versions.items()}
+    if scope_for(user, "bookings.review_timing") is not None:
+        seen["timing"] = {k: "view" for k in TIMING_FACTS}
+    return seen
+
+
+def _defaults(user, version: FormVersion, b: Booking, answers: dict) -> dict[str, Any]:
     """{key: value} for the questions still empty that have a default formula: a suggestion Ops
     see filled in and confirm with their next save. One that doesn't work out, or gives the
     wrong kind of answer, is left empty."""
     context = {**_context(b), "review": answers}
+    seen = _seen_by(user, b, version)
     out: dict[str, Any] = {}
     for f in Field.objects.filter(version=version, config__has_key="default"):
         if f.key in answers:
@@ -70,6 +83,8 @@ def _defaults(version: FormVersion, b: Booking, answers: dict) -> dict[str, Any]
         for ref in refs(tree):
             form, _, key = ref.partition(".")
             v = (context.get(form) or {}).get(key)
+            if seen.get(form, {}).get(key, "hidden") == "hidden":
+                v = None                                      # not theirs to see
             values[ref] = None if isinstance(v, list | dict) else v
         value = evaluate_any(tree, values)
         try:
@@ -105,7 +120,9 @@ def read(user, b: Booking) -> dict[str, Any]:
     answers = review.answers if review else {}
     return {"open": b.stage == OPENS_AT, "version": version.id,
             "answers": visible(answers),
-            "defaults": visible(_defaults(version, b, answers)),
+            # only what this person may answer: a suggestion is confirmed by their next save
+            "defaults": {k: v for k, v in _defaults(user, version, b, answers).items()
+                         if shown.get(k) == "edit"},
             "overrides": {"calc": visible((review.overrides if review else {}).get("calc", {}))},
             "row_version": review.row_version if review else 0,
             "who": visible(_who(b))}
@@ -140,6 +157,8 @@ def save(actor, b: Booking, answers: Any, calc: Any, row_version: Any) -> Bookin
     b = Booking.objects.select_for_update().get(pk=b.pk)
     if b.stage != OPENS_AT:
         raise fail("REVIEW_NOT_OPEN", "The Review opens once the booking is Completed.", 409)
+    if b.conflict:                    # two inspections: which one the Review reads isn't settled
+        raise fail("CONFLICT_OPEN", "Choose which inspection to keep before the Review.", 409)
     version = _version(b)
     review = BookingReview.objects.select_for_update().filter(booking=b).first() \
         or BookingReview(booking=b, version=version)

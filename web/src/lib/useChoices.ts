@@ -88,11 +88,13 @@ export function useFieldChoices(f: FormSummary | undefined, v: FormVersion | und
   const trees = useVersions(want);
   const nsList = want.map((x) => x.ns).join(",");
   return useMemo(
-    () => [
-      ...(v ? fieldsOf([{ ns: f ? nsOf(f.type) : "inspection", v }]) : []),
-      ...fieldsOf((trees ?? []).filter((t) => nsList.split(",").includes(t.ns))),
-      ...(f?.type === "review" ? TIMING : []),
-    ],
+    () =>
+      [
+        ...(v ? fieldsOf([{ ns: f ? nsOf(f.type) : "inspection", v }]) : []),
+        ...fieldsOf((trees ?? []).filter((t) => nsList.split(",").includes(t.ns))),
+        ...(f?.type === "review" ? TIMING : []),
+      ].filter((c, i, all) => all.findIndex((x) => x.value === c.value) === i), // one per question: forms can share keys
+
     [f, v, trees, nsList],
   );
 }

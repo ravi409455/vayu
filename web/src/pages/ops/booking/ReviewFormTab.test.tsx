@@ -102,6 +102,50 @@ describe("the Review tab", () => {
     await waitFor(() => expect(sent).toEqual([{ answers: { tshirt: true, conveyance: 120 }, row_version: 1 }]));
   });
 
+  it("saves one at a time and keeps what was typed while a save was on its way", async () => {
+    const sent: { answers: Record<string, unknown>; row_version: number }[] = [];
+    let release!: () => void;
+    let n = 0;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+      const u = String(url);
+      if (u.includes("/review") && init?.method === "PATCH") {
+        sent.push(JSON.parse(String(init.body)));
+        n += 1;
+        if (n === 1) await new Promise<void>((r) => (release = r)); // the first save is slow
+        return json({ ...REVIEW, defaults: {}, answers: {}, row_version: n + 1 });
+      }
+      if (u.includes("/review")) return json({ ...REVIEW, defaults: {} });
+      if (u.includes("form-versions/9")) return json(TREE);
+      return json({ results: [], next: null });
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ToastProvider>
+          <ReviewFormTab
+            booking={{ id: "b1", stage: "completed", answers: {} } as unknown as Booking}
+            trees={{ start: START, inspection: null, end: null } as never}
+            bookingTree={null}
+          />
+        </ToastProvider>
+      </QueryClientProvider>,
+    );
+    const box = await screen.findByRole("spinbutton", { name: "Conveyance" });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await userEvent.type(box, "12");
+    await act(async () => {
+      vi.advanceTimersByTime(SAVE_AFTER_MS + 50);
+    });
+    await waitFor(() => expect(sent).toHaveLength(1));
+    await userEvent.type(box, "0"); // typed while the first save is still on its way
+    await act(async () => {
+      vi.advanceTimersByTime(SAVE_AFTER_MS + 50);
+    });
+    expect(sent).toHaveLength(1); // waits for the first
+    await act(async () => release());
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]).toEqual({ answers: { conveyance: 120 }, row_version: 2 });
+  });
+
   it("says who set each answer, never on a Calculation", async () => {
     mount({
       ...REVIEW,

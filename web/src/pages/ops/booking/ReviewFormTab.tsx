@@ -95,7 +95,14 @@ export function ReviewFormTab({
     );
   }, [users, sources, tree.data]);
 
-  async function save(body: { answers: Answers; calc?: Record<string, number | null> }) {
+  // one save at a time, each sending the row version the one before it got back
+  const chain = useRef<Promise<unknown>>(Promise.resolve());
+  function save(body: { answers: Answers; calc?: Record<string, number | null> }, quiet = false): Promise<void> {
+    const next = chain.current.catch(() => {}).then(() => send(body, quiet));
+    chain.current = next;
+    return next;
+  }
+  async function send(body: { answers: Answers; calc?: Record<string, number | null> }, quiet: boolean) {
     // the suggestions Ops saw are confirmed with their first save
     const suggested = review.data?.defaults ?? {};
     try {
@@ -104,13 +111,14 @@ export function ReviewFormTab({
         body: { ...body, answers: { ...suggested, ...body.answers }, row_version: rv.current },
       });
       rv.current = r.row_version;
-      setDirty((d) => Object.fromEntries(Object.entries(d).filter(([k]) => !(k in body.answers))));
+      // what was saved leaves `dirty`; an answer changed again while this was sent stays
+      setDirty((d) => Object.fromEntries(Object.entries(d).filter(([k, v]) => !(k in body.answers) || body.answers[k] !== v)));
       setErrors({});
       say("Saved.");
       await refresh(key, keys.bookingPart(booking.id, "activity"));
     } catch (e) {
       if (e instanceof ApiError && e.body.errors) setErrors(e.body.messages as Record<string, string>);
-      fail(e);
+      if (!quiet) fail(e); // quiet: the caller says it (Type over has its own message)
       if (e instanceof ApiError && e.status === 409) await refresh(key); // someone else saved: show theirs
       throw e;
     }
@@ -166,7 +174,7 @@ export function ReviewFormTab({
             <CalcOverwrite
               f={f}
               overwritten={r.overrides.calc?.[f.key] !== undefined}
-              send={(value) => save({ answers: {}, calc: { [f.key]: value } })}
+              send={(value) => save({ answers: {}, calc: { [f.key]: value } }, true)}
               onSaved={() => {}}
             />
           ) : null

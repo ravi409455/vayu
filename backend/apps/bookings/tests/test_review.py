@@ -270,3 +270,49 @@ def test_a_formula_can_use_the_booking_timing(env):
     b = completed(env)
     Booking.objects.filter(pk=b["id"]).update(late_minutes=45)
     assert save(env.ops, b, {}).json()["answers"]["late_fine"] == -50
+
+
+def test_a_review_waits_for_a_conflict_to_be_settled(renv):
+    Booking.objects.filter(pk=renv.b["id"]).update(conflict="TWO_EXPERTS")
+    r = save(renv.ops, renv.b, ANSWERS)
+    assert r.status_code == 409 and r.json()["code"] == "CONFLICT_OPEN"
+
+
+def test_fill_review_without_seeing_bookings_reaches_none(renv):
+    from apps.accounts.catalog import DEFAULTS
+
+    perms = {k: v for k, v in DEFAULTS["ops"].items() if k != "bookings.view"}
+    renv.admin.put("/api/v1/roles/ops/permissions", {"permissions": perms}, format="json")
+    assert renv.ops.get(url(renv.b)).status_code == 403
+
+
+def test_defaults_are_worked_out_from_what_the_person_may_see(renv):
+    from apps.accounts.catalog import DEFAULTS
+    from apps.forms import access
+
+    Booking.objects.filter(pk=renv.b["id"]).update(late_minutes=45)
+    assert renv.ops.get(url(renv.b)).json()["defaults"] == {"on_time": False}
+    version = Form.objects.get(type="review").versions.get(status="published")
+    Field.objects.filter(version=version, key="on_time").update(
+        access={"ops": {"completed": "view"}})
+    access._published_levels.cache_clear()
+    assert renv.ops.get(url(renv.b)).json()["defaults"] == {}            # can't answer it
+    Field.objects.filter(version=version, key="on_time").update(access={})
+    access._published_levels.cache_clear()
+    perms = {k: v for k, v in DEFAULTS["ops"].items() if k != "bookings.review_timing"}
+    renv.admin.put("/api/v1/roles/ops/permissions", {"permissions": perms}, format="json")
+    assert renv.ops.get(url(renv.b)).json()["defaults"] == {}            # timing not theirs
+
+
+def test_a_default_never_repeats_an_answer_hidden_from_the_person(env):
+    from apps.forms import access
+
+    v = _review_draft()
+    _field(env.admin, v, "city_copy", "short_text", default="{booking.city}")
+    publish_form(env.admin, Form.objects.get(type="review").id)
+    b = completed(env)
+    assert env.ops.get(url(b)).json()["defaults"]["city_copy"] == "delhi"
+    Field.objects.filter(version__form__type="booking", key="city").update(
+        access={"ops": {"completed": "hidden"}})
+    access._published_levels.cache_clear()
+    assert "city_copy" not in env.ops.get(url(b)).json()["defaults"]
