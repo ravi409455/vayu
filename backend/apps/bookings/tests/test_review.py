@@ -154,7 +154,8 @@ def test_ops_type_over_a_calculation_that_allows_it(env):
     assert r.json()["answers"]["bonus"] == 999 and r.json()["overrides"]["calc"] == {"bonus": 999}
     r = save(env.ops, b, {}, calc={"bonus": None})
     assert r.json()["answers"]["bonus"] == 240 and r.json()["overrides"]["calc"] == {}
-    for calc in ({"total_fee": 5}, {"bonus": "x"}, []):                  # not allowed / bad
+    bad: tuple[object, ...] = ({"total_fee": 5}, {"bonus": "x"}, [])
+    for calc in bad:                  # not allowed / bad
         assert save(env.ops, b, {}, calc=calc).status_code == 400
     assert save(env.ops, b, {}, calc={}).status_code == 200             # nothing changes
     r = save(env.ops, b, {}, calc={"bonus": 240})        # typed what it works out to anyway
