@@ -295,4 +295,5 @@ private fun answerText(f: Field, v: Any?, env: OpsEnv): String = when (f.fieldTy
     Kind.MEDIA -> (v as? List<*>)?.size?.let { n -> "$n ${if (f.type == "file") "file" else f.type}${if (n == 1) "" else "s"}" } ?: "—"
     Kind.SIGNATURE -> if (v == null) "—" else "Signed"
     Kind.TEXT, Kind.YES_NO, Kind.GPS, Kind.IMAGE, Kind.SYSTEM -> shown(v)
+    Kind.CALC -> (v as? Number)?.let { `in`.carcid.vayu.core.forms.CalcShown.number(f, it.toDouble()) } ?: "—"
 }

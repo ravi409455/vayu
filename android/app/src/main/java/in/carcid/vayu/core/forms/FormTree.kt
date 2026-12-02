@@ -31,7 +31,7 @@ data class Field(
     } }
     /** What this type is (FieldTypes: one place per type). */
     val fieldType: FieldType get() = FieldTypes.of(type)
-    val editable: Boolean get() = level == "edit" && !fieldType.systemMade
+    val editable: Boolean get() = level == "edit" && !fieldType.systemMade && fieldType.kind != Kind.CALC
     /** Never typed by the expert: computed, or only shown. */
     val answerable: Boolean get() = fieldType.answerable
     val isMedia: Boolean get() = fieldType.media
@@ -61,8 +61,10 @@ data class FormTree(val id: Int, val pages: List<Page>, val checks: List<FormRul
         },
         pages.flatMap { p -> p.sections.flatMap { s -> s.fields.map { f ->
             FormRules.Field(f.key, f.type, "s${s.id}", f.visible, f.showIf, f.required, f.requiredIf,
-                f.options.map { FormRules.Option(it.key, it.isDefect) }, if (f.type == "derived") f.config["rule"] else null,
-                if (f.type == "photo") f.config["photo_of"] as? String else null)
+                f.options.map { FormRules.Option(it.key, it.isDefect, it.label) }, if (f.type == "derived") f.config["rule"] else null,
+                if (f.type == "photo") f.config["photo_of"] as? String else null,
+                tree = if (f.type == "calc") f.config["ast"] else null,
+                decimals = (f.config["decimals"] as? Number)?.toInt() ?: 0)
         } } },
         checks)
 
@@ -109,6 +111,12 @@ class Filled(val trees: Map<String, FormTree?>, val answers: Map<String, Map<Str
     }
 
     fun visible(part: String, key: String) = result(part).visible[key] == true
+
+    /** A Calculation as it reads now: its number, "Waiting for …", or why it can't be worked out. */
+    fun calcShown(part: String, f: Field): CalcShown {
+        val names = trees[part]?.fields.orEmpty().associate { "$part.${it.key}" to it.label }
+        return CalcShown.of(f, result(part).calc[f.key], names)
+    }
     fun required(part: String, key: String) = result(part).required[key] == true
 
     /** The Admin's message of a broken answer rule on this field (first failing rule wins), else null. */

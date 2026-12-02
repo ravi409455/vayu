@@ -139,19 +139,21 @@ export function FieldEditor({
             </Field>
             {!field.is_system && (
               <div className="switch-list">
-                <label className="switch-row" hidden={field.type === "calc"}>
-                  <span className="grow">
-                    Required <InfoTip label="About Required">It must be answered before the form can be submitted.</InfoTip>
-                  </span>
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    className="switch"
-                    checked={d.required}
-                    onChange={(e) => set({ required: e.target.checked })}
-                    aria-label="Required"
-                  />
-                </label>
+                {field.type !== "calc" && ( // worked out, never answered: nothing to require
+                  <label className="switch-row">
+                    <span className="grow">
+                      Required <InfoTip label="About Required">It must be answered before the form can be submitted.</InfoTip>
+                    </span>
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      className="switch"
+                      checked={d.required}
+                      onChange={(e) => set({ required: e.target.checked })}
+                      aria-label="Required"
+                    />
+                  </label>
+                )}
                 <label className="switch-row">
                   <span className="grow">
                     Visible <InfoTip label="About Visible">Turned off, the field is hidden everywhere, for everyone.</InfoTip>

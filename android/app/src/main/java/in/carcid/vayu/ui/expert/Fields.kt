@@ -181,7 +181,19 @@ private fun Input(f: Field, value: Any?, missing: Boolean, readOnly: Boolean, en
         Kind.SIGNATURE -> Signature(f, value as? String, readOnly, env)
         Kind.IMAGE -> FormImage(f, env)
         Kind.SYSTEM -> Text(value?.toString() ?: "—", color = Vayu.colors.muted)
+        Kind.CALC -> CalcValue(f, value)
     }
+}
+
+/** A Calculation: its number large, or a quiet line while it waits (never the formula). [value] is
+ *  what Filled.calcShown gives while filling, or the stored number when reading. */
+@Composable
+private fun CalcValue(f: Field, value: Any?) {
+    val shown = value as? `in`.carcid.vayu.core.forms.CalcShown
+        ?: (value as? Number)?.let { `in`.carcid.vayu.core.forms.CalcShown(`in`.carcid.vayu.core.forms.CalcShown.number(f, it.toDouble()), true) }
+        ?: `in`.carcid.vayu.core.forms.CalcShown("Not worked out yet", false)
+    if (shown.ready) Text(shown.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Vayu.colors.ink)
+    else Text(shown.text, fontSize = 14.sp, color = Vayu.colors.warn, fontWeight = FontWeight.Medium)
 }
 
 @Composable

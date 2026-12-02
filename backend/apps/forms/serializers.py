@@ -186,6 +186,8 @@ class FieldSerializer(serializers.ModelSerializer):
         if inst is None or "config" in attrs:
             type_ = attrs.get("type", inst.type if inst else None)
             config = attrs.get("config", inst.config if inst else {})
+            if type_ == "calc" and isinstance(config, dict):   # its tree is read here, not sent
+                config = {k: v for k, v in config.items() if k != "ast"}
             try:
                 validate_config(type_, config)
             except ConfigError as e:

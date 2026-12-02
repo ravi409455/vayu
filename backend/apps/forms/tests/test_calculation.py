@@ -37,14 +37,22 @@ def calc(add_field, s, key, formula, **config):
 def test_the_tree_is_read_from_the_formula_and_a_sent_one_is_replaced(form_v, add_field, admin):
     _, s = form_v
     add_field(s, "km", type="number")
-    r = calc(add_field, s, "fee", "400 + {inspection.km} * 2", ast={"num": 1})
-    assert r.status_code == 400 and r.json()["code"] == "INVALID_CONFIG"   # not its own tree
-    r = calc(add_field, s, "fee", "400 + {inspection.km} * 2", decimals=2, money=True)
-    assert r.status_code == 201, r.json()
+    r = calc(add_field, s, "fee", "400 + {inspection.km} * 2", ast={"num": 1}, decimals=2,
+             money=True)
+    assert r.status_code == 201, r.json()                      # a sent tree is never kept
     assert Field.objects.get(key="fee").config["ast"] == parse("400 + {inspection.km} * 2")
-    r = admin.patch(f"/api/v1/fields/{r.json()['id']}", {"config": {"formula": "1 + 1"}},
-                    format="json")
+    # the web sends the stored config back with the formula changed (and the old tree in it)
+    sent = {**r.json()["config"], "formula": "1 + 1"}
+    r = admin.patch(f"/api/v1/fields/{r.json()['id']}", {"config": sent}, format="json")
     assert r.status_code == 200 and Field.objects.get(key="fee").config["ast"] == parse("1 + 1")
+
+
+def test_a_copied_config_must_carry_its_own_tree():
+    from apps.forms.fieldtypes import ConfigError, validate_config
+
+    validate_config("calc", {"formula": "1", "ast": parse("1")})
+    with pytest.raises(ConfigError):
+        validate_config("calc", {"formula": "1", "ast": {"num": 2}})
 
 
 @pytest.mark.parametrize("config", [
