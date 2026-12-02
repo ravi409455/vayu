@@ -100,3 +100,13 @@ def test_seed_command_is_idempotent_and_has_launch_lists():
     cancel = set(MasterList.objects.get(key="cancel_reason").items.values_list("key", flat=True))
     assert "on_arrival" in cancel
     assert MasterList.objects.get(key="cancel_reason").items.count() == len(cancel)  # no dupes
+
+
+def test_a_list_may_allow_typed_answers_but_never_city(admin):
+    make_list(admin, key="car_make_model", name="Car")
+    r = admin.patch("/api/v1/master-lists/car_make_model", {"allow_typed": True}, format="json")
+    assert r.status_code == 200 and r.json()["allow_typed"] is True
+    make_list(admin)
+    r = admin.patch("/api/v1/master-lists/city", {"allow_typed": True}, format="json")
+    assert r.status_code == 400 and "City" in str(r.json())
+    assert MasterList.objects.get(key="city").allow_typed is False

@@ -17,6 +17,11 @@ LIST_KEY_RE = re.compile(r"[a-z][a-z0-9_]{0,63}")  # master list / item keys: 1-
 class MasterList(models.Model):
     key = models.CharField(max_length=64, unique=True)
     name = models.CharField(max_length=150)
+    # experts may also type an answer that is not an item (never on City: it picks the expert)
+    allow_typed = models.BooleanField(default=False)
+
+
+FIXED_LISTS = ("city",)
 
 
 class MasterListItem(models.Model):

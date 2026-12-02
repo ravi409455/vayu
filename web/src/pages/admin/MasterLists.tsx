@@ -4,7 +4,7 @@ import { api } from "../../api/client";
 import { fetchAll, useList, useRefresh } from "../../api/hooks";
 import type { MasterList, MasterListItem } from "../../api/types";
 import { useAuth } from "../../auth";
-import { Empty, LoadError, PageHeader, Pill, useToast } from "../../ui/kit";
+import { Check, Empty, LoadError, PageHeader, Pill, useToast } from "../../ui/kit";
 import { slugKey } from "../../lib/fieldTypes";
 import { keys } from "../../api/keys";
 
@@ -39,7 +39,17 @@ export function MasterLists() {
     },
     onError: fail,
   });
-  const current = open ?? (lists.data ?? [])[0] ?? null;
+  const typed = useMutation({
+    mutationFn: (v: { key: string; allow_typed: boolean }) =>
+      api(`master-lists/${v.key}`, { method: "PATCH", body: { allow_typed: v.allow_typed } }),
+    onSuccess: () => {
+      say("Saved.");
+      void refresh(keys.masterLists());
+    },
+    onError: fail,
+  });
+  // the fresh row (allow_typed changes), not the one remembered when it was opened
+  const current = (lists.data ?? []).find((l) => l.key === open?.key) ?? (lists.data ?? [])[0] ?? null;
   return (
     <>
       <PageHeader title="Master lists" subtitle="The choices dropdowns offer: cities, car models, reasons…" />
@@ -119,6 +129,17 @@ export function MasterLists() {
                 <button className="primary sm" disabled={!item.key || !item.label} onClick={() => add.mutate()}>
                   Add item
                 </button>
+              </div>
+            )}
+            {manage && current.key !== "city" && (
+              <div className="table-foot">
+                <Check
+                  label="Allow typed answers"
+                  checked={current.allow_typed === true}
+                  disabled={typed.isPending}
+                  onChange={(e) => typed.mutate({ key: current.key, allow_typed: e.target.checked })}
+                  tip="Experts can type an answer that is not in this list. Every field that uses this list follows it."
+                />
               </div>
             )}
           </section>

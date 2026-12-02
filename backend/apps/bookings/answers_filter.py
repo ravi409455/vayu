@@ -15,6 +15,7 @@ from .submissions import latest_published
 
 TYPES = ("single_choice", "multi_choice", "yes_no")
 NOT_FILLED = "__none__"
+TYPED = "__typed__"                        # any answer the expert typed (not one of the choices)
 MAX_ANSWERS = 10                           # answer filters in one request: each is a sub-query
 PARTS: dict[str, str] = {FormType.START: "start", FormType.CUSTOM: "inspection",
                          FormType.END: "end"}
@@ -62,6 +63,8 @@ def _rows(user, inspection_type: str | None = None) -> list[dict]:
             row["forms"].append(form.id)
             known = {o["value"] for o in row["options"]}
             row["options"] += [o for o in options if o["value"] not in known]
+            if f.config.get("allow_typed") is True and TYPED not in known:
+                row["options"].append({"value": TYPED, "label": "Typed answer"})
             if form.name not in row["form"] and form.type == FormType.CUSTOM:
                 row["form"] += f", {form.name}"
     return list(rows.values())
@@ -115,7 +118,13 @@ def _rule(rows: list[dict], user, field: str, value: str, own: bool) -> Q:
     if set(values) - {o["value"] for o in row["options"]} - {NOT_FILLED}:
         raise ValidationError({"value": "Choose one of the field's answers."})
     rule = Q(pk__in=[])
-    picked = [v for v in values if v != NOT_FILLED]
+    picked = [v for v in values if v not in (NOT_FILLED, TYPED)]
+    if TYPED in values:
+        choices = [o["value"] for o in row["options"] if o["value"] != TYPED]
+        filled = done.filter(**{f"answers__{part}__has_key": key}).exclude(**{path: None})
+        typed = (filled.exclude(**{path: []}).exclude(**{f"{path}__contained_by": choices})
+                 if row["type"] == "multi_choice" else filled.exclude(**{f"{path}__in": choices}))
+        rule |= Q(Exists(typed))
     if picked:
         said = Q(pk__in=[])
         for v in picked:

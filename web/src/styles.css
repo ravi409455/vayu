@@ -5865,3 +5865,14 @@ dl.facts dd {
   margin: 0;
   min-width: 0;
 }
+/* a list that takes a typed answer: one more answer of your own, then Add */
+.typed-add {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+  max-width: 360px;
+}
+.typed-add input {
+  flex: 1;
+  min-width: 0;
+}

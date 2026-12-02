@@ -198,7 +198,8 @@ def spec_from_version(version) -> FormSpec:
 
 
 # what a value stored earlier may have become since: still accepted unchanged in an edit (H-07)
-GONE_STALE = {"ARCHIVED_OPTION", "INVALID_USER"}
+# INVALID_OPTION: a typed answer kept after Admin turned typed answers off (owner, 2026-12-02)
+GONE_STALE = {"ARCHIVED_OPTION", "INVALID_USER", "INVALID_OPTION"}
 
 
 # the words for the codes rules give (field checks bring their own words, AnswerError)

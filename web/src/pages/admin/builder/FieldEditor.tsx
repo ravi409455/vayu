@@ -227,6 +227,14 @@ export function FieldEditor({
                 onDisplay={(display) => setCfg({ display })}
               />
             )}
+            {!field.locked && CHOICE_TYPES.includes(field.type) && (
+              <Check
+                label="Allow typed answers"
+                checked={cfg.allow_typed === true}
+                onChange={(e) => setCfg({ allow_typed: e.target.checked ? true : undefined })}
+                tip="Experts can type an answer that is not in the list."
+              />
+            )}
             {!locked && field.type === "master_list" && (
               <Field label="List" tip="The master list whose items this field offers (cities, car models...).">
                 <select value={String(cfg.list ?? "")} onChange={(e) => setCfg({ list: e.target.value })}>

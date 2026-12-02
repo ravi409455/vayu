@@ -11,6 +11,7 @@ from . import library
 from .access import validate_access
 from .fieldtypes import ConfigError, validate_config
 from .models import (
+    FIXED_LISTS,
     LIST_KEY_RE,
     Field,
     Form,
@@ -38,12 +39,19 @@ def _list_key(value: str) -> str:
 class MasterListSerializer(serializers.ModelSerializer):
     class Meta:
         model = MasterList
-        fields = ["id", "key", "name"]
+        fields = ["id", "key", "name", "allow_typed"]
 
     def validate_key(self, value):
         if self.instance is not None and value != self.instance.key:
             raise serializers.ValidationError("A list's key can never change.")
         return _list_key(value)
+
+    def validate(self, attrs):
+        key = attrs.get("key") or (self.instance.key if self.instance else "")
+        if attrs.get("allow_typed") and key in FIXED_LISTS:
+            raise serializers.ValidationError(
+                {"allow_typed": "City picks the expert, so it stays a fixed list."})
+        return attrs
 
 
 class MasterListItemSerializer(serializers.ModelSerializer):

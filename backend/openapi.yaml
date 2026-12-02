@@ -11720,6 +11720,8 @@ components:
         name:
           type: string
           maxLength: 150
+        allow_typed:
+          type: boolean
       required:
       - id
       - key
@@ -12213,6 +12215,8 @@ components:
         name:
           type: string
           maxLength: 150
+        allow_typed:
+          type: boolean
     PatchedMasterListItem:
       type: object
       properties:

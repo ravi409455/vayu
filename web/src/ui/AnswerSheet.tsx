@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { fetchAll } from "../api/hooks";
-import { useLabels, useTypeLabels } from "../api/labels";
+import { useListItems, useTypeLabels } from "../api/labels";
 import type { FormField, FormPage, FormSection, FormVersion, Option, User } from "../api/types";
 import { evaluateTree, type Answers, type Ctx, type Kind } from "../lib/formSpec";
 import { fmtDay, fmtPhone, fmtStamp, fmtTime, mapsUrl } from "../lib/format";
@@ -31,9 +31,30 @@ export function readableFields(kind: Kind, tree: Pick<FormVersion, "pages" | "ch
 }
 
 function ListLabel({ list, value }: { list: string; value: unknown }) {
-  const label = useLabels(list);
-  return <>{(Array.isArray(value) ? value : [value]).map(label).join(", ")}</>;
+  const q = useListItems(list);
+  const items = q.data ?? [];
+  return (
+    <>
+      {joined(
+        (Array.isArray(value) ? value : [value]).map((k) => items.find((i) => i.key === k)?.label ?? (q.data ? typed(k) : String(k))),
+      )}
+    </>
+  );
 }
+
+/** An answer the expert typed (not one of the options): marked for Ops and Admin (owner, 2026-12-02). */
+const typed = (v: unknown) => (
+  <>
+    {String(v)} <span className="muted small">typed</span>
+  </>
+);
+const joined = (parts: ReactNode[]) =>
+  parts.map((p, i) => (
+    <span key={i}>
+      {i ? ", " : ""}
+      {p}
+    </span>
+  ));
 
 function UserName({ role, id }: { role: string; id: unknown }) {
   const q = useQuery({
@@ -54,7 +75,7 @@ function TypeName({ v }: { v: unknown }) {
 /** Names the Admin never changed ("Page 1", "Section 1") say nothing to a reader. */
 export const generic = (title: string) => /^(page|section)\s*\d+$/i.test(title.trim());
 
-type ReadArgs = { f: FormField; v: unknown; opt: (k: unknown) => string };
+type ReadArgs = { f: FormField; v: unknown; opt: (k: unknown) => ReactNode };
 const text = ({ v }: ReadArgs) => <>{String(v)}</>;
 const files = ({ f, v }: ReadArgs) => {
   const ids = Array.isArray(v) ? (v as string[]) : [String(v)];
@@ -84,7 +105,7 @@ export const READERS: Record<string, (a: ReadArgs) => ReactNode> = {
   image: text,
   single_choice: ({ v, opt }) => <>{opt(v)}</>,
   form_choice: text,
-  multi_choice: ({ v, opt }) => <>{(v as unknown[]).map(opt).join(", ")}</>,
+  multi_choice: ({ v, opt }) => <>{joined((v as unknown[]).map(opt))}</>,
   yes_no: ({ v }) => <>{v ? "Yes" : "No"}</>,
   number: ({ f, v }) => (
     <>
@@ -117,7 +138,7 @@ export function AnswerValue({ f, v }: { f: FormField; v: unknown }) {
   if (isEmpty(v)) return <span className="muted">Not answered</span>;
   if (f.key === "inspection_type") return <TypeName v={v} />;
   const opts = (f.config.options as Option[] | undefined) ?? [];
-  const opt = (k: unknown) => opts.find((o) => o.key === k)?.label ?? String(k);
+  const opt = (k: unknown): ReactNode => opts.find((o) => o.key === k)?.label ?? typed(k);
   return <>{(READERS[f.type] ?? text)({ f, v, opt })}</>;
 }
 

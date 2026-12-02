@@ -78,6 +78,10 @@ class JobStore(private val file: File) {
     fun list(key: String): List<Pair<String, String>> = (data().obj("lists")[key] as? JsonArray).orEmpty()
         .map { it.jsonObject }.map { it.s("key") to it.s("label") }
 
+    /** Does this master list take typed answers too (sync's "typed_lists")? */
+    fun typedList(key: String): Boolean = (data()["typed_lists"] as? JsonArray).orEmpty()
+        .any { it.jsonPrimitive.contentOrNull == key }
+
     /** Inspection types (key, name) the phone knows. */
     fun types(): List<Pair<String, String>> = data().obj("types").map { it.key to (it.value.jsonPrimitive.contentOrNull ?: it.key) }
 
@@ -101,6 +105,7 @@ class JobStore(private val file: File) {
             put("jobs", jobs)
             put("forms", JsonObject(forms))
             put("lists", payload.obj("lists"))
+            payload["typed_lists"]?.let { put("typed_lists", it) }
             put("types", payload.obj("types"))
             put("changes", payload["changes"] ?: JsonArray(emptyList()))
             if (server != null) put("server_time", server)
