@@ -149,6 +149,13 @@ class MyJobsTest {
         assertEquals(0, compose.onAllNodes(hasText("They keep sending", substring = true)).fetchSemanticsNodes().size)
     }
 
+    @Test fun theReviewPageSpeaksOfTheRestOnlyWhileFilesAreLeft() {
+        assertEquals("", filesLine(0, 0))
+        assertEquals("2 of 4 files sent; the rest keep sending after you submit. ", filesLine(2, 4))
+        assertEquals("All 4 files are sent. ", filesLine(4, 4))
+        assertEquals("The file is sent. ", filesLine(1, 1))
+    }
+
     @Test fun theSubmittedScreenTicksCompletedOnceTheServerSaysSo() {
         fun f(sent: Boolean) = `in`.carcid.vayu.core.draft.LocalFile("p", "inspection", "door", "photo", "p", "image/jpeg", "camera", 1, "x", "Door", sent = sent)
         var stage = "submitted"; var asked = 0
