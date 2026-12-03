@@ -1,8 +1,10 @@
 """Ops' Review of a booking and the report built on it, as every server starts with them (owner,
 2026-12-03): the Review form live with its starter questions, and the "Expert payout" report."""
+from django.db.models import F
+
 from apps.accounts.models import User
 from apps.forms import services as form_services
-from apps.forms.models import VersionStatus
+from apps.forms.models import Field, Form, Section, VersionStatus
 
 from . import build
 
@@ -26,7 +28,32 @@ def publish(admin: User) -> str:
     if versions.filter(status=VersionStatus.PUBLISHED).exists():
         return "unchanged"
     draft = versions.get(status=VersionStatus.DRAFT)
+    _google_review(draft)
+    draft.refresh_from_db()
     return f"published v{form_services.publish_version(admin, draft.id, draft.row_version).number}"
+
+
+def _google_review(draft) -> None:
+    """The review bonus is judged in a section of its own, next to what the expert sent at
+    wrap-up (owner, 2026-12-03). Only where the wrap-up asks for the review (the seeded one does;
+    a bare wrap-up cannot be shown from)."""
+    shown = (("taking_google_review", "review_taken_shown", "Wrap-up: taking Google review?"),
+             ("review_screenshot", "review_screenshot_shown", "Wrap-up: review screenshot"))
+    end = Form.objects.get(type="end").versions.filter(status=VersionStatus.PUBLISHED) \
+        .order_by("-number").first()
+    have = set(Field.objects.filter(version=end, key__in=[k for k, _, _ in shown])
+               .values_list("key", flat=True))
+    answer = Field.objects.filter(version=draft, key="google_review").first()
+    if answer is None or len(have) < len(shown):
+        return
+    conduct = answer.section
+    Section.objects.filter(version=draft, order__gt=conduct.order).update(order=F("order") + 1)
+    sec = Section.objects.create(version=draft, page=conduct.page, title="Google review",
+                                 order=conduct.order + 1)
+    for n, (source, key, label) in enumerate(shown):
+        Field.objects.create(version=draft, section=sec, order=n, key=key, label=label,
+                             type="show_answer", config={"source": f"end.{source}"})
+    Field.objects.filter(pk=answer.pk).update(section=sec, order=len(shown))
 
 
 def payout_report(admin: User) -> str:

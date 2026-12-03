@@ -2,7 +2,7 @@
 import pytest
 
 from apps.accounts.models import Role, User
-from apps.forms.models import Field, Form
+from apps.forms.models import Field, Form, Section
 from apps.media.tests.conftest import s3  # noqa: F401  (in-memory storage for the logo)
 from apps.platform.setup import build, forms, lists
 
@@ -443,6 +443,14 @@ def test_the_review_form_is_live_and_the_payout_report_reads_it_once(admin):
     assert live["conveyance"].type == "currency" and live["total_fee"].type == "calc"
     assert live["total_fee"].config["money"] is True
     assert live["delay_amount_shown"].config == {"source": "inspection.delay_amount"}
+    # the review bonus is judged in its own section, beside what the expert sent at wrap-up
+    asked = [(f.key, f.config.get("source")) for f in sorted(
+        (f for f in live.values() if f.section.title == "Google review"), key=lambda f: f.order)]
+    assert asked == [("review_taken_shown", "end.taking_google_review"),
+                     ("review_screenshot_shown", "end.review_screenshot"), ("google_review", None)]
+    titles = list(Section.objects.filter(version=live["tshirt"].version).order_by("order")
+                  .values_list("title", flat=True))
+    assert titles == ["Expert conduct", "Google review", "Payment", "Expert pay", "Approval"]
     payout = ReportTemplate.objects.get(name="Expert payout")
     assert [c["ref"] for c in payout.columns] == [ref for ref, _ in review.PAYOUT_COLUMNS]
     # a second run leaves the Admin's own work alone
