@@ -34,6 +34,8 @@ data class Field(
     val editable: Boolean get() = level == "edit" && fieldType.answerable
     /** Never typed by the expert: computed, or only shown. */
     val answerable: Boolean get() = fieldType.answerable
+    /** Answered letter by letter, with the keyboard. */
+    val isTyped: Boolean get() = fieldType.kind == Kind.TEXT || fieldType.kind == Kind.NUMBER
     val isMedia: Boolean get() = fieldType.media
     /** "Most files" for this field; one when the form doesn't say (the agreed default, same as the server). */
     val maxCount: Int get() = if (type == "signature") 1 else (config["max_count"] as? Number)?.toInt() ?: 1

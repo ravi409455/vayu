@@ -20,6 +20,7 @@ import androidx.compose.foundation.border
 import `in`.carcid.vayu.ui.expert.whenStamp
 import `in`.carcid.vayu.ui.expert.time12
 import `in`.carcid.vayu.ui.expert.dayLabel
+import `in`.carcid.vayu.ui.components.SoftButton
 import `in`.carcid.vayu.ui.components.VayuSheet
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -145,6 +146,7 @@ fun AnswersScreen(env: OpsEnv, id: String, startPart: String, onBack: () -> Unit
             Text(if (data == null) "Loading…" else "No inspection yet.", color = Vayu.colors.muted, modifier = Modifier.padding(20.dp)); return
         }
         val trees by rememberUpdatedState(data.trees)
+        val saved by rememberUpdatedState(data.answers)
         // changes save as you go (owner, 2026-12-03); keys are "part.key"
         val auto = remember(data.insp.id) {
             env.actions.autoSave(data.insp.rowVersion, "inspections/${data.insp.id}", { changes, rv -> buildJsonObject {
@@ -154,7 +156,12 @@ fun AnswersScreen(env: OpsEnv, id: String, startPart: String, onBack: () -> Unit
                         put(p, buildJsonObject { kv.forEach { (k, v) -> put(k, JsonLogic.toJson(v)) } })
                     }
                 })
-            } }, kept = { r -> (r["answers"] as? JsonObject)?.entries?.flatMap { (p, a) -> (a as? JsonObject)?.keys.orEmpty().map { "$p.$it" } }?.toSet() }) { e, changed ->
+            } }, kept = { r -> (r["answers"] as? JsonObject)?.entries?.flatMap { (p, a) -> (a as? JsonObject)?.keys.orEmpty().map { "$p.$it" } }?.toSet() },
+                dropped = { gone -> gone.forEach { (k, v) ->
+                    val p = k.substringBefore("."); val key = k.substringAfter(".")
+                    if (trees[p]?.fields?.any { it.key == key && it.isMedia } == true)
+                        env.actions.takeBack((v as? List<*>).orEmpty() - (saved[p]?.get(key) as? List<*>).orEmpty().toSet())
+                } }) { e, changed ->
                 // the server names questions by key alone: the one changed here, else the part that asks it
                 fun full(k: String) = changed.firstOrNull { it.substringAfter(".") == k }
                     ?: PARTS.firstOrNull { p -> trees[p]?.fields?.any { it.key == k } == true }?.let { "$it.$k" } ?: k
@@ -198,6 +205,15 @@ fun AnswersScreen(env: OpsEnv, id: String, startPart: String, onBack: () -> Unit
         val answers = data.answers[part].orEmpty()
         // a check's own photos (photo_of) show on the check's row, not as a row of their own
         val photosOf = pages.flatMap { it.fields }.filter { it.isMedia && (it.config["photo_of"] as? String) != null }.groupBy({ it.config["photo_of"] as String }, { it.key })
+        // a photo a refused answer needs (or one given for it): added here, saved together with the answer
+        @Composable fun addPhoto(pf: Field) {
+            val pk = "$part.${pf.key}"
+            val have = ((if (auto.has(pk)) auto.value(pk) else answers[pf.key]) as? List<*>).orEmpty()
+            if (auto.held.isEmpty() || !env.can("submissions.edit") || !filled.visible(part, pf.key) || !up.canAdd(part, pf, have.size) ||
+                !(pk in auto.held || (have.isEmpty() && filled.required(part, pf.key)))) return
+            SoftButton("Add ${pf.label}", { up.send(pf) { id -> auto.change(pk, (if (auto.has(pk)) auto.value(pk) as? List<*> else have).orEmpty() + id) } })
+            auto.wrong(pk)?.let { Text(it, fontSize = 13.sp, color = Vayu.colors.bad) }
+        }
         val rows = partRows(data, filled, part, onlyProblems)
         val nav = navPages(data, filled)
         val before = nav.first { it.part == part }.number - 1     // pages in the tabs before this one
@@ -232,11 +248,12 @@ fun AnswersScreen(env: OpsEnv, id: String, startPart: String, onBack: () -> Unit
                     if (editable) Column(Modifier.padding(horizontal = 20.dp)) {
                         val mine = media.filter { it.fieldKey in setOf(f.key) + photosOf[f.key].orEmpty() }
                         Question(f, v, filled.required(part, f.key), false, auto.wrong(ak) ?: answerProblem(f, v), false,
-                            opsFieldEnv(env), note = if (mine.isEmpty()) null else { {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            opsFieldEnv(env), note = {
+                                if (mine.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     mine.take(4).forEach { m -> MediaTile(env, m, size = 56.dp) { viewing = m } }
                                 }
-                            } }) { auto.change(ak, it) }
+                                photosOf[f.key].orEmpty().forEach { k -> pages.firstNotNullOfOrNull { pg -> pg.fields.firstOrNull { it.key == k } }?.let { addPhoto(it) } }
+                            }) { auto.change(ak, it, f.isTyped) }
                     } else Column(Modifier.padding(horizontal = 20.dp)) {
                         Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -257,6 +274,7 @@ fun AnswersScreen(env: OpsEnv, id: String, startPart: String, onBack: () -> Unit
                             val mine = media.filter { it.fieldKey in keys }
                             mine.take(2).forEach { m -> MediaTile(env, m, size = 56.dp) { viewing = m } }
                         }
+                        if (f.isMedia) addPhoto(f)
                         HorizontalDivider(color = Vayu.colors.line)
                     }
                 }

@@ -580,17 +580,17 @@ def _advance(actor, b: Booking, insp: Inspection, client_submitted_at=None,
     _changed(actor, b, changes or {"inspection": [None, str(insp.id)]})
 
 
-def _check_files(actor, b: Booking, pinned, old: dict, new: dict, changed) -> None:
+def _check_files(actor, b: Booking, pinned, old: dict, new: dict, changed) -> bool:
     """Photo, video and file answers in an Ops edit: nobody removes a file (Ops replace it on the
     Media tab), and a file is added only under the same rules as on the Media tab, and only one
-    the editor uploaded themselves."""
+    the editor uploaded themselves, arrived whole. True when one was added."""
     from apps.media.models import KINDS, MediaAsset
     from apps.media.services import check_ops_upload
 
     def ids(v):
         return {v} if isinstance(v, str) else set(v or [])
 
-    dropped = []
+    dropped, any_added = [], False
     for part, k in changed:
         version = pinned.get(part)
         f = version and Field.objects.filter(version=version, key=k, type__in=KINDS).first()
@@ -602,14 +602,20 @@ def _check_files(actor, b: Booking, pinned, old: dict, new: dict, changed) -> No
             continue
         added = after - before
         if added:
+            any_added = True
             check_ops_upload(b, f, actor)
+            if b.conflict:
+                raise fail("CONFLICT_OPEN", "Choose which inspection counts first.", 409)
             own = MediaAsset.objects.filter(booking=b, field_key=k, uploaded_by=actor,
-                                            replaced_at__isnull=True, pk__in=added).count()
-            if own != len(added):
+                                            replaced_at__isnull=True, pk__in=added)
+            if own.exclude(status="failed").count() != len(added):
                 raise fail("UNKNOWN_MEDIA", "Add only files you uploaded to this field.")
+            if own.filter(status="pending").exists():
+                raise fail("UPLOAD_NOT_FINISHED", "The file is still uploading.", 409)
     if dropped:
         raise fail("FILE_REMOVAL_NOT_ALLOWED", "Files cannot be removed. Replace them on the "
                    "Media tab instead.", 403, keys=dropped)
+    return any_added
 
 
 @transaction.atomic
@@ -630,7 +636,7 @@ def edit_inspection(actor, insp: Inspection, answers: dict, row_version: int) ->
     changed = [(part, k) for part in PARTS
                for k in sorted(set(new[part]) | set(insp.answers.get(part) or {}))
                if new[part].get(k) != (insp.answers.get(part) or {}).get(k)]
-    _check_files(actor, b, pinned, insp.answers, new, changed)
+    added = _check_files(actor, b, pinned, insp.answers, new, changed)
     keys = sorted(k for _, k in changed)
     if keys:
         before = insp.answers
@@ -648,6 +654,12 @@ def edit_inspection(actor, insp: Inspection, answers: dict, row_version: int) ->
         from . import review
 
         review.recalc(b)                 # the Review may read these answers
+        if added:
+            from apps.media.models import MediaZip
+            from apps.media.services import check_completion, drop_zips
+
+            drop_zips(MediaZip.objects.filter(booking=b))      # cached ZIPs no longer match
+            core_tasks.after_commit(lambda: check_completion(b.id))   # it waits for this file too
     return insp
 
 

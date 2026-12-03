@@ -45,6 +45,58 @@ class AutoSaveTest {
         assertEquals(2, sent.size)
     }
 
+    /** CI, 2026-12-03: Undo tapped while the next try was on its way did nothing. */
+    @Test fun undoDuringASaveHappensWhenItEnds() = runTest {
+        val gone = mutableListOf<Map<String, Any?>>()
+        val a = AutoSave(backgroundScope, 4, { c, rv ->
+            kotlinx.coroutines.delay(1000)
+            if ("door" in c) throw ApiError("INVALID_ANSWERS", "No.", 400)
+            Sent(rv + 1, lost = c.keys.filter { it == "photo" }.toSet())
+        }, refusal = { e, _ -> Refusal(e.message, mapOf("door" to "Photo needed.")) }, dropped = { gone += it })
+        a.change("door", "minor"); advanceTimeBy(1900); runCurrent()
+        assertEquals(setOf("door"), a.held.keys)
+        a.change("photo", listOf("id")); advanceTimeBy(900); runCurrent()
+        a.undo()
+        assertEquals("minor", a.value("door"))                  // still on its way
+        advanceTimeBy(5000); runCurrent()
+        assertEquals(false, a.has("door"))
+        assertEquals(setOf("door", "photo"), gone.flatMap { it.keys }.toSet())      // the photo is taken back too
+        assertEquals(false, a.busy)
+    }
+
+    @Test fun aDelayedUndoNeverDropsAnAnswerRefusedAfterTheTap() = runTest {
+        val bad = mutableMapOf("door" to "Bad door.")
+        val a = AutoSave(backgroundScope, 4, { c, rv ->
+            kotlinx.coroutines.delay(1000)
+            if (c.keys.any { it in bad }) throw ApiError("INVALID_ANSWERS", "No.", 400)
+            Sent(rv + 1)
+        }, refusal = { e, c -> Refusal(e.message, bad.filterKeys { it in c }) })
+        a.change("door", "minor"); advanceTimeBy(1900); runCurrent()
+        bad["km"] = "Bad km."
+        a.change("km", -1); advanceTimeBy(900); runCurrent()
+        a.undo(); advanceTimeBy(6000); runCurrent()
+        assertEquals(false, a.has("door"))
+        assertEquals(-1, a.value("km")); assertEquals("Bad km.", a.wrong("km"))
+    }
+
+    /** Its question went (the answer that asked for it was undone first): the server keeps nothing, so the photo is taken back. */
+    @Test fun anAnswerTheServerDidNotKeepIsGivenUp() = runTest {
+        val gone = mutableListOf<Map<String, Any?>>()
+        val a = AutoSave(backgroundScope, 4, { c, rv -> Sent(rv + 1, lost = c.keys) }, dropped = { gone += it })
+        a.change("photo", listOf("id")); advanceTimeBy(801); runCurrent()
+        assertEquals(listOf(mapOf("photo" to listOf("id"))), gone)
+    }
+
+    @Test fun typingWaitsLongerThanATap() = runTest {
+        val a = saver()
+        a.change("note", "ab", typed = true); advanceTimeBy(1000); a.change("note", "abc", typed = true); advanceTimeBy(1400)
+        assertEquals(0, sent.size)
+        advanceTimeBy(101); runCurrent()
+        assertEquals(listOf(mapOf("note" to "abc")), sent.map { it.first })
+        a.change("note", "abcd", typed = true); a.change("ok", true); advanceTimeBy(801); runCurrent()
+        assertEquals(mapOf("note" to "abcd", "ok" to true), sent.last().first)
+    }
+
     @Test fun leavingSendsWhatIsLeftAtOnce() = runTest {
         val a = saver()
         a.change("km", 7); a.flush(); runCurrent()

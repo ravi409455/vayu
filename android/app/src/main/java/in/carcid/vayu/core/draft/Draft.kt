@@ -160,6 +160,8 @@ class DraftStore(private val dir: File,
     private val damaged = HashSet<String>()
     /** Bumped on every change, so screens redraw when the outbox moves things along. */
     val changes = kotlinx.coroutines.flow.MutableStateFlow(0L)
+    /** The last change was a typed letter: screens may redraw after a short pause (rememberTick); it is kept at once. */
+    @Volatile var typing = false; private set
     /** The last save could not be written (the phone is full); the answers are kept in memory. */
     val writeFailed = kotlinx.coroutines.flow.MutableStateFlow(false)
 
@@ -201,8 +203,9 @@ class DraftStore(private val dir: File,
     fun save(d: Draft): Draft { stage(d); flushLater(d.bookingId); return d }
 
     @Synchronized
-    private fun stage(d: Draft) {
+    private fun stage(d: Draft, typed: Boolean = false) {
         fileOf(d.bookingId)
+        typing = typed
         cache[d.bookingId] = d
         pending[d.bookingId] = d
         changes.value++
@@ -221,8 +224,8 @@ class DraftStore(private val dir: File,
     }
 
     /** Change one draft under the lock (so the outbox and the screen never overwrite each other). */
-    fun update(bookingId: String, change: (Draft) -> Draft): Draft? =
-        synchronized(this) { get(bookingId)?.let(change)?.also(::stage) }?.also { flushLater(bookingId) }
+    fun update(bookingId: String, typed: Boolean = false, change: (Draft) -> Draft): Draft? =
+        synchronized(this) { get(bookingId)?.let(change)?.also { stage(it, typed) } }?.also { flushLater(bookingId) }
 
     /** Discard: the answers and every file of this job (also ones not sent). */
     fun discard(bookingId: String) = synchronized(disk) {

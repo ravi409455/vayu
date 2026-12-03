@@ -166,7 +166,7 @@ fun ReviewFormScreen(env: OpsEnv, id: String, onBack: () -> Unit) {
                                 Question(f, shown[f.key], filled.required("review", f.key), false,
                                     auto.wrong(f.key) ?: answerProblem(f, shown[f.key]), false, opsFieldEnv(env),
                                     note = reviewNote(review, f, today)?.let { t -> { Text(t, fontSize = 12.sp, color = Vayu.colors.muted) } }) {
-                                    auto.change(f.key, it)
+                                    auto.change(f.key, it, f.isTyped)
                                 }
                             }
                             return@forEach

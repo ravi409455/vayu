@@ -130,6 +130,8 @@ private suspend fun decoded(f: File, size: Int): ImageBitmap? = kotlinx.coroutin
  * Admin opens; nobody deletes): start the upload saying what it replaces, send it, attach it.
  */
 class OpsUploader(val pick: (part: String, f: Field, replaces: String?) -> Unit,
+                  /** pick and send a file for an answer not saved yet: it goes with that answer, [done] is given its ID */
+                  val send: (f: Field, done: (String) -> Unit) -> Unit,
                   val canAdd: (part: String, f: Field, have: Int) -> Boolean, val canReplace: (Field) -> Boolean,
                   /** one pick of several files: file i takes the place of slots[i] (files that never arrived) */
                   val fill: (f: Field, slots: List<String>, done: () -> Unit) -> Unit = { _, _, _ -> })
@@ -139,15 +141,17 @@ fun rememberOpsUploader(env: OpsEnv, id: String, data: Loaded3?, online: Boolean
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var target by remember { mutableStateOf<Triple<String, Field, String?>?>(null) }
+    var hand by remember { mutableStateOf<((String) -> Unit)?>(null) }
     // only once the expert has submitted, and never on a cancelled booking
     val may = env.can("media.manage") && online && data?.insp?.status == "submitted" && data.b.stage != "cancelled"
-    suspend fun upload(f: Field, file: File, type: String, replaces: String?, quiet: Boolean = false): Boolean {
+    suspend fun upload(f: Field, file: File, type: String, replaces: String?, quiet: Boolean = false, hand: ((String) -> Unit)? = null): Boolean {
         var loose: String? = null
         try {
             val hash = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { sha256(file) }
             val init = env.data.api.mediaInitiate(id, UUID.randomUUID().toString(), f.key, f.type, type, file.length(), hash, "gallery", replaces)
             loose = init.s("id")
             if (!transfer(env.data.api, init, file, type)) { env.say("The file arrived damaged. Try again."); return false }
+            if (hand != null) { hand(init.s("id")); loose = null; env.refresh(); return true }
             env.data.act("POST", "media/$loose/attach", buildJsonObject { if (replaces != null) put("replaces", replaces) })
             loose = null
             if (!quiet) { env.say(if (replaces != null) "Replaced." else "Added."); env.refresh() }
@@ -164,7 +168,7 @@ fun rememberOpsUploader(env: OpsEnv, id: String, data: Loaded3?, online: Boolean
         scope.launch {
             val tmp = newFile(ctx.cacheDir, "up")
             val type = withContext(Dispatchers.IO) { copyIn(ctx, uri, tmp) } ?: return@launch
-            upload(f, tmp, type, replaces)
+            upload(f, tmp, type, replaces, hand = hand)
         }
     }
     var filling by remember { mutableStateOf<Triple<Field, List<String>, () -> Unit>?>(null) }
@@ -192,7 +196,8 @@ fun rememberOpsUploader(env: OpsEnv, id: String, data: Loaded3?, online: Boolean
         else -> arrayOf("image/*")
     }
     return OpsUploader(
-        pick = { p, f, r -> target = Triple(p, f, r); picker.launch(types(f)) },
+        pick = { p, f, r -> target = Triple(p, f, r); hand = null; picker.launch(types(f)) },
+        send = { f, done -> target = Triple("", f, null); hand = done; picker.launch(types(f)) },
         canAdd = { _, f, have -> may && f.config["ops_upload"] != false && have < f.maxCount },
         canReplace = { f -> may && f.config["ops_upload"] != false },
         fill = { f, slots, done -> filling = Triple(f, slots, done); many.launch(types(f)) })

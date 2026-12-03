@@ -94,12 +94,14 @@ def test_what_ops_changed_since_the_last_sync(ienv, booking):
 def test_changes_hide_fields_the_expert_may_not_see(ienv, booking):
     from apps.bookings import activity
     from apps.bookings.models import Booking as B
+    from apps.forms import access
     from apps.forms.models import Field
 
     assign(ienv, booking)
     since = timezone.now().isoformat()
     Field.objects.filter(key="customer_phone", version__form__type="booking").update(
         access={"expert": {"assigned": "hidden"}})
+    access._published_levels.cache_clear()       # a live version changed behind the cache
     activity.log(B.objects.get(pk=booking["id"]), ienv.ops_user, "edited",
                  keys=["customer_phone", "address"])
     (change,) = sync(ienv.expert, since=since).json()["changes"]
