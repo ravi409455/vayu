@@ -96,9 +96,11 @@ def wipe() -> None:
     from apps.notify.models import AppRelease
 
     releases = list(AppRelease.objects.all())
-    call_command("flush", interactive=False, verbosity=0)
+    # ids are never used twice: phones and servers keep a published form by its id, so a new form
+    # under an old id would be taken for the old one
+    call_command("flush", interactive=False, verbosity=0, reset_sequences=False)
     for r in releases:
-        r.pk = None                  # new ids: flush restarted the id counter at 1
+        r.pk = None
     AppRelease.objects.bulk_create(releases)
     client = storage.client()
     gone = [{"Key": o["Key"]}

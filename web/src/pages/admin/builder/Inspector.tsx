@@ -5,6 +5,7 @@ import { AccessEditor } from "../../../ui/AccessEditor";
 import { ConditionBuilder, type FieldChoice } from "../../../ui/ConditionBuilder";
 import { Check, Field, Tabs } from "../../../ui/kit";
 import { LibraryBox } from "./LibraryBox";
+import { useReportDirty } from "./useUnsaved";
 
 type Pane = "settings" | "logic" | "access";
 
@@ -21,6 +22,7 @@ export function ContainerEditor({
   onDelete,
   onMove,
   onChanged,
+  onDirty,
 }: {
   kind: "page" | "section";
   item: FormPage | FormSection;
@@ -33,6 +35,8 @@ export function ContainerEditor({
   onDelete: () => void;
   onMove: (pageId: number) => void;
   onChanged: () => void;
+  /** told whether there are changes not saved yet */
+  onDirty?: (dirty: boolean) => void;
 }) {
   const make = () => ({
     title: item.title,
@@ -46,6 +50,7 @@ export function ContainerEditor({
   useEffect(() => setD(make()), [item.id, item.title, item.visible, item.show_if, item.access, "gate" in item && item.gate]); // eslint-disable-line react-hooks/exhaustive-deps -- resets the draft only when the saved values change, not for a new object with the same values
   const locked = "locked" in item && item.locked;
   const dirty = JSON.stringify(d) !== JSON.stringify(make());
+  useReportDirty(dirty, onDirty);
   const section = kind === "section" ? (item as FormSection) : null;
   return (
     <div>

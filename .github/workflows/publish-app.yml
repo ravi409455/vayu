@@ -107,6 +107,10 @@ jobs:
           } > "$RUNNER_TEMP/keystore.properties"
           VAYU_KEYSTORE_PROPS="$RUNNER_TEMP/keystore.properties" ./gradlew --no-daemon "$GRADLE_TASK" \
             -Pvayu.versionCode="$CODE" -Pvayu.versionName="$VERSION"
+          # the install profile goes into the APK (signed again): updated phones get a compiled app
+          bt=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          case "$TARGET" in staging) out=staging ;; production) out=release ;; esac
+          ./add-install-profile.sh "app/build/outputs/apk/$out" "$RUNNER_TEMP/keystore.properties" "$bt"
           rm -f "$RUNNER_TEMP/vayu.jks" "$RUNNER_TEMP/keystore.properties"
       - name: check the APK (release key, package, version)
         run: |

@@ -22,6 +22,7 @@ import { FieldEditor, type FieldDraft, type ValidationDraft } from "./builder/Fi
 import { useCrumb } from "../../ui/crumb";
 import { MoreMenu } from "../../ui/Menu";
 import { keys } from "../../api/keys";
+import { useUnsaved } from "./builder/useUnsaved";
 
 type Issue = { path: string; code: string; message: string };
 
@@ -53,6 +54,7 @@ export function FormBuilder() {
   const [duplicating, setDuplicating] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [visibility, setVisibility] = useState<string[] | null>(null);
+  const unsaved = useUnsaved();
   const [confirmDel, setConfirmDel] = useState<null | (() => void)>(null);
   const edit = can("forms.edit") && draft;
   const pages: FormPage[] = useMemo(() => local ?? v?.pages ?? [], [local, v?.pages]);
@@ -63,6 +65,7 @@ export function FormBuilder() {
   const run = async (fn: () => Promise<unknown>, done?: string) => {
     try {
       await fn();
+      unsaved.onDirty(false); // saved: nothing to ask about while the page reloads
       if (done) say(done);
       await reload();
     } catch (e) {
@@ -111,6 +114,10 @@ export function FormBuilder() {
   if (!f) return <p className="muted pad">Loading…</p>;
 
   function onSelect(r: Ref) {
+    if (sel?.kind === r.kind && sel.id === r.id) return;
+    unsaved.guard(() => select(r));
+  }
+  function select(r: Ref) {
     setSel(r);
     for (const p of pages)
       if (
@@ -127,7 +134,7 @@ export function FormBuilder() {
     setLocal(after); // show it at once; the server confirms
     await run(() => api(`form-versions/${v.id}/reorder`, { body }));
   }
-  const move = (active: Ref, over: Ref) => onDrag(active, over);
+  const move = (active: Ref, over: Ref) => unsaved.guard(() => void onDrag(active, over));
 
   async function startDraft() {
     await run(() => api(`forms/${id}/drafts`, { body: {} }), "Draft started.");
@@ -210,7 +217,7 @@ export function FormBuilder() {
           </button>
         )}
         {draft && can("forms.publish") && (
-          <button className="primary" disabled={!v} onClick={checkAndPublish}>
+          <button className="primary" disabled={!v} onClick={() => unsaved.guard(() => void checkAndPublish())}>
             <Rocket size={15} aria-hidden /> Check &amp; publish…
           </button>
         )}
@@ -230,7 +237,7 @@ export function FormBuilder() {
                 : []),
             ]}
             value={tab}
-            onChange={(t) => setTab(t as typeof tab)}
+            onChange={(t) => unsaved.guard(() => setTab(t as typeof tab))}
           />
           {tab === "structure" && (
             <div className="builder">
@@ -241,10 +248,10 @@ export function FormBuilder() {
                 onSelect={onSelect}
                 onPage={setPageId}
                 readOnly={!edit}
-                onDrag={onDrag}
-                onAddPage={() => setAdding({ kind: "page", id: 0 })}
-                onAddSection={(pid) => setAdding({ kind: "section", id: pid })}
-                onAddField={(sid) => setAdding({ kind: "field", id: sid })}
+                onDrag={move}
+                onAddPage={() => unsaved.guard(() => setAdding({ kind: "page", id: 0 }))}
+                onAddSection={(pid) => unsaved.guard(() => setAdding({ kind: "section", id: pid }))}
+                onAddField={(sid) => unsaved.guard(() => setAdding({ kind: "field", id: sid }))}
               />
               <aside className="card inspector" aria-label="Settings">
                 {!found && (
@@ -300,6 +307,8 @@ export function FormBuilder() {
                 )}
                 {found?.field && (
                   <FieldEditor
+                    key={`f${found.field.id}-${unsaved.round}`}
+                    onDirty={unsaved.onDirty}
                     field={found.field}
                     choices={choices}
                     readOnly={!edit || !!found.field.library || found.section!.locked}
@@ -359,6 +368,8 @@ export function FormBuilder() {
                 )}
                 {found?.section && !found.field && (
                   <ContainerEditor
+                    key={`s${found.section.id}-${unsaved.round}`}
+                    onDirty={unsaved.onDirty}
                     kind="section"
                     item={found.section}
                     pages={pages}
@@ -382,6 +393,8 @@ export function FormBuilder() {
                 )}
                 {found?.page && !found.section && (
                   <ContainerEditor
+                    key={`p${found.page.id}-${unsaved.round}`}
+                    onDirty={unsaved.onDirty}
                     kind="page"
                     item={found.page}
                     pages={pages}
@@ -591,6 +604,18 @@ export function FormBuilder() {
           }}
         >
           <p>Its key stays reserved, so old answers, PDFs and integrations never get confused.</p>
+        </Confirm>
+      )}
+      {unsaved.leaving && (
+        <Confirm
+          title="Leave without saving?"
+          danger
+          confirmLabel="Discard changes"
+          cancelLabel="Keep editing"
+          onCancel={unsaved.stay}
+          onConfirm={unsaved.leave}
+        >
+          <p>Your changes to {found?.field?.label || found?.section?.title || found?.page.title || "this form"} are not saved yet.</p>
         </Confirm>
       )}
       {publish && <PublishDialog state={publish} type={f.type} onClose={() => setPublish(null)} onPublish={doPublish} />}

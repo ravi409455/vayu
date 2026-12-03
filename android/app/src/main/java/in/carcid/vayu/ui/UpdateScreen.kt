@@ -1,9 +1,5 @@
 package `in`.carcid.vayu.ui
 
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -30,8 +26,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.FileProvider
 import `in`.carcid.vayu.core.update.AppUpdate
+import `in`.carcid.vayu.core.update.Install
 import `in`.carcid.vayu.ui.components.PrimaryButton
 import `in`.carcid.vayu.ui.theme.Vayu
 import java.io.File
@@ -52,7 +48,7 @@ fun UpdateScreen(u: AppUpdate,
     val error = state.error
     // once a download asked for here is done, Android's installer opens
     var asked by remember { mutableStateOf(false) }
-    androidx.compose.runtime.LaunchedEffect(state.ready) { if (state.ready && asked) { asked = false; install(ctx, file) } }
+    androidx.compose.runtime.LaunchedEffect(state.ready) { if (state.ready && asked) { asked = false; Install.start(ctx, file) } }
     Column(Modifier.fillMaxSize().background(Vayu.colors.bg).safeDrawingPadding().padding(horizontal = 24.dp)
         .verticalScroll(rememberScrollState())) {
         Spacer(Modifier.height(48.dp))
@@ -74,23 +70,12 @@ fun UpdateScreen(u: AppUpdate,
         }
         error?.let { Text(it, color = Vayu.colors.bad, modifier = Modifier.padding(bottom = 10.dp)) }
         PrimaryButton(if (ready) "Install update" else if (busy) "Downloading…" else "Download update", enabled = !busy, onClick = {
-            if (ready) install(ctx, file) else { asked = true; onDownload(file) }
+            if (ready) Install.start(ctx, file) else { asked = true; onDownload(file) }
         })
-        Text("Android will ask you to confirm the install.", fontSize = 13.sp, color = Vayu.colors.muted,
-            modifier = Modifier.padding(top = 8.dp).align(Alignment.CenterHorizontally))
+        Text("Android will ask you to confirm the install. Vayu then closes: open it again.", fontSize = 13.sp, color = Vayu.colors.muted,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 8.dp).align(Alignment.CenterHorizontally))
         TextButton(onClick = onLater, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp)) {
             Text("Later", color = Vayu.colors.brand)
         }
     }
-}
-
-/** Hand the checked APK to Android's installer (first time: allow installs from Vayu in Settings). */
-private fun install(ctx: Context, file: File) {
-    if (!ctx.packageManager.canRequestPackageInstalls()) {
-        ctx.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${ctx.packageName}")))
-        return
-    }
-    val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", file)
-    ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
-        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
 }

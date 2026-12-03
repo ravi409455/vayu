@@ -242,6 +242,17 @@ class MyJobsTest {
     }
 
     /** A type with no check-in form: Start inspection on the lead, asked once, counts as the arrival too. */
+    @Test fun theLeadShowsTheBookingAnswersAndNotTwiceWhatTheHeadingSays() {
+        compose.setContent { VayuTheme(ThemeMode.LIGHT) {
+            JobDetailScreen(j("7", "Neha Rao", "14:00").copy(details = listOf(Triple("customer_name", "Customer Name", "Neha Rao"),
+                Triple("obd", "OBD Scanning", "Yes"), Triple("pending_amount", "Pending Amount", "₹500"))),
+                ready = true, today = today, onBack = {}, onStart = {})
+        } }
+        compose.onNodeWithText("OBD Scanning").assertIsDisplayed()
+        compose.onNodeWithText("₹500").assertIsDisplayed()
+        assertEquals(1, compose.onAllNodes(hasText("Neha Rao")).fetchSemanticsNodes().size)
+    }
+
     @Test fun withNoCheckInTheLeadStartsAfterOneQuestion() {
         var started: Boolean? = null
         compose.setContent { VayuTheme(ThemeMode.LIGHT) {

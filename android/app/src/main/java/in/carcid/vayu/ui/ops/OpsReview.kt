@@ -61,7 +61,7 @@ fun ReviewScreen(env: OpsEnv, id: String, onBack: () -> Unit) {
     val leave = { flush[0](); onBack() }
     BackHandler(onBack = leave)
     Column(Modifier.fillMaxSize().background(Vayu.colors.bg)) {
-        SubHeader("Review", data?.let { "${it.b.code} · ${it.b.customer}" }, leave)
+        SubHeader("Ratings", data?.let { "${it.b.code} · ${it.b.customer}" }, leave)
         val insp = data?.insp
         if (insp == null) { Text(if (data == null) "Loading…" else "Key Checks and ratings are worked out once the expert submits.", color = Vayu.colors.muted, modifier = Modifier.padding(20.dp)); return }
         val s = insp.scores
