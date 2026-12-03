@@ -441,6 +441,38 @@ class OpsFlowTest {
         savedBar()
     }
 
+    /** An answer that needs another one: the bar names it, its follow-up opens on the tab it is on, and both are saved together. */
+    @Test fun aRefusedAnswerOpensItsFollowUpAndIsSavedWithIt() {
+        server.on("GET bookings/$B14/inspections", """[{"id":"aaaaaaaa-0000-0000-0000-000000000001","expert":4,"status":"submitted",
+            "submitted_at":"2026-11-24T10:40:00Z","created_at":"2026-11-24T09:00:00Z","row_version":2,"form_version":7,"start_version":1,"end_version":9,
+            "overrides":{},"scores":{},"answers":{"start":{"travel":"bike"},"inspection":{"chassis_no":"MA3","odometer":12400,"bonnet":"ok","door":"minor"},"end":{}}}]""")
+        server.on("GET form-versions/1", Fixtures.START)
+        server.on("GET form-versions/9", Fixtures.END)
+        val path = "PATCH inspections/aaaaaaaa-0000-0000-0000-000000000001"
+        server.on(path, """{"code":"INVALID_ANSWERS","detail":"Some answers are invalid.","errors":{"payment_amount":"required"}}""", code = 400)
+        show()
+        compose.onNodeWithText("Bookings").performClick()
+        waitFor("Manoj Pillai"); compose.onNodeWithText("Manoj Pillai").performClick()
+        waitFor("Inspection Data"); compose.onNodeWithText("Inspection Data").performScrollTo().performClick()
+        waitFor("Chassis number")
+        compose.onNodeWithText("Wrap-up").performClick()
+        waitFor("Taking payment?")
+        compose.onNodeWithText("Amount").assertDoesNotExist()
+        compose.onNodeWithText("Yes").performClick()
+        afterPause()
+        waitFor("Not saved · Taking payment?\nAmount: This is needed.")
+        compose.onNodeWithText("Amount: This is needed.").assertIsDisplayed()          // why, under the question
+        compose.onNodeWithText("Undo").assertIsDisplayed()
+        waitFor("Amount")                                                             // asked now, as it will be
+        shot("ops_answers_refused")
+        server.on(path, """{"row_version":3,"answers":{"end":{"taking_payment":true,"payment_amount":500}}}""")
+        compose.onNodeWithContentDescription("Amount").performTextReplacement("500")
+        afterPause()
+        savedBar()
+        val end = Json.parseToJsonElement(server.bodiesOf(path).last()).jsonObject["answers"]!!.jsonObject["end"]!!.jsonObject
+        assertEquals(setOf("taking_payment", "payment_amount"), end.keys)
+    }
+
     /** The page list names every page of Check-in, Inspection and Wrap-up, numbered across all three; a page in another tab opens that tab. */
     @Test fun thePageListCoversCheckInInspectionAndWrapUp() {
         server.on("GET bookings/$B14/inspections", """[{"id":"aaaaaaaa-0000-0000-0000-000000000001","expert":4,"status":"submitted",

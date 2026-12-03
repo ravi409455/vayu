@@ -73,13 +73,13 @@ fun ReviewScreen(env: OpsEnv, id: String, onBack: () -> Unit) {
                 if (rs.isNotEmpty()) put("ratings", buildJsonObject { rs.forEach { (k, v) -> put(k.drop(2), (v as Int?)?.let { JsonPrimitive(it) } ?: JsonNull) } })
                 if (ks.isNotEmpty()) put("key_checks", buildJsonObject { ks.forEach { (k, v) -> put(k.drop(2), (v as String?)?.let { JsonPrimitive(it) } ?: JsonNull) } })
                 put("row_version", rv)
-            } }) { e ->
-                (if (e.code == "STALE_INSPECTION") "Someone else changed it meanwhile; their version is loaded. Check and change again."
-                    .also { env.refresh() } else e.message) to emptyMap()
+            } }) { e, _ ->
+                Refusal(if (e.code == "STALE_INSPECTION") "Someone else changed it meanwhile; their version is loaded. Check and change again."
+                    .also { env.refresh() } else e.message)
             }
         }
         auto.seen(insp.rowVersion)
-        flush[0] = auto::flush
+        flush[0] = auto::leave
         val pending = auto.changes
         val edit = env.can("ratings.override") && !data.offline
         val kcLabels = data.raw["inspection"]?.a("key_checks").orEmpty().associate { (it as JsonObject).s("key") to it.s("label") }

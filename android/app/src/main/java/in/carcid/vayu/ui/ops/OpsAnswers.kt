@@ -45,6 +45,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import `in`.carcid.vayu.core.api.answerErrors
+import `in`.carcid.vayu.core.api.lockedKeys
 import `in`.carcid.vayu.core.forms.Field
 import `in`.carcid.vayu.core.forms.Filled
 import `in`.carcid.vayu.core.forms.Page
@@ -70,6 +72,7 @@ import `in`.carcid.vayu.ui.expert.FieldEnv
 import `in`.carcid.vayu.ui.expert.Question
 import `in`.carcid.vayu.ui.theme.Vayu
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -137,10 +140,11 @@ fun AnswersScreen(env: OpsEnv, id: String, startPart: String, onBack: () -> Unit
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             IconButton(onClick = { jump = true }) { Icon(Icons.AutoMirrored.Outlined.List, contentDescription = "Jump to a page", tint = Vayu.colors.ink) }
         }
-        val filled = data?.filled(env.today().toString())
-        if (data?.insp == null || filled == null) {
+        val asSaved = data?.filled(env.today().toString())
+        if (data?.insp == null || asSaved == null) {
             Text(if (data == null) "Loading…" else "No inspection yet.", color = Vayu.colors.muted, modifier = Modifier.padding(20.dp)); return
         }
+        val trees by rememberUpdatedState(data.trees)
         // changes save as you go (owner, 2026-12-03); keys are "part.key"
         val auto = remember(data.insp.id) {
             env.actions.autoSave(data.insp.rowVersion, "inspections/${data.insp.id}", { changes, rv -> buildJsonObject {
@@ -150,19 +154,23 @@ fun AnswersScreen(env: OpsEnv, id: String, startPart: String, onBack: () -> Unit
                         put(p, buildJsonObject { kv.forEach { (k, v) -> put(k, JsonLogic.toJson(v)) } })
                     }
                 })
-            } }) { e ->
+            } }, kept = { r -> (r["answers"] as? JsonObject)?.entries?.flatMap { (p, a) -> (a as? JsonObject)?.keys.orEmpty().map { "$p.$it" } }?.toSet() }) { e, changed ->
+                // the server names questions by key alone: the one changed here, else the part that asks it
+                fun full(k: String) = changed.firstOrNull { it.substringAfter(".") == k }
+                    ?: PARTS.firstOrNull { p -> trees[p]?.fields?.any { it.key == k } == true }?.let { "$it.$k" } ?: k
                 when (e.code) {
-                    "STALE_INSPECTION" -> ("Someone else saved this inspection meanwhile; their version is loaded. Check and change again." to emptyMap<String, String>())
-                        .also { env.refresh() }
-                    "INVALID_ANSWERS" -> e.message to e.answerErrors().mapValues { (_, v) -> v.ifBlank { null }?.let { refusalText(it) } ?: e.message }
-                        .mapKeys { (k, _) -> if ("." in k) k else "$part.$k" }
-                    "FIELD_ACCESS" -> "You can't change this at this stage." to emptyMap()
-                    else -> e.message to emptyMap()
+                    "STALE_INSPECTION" -> Refusal("Someone else saved this inspection meanwhile; their version is loaded. Check and change again.").also { env.refresh() }
+                    "INVALID_ANSWERS" -> Refusal(e.message, e.answerErrors().entries.associate { (k, v) -> full(k) to (v.ifBlank { null }?.let { refusalText(it) } ?: e.message) })
+                    "FIELD_ACCESS" -> Refusal("You can't change this at this stage.", e.lockedKeys().associate { full(it) to "You can't change this at this stage." })
+                    else -> Refusal(e.message)
                 }
             }
         }
         auto.seen(data.insp.rowVersion)
-        flush[0] = auto::flush
+        flush[0] = auto::leave
+        // a held answer opens the follow-ups it needs, so they can be answered and saved with it
+        val filled = if (auto.held.isEmpty()) asSaved else Filled(data.trees, PARTS.associateWith { p -> data.answers[p].orEmpty() +
+            auto.held.filterKeys { it.startsWith("$p.") }.mapKeys { (k, _) -> k.substringAfter(".") } }, asSaved.booking, asSaved.today)
         // over the whole form, right under the header: never between the filter and the answers
         if (env.can("submissions.edit") && !data.offline) SaveBar(auto) { k ->
             data.trees[k.substringBefore(".")]?.fields?.firstOrNull { it.key == k.substringAfter(".") }?.label ?: k
@@ -223,7 +231,7 @@ fun AnswersScreen(env: OpsEnv, id: String, startPart: String, onBack: () -> Unit
                     // answered right here, saved as you go; the check's own photos stay beside it
                     if (editable) Column(Modifier.padding(horizontal = 20.dp)) {
                         val mine = media.filter { it.fieldKey in setOf(f.key) + photosOf[f.key].orEmpty() }
-                        Question(f, v, filled.required(part, f.key), false, answerProblem(f, v), false,
+                        Question(f, v, filled.required(part, f.key), false, auto.wrong(ak) ?: answerProblem(f, v), false,
                             opsFieldEnv(env), note = if (mine.isEmpty()) null else { {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     mine.take(4).forEach { m -> MediaTile(env, m, size = 56.dp) { viewing = m } }

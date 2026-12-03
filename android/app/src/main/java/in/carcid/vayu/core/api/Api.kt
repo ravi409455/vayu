@@ -377,3 +377,7 @@ fun ApiError.answerErrors(): Map<String, String> {
             ?: (v as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull.orEmpty()
     }
 }
+
+/** The questions a FIELD_ACCESS refusal names. */
+fun ApiError.lockedKeys(): List<String> = (extra["keys"] as? kotlinx.serialization.json.JsonArray).orEmpty()
+    .mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull }

@@ -43,34 +43,50 @@ sealed interface Saving {
     data object Waiting : Saving
     data object Sending : Saving
     data object Saved : Saving
-    /** [retry]: sending it again may work (no connection, someone else saved); false for a wrong answer, which only a new answer fixes */
+    /** [retry]: sending it again as it is may work (no connection); false for a wrong answer, which only another answer fixes */
     data class Failed(val message: String, val retry: Boolean = true) : Saving
 }
+
+/** A save that went through: the new row version, and the changes the server did not keep (their question is not asked as things stand). */
+data class Sent(val rowVersion: Int, val lost: Set<String> = emptySet())
+
+/**
+ * Why a save was refused, in [words]. [byKey]: per question, when the answers are wrong. A question
+ * named there need not be one that was changed: an answer can make another one needed.
+ */
+data class Refusal(val words: String, val byKey: Map<String, String> = emptyMap())
 
 /**
  * Save as you go (owner, 2026-12-03), as on the web: each change is sent a moment after the last
  * one, one save at a time, each with the row version the one before got back. [state] says per
- * key whether it is waiting, being sent, saved (for a few seconds) or refused; the SaveBar shows it. Runs in OpsModel's scope: leaving the screen ([flush]) still sends what is left.
- * [send] gets the changes and the row version and returns the new row version; it throws ApiError
- * when the server refuses, and [refusal] turns that into words (and per key, when it can).
+ * key whether it is waiting, being sent, saved (for a few seconds) or refused; the SaveBar shows it.
+ * Runs in OpsModel's scope: leaving the screen ([leave]) still sends what is left.
+ *
+ * A wrong answer never holds up the others: changes go together first (an answer and the follow-up
+ * it makes needed are only right together); if that is refused, the ones at fault are [held] and the
+ * rest are saved. Held answers go along with every later save, until they fit or are undone.
  */
 class AutoSave(private val scope: CoroutineScope, private var rowVersion: Int,
-               private val send: suspend (changes: Map<String, Any?>, rowVersion: Int) -> Int,
-               private val refusal: (ApiError) -> Pair<String, Map<String, String>> = { it.message to emptyMap() },
+               private val send: suspend (changes: Map<String, Any?>, rowVersion: Int) -> Sent,
+               private val refusal: (ApiError, changed: Set<String>) -> Refusal = { e, _ -> Refusal(e.message) },
+               private val say: (String) -> Unit = {},
                private val afterMs: Long = SAVE_AFTER_MS, private val shownMs: Long = 2500) {
     /** Changed but not sent yet: key -> value (shown on the page instead of the saved answer). */
     var unsent by mutableStateOf(mapOf<String, Any?>()); private set
     /** Sent and not yet answered: key -> value (still shown, so the page does not jump back). */
     var sending by mutableStateOf(mapOf<String, Any?>()); private set
+    /** Wrong answers, and those only asked because of one: in [unsent] too; the page opens their follow-ups. */
+    var held by mutableStateOf(mapOf<String, Any?>()); private set
     /** Saved, until the reload brings the row version that has them: still shown, or the page would
      *  flash back to the old answer between the save and the reload (owner, 2026-12-03). */
     private var saved by mutableStateOf(mapOf<String, Any?>())
     private var savedAt = 0
     var state by mutableStateOf(mapOf<String, Saving>()); private set
-    /** The last refusal, for the line at the top; null once a save goes through. */
-    var problem by mutableStateOf<String?>(null); private set
     /** How many saves went through (the save bar completes on each). */
     var saves by mutableIntStateOf(0); private set
+    /** What a key is called, for the words said after leaving (the SaveBar sets it). */
+    internal var labelOf: (String) -> String = { it }
+    private var left = false
     private var timer: Job? = null
     private var running: Job? = null
 
@@ -80,6 +96,8 @@ class AutoSave(private val scope: CoroutineScope, private var rowVersion: Int,
     /** What the page shows for [key] until the reload has it: the newest change, if any. */
     fun has(key: String) = key in unsent || key in sending || key in saved
     fun value(key: String): Any? = when (key) { in unsent -> unsent[key]; in sending -> sending[key]; else -> saved[key] }
+    /** Why [key]'s answer was refused, for the line under its question. */
+    fun wrong(key: String): String? = (state[key] as? Saving.Failed)?.takeIf { !it.retry }?.message
 
     /** The row version the screen shows now: a newer one (someone else saved) is used by the next save,
      *  and once it holds this screen's saves their answers come from the reload. */
@@ -91,44 +109,87 @@ class AutoSave(private val scope: CoroutineScope, private var rowVersion: Int,
     fun change(key: String, value: Any?) {
         unsent = unsent + (key to value)
         state = state + (key to Saving.Waiting)
-        timer?.cancel()
-        timer = scope.launch { delay(afterMs); go() }
+        later()
     }
 
-    /** Send what is waiting now (leaving the screen, "Try again"). */
+    /** Send what is waiting now ("Try again"). */
     fun flush() { timer?.cancel(); go() }
+
+    /** The screen is left: send what is left, and say if the server does not take it. */
+    fun leave() { left = true; flush() }
+
+    /** Drop the refused answers: the saved ones show again. */
+    fun undo() {
+        if (running?.isActive == true) return
+        val drop = held.keys.filter { state[it] != Saving.Waiting }.toSet()      // not one answered anew since
+        unsent = unsent - drop; state = state - drop; held = emptyMap()
+    }
 
     /** Saved, waiting or sending: nothing for the person to worry about. */
     val busy get() = unsent.isNotEmpty() || sending.isNotEmpty()
+
+    private fun later() { timer?.cancel(); timer = scope.launch { delay(afterMs); go() } }
 
     private fun go() {
         if (running?.isActive == true || unsent.isEmpty()) return
         val batch = unsent
         unsent = emptyMap(); sending = batch
-        state = state + batch.keys.associateWith { Saving.Sending }
+        // one refused before keeps saying why until it is taken
+        state = state + batch.keys.filter { state[it] !is Saving.Failed }.associateWith { Saving.Sending }
         running = scope.launch {
             try {
-                rowVersion = send(batch, rowVersion)
-                saved = saved + batch; savedAt = rowVersion
-                problem = null
-                saves += 1
-                state = state + batch.keys.filter { state[it] == Saving.Sending }.associateWith { Saving.Saved }
-                sending = emptyMap()
-                scope.launch {
-                    delay(shownMs)
-                    state = state.filterNot { (k, s) -> k in batch && s == Saving.Saved }
-                }
-            } catch (e: ApiError) {
-                val (words, perKey) = refusal(e)
-                problem = words
-                // a refused change goes back to waiting for the person: shown with why, sent again on Try again
-                unsent = batch + unsent
-                sending = emptyMap()
-                state = state + batch.keys.associateWith { k -> perKey[k]?.let { Saving.Failed(it, retry = false) } ?: Saving.Failed(words) }
+                attempt(batch)
             } finally {
-                if (unsent.keys.any { state[it] == Saving.Waiting }) { timer?.cancel(); timer = scope.launch { delay(afterMs); go() } }
+                sending = emptyMap()
+                held = held.filterKeys { it in unsent }
+                if (unsent.keys.any { state[it] == Saving.Waiting }) later()
             }
+            if (left && unsent.isNotEmpty()) say("Not saved: " + unsent.keys.joinToString { labelOf(it) })
         }
+    }
+
+    /** Send [batch]; when it is refused for a wrong answer, hold what is at fault and send the rest. */
+    private suspend fun attempt(batch: Map<String, Any?>, holding: Boolean = false) {
+        val sent = try {
+            send(batch, rowVersion)
+        } catch (e: ApiError) {
+            val why = refusal(e, batch.keys)
+            if (why.byKey.isEmpty()) return keep(batch) { Saving.Failed(why.words) }    // no connection, someone else saved…
+            val before = held.keys.filter { it in batch }
+            val atFault = why.byKey.keys.filter { it in batch }
+                .ifEmpty { before.takeIf { it.size < batch.size } ?: emptyList() }
+                .ifEmpty { if (batch.size == 1) batch.keys.toList() else emptyList() }.toSet()
+            if (atFault.isEmpty()) {                                  // which one it is can't be told: one at a time
+                batch.forEach { (k, v) -> attempt(mapOf(k to v), holding = true) }
+                return
+            }
+            // refused because of another question: say which, as well as why
+            val other = why.byKey.entries.first().let { (k, v) -> "${labelOf(k)}: $v" }
+            keep(batch.filterKeys { it in atFault }) { Saving.Failed(why.byKey[it] ?: other, retry = false) }
+            held = held + batch.filterKeys { it in atFault }
+            (batch - atFault).takeIf { it.isNotEmpty() }?.let { attempt(it, holding = true) }
+            return
+        }
+        rowVersion = sent.rowVersion
+        // asked only because of a held answer: it waits with it (without one, its question is simply gone)
+        val waits = if (holding) batch.filterKeys { it in sent.lost } else emptyMap()
+        keep(waits) { null }
+        held = held + waits
+        val done = batch - waits.keys
+        saved = saved + done; savedAt = rowVersion
+        sending = sending - done.keys
+        saves += 1
+        // a newer change to the same question is still waiting: its state stays
+        state = state + done.keys.filter { it !in unsent }.associateWith { Saving.Saved }
+        scope.launch { delay(shownMs); state = state.filterNot { (k, s) -> k in done && s == Saving.Saved } }
+    }
+
+    /** Back to unsent, still shown on the page; a newer answer to the same question wins. */
+    private fun keep(answers: Map<String, Any?>, why: (String) -> Saving?) {
+        val mine = answers.filterKeys { it !in unsent }
+        unsent = answers + unsent
+        state = state - mine.keys + mine.keys.mapNotNull { k -> why(k)?.let { k to it } }
+        sending = sending - answers.keys
     }
 
     companion object { const val SAVE_AFTER_MS = 800L }
@@ -137,11 +198,13 @@ class AutoSave(private val scope: CoroutineScope, private var rowVersion: Int,
 /**
  * The save bar (owner, 2026-12-03): a thin line over the top of the form. While changes are on their
  * way it fills green; once saved it completes and fades. Nothing shows while nothing changes. A
- * refusal turns it red with one line under it: which question, why, and Try again.
+ * refusal turns it red with one line under it: which
+ * question, why (also under it) and Undo, or why and Try again.
  * [labelOf] names a changed key for that line.
  */
 @Composable
 fun SaveBar(a: AutoSave, labelOf: (String) -> String) {
+    androidx.compose.runtime.SideEffect { a.labelOf = labelOf }
     val failed = a.state.entries.firstOrNull { it.value is Saving.Failed }
     val fill = remember { Animatable(0f) }
     val shown = remember { Animatable(0f) }
@@ -160,11 +223,10 @@ fun SaveBar(a: AutoSave, labelOf: (String) -> String) {
         if (failed != null) Row(Modifier.fillMaxWidth().background(Vayu.colors.badTint).padding(start = 20.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val f = failed.value as Saving.Failed
-            // a wrong answer: its reason is under the question, fixing it saves; else the reason here, and Try again
-            Text(if (f.retry) "Not saved · ${f.message}" else "Not saved · ${labelOf(failed.key)}", fontSize = 13.sp, color = Vayu.colors.bad,
-                maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
-            if (f.retry) Text("Try again", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Vayu.colors.bad,
-                modifier = Modifier.clickable(role = Role.Button) { a.flush() }.padding(horizontal = 8.dp, vertical = 10.dp))
+            Text(if (f.retry) "Not saved · ${f.message}" else "Not saved · ${labelOf(failed.key)}\n${f.message}", fontSize = 13.sp, color = Vayu.colors.bad,
+                maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
+            Text(if (f.retry) "Try again" else "Undo", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Vayu.colors.bad,
+                modifier = Modifier.clickable(role = Role.Button) { if (f.retry) a.flush() else a.undo() }.padding(horizontal = 8.dp, vertical = 10.dp))
         }
     }
 }

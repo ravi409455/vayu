@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import `in`.carcid.vayu.core.ARRIVED
 import `in`.carcid.vayu.core.api.ApiError
 import `in`.carcid.vayu.core.api.answerErrors
+import `in`.carcid.vayu.core.api.lockedKeys
 import `in`.carcid.vayu.core.forms.CalcShown
 import `in`.carcid.vayu.core.forms.Field
 import `in`.carcid.vayu.core.forms.Filled
@@ -128,10 +129,10 @@ fun ReviewFormScreen(env: OpsEnv, id: String, onBack: () -> Unit) {
             env.actions.autoSave(review.rowVersion, "bookings/$id/review", { changes, rv -> buildJsonObject {
                 put("row_version", rv)
                 put("answers", JsonLogic.toJson(review.defaults.filterKeys { it !in review.answers } + changes))
-            } }) { e -> reviewRefusal(e, env) }
+            } }, kept = { (it["answers"] as? JsonObject)?.keys }) { e, _ -> reviewRefusal(e, env) }
         }
         auto.seen(review.rowVersion)
-        flush[0] = auto::flush
+        flush[0] = auto::leave
         val canFill = env.can("review.fill") && load.value?.offline == false
         if (canFill) SaveBar(auto) { k -> tree.fields.firstOrNull { it.key == k }?.label ?: k }
         review.last?.let { (by, at) ->
@@ -163,7 +164,7 @@ fun ReviewFormScreen(env: OpsEnv, id: String, onBack: () -> Unit) {
                         if (canFill && f.editable && !calc && f.fieldType.kind != Kind.SHOW) {
                             Column(Modifier.padding(horizontal = 20.dp)) {
                                 Question(f, shown[f.key], filled.required("review", f.key), false,
-                                    answerProblem(f, shown[f.key]), false, opsFieldEnv(env),
+                                    auto.wrong(f.key) ?: answerProblem(f, shown[f.key]), false, opsFieldEnv(env),
                                     note = reviewNote(review, f, today)?.let { t -> { Text(t, fontSize = 12.sp, color = Vayu.colors.muted) } }) {
                                     auto.change(f.key, it)
                                 }
@@ -212,7 +213,7 @@ fun ReviewFormScreen(env: OpsEnv, id: String, onBack: () -> Unit) {
                 put("row_version", review.rowVersion)
                 put("answers", JsonLogic.toJson(review.defaults.filterKeys { it !in review.answers } + if (calc) emptyMap() else mapOf(f.key to v)))
                 if (calc) put("calc", buildJsonObject { put(f.key, JsonLogic.toJson(v)) })
-            }, "Saved.", refused = { e -> error = reviewRefusal(e, env).let { (w, per) -> per[f.key] ?: w } }) { editing = null }
+            }, "Saved.", refused = { e -> error = reviewRefusal(e, env).let { it.byKey[f.key] ?: it.words } }) { editing = null }
             VayuSheet({ editing = null }) {
                 Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
                     // typing over a Calculation: the same number box as a Number question
@@ -259,10 +260,9 @@ private fun ShownAnswer(env: OpsEnv, f: Field, sources: Map<String, Field>, part
 }
 
 /** Why the server refused a Review save: in words, and per question when it says which. */
-internal fun reviewRefusal(e: ApiError, env: OpsEnv): Pair<String, Map<String, String>> = when (e.code) {
-    "STALE_REVIEW" -> ("Someone else saved this Review meanwhile; their version is loaded. Check and change again." to emptyMap<String, String>())
-        .also { env.refresh() }
-    "INVALID_ANSWERS" -> e.message to e.answerErrors().mapValues { (_, v) -> v.ifBlank { null }?.let { refusalText(it) } ?: e.message }
-    "FIELD_ACCESS" -> "You can't change this." to emptyMap()
-    else -> e.message to emptyMap()
+internal fun reviewRefusal(e: ApiError, env: OpsEnv): Refusal = when (e.code) {
+    "STALE_REVIEW" -> Refusal("Someone else saved this Review meanwhile; their version is loaded. Check and change again.").also { env.refresh() }
+    "INVALID_ANSWERS" -> Refusal(e.message, e.answerErrors().mapValues { (_, v) -> v.ifBlank { null }?.let { refusalText(it) } ?: e.message })
+    "FIELD_ACCESS" -> Refusal("You can't change this.", e.lockedKeys().associateWith { "You can't change this." })
+    else -> Refusal(e.message)
 }
