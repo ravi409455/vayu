@@ -6,7 +6,6 @@ import { AccessEditor } from "../../../ui/AccessEditor";
 import { ConditionBuilder, type FieldChoice } from "../../../ui/ConditionBuilder";
 import { CalcEditor } from "./CalcEditor";
 import { DefaultBox } from "./DefaultBox";
-import { questions } from "../../../lib/formulaText";
 import { Check, Field, Pill, Tabs, useToast } from "../../../ui/kit";
 import { InfoTip } from "../../../ui/InfoTip";
 import { MoreMenu } from "../../../ui/Menu";
@@ -443,9 +442,8 @@ export function FieldEditor({
                 <DefaultBox
                   key={`default-${field.id}`}
                   field={{ ...field, ...d, config: cfg }}
-                  value={String(cfg.default ?? "")}
-                  onChange={(text) => setCfg({ default: text.trim() ? text : undefined })}
-                  qs={questions(choices, kind === "custom" ? "inspection" : kind, field.key)}
+                  value={cfg.default}
+                  onChange={(v) => setCfg({ default: v })}
                 />
               )}
             {field.is_system ? (

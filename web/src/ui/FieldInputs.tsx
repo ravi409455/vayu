@@ -297,7 +297,7 @@ export function FieldInput({
 }
 
 /** Picked answers read at a glance: green when fine, red only for a defect; Yes / No stays neutral. */
-export function Choices({
+function Choices({
   name,
   options,
   value,

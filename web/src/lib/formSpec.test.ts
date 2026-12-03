@@ -145,40 +145,33 @@ describe("page gate", () => {
 });
 
 describe("defaults (any form): fill a question nobody has answered yet", () => {
-  const withDefault = (key: string, type: string, formula: string, over: Partial<FormField> = {}) =>
-    field(key, { type, config: { default: formula, default_ast: parse(formula) }, ...over });
+  const withDefault = (key: string, type: string, value: unknown, over: Partial<FormField> = {}) =>
+    field(key, { type, config: { default: value }, ...over });
   const tree = {
     pages: [
       page("P", [
-        withDefault("km", "number", "{booking.km} + 10"),
-        withDefault("city", "short_text", "{booking.city}"),
-        withDefault("ok", "yes_no", "TRUE"),
-        withDefault("pick", "multi_choice", '"a"'),
-        withDefault("note", "short_text", "5"),
-        withDefault("wrong", "number", '"text"'), // not a number: left empty
-        withDefault("seen", "short_text", '"x"', { level: "view" }), // can't answer it: not filled
-        withDefault("who", "user_picker", "7"), // a person: their id
-        withDefault("whom", "user_picker", '"7"'), // not an id: left empty
+        withDefault("km", "number", 200),
+        withDefault("ok", "yes_no", true),
+        withDefault("pick", "multi_choice", ["a", "b"]),
+        withDefault("note", "short_text", "Fine"),
+        withDefault("who", "user_picker", 7),
+        withDefault("seen", "short_text", "x", { level: "view" }), // can't answer it: not filled
+        withDefault("photo", "photo", "x"), // nothing to type: never a default
       ]),
     ],
     checks: [],
   };
 
-  it("works each one out from every part and fits it to the question", () => {
-    expect(defaultsFor("inspection", tree, {}, { booking: { km: 5, city: "Pune" } })).toEqual({
-      km: 15,
-      city: "Pune",
-      ok: true,
-      pick: ["a"],
-      note: "5",
-      who: 7,
-    });
+  it("each starts with its default", () => {
+    expect(defaultsFor("inspection", tree, {})).toEqual({ km: 200, ok: true, pick: ["a", "b"], note: "Fine", who: 7 });
   });
   it("never replaces an answer, nor fills one someone cleared", () => {
-    expect(defaultsFor("inspection", tree, { km: 3, city: null }, { booking: { km: 5, city: "Pune" } })).not.toHaveProperty("km");
-    expect(defaultsFor("inspection", tree, { km: 3, city: null }, { booking: { km: 5, city: "Pune" } })).not.toHaveProperty("city");
+    const got = defaultsFor("inspection", tree, { km: 3, ok: null });
+    expect(got).not.toHaveProperty("km");
+    expect(got).not.toHaveProperty("ok");
   });
-  it("waits while an answer it reads is empty", () => {
-    expect(defaultsFor("inspection", tree, {}, {})).not.toHaveProperty("km");
+  it("a list default is a copy: ticking more never changes the form's own", () => {
+    (defaultsFor("inspection", tree, {}).pick as string[]).push("c");
+    expect(defaultsFor("inspection", tree, {}).pick).toEqual(["a", "b"]);
   });
 });

@@ -60,7 +60,7 @@ STARTER_FIELDS: dict[str, list[dict]] = {
         {"section": "Expert conduct", "key": "checkin_selfie", "label": "Check-in selfie",
          "type": "show_answer", "config": {"source": "start.selfie"}},
         {"section": "Expert conduct", "key": "on_time", "label": "Reached on time?",
-         "type": "yes_no", "required": True, "config": {"default": "NOT({timing.late})"}},
+         "type": "yes_no", "required": True},
         {"section": "Expert conduct", "key": "google_review", "label": "Google review taken?",
          "type": "yes_no", "required": True},
         # both payments an expert can take: the delay one (inspection forms, "Inspection Delay";

@@ -56,23 +56,6 @@ object Formula {
     }
 
     /**
-     * A default's value: a Double, true/false, text or a choice's key; null while an answer it
-     * names is empty or it can't be worked out (a default is only a suggestion). As the
-     * server's formula.evaluate_any.
-     */
-    fun evaluateAny(tree: Any?, values: Map<String, Any?>): Any? {
-        if (refs(tree).any { values[it] == null }) return null
-        return try {
-            when (val v = run(tree, values)) {
-                is Choice -> v.key
-                else -> v
-            }
-        } catch (e: Fail) {
-            null
-        }
-    }
-
-    /**
      * Decimal rounding, the same on every platform: to 15 significant digits first (drops float
      * noise: 1.005 is stored as 1.00499...), then half away from zero to [places].
      */

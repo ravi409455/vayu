@@ -335,14 +335,3 @@ def evaluate(tree: dict, values: dict[str, Any], decimals: int = 0) -> Outcome:
     except _Fail as e:
         return Outcome(error=e.code)
 
-
-def evaluate_any(tree: dict, values: dict[str, Any]) -> Any:
-    """A default's value: a number, TRUE/FALSE, text or a choice's key; None while an answer it
-    names is empty or it can't be worked out (a default is only a suggestion)."""
-    if any(values.get(n) is None for n in refs(tree)):
-        return None
-    try:
-        v = _eval(tree, values)
-    except _Fail:
-        return None
-    return v.key if isinstance(v, Choice) else v

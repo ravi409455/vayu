@@ -209,20 +209,23 @@ def validate_config(type: str, config: Any) -> None:
     if "auto" in config and not isinstance(config["auto"], bool):
         raise ConfigError("auto must be true or false.")
     if "default" in config:
-        _check_default(config["default"])
+        _check_default(type, config)
     spec.check_config(type, config)
 
 
-def _check_default(text: Any) -> None:
-    """A default is a formula (formula.py) whose value fills the question until someone answers."""
-    from .formula import FormulaError, parse
+def _check_default(type: str, config: dict) -> None:
+    """A default is an answer of the question's own kind (owner, 2026-12-03): it is filled in on a
+    new form, and people keep it or change it. Checked like an answer to that question."""
+    from types import SimpleNamespace
 
-    if not isinstance(text, str):
-        raise ConfigError("default must be a formula.")
-    try:
-        parse(text)
-    except FormulaError as e:
-        raise ConfigError(f"The default can't be read: {e}") from e
+    value = config["default"]
+    if value is None or value == "" or value == []:
+        raise ConfigError("Leave the default out, or give an answer.")
+    try:   # kept as an answer is kept (a phone number in one form, a time in India time)
+        config["default"] = clean_answer(SimpleNamespace(type=type, config=config, key="default"),
+                                         value)
+    except AnswerError as e:
+        raise ConfigError(f"The default is not a valid answer: {e}") from e
 
 
 # ---------------------------------------------------------------- runtime
@@ -487,8 +490,8 @@ def _keys(*names: str) -> frozenset:
     return frozenset(names)
 
 
-# default (any question with an answer, any form): a formula whose value fills the question
-# until someone answers; clients get its tree as default_ast (serializers.FieldSerializer)
+# default (any question with a typed answer, any form): an answer of the question's own kind,
+# filled in on a new form until someone changes it
 TYPES: dict[str, FieldType] = {
     # allow_typed: an answer may also be text the expert typed (not one of the options)
     "single_choice": FieldType(_keys("options", "display", "allow_typed", "default"), _clean_single,

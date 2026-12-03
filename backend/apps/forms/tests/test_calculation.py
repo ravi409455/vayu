@@ -277,44 +277,57 @@ def test_a_review_formula_and_show_answer_can_name_every_part(make_form, add_fie
     assert not any(p.startswith(("fields.pay", "fields.selfie_shown")) for p, _ in issues)
 
 
-def test_defaults_are_read_and_checked_like_formulas(form_v, add_field, admin):
-    from apps.forms.models import Form
-
+def test_a_default_is_an_answer_of_the_questions_kind(form_v, add_field, admin):
     v, s = form_v
-    r = add_field(s, "km", type="number", config={"default": "1 +"})
-    assert r.status_code == 400 and r.json()["code"] == "INVALID_CONFIG"
-    r = add_field(s, "km", type="number", config={"default": 5})
-    assert r.status_code == 400 and r.json()["code"] == "INVALID_CONFIG"
-    add_field(s, "km", type="number", config={"default": "1"})
-    assert not any(p.startswith("fields.km") for p, _ in validate(admin, v))  # any form
+    for bad in ("1 +", "many", True, None, ""):              # not a number, or empty
+        r = add_field(s, "km", type="number", config={"default": bad})
+        assert r.status_code == 400 and r.json()["code"] == "INVALID_CONFIG", bad
+    r = add_field(s, "fee", type="currency", config={"min": 100, "max": 500, "default": 50})
+    assert r.status_code == 400 and "valid answer" in r.json()["detail"]   # below the smallest
+    assert add_field(s, "km", type="number", config={"default": 5}).status_code == 201
+    assert add_field(s, "ok", type="yes_no", config={"default": True}).status_code == 201
+    r = add_field(s, "ok2", type="yes_no", config={"default": "TRUE"})
+    assert r.status_code == 400
+    r = add_field(s, "pick", type="single_choice",
+                  config={"options": [{"key": "a", "label": "A"}], "default": "b"})
+    assert r.status_code == 400                                          # not one of its options
+    assert not any(p.startswith(("fields.km", "fields.ok")) for p, _ in validate(admin, v))
     add_field(s, "seen", type="show_answer", config={"source": "booking.city"})
     add_field(s, "pay", type="show_answer", config={"source": "review.total_fee"})
     issues = validate(admin, v)
     assert ("fields.pay.config.source", "UNKNOWN_FIELD") in issues   # the Review: never to experts
     assert not any(p == "fields.seen.config.source" for p, _ in issues)  # any other form: fine
-    rv = Form.objects.get(type="review").versions.get(status="draft").id
-    add_field(tree_section(admin, rv), "on_time_too", type="yes_no",
-              config={"default": "NOT({timing.late})"})
-    add_field(tree_section(admin, rv), "bad", type="yes_no", config={"default": "{start.nope}"})
-    issues = validate(admin, rv)
-    assert not any(p.startswith("fields.on_time_too") for p, _ in issues)
-    assert ("fields.bad.config.default", "UNKNOWN_FIELD") in issues
+
+
+def test_a_default_is_kept_as_its_answer_is(form_v, add_field):
+    v, s = form_v
+    f = add_field(s, "when", type="datetime", config={"default": "2026-12-03T10:30:00+05:30"}).json()
+    assert f["config"] == {"default": "2026-12-03T10:30:00+05:30"}
+    f = add_field(s, "mob", type="phone", config={"default": "+91 98765 43210"}).json()
+    assert f["config"]["default"] == "+919876543210"                     # as an answer is kept
 
 
 def tree_section(admin, version_id):
     return admin.get(f"/api/v1/form-versions/{version_id}").json()["pages"][0]["sections"][0]["id"]
 
 
-@pytest.mark.parametrize("type,config", [
-    ("multi_choice", {"options": [{"key": "a", "label": "A"}]}), ("date", {}), ("time", {}),
-    ("datetime", {}), ("phone", {}), ("master_list", {"list": "cities"}), ("user_picker", {"role": "expert"}),
-    ("form_choice", {}), ("currency", {}), ("yes_no", {})])
-def test_every_question_with_an_answer_may_have_a_default(form_v, add_field, type, config):
+@pytest.mark.parametrize("type,config,default", [
+    ("multi_choice", {"options": [{"key": "a", "label": "A"}, {"key": "b", "label": "B"}]}, ["a", "b"]),
+    ("date", {}, "2026-12-03"), ("time", {}, "10:30"), ("datetime", {}, "2026-12-03T10:30:00+05:30"),
+    ("phone", {}, "9876543210"), ("master_list", {"list": "cities"}, "pune"),
+    ("user_picker", {"role": "expert"}, "expert"),
+    ("currency", {}, 300), ("yes_no", {}, False), ("long_text", {}, "All fine")])
+def test_every_question_with_an_answer_may_have_a_default(form_v, add_field, type, config,
+                                                          default, api_as):
+    from apps.accounts.models import Role
     from apps.forms.models import MasterList
 
-    MasterList.objects.get_or_create(key="cities", defaults={"name": "Cities"})
+    lst, _ = MasterList.objects.get_or_create(key="cities", defaults={"name": "Cities"})
+    lst.items.get_or_create(key="pune", defaults={"label": "Pune"})
     v, s = form_v
-    r = add_field(s, "qq", type=type, config={**config, "default": "\"x\""})
+    if default == "expert":
+        default = api_as(Role.EXPERT)[1].pk
+    r = add_field(s, "qq", type=type, config={**config, "default": default})
     assert r.status_code == 201, r.json()
 
 
@@ -327,12 +340,17 @@ def test_a_question_without_a_typed_answer_has_no_default(form_v, add_field, typ
     assert r.status_code == 400 and r.json()["code"] == "INVALID_CONFIG"
 
 
-def test_a_default_goes_out_with_its_tree_and_the_tree_is_never_kept(form_v, add_field, admin):
-    from apps.forms.models import Field
+def test_saved_formula_defaults_become_plain_answers():
+    import importlib
 
-    v, s = form_v
-    f = add_field(s, "km", type="number", config={"default": "{booking.km} + 1"}).json()
-    assert f["config"]["default_ast"]["op"] == "+"        # the phone has no formula reader
-    r = admin.patch(f"/api/v1/fields/{f['id']}", {"config": f["config"]}, format="json")
-    assert r.status_code == 200, r.json()                 # sent back as it came: fine
-    assert "default_ast" not in Field.objects.get(pk=f["id"]).config
+    m = importlib.import_module("apps.forms.migrations.0028_plain_defaults")
+    assert m.plain("yes_no", "TRUE") is True
+    assert m.plain("currency", "200") == 200 and m.plain("number", "-1.5") == -1.5
+    assert m.plain("user_picker", "7") == 7 and m.plain("user_picker", "7.5") is None
+    assert m.plain("single_choice", '"diesel"') == "diesel"
+    assert m.plain("multi_choice", '"a"') == ["a"]
+    assert m.plain("short_text", "5") == "5"
+    assert m.plain("yes_no", "NOT({timing.late})") is None          # worked out: dropped
+    assert m.plain("number", "1 +") is None
+    assert m._fixed({"type": "yes_no", "config": {"default": "NOT({timing.late})", "x": 1}}) == \
+        {"type": "yes_no", "config": {"x": 1}}

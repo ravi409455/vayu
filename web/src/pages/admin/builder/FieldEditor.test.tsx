@@ -440,43 +440,44 @@ describe("a default on the Logic tab", () => {
     await act(u);
     await u.click(screen.getByRole("button", { name: "Save field" }));
     r.unmount();
-    return onSave.mock.calls[0]?.[0].config.default as string | undefined;
+    return onSave.mock.calls[0]?.[0].config.default as unknown;
   };
-  it("is typed with the question's own input: Yes/No buttons, a ₹ box, the question's options", async () => {
+  it("is an answer typed with the question's own input: Yes/No, a ₹ box, its options, several for a multi-choice", async () => {
     const { screen } = await import("@testing-library/react");
-    expect(await saved("yes_no", {}, (u) => u.click(screen.getByRole("radio", { name: "Yes" })))).toBe("TRUE");
-    expect(await saved("currency", {}, (u) => u.type(screen.getByRole("spinbutton", { name: "Default answer" }), "200"))).toBe("200");
+    expect(await saved("yes_no", {}, (u) => u.click(screen.getByRole("radio", { name: "Yes" })))).toBe(true);
+    expect(await saved("currency", {}, (u) => u.type(screen.getByRole("spinbutton", { name: "Default answer" }), "200"))).toBe(200);
+    expect(await saved("short_text", {}, (u) => u.type(screen.getByRole("textbox", { name: "Default answer" }), "Fine"))).toBe("Fine");
     const options = [
       { key: "petrol", label: "Petrol" },
       { key: "diesel", label: "Diesel" },
     ];
     expect(
       await saved("single_choice", { options, display: "buttons" }, (u) => u.click(screen.getByRole("radio", { name: "Diesel" }))),
-    ).toBe('"diesel"');
+    ).toBe("diesel");
+    expect(
+      await saved("multi_choice", { options }, async (u) => {
+        await u.click(screen.getByRole("checkbox", { name: "Petrol" }));
+        await u.click(screen.getByRole("checkbox", { name: "Diesel" }));
+      }),
+    ).toEqual(["petrol", "diesel"]);
   });
-  it("a default worked out from other answers opens as a formula, and switching clears it", async () => {
+  it("a saved default shows in its input and can be cleared", async () => {
     const { screen } = await import("@testing-library/react");
     expect(
-      await saved("yes_no", { default: "NOT({timing.late})" }, async (u) => {
-        expect(screen.getByRole("radio", { name: "Worked out" })).toHaveAttribute("aria-checked", "true");
-        expect(screen.getByLabelText("Formula")).toHaveValue("NOT({timing.late})");
-        await u.click(screen.getByRole("radio", { name: "Set answer" }));
+      await saved("number", { default: 5 }, async (u) => {
+        expect(screen.getByRole("spinbutton", { name: "Default answer" })).toHaveValue(5);
+        await u.click(screen.getByRole("button", { name: "Clear" }));
       }),
     ).toBeUndefined();
   });
 });
 
-describe("a default stored as a formula", () => {
-  it("reads back a set answer, and writes one", async () => {
-    const { literalOf, formulaOf } = await import("./DefaultBox");
-    expect(literalOf("TRUE")).toBe(true);
-    expect(literalOf("-5")).toBe(-5);
-    expect(literalOf('"say ""hi"""')).toBe('say "hi"');
-    expect(literalOf("{review.km} * 2")).toBeUndefined();
-    expect(literalOf("(")).toBeUndefined();
-    expect(formulaOf('say "hi"')).toBe('"say ""hi"""');
-    expect(formulaOf(false)).toBe("FALSE");
-    expect(formulaOf(["a"])).toBe('"a"');
-    expect(formulaOf(null)).toBe("");
+describe("a default as stored", () => {
+  it("is the answer itself; empty is none; a date-time is India time", async () => {
+    const { asDefault } = await import("./DefaultBox");
+    expect(asDefault("number", 0)).toBe(0);
+    expect(asDefault("short_text", "")).toBeUndefined();
+    expect(asDefault("multi_choice", [])).toBeUndefined();
+    expect(asDefault("datetime", "2026-12-03T10:30")).toBe("2026-12-03T10:30:00+05:30");
   });
 });

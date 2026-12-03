@@ -2,7 +2,7 @@
 // questions screens ask: what is visible, what is still missing, which page holds it.
 import type { FormField, FormPage, FormVersion } from "../api/types";
 import { evaluateForm, isEmpty, type FieldSpec, type FormSpec, type Result } from "../rules/rules";
-import { evaluateAny, refs, type Tree, type Value } from "../rules/formula";
+import type { Tree } from "../rules/formula";
 import { today } from "./format";
 import { DEFAULT_TYPES, NOT_ASKED_TYPES, WORKED_OUT_TYPES } from "./fieldTypes";
 
@@ -129,42 +129,21 @@ export function sourcesOf(trees: Record<string, Pick<FormVersion, "pages"> | nul
   return out;
 }
 
-const TEXT = new Set(["short_text", "long_text", "phone"]);
-const KEYED = new Set(["single_choice", "master_list", "form_choice", "date", "time", "datetime"]);
-
-/** A default's value as an answer of [f]'s type; undefined when it can't be one (the server
- *  checks the rest when the form is sent). */
-function asAnswer(f: FormField, v: number | string | boolean): unknown {
-  if (f.type === "yes_no") return typeof v === "boolean" ? v : undefined;
-  if (f.type === "number" || f.type === "currency") return typeof v === "number" ? v : undefined;
-  if (TEXT.has(f.type)) return typeof v === "boolean" ? undefined : String(v);
-  if (f.type === "multi_choice") return typeof v === "string" ? [v] : undefined;
-  if (f.type === "user_picker") return Number.isInteger(v) ? v : undefined; // the user's id
-  return KEYED.has(f.type) && typeof v === "string" ? v : undefined;
-}
-
 /**
- * The defaults for this form's visible questions never answered yet (their key is not in
+ * The defaults of this form's visible questions never answered yet (their key is not in
  * [values]): key -> value. A question someone cleared keeps its key, so it is not filled again.
+ * A default is an answer of the question's own kind, checked by the server when it was set.
  */
 export function defaultsFor(kind: Kind, tree: Pick<FormVersion, "pages" | "checks">, values: Answers, ctx: Ctx = {}): Answers {
   const r = evaluateTree(kind, tree, values, ctx);
-  const parts: Record<string, Answers | undefined> = { ...ctx, [kind]: values };
   const out: Answers = {};
   for (const p of tree.pages)
     for (const s of p.sections)
       for (const f of s.fields) {
-        const ast = f.config?.default_ast as Tree | undefined;
-        if (!ast || !DEFAULT_TYPES.includes(f.type) || f.key in values || !r.visible[f.key] || f.level === "view") continue;
-        const named: Record<string, Value> = {};
-        for (const ref of refs(ast)) {
-          const [form, key] = ref.split(".") as [string, string];
-          const v = parts[form]?.[key];
-          named[ref] = v === undefined || (typeof v === "object" && v !== null) ? null : (v as Value);
-        }
-        const v = evaluateAny(ast, named);
-        const answer = v === null ? undefined : asAnswer(f, v);
-        if (answer !== undefined) out[f.key] = answer;
+        const v = f.config?.default;
+        if (v === undefined || v === null || !DEFAULT_TYPES.includes(f.type) || f.key in values || !r.visible[f.key] || f.level === "view")
+          continue;
+        out[f.key] = Array.isArray(v) ? [...v] : v;
       }
   return out;
 }
