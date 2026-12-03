@@ -68,7 +68,7 @@ def test_admin_builds_a_report_and_downloads_it_as_excel_text(renv):
     assert a[0] == renv.expert_user.name or renv.expert_user.username   # a person by name
     # every cell is text, as the app shows it (owner: converting is done in the sheet)
     assert a[2] == "14-10-2026" and a[3].endswith(("AM", "PM"))
-    assert (a[4], a[5], a[6], a[7]) == ("Delhi", "Yes", "120", "220")
+    assert (a[4], a[5], a[6], a[7]) == ("Delhi", "Yes", "120", "620")
     b = next(r for r in rows if r[1] == renv.b["booking_id"])
     assert b[5:] == [None, None, None]                                    # not reviewed: blank
     assert len(rows) == 3                                                 # no Total row
@@ -284,7 +284,7 @@ def test_rows_sort_by_the_answers_and_a_hidden_sort_column_is_skipped(renv):
     t = make(renv.admin, columns=[{"ref": "review.total_fee"}, {"ref": "booking.booking_id"}],
              sort=["review.total_fee"]).json()
     rows = sheet(renv.admin.get(f"{URL}/{t['id']}/download", OCTOBER))
-    assert [r[0] for r in rows[1:]] == ["220", None]            # empty answers last
+    assert [r[0] for r in rows[1:]] == ["620", None]            # empty answers last
     RolePermission.objects.create(role="ops", permission="exports.download", scope="all")
     RolePermission.objects.filter(role="ops", permission="review.fill").delete()
     assert sheet(renv.ops.get(f"{URL}/{t['id']}/download", OCTOBER))[0] == ["Booking ID"]

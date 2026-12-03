@@ -263,7 +263,7 @@ def test_a_key_given_the_review_reads_it_by_inspection_date(env):
     c = key_for(env, review.key)
     [row] = rows(c, review, "2026-10-01", "2026-10-31")
     assert row["booking"]["booking_id"] == b["booking_id"] and row["form_version"] == 1
-    assert row["data"]["approved"] is True and row["data"]["total_fee"] == 220
+    assert row["data"]["approved"] is True and row["data"]["total_fee"] == 620
     assert row["expert"]["id"] == env.expert_user.id
     assert rows(c, review, "2026-10-01", "2026-10-31", expert=env.expert_user.id + 999) == []
     assert rows(c, review, "2026-11-01", "2026-11-30") == []

@@ -71,16 +71,16 @@ def test_ops_fill_it_and_the_fee_is_worked_out(renv):
     r = save(renv.ops, renv.b, ANSWERS)
     assert r.status_code == 200, r.json()
     body = r.json()
-    assert body["open"] is True and body["answers"]["total_fee"] == 220      # 50 + 50 + 0 + 120
+    assert body["open"] is True and body["answers"]["total_fee"] == 620      # 400 + 50 + 50 + 0 + 120
     assert body["last"]["by"] == renv.ops_user.name and body["last"]["at"]
     row = BookingActivity.objects.get(kind="review_edited")
-    assert row.changes["review.total_fee"] == [None, 220]
+    assert row.changes["review.total_fee"] == [None, 620]
 
 
 def test_only_what_is_sent_changes_and_approved_records_who(renv):
     save(renv.ops, renv.b, ANSWERS)
     r = save(renv.admin, renv.b, {"approved": True})
-    assert r.json()["answers"]["total_fee"] == 220
+    assert r.json()["answers"]["total_fee"] == 620
     assert r.json()["last"]["by"] == renv.admin_user.name       # the last change: Approved?
 
 
@@ -378,11 +378,11 @@ def test_the_report_can_show_a_review_answer_and_goes_out_of_date_with_it(three)
 
     b = Booking.objects.get(pk=three.approved["id"])
     values = Source(b, Inspection.objects.get(booking=b, status="submitted")).values()["review"]
-    assert (values["total_fee"], values["approved"]) == ("₹220", "Yes")
+    assert (values["total_fee"], values["approved"]) == ("₹620", "Yes")
     from apps.reports import placeholders
 
     placeholders.check("Pay: {{ review.total_fee }}", "text")             # a PDF may say it
-    assert placeholders.render("{{ review.total_fee }}", {"review": values}) == "₹220"
+    assert placeholders.render("{{ review.total_fee }}", {"review": values}) == "₹620"
     report = Report.objects.create(booking=b)
     assert save(three.ops, three.approved, {"google_review": True}).status_code == 200
     report.refresh_from_db()
