@@ -133,6 +133,20 @@ describe("a button that saves shows busy until done (no double clicks)", () => {
     btn.remove();
   });
 
+  it("a background change (an upload, the start after a check-in) never takes the clicked button", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise<Response>(() => {}));
+    const btn = document.createElement("button");
+    const next = vi.fn();
+    document.body.append(btn);
+    btn.addEventListener("click", next);
+    btn.click(); // Next, as the check-in photo is still on its way
+    void api("media/initiate", { body: {}, background: true });
+    expect(btn.hasAttribute("aria-busy")).toBe(false);
+    btn.click(); // the next page's Next is not swallowed
+    expect(next).toHaveBeenCalledTimes(2);
+    btn.remove();
+  });
+
   it("leaves a button alone when its click only reads", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("[]", { status: 200 }));
     const btn = document.createElement("button");

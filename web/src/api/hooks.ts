@@ -35,5 +35,13 @@ export function useList<T>(key: readonly unknown[], path: string, query?: Query)
 /** Refresh by `keys` prefixes: `refresh(keys.booking())` reaches every booking query. */
 export function useRefresh() {
   const qc = useQueryClient();
-  return (...ks: readonly unknown[][]) => Promise.all(ks.map((k) => qc.invalidateQueries({ queryKey: k })));
+  return (...ks: readonly unknown[][]) =>
+    Promise.all(
+      ks.map(async (k) => {
+        // a first load still on its way may have been read before the change, and invalidating leaves
+        // it running: without this a new user could be missing from the list just saved to
+        await qc.cancelQueries({ queryKey: k, predicate: (q) => q.state.data === undefined });
+        return qc.invalidateQueries({ queryKey: k });
+      }),
+    );
 }
