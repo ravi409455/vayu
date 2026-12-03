@@ -163,6 +163,10 @@ fun AnswersScreen(env: OpsEnv, id: String, startPart: String, onBack: () -> Unit
         }
         auto.seen(data.insp.rowVersion)
         flush[0] = auto::flush
+        // over the whole form, right under the header: never between the filter and the answers
+        if (env.can("submissions.edit") && !data.offline) SaveBar(auto) { k ->
+            data.trees[k.substringBefore(".")]?.fields?.firstOrNull { it.key == k.substringAfter(".") }?.label ?: k
+        }
         val names = mapOf("start" to "Check-in", "inspection" to "Inspection", "end" to "Wrap-up")
         val parts = PARTS.filter { filled.visiblePages(it).isNotEmpty() }
         if (part !in parts) part = parts.firstOrNull() ?: return
@@ -191,7 +195,7 @@ fun AnswersScreen(env: OpsEnv, id: String, startPart: String, onBack: () -> Unit
         val before = nav.first { it.part == part }.number - 1     // pages in the tabs before this one
         val problems = parts.sumOf { partCounts(data, filled, it).second }
         val pageOf = pages.flatMap { pg -> pg.fields.map { it.key to pg.title } }.toMap()
-        if (problems > 0 || onlyProblems) Row(Modifier.padding(horizontal = 20.dp)) {
+        if (problems > 0 || onlyProblems) Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 4.dp)) {
             Row(Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(20.dp)).background(if (onlyProblems) Vayu.colors.warnTint else Vayu.colors.bg)
                 .border(1.dp, if (onlyProblems) Vayu.colors.warn else Vayu.colors.line2, RoundedCornerShape(20.dp))
                 .toggleable(onlyProblems, role = Role.Switch) { onlyProblems = it }.padding(horizontal = 12.dp),
@@ -201,9 +205,6 @@ fun AnswersScreen(env: OpsEnv, id: String, startPart: String, onBack: () -> Unit
             }
         }
         OfflineNote(rememberLoad(env, "bookings/$id").value)
-        if (env.can("submissions.edit") && !data.offline) SaveBar(auto) { k ->
-            data.trees[k.substringBefore(".")]?.fields?.firstOrNull { it.key == k.substringAfter(".") }?.label ?: k
-        }
         LaunchedEffect(scrollTo, part) { scrollTo?.let { list.scrollToItem(it); scrollTo = null } }
         androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f), state = list) {
             rows.forEachIndexed { pi, (pg, fs) ->
