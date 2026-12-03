@@ -417,6 +417,22 @@ def test_booking_check_in_and_wrap_up_are_plain_information(admin):
         live_fields("booking"))
 
 
+def test_experts_see_the_pending_amount_only_and_a_booking_needs_its_lead_owner(admin):
+    """Owner, 2026-12-03: Pending = Final - Advance; the two amounts are Ops' own."""
+    from apps.forms.access import levels_for
+    from apps.forms.rules import validate_answers
+
+    live = live_fields("booking")
+    assert live["lead_owner"].required and live["lead_owner"].is_system
+    version = live["pending_amount"].version
+    seen = levels_for(version, "expert", "assigned")
+    assert (seen["final_amount"], seen["advance_amount"], seen["pending_amount"]) == (
+        "hidden", "hidden", "view")
+    cleaned, errors = validate_answers(
+        version, {"booking": {"final_amount": 2500, "advance_amount": 500}}, "2026-12-03")
+    assert cleaned["pending_amount"] == 2000 and errors["lead_owner"] == "required"
+
+
 def test_the_review_form_is_live_and_the_payout_report_reads_it_once(admin):
     from apps.exports.models import ReportTemplate
     from apps.platform.setup import review

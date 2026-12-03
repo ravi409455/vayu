@@ -112,6 +112,16 @@
         "config": {},
         "required": true,
         "helper_text": "",
+        "access": {
+         "expert": {
+          "draft": "hidden",
+          "assigned": "hidden",
+          "in_progress": "hidden",
+          "submitted": "hidden",
+          "completed": "hidden",
+          "cancelled": "hidden"
+         }
+        },
         "clappia": "final_amou",
         "type": "currency"
        },
@@ -121,8 +131,29 @@
         "config": {},
         "required": true,
         "helper_text": "",
+        "access": {
+         "expert": {
+          "draft": "hidden",
+          "assigned": "hidden",
+          "in_progress": "hidden",
+          "submitted": "hidden",
+          "completed": "hidden",
+          "cancelled": "hidden"
+         }
+        },
         "clappia": "advance_am",
         "type": "currency"
+       },
+       {
+        "key": "pending_amount",
+        "label": "Pending Amount",
+        "config": {
+         "formula": "{booking.final_amount} - {booking.advance_amount}",
+         "money": true
+        },
+        "required": false,
+        "helper_text": "",
+        "type": "calc"
        },
        {
         "key": "city",
@@ -162,6 +193,14 @@
           "used_car"
          ]
         }
+       },
+       {
+        "key": "lead_owner",
+        "label": "Lead owner",
+        "config": {},
+        "required": true,
+        "helper_text": "",
+        "type": "user_picker"
        }
       ]
      }

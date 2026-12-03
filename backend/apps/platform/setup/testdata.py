@@ -325,7 +325,7 @@ class Builder:
             "address": f"{12 + self.n * 3}, {STREETS[self.n % len(STREETS)]}",
             "city": city, "car_make_model": self.cars[self.n % len(self.cars)],
             "inspection_type": itype, "inspection_date": day.isoformat(),
-            "inspection_time": at, **extra})
+            "inspection_time": at, "lead_owner": self.ops.id, **extra})
         return services.create(self.ops, answers)
 
     def _start_answers(self, b, expert):
