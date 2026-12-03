@@ -206,5 +206,6 @@ internal fun asAnswer(type: String, v: Any?): Any? = when {
         else -> null
     }
     type == "multi_choice" -> (v as? String)?.let { listOf(it) }
+    type == "user_picker" -> (v as? Double)?.takeIf { it % 1.0 == 0.0 }?.toLong() // the user's id
     else -> v as? String
 }

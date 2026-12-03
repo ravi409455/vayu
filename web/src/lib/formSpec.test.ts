@@ -157,6 +157,8 @@ describe("defaults (any form): fill a question nobody has answered yet", () => {
         withDefault("note", "short_text", "5"),
         withDefault("wrong", "number", '"text"'), // not a number: left empty
         withDefault("seen", "short_text", '"x"', { level: "view" }), // can't answer it: not filled
+        withDefault("who", "user_picker", "7"), // a person: their id
+        withDefault("whom", "user_picker", '"7"'), // not an id: left empty
       ]),
     ],
     checks: [],
@@ -169,6 +171,7 @@ describe("defaults (any form): fill a question nobody has answered yet", () => {
       ok: true,
       pick: ["a"],
       note: "5",
+      who: 7,
     });
   });
   it("never replaces an answer, nor fills one someone cleared", () => {

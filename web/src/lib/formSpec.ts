@@ -130,7 +130,7 @@ export function sourcesOf(trees: Record<string, Pick<FormVersion, "pages"> | nul
 }
 
 const TEXT = new Set(["short_text", "long_text", "phone"]);
-const KEYED = new Set(["single_choice", "master_list", "user_picker", "form_choice", "date", "time", "datetime"]);
+const KEYED = new Set(["single_choice", "master_list", "form_choice", "date", "time", "datetime"]);
 
 /** A default's value as an answer of [f]'s type; undefined when it can't be one (the server
  *  checks the rest when the form is sent). */
@@ -139,6 +139,7 @@ function asAnswer(f: FormField, v: number | string | boolean): unknown {
   if (f.type === "number" || f.type === "currency") return typeof v === "number" ? v : undefined;
   if (TEXT.has(f.type)) return typeof v === "boolean" ? undefined : String(v);
   if (f.type === "multi_choice") return typeof v === "string" ? [v] : undefined;
+  if (f.type === "user_picker") return Number.isInteger(v) ? v : undefined; // the user's id
   return KEYED.has(f.type) && typeof v === "string" ? v : undefined;
 }
 

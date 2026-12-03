@@ -133,8 +133,13 @@ export function ReviewFormTab({
   if (!review.data.open)
     return <Empty title="Not open yet">The Review opens once the booking is Completed and any conflict is settled.</Empty>;
   const r = review.data;
-  // a suggestion says so under its question; who changed the Review last is one line above it
-  const notes = Object.fromEntries(Object.keys(r.defaults).map((k) => [k, "Suggested · saved with your next change"]));
+  // a suggestion says so under its question while it is still the answer shown (one typed over is
+  // Ops' own); who changed the Review last is one line above it
+  const notes = Object.fromEntries(
+    Object.entries(r.defaults)
+      .filter(([k, v]) => JSON.stringify(values[k]) === JSON.stringify(v))
+      .map(([k]) => [k, "Suggested · saved with your next change"]),
+  );
   const parts = insp?.answers ?? {};
   // what Vayu knows of the timing, as the server's TIMING_FACTS; unknown stays empty
   const t = booking.timing;

@@ -384,7 +384,7 @@ describe("a default on the Logic tab", () => {
       />,
     );
     await userEvent.setup().click(screen.getByRole("tab", { name: "Logic" }));
-    const found = screen.queryByText("Default (optional)");
+    const found = screen.queryByText("Default answer (optional)");
     r.unmount();
     return found;
   };
@@ -394,5 +394,89 @@ describe("a default on the Logic tab", () => {
   });
   it("is not offered where there is nothing to type (a photo)", async () => {
     expect(await editor("photo", "custom")).toBeNull();
+  });
+
+  const saved = async (
+    type: string,
+    config: Record<string, unknown>,
+    act: (u: ReturnType<typeof import("@testing-library/user-event").default.setup>) => Promise<void>,
+  ) => {
+    const { render, screen } = await import("@testing-library/react");
+    const userEvent = (await import("@testing-library/user-event")).default;
+    const { FieldEditor } = await import("./FieldEditor");
+    const onSave = vi.fn();
+    const f = {
+      id: 3,
+      section: 1,
+      key: "pay",
+      label: "Pay",
+      helper_text: "",
+      type,
+      required: false,
+      required_if: null,
+      show_if: null,
+      config,
+      visible: true,
+      order: 0,
+      is_system: false,
+      access: {},
+      locked: false,
+      library: null,
+    };
+    const r = render(
+      <FieldEditor
+        field={f as never}
+        choices={[]}
+        lists={[]}
+        categories={[]}
+        onSave={onSave}
+        onDelete={() => {}}
+        readOnly={false}
+        kind="review"
+      />,
+    );
+    const u = userEvent.setup();
+    await u.click(screen.getByRole("tab", { name: "Logic" }));
+    await act(u);
+    await u.click(screen.getByRole("button", { name: "Save field" }));
+    r.unmount();
+    return onSave.mock.calls[0]?.[0].config.default as string | undefined;
+  };
+  it("is typed with the question's own input: Yes/No buttons, a ₹ box, the question's options", async () => {
+    const { screen } = await import("@testing-library/react");
+    expect(await saved("yes_no", {}, (u) => u.click(screen.getByRole("radio", { name: "Yes" })))).toBe("TRUE");
+    expect(await saved("currency", {}, (u) => u.type(screen.getByRole("spinbutton", { name: "Default answer" }), "200"))).toBe("200");
+    const options = [
+      { key: "petrol", label: "Petrol" },
+      { key: "diesel", label: "Diesel" },
+    ];
+    expect(
+      await saved("single_choice", { options, display: "buttons" }, (u) => u.click(screen.getByRole("radio", { name: "Diesel" }))),
+    ).toBe('"diesel"');
+  });
+  it("a default worked out from other answers opens as a formula, and switching clears it", async () => {
+    const { screen } = await import("@testing-library/react");
+    expect(
+      await saved("yes_no", { default: "NOT({timing.late})" }, async (u) => {
+        expect(screen.getByRole("radio", { name: "Worked out" })).toHaveAttribute("aria-checked", "true");
+        expect(screen.getByLabelText("Formula")).toHaveValue("NOT({timing.late})");
+        await u.click(screen.getByRole("radio", { name: "Set answer" }));
+      }),
+    ).toBeUndefined();
+  });
+});
+
+describe("a default stored as a formula", () => {
+  it("reads back a set answer, and writes one", async () => {
+    const { literalOf, formulaOf } = await import("./DefaultBox");
+    expect(literalOf("TRUE")).toBe(true);
+    expect(literalOf("-5")).toBe(-5);
+    expect(literalOf('"say ""hi"""')).toBe('say "hi"');
+    expect(literalOf("{review.km} * 2")).toBeUndefined();
+    expect(literalOf("(")).toBeUndefined();
+    expect(formulaOf('say "hi"')).toBe('"say ""hi"""');
+    expect(formulaOf(false)).toBe("FALSE");
+    expect(formulaOf(["a"])).toBe('"a"');
+    expect(formulaOf(null)).toBe("");
   });
 });

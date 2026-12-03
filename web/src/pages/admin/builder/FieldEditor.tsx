@@ -5,7 +5,7 @@ import { uploadFile } from "../../../api/client";
 import { AccessEditor } from "../../../ui/AccessEditor";
 import { ConditionBuilder, type FieldChoice } from "../../../ui/ConditionBuilder";
 import { CalcEditor } from "./CalcEditor";
-import { FormulaBox } from "./FormulaBox";
+import { DefaultBox } from "./DefaultBox";
 import { questions } from "../../../lib/formulaText";
 import { Check, Field, Pill, Tabs, useToast } from "../../../ui/kit";
 import { InfoTip } from "../../../ui/InfoTip";
@@ -440,10 +440,9 @@ export function FieldEditor({
           <>
             {!locked &&
               DEFAULT_TYPES.includes(field.type) && ( // any form: filled in until someone answers
-                <FormulaBox
+                <DefaultBox
                   key={`default-${field.id}`}
-                  label="Default (optional)"
-                  help="Filled in until someone answers; they can change it. Type { to pick a question."
+                  field={{ ...field, ...d, config: cfg }}
                   value={String(cfg.default ?? "")}
                   onChange={(text) => setCfg({ default: text.trim() ? text : undefined })}
                   qs={questions(choices, kind === "custom" ? "inspection" : kind, field.key)}

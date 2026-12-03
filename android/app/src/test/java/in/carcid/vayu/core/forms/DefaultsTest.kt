@@ -32,6 +32,12 @@ class DefaultsTest {
         assertEquals(false, "km" in defaults(emptyMap(), booking = emptyMap()))
     }
 
+    @Test fun aPersonDefaultIsTheirId() {
+        val f = Filled(mapOf("review" to tree(field("who", "user_picker", mapOf("num" to 7.0)),
+            field("whom", "user_picker", mapOf("text" to "7")))), emptyMap(), emptyMap(), "2026-12-03")
+        assertEquals(mapOf("who" to 7L), f.defaults("review"))
+    }
+
     @Test fun theBookingFormReadsItsOwnAnswers() {
         val f = Filled(mapOf("booking" to tree(field("ok", "yes_no", mapOf("bool" to true)))), emptyMap(), mapOf("ok" to false), "2026-12-03")
         assertEquals(emptyMap<String, Any?>(), f.defaults("booking"))

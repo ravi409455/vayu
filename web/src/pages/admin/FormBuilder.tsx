@@ -175,7 +175,7 @@ export function FormBuilder() {
         }
         subtitle={
           draft
-            ? `${f.published_version ? `Live: v${f.published_version.number}. ` : ""}Experts keep using the live version until you publish.`
+            ? `${f.published_version ? `Live: v${f.published_version.number}. ` : ""}${usedBy(f.type).until}`
             : "This version is live and cannot be changed. Start a draft to make changes."
         }
       >
@@ -593,17 +593,33 @@ export function FormBuilder() {
           <p>Its key stays reserved, so old answers, PDFs and integrations never get confused.</p>
         </Confirm>
       )}
-      {publish && <PublishDialog state={publish} onClose={() => setPublish(null)} onPublish={doPublish} />}
+      {publish && <PublishDialog state={publish} type={f.type} onClose={() => setPublish(null)} onPublish={doPublish} />}
     </>
   );
 }
 
+/** Who fills a version once it is live, by form type (the publish box and the draft's subtitle). */
+function usedBy(type: string): { after: string; until: string } {
+  if (type === "review")
+    return {
+      after: "Ops use it for every Review not yet approved; Reviews already open move to it and keep their answers.",
+      until: "Ops keep using the live version until you publish.",
+    };
+  if (type === "booking")
+    return { after: "Ops use it for every new booking.", until: "Ops keep using the live version until you publish." };
+  const what = type === "start" ? "check-in" : type === "end" ? "wrap-up" : "inspection";
+  return { after: `Experts use it for every new ${what}.`, until: "Experts keep using the live version until you publish." };
+}
+
 export function PublishDialog({
   state,
+  type,
   onClose,
   onPublish,
 }: {
   state: { issues: Issue[]; warnings: Issue[]; done: boolean };
+  /** the form's type: says who uses the new version */
+  type: string;
   onClose: () => void;
   onPublish: () => void;
 }) {
@@ -639,7 +655,7 @@ export function PublishDialog({
           <p className="muted small">The version is live. Add these to the PDF template if the report should show them.</p>
         </>
       )}
-      {!blocked && !state.done && <p>Once published this version can never be changed. Experts will use it for every new inspection.</p>}
+      {!blocked && !state.done && <p>Once published this version can never be changed. {usedBy(type).after}</p>}
     </Modal>
   );
 }
