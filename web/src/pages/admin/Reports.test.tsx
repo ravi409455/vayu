@@ -43,6 +43,10 @@ function serve(perms: Record<string, string> = ALL) {
         { ref: "booking.city", label: "City", form: "Booking", page: "Booking", section: "Place", files: false },
         { ref: "review.total_fee", label: "Total inspection fee", form: "Review", page: "Review", section: "Expert pay", files: false },
         { ref: "start.selfie", label: "Your selfie", form: "Check-in", page: "Check-in", section: "Arrival", files: true },
+        // one page and section coming round again further down (the inspection forms put together)
+        { ref: "inspection.insurance", label: "Vehicle Insurance", form: "Inspection", page: "Docs", section: "Docs", files: false },
+        { ref: "inspection.fuel_type", label: "Fuel Type", form: "Inspection", page: "Car", section: "Engine", files: false },
+        { ref: "inspection.bi_fuel", label: "Bi-Fuel Certificate", form: "Inspection", page: "Docs", section: "Docs", files: false },
       ]);
     if (u.includes("report-templates/4") && method === "PATCH") return json({ ...T, row_version: 3 });
     if (u.includes("report-templates/4")) return json(T);
@@ -157,7 +161,7 @@ describe("the report editor", () => {
     expect(screen.queryByRole("button", { name: "+ City" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: /\+ Your selfie/ }));
     expect(screen.getByText("Links")).toBeInTheDocument();
-    await userEvent.type(screen.getByPlaceholderText("Expert payout"), "Selfies");
+    await userEvent.type(screen.getByPlaceholderText("e.g. Monthly expert pay"), "Selfies");
     await userEvent.click(screen.getByRole("button", { name: "Remove Your selfie" }));
     expect(screen.getByText("Add columns from the list.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /\+ Your selfie/ }));
@@ -167,6 +171,15 @@ describe("the report editor", () => {
       method: "POST",
       body: { name: "Selfies", columns: [{ ref: "start.selfie", header: "Your selfie" }], sort: [] },
     });
+  });
+
+  it("search shows only what matches, also where a page and section come round again", async () => {
+    at("/reports/new");
+    expect(await screen.findByRole("button", { name: "+ Vehicle Insurance" })).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Search questions"), "fuel type");
+    expect(screen.getByRole("button", { name: "+ Fuel Type" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "+ Vehicle Insurance" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "+ Bi-Fuel Certificate" })).toBeNull();
   });
 
   it("deletes after asking", async () => {

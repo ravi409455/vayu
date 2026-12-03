@@ -89,6 +89,7 @@ export type UploadSpec = {
 /** Registers the upload with the server (safe to repeat: same client UUID, same asset). */
 export function initiate(s: UploadSpec): Promise<Initiated> {
   return api<Initiated>("media/initiate", {
+    background: true,
     body: {
       booking: s.bookingId,
       client_uuid: s.clientUuid,
@@ -147,6 +148,7 @@ export async function transfer(s: UploadSpec, onProgress: (fraction: number) => 
   if (init.status === "pending") {
     stopped();
     init = await api<Initiated>(`media/${init.id}/complete`, {
+      background: true,
       body: {
         parts: [...have].map(([part_number, etag]) => ({ part_number, etag })),
       },

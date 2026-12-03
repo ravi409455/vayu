@@ -2,6 +2,7 @@ package `in`.carcid.vayu.ui.ops
 
 import `in`.carcid.vayu.core.api.ApiError
 import `in`.carcid.vayu.core.ops.OpsData
+import `in`.carcid.vayu.core.rules.FormRules
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -34,4 +35,18 @@ class OpsActions(private val data: OpsData, private val scope: CoroutineScope,
         job.start()
         return job
     }
+
+    /** Save as you go on one screen (AutoSave), in this scope so leaving the screen still sends:
+     *  PATCH [path] with [body] (the changes and the row version); reloads the screens after each save. */
+    fun autoSave(rowVersion: Int, path: String, body: (Map<String, Any?>, Int) -> JsonObject,
+                 /** the reply's answers by the same keys as the changes, when it holds them */
+                 kept: (JsonObject) -> Set<String>? = { null },
+                 refusal: (ApiError, Set<String>) -> Refusal = { e, _ -> Refusal(e.message) }) =
+        AutoSave(scope, rowVersion, { changes, rv ->
+            val r = data.act("PATCH", path, body(changes, rv)) as? JsonObject
+            refresh()
+            val there = r?.let(kept)
+            Sent(r?.int("row_version") ?: rv,
+                if (there == null) emptySet() else changes.filterValues { !FormRules.isEmpty(it) }.keys - there)
+        }, refusal, say)
 }

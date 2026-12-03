@@ -71,16 +71,16 @@ def test_ops_fill_it_and_the_fee_is_worked_out(renv):
     r = save(renv.ops, renv.b, ANSWERS)
     assert r.status_code == 200, r.json()
     body = r.json()
-    assert body["open"] is True and body["answers"]["total_fee"] == 220      # 50 + 50 + 0 + 120
+    assert body["open"] is True and body["answers"]["total_fee"] == 620      # 400 + 50 + 50 + 0 + 120
     assert body["last"]["by"] == renv.ops_user.name and body["last"]["at"]
     row = BookingActivity.objects.get(kind="review_edited")
-    assert row.changes["review.total_fee"] == [None, 220]
+    assert row.changes["review.total_fee"] == [None, 620]
 
 
 def test_only_what_is_sent_changes_and_approved_records_who(renv):
     save(renv.ops, renv.b, ANSWERS)
     r = save(renv.admin, renv.b, {"approved": True})
-    assert r.json()["answers"]["total_fee"] == 220
+    assert r.json()["answers"]["total_fee"] == 620
     assert r.json()["last"]["by"] == renv.admin_user.name       # the last change: Approved?
 
 
@@ -257,31 +257,30 @@ def test_review_activity_follows_fill_review_and_each_questions_access(renv):
     assert not [r for r in rows if r["kind"] == "review_edited"]
 
 
-def test_on_time_is_suggested_from_the_booking_timing_until_answered(renv):
-    Booking.objects.filter(pk=renv.b["id"]).update(late_minutes=2)      # within the grace
-    assert renv.ops.get(url(renv.b)).json()["defaults"] == {"on_time": True}
-    Booking.objects.filter(pk=renv.b["id"]).update(late_minutes=45)
-    assert renv.ops.get(url(renv.b)).json()["defaults"] == {"on_time": False}
-    Booking.objects.filter(pk=renv.b["id"]).update(late_minutes=None)   # not known: no guess
-    assert renv.ops.get(url(renv.b)).json()["defaults"] == {}
-    save(renv.ops, renv.b, {"on_time": True})
-    Booking.objects.filter(pk=renv.b["id"]).update(late_minutes=45)
-    assert renv.ops.get(url(renv.b)).json()["defaults"] == {}            # answered: no suggestion
+def test_a_default_is_suggested_until_answered_and_only_to_who_may_answer(env):
+    from apps.forms import access
 
-
-def test_a_default_that_does_not_fit_its_question_is_left_empty(env):
     v = _review_draft()
-    _field(env.admin, v, "note", "short_text", default='{booking.city} + 1')     # not a number
-    _field(env.admin, v, "km", "number", default='"many"')                        # wrong kind
-    _field(env.admin, v, "city_copy", "short_text", default="{booking.city}")
-    _field(env.admin, v, "quick_note", "yes_no", default="{timing.quick}")
+    _field(env.admin, v, "bonus", "number", default=200)
+    _field(env.admin, v, "checked", "yes_no", default=True)
     publish_form(env.admin, Form.objects.get(type="review").id)
     b = completed(env)
-    Field.objects.filter(key="note").update(config={"default": "1 +"})           # unreadable
-    Booking.objects.filter(pk=b["id"]).update(duration_minutes=5)
-    defaults = env.ops.get(url(b)).json()["defaults"]
-    assert defaults["city_copy"] == "delhi" and defaults["quick_note"] is True
-    assert "note" not in defaults and "km" not in defaults
+    assert env.ops.get(url(b)).json()["defaults"] == {"bonus": 200, "checked": True}
+    save(env.ops, b, {"bonus": 300})
+    assert env.ops.get(url(b)).json()["defaults"] == {"checked": True}     # answered: no suggestion
+    version = Form.objects.get(type="review").versions.get(status="published")
+    Field.objects.filter(version=version, key="checked").update(access={"ops": {"completed": "view"}})
+    access._published_levels.cache_clear()
+    assert env.ops.get(url(b)).json()["defaults"] == {}                    # can't answer it
+
+
+def test_a_default_no_longer_a_valid_answer_is_left_empty(env):
+    v = _review_draft()
+    _field(env.admin, v, "bonus", "number", default=200)
+    publish_form(env.admin, Form.objects.get(type="review").id)
+    b = completed(env)
+    Field.objects.filter(key="bonus").update(config={"default": "many"})
+    assert env.ops.get(url(b)).json()["defaults"] == {}
 
 
 def test_a_formula_can_use_the_booking_timing(env):
@@ -344,38 +343,6 @@ def test_fill_review_without_seeing_bookings_reaches_none(renv):
     assert renv.ops.get(url(renv.b)).status_code == 403
 
 
-def test_defaults_are_worked_out_from_what_the_person_may_see(renv):
-    from apps.accounts.catalog import DEFAULTS
-    from apps.forms import access
-
-    Booking.objects.filter(pk=renv.b["id"]).update(late_minutes=45)
-    assert renv.ops.get(url(renv.b)).json()["defaults"] == {"on_time": False}
-    version = Form.objects.get(type="review").versions.get(status="published")
-    Field.objects.filter(version=version, key="on_time").update(
-        access={"ops": {"completed": "view"}})
-    access._published_levels.cache_clear()
-    assert renv.ops.get(url(renv.b)).json()["defaults"] == {}            # can't answer it
-    Field.objects.filter(version=version, key="on_time").update(access={})
-    access._published_levels.cache_clear()
-    perms = {k: v for k, v in DEFAULTS["ops"].items() if k != "bookings.review_timing"}
-    renv.admin.put("/api/v1/roles/ops/permissions", {"permissions": perms}, format="json")
-    assert renv.ops.get(url(renv.b)).json()["defaults"] == {}            # timing not theirs
-
-
-def test_a_default_never_repeats_an_answer_hidden_from_the_person(env):
-    from apps.forms import access
-
-    v = _review_draft()
-    _field(env.admin, v, "city_copy", "short_text", default="{booking.city}")
-    publish_form(env.admin, Form.objects.get(type="review").id)
-    b = completed(env)
-    assert env.ops.get(url(b)).json()["defaults"]["city_copy"] == "delhi"
-    Field.objects.filter(version__form__type="booking", key="city").update(
-        access={"ops": {"completed": "hidden"}})
-    access._published_levels.cache_clear()
-    assert "city_copy" not in env.ops.get(url(b)).json()["defaults"]
-
-
 @pytest.fixture
 def three(renv):
     """Three completed bookings: one approved, one reviewed but not approved, one not reviewed."""
@@ -411,11 +378,11 @@ def test_the_report_can_show_a_review_answer_and_goes_out_of_date_with_it(three)
 
     b = Booking.objects.get(pk=three.approved["id"])
     values = Source(b, Inspection.objects.get(booking=b, status="submitted")).values()["review"]
-    assert (values["total_fee"], values["approved"]) == ("₹220", "Yes")
+    assert (values["total_fee"], values["approved"]) == ("₹620", "Yes")
     from apps.reports import placeholders
 
     placeholders.check("Pay: {{ review.total_fee }}", "text")             # a PDF may say it
-    assert placeholders.render("{{ review.total_fee }}", {"review": values}) == "₹220"
+    assert placeholders.render("{{ review.total_fee }}", {"review": values}) == "₹620"
     report = Report.objects.create(booking=b)
     assert save(three.ops, three.approved, {"google_review": True}).status_code == 200
     report.refresh_from_db()

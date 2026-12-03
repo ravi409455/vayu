@@ -163,7 +163,7 @@ export function ReportEditor() {
       <div className="card report-editor">
         <label className="field">
           <span>Name</span>
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Expert payout" />
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Monthly expert pay" />
         </label>
         <p className="muted small">Bookings in the report (the dates are picked when you download)</p>
         <div className="filters">
@@ -174,11 +174,12 @@ export function ReportEditor() {
         <div className="report-cols">
           <div className="report-pick">
             <input aria-label="Search questions" placeholder="Search questions" value={find} onChange={(e) => setFind(e.target.value)} />
-            {groups.map((g) => (
-              <div key={g.form} className="report-group">
+            {/* a form or a page and section can come round again further down the list: keyed by place in it */}
+            {groups.map((g, gi) => (
+              <div key={gi} className="report-group">
                 <p className="report-form">{g.form}</p>
-                {g.places.map((pl) => (
-                  <div key={pl.place || "-"}>
+                {g.places.map((pl, pi) => (
+                  <div key={pi}>
                     {pl.place && <p className="muted small report-place">{pl.place}</p>}
                     {pl.list.map((c) => (
                       <button key={c.ref} className="link report-add" onClick={() => setCols([...cols, { ref: c.ref, header: c.label }])}>

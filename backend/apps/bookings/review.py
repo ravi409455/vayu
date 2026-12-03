@@ -10,9 +10,8 @@ from apps.core.concurrency import check_row_version
 from apps.core.errors import fail
 from apps.forms.access import levels_for
 from apps.forms.fieldtypes import AnswerError, clean_answer
-from apps.forms.formula import FormulaError, evaluate_any, parse, refs
 from apps.forms.models import Field, FormType, FormVersion
-from apps.forms.rules import TIMING_FACTS, calc_values, validate_answers
+from apps.forms.rules import calc_values, validate_answers
 
 from . import activity, timing
 from .changes import stamp
@@ -56,52 +55,19 @@ def _context(b: Booking, insp=None) -> dict:
     return {"booking": b.answers, **((insp.answers or {}) if insp else {}), "timing": _timing(b)}
 
 
-def _seen_by(user, b: Booking, version: FormVersion, insp) -> dict[str, dict[str, str]]:
-    """form -> {key: level} as this person sees each part this booking's Review reads; the
-    timing facts only with permission to see timing. A default is worked out per person, from
-    what they may see (a hidden answer is empty)."""
-    from apps.accounts.permissions import scope_for
-
-    from .services import booking_form_version
-
-    versions = {"booking": booking_form_version(), "review": version,
-                **({p: v for p, v in insp.pinned().items() if v is not None} if insp else {})}
-    seen = {form: levels_for(v, user.role, b.stage) for form, v in versions.items()}
-    if scope_for(user, "bookings.review_timing") is not None:
-        seen["timing"] = {k: "view" for k in TIMING_FACTS}
-    return seen
-
-
-def _defaults(user, version: FormVersion, b: Booking, answers: dict) -> dict[str, Any]:
-    """{key: value} for the questions still empty that have a default formula: a suggestion Ops
-    see filled in and confirm with their next save. One that doesn't work out, or gives the
-    wrong kind of answer, is left empty."""
-    insp = b.counted_inspection()
-    context = {**_context(b, insp), "review": answers}
-    seen = _seen_by(user, b, version, insp)
+def _defaults(version: FormVersion, answers: dict) -> dict[str, Any]:
+    """{key: value} for the questions still empty that have a default: a suggestion Ops see
+    filled in and confirm with their next save. One no longer a valid answer (a person who left,
+    an option removed) is left empty."""
     out: dict[str, Any] = {}
     for f in Field.objects.filter(version=version, config__has_key="default"):
         if f.key in answers:
             continue
         try:
-            tree = parse(f.config["default"])
-        except FormulaError:
-            continue
-        # ponytail: plain values, so a choice is named by its key here (not its label as in a
-        # Calculation); add the labels when a default needs them
-        values = {}
-        for ref in refs(tree):
-            form, _, key = ref.partition(".")
-            v = (context.get(form) or {}).get(key)
-            if seen.get(form, {}).get(key, "hidden") == "hidden":
-                v = None                                      # not theirs to see
-            values[ref] = None if isinstance(v, list | dict) else v
-        value = evaluate_any(tree, values)
-        try:
-            out[f.key] = None if value is None else clean_answer(f, value)
+            out[f.key] = clean_answer(f, f.config["default"])
         except AnswerError:
             continue
-    return {k: v for k, v in out.items() if v is not None}
+    return out
 
 
 def _last(review: BookingReview | None) -> dict[str, str] | None:
@@ -129,7 +95,7 @@ def read(user, b: Booking) -> dict[str, Any]:
     return {"open": b.stage == OPENS_AT and not b.conflict, "version": version.id,
             "answers": visible(answers),
             # only what this person may answer: a suggestion is confirmed by their next save
-            "defaults": {k: v for k, v in _defaults(user, version, b, answers).items()
+            "defaults": {k: v for k, v in _defaults(version, answers).items()
                          if shown.get(k) == "edit"},
             "overrides": {"calc": visible((review.overrides if review else {}).get("calc", {}))},
             "row_version": review.row_version if review else 0,

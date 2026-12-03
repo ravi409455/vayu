@@ -134,7 +134,7 @@ class FieldEnv(
 /** One question: label (with * when needed), its input, help or what is missing. */
 @Composable
 fun Question(f: Field, value: Any?, required: Boolean, missing: Boolean, error: String?, nested: Boolean,
-             env: FieldEnv, onChange: (Any?) -> Unit) {
+             env: FieldEnv, note: (@Composable () -> Unit)? = null, onChange: (Any?) -> Unit) {
     val readOnly = env.locked || !f.editable
     val bar = Vayu.colors.warn
     Column(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
@@ -159,6 +159,7 @@ fun Question(f: Field, value: Any?, required: Boolean, missing: Boolean, error: 
                 missing -> Note("Needed" + (if (f.help.isNotBlank()) ": ${f.help}" else ""), Vayu.colors.bad)
                 f.help.isNotBlank() -> Note(f.help, Vayu.colors.muted)
             }
+            note?.invoke()                       // Ops: "Saved", "Suggested", under the answer
         }
     }
     HorizontalDivider(color = Vayu.colors.line)

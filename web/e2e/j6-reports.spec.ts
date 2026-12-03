@@ -9,7 +9,7 @@ test("J6: Admin builds a report and downloads it", async ({ page }) => {
   await signIn(page, "admin");
   await page.goto("/reports");
   await page.getByRole("button", { name: "New report" }).click();
-  await page.getByPlaceholder("Expert payout").fill("J6 bookings");
+  await page.getByPlaceholder("e.g. Monthly expert pay").fill("J6 bookings");
   await page.getByLabel("Search questions").fill("Booking ID");
   await page.getByRole("button", { name: "+ Booking ID" }).click();
   await page.getByLabel("Header for Booking ID").fill("ID");

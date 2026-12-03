@@ -30,7 +30,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import `in`.carcid.vayu.core.ARRIVED
+import `in`.carcid.vayu.core.api.ApiError
 import `in`.carcid.vayu.core.api.answerErrors
+import `in`.carcid.vayu.core.api.lockedKeys
 import `in`.carcid.vayu.core.forms.CalcShown
 import `in`.carcid.vayu.core.forms.Field
 import `in`.carcid.vayu.core.forms.Filled
@@ -106,9 +108,12 @@ fun ReviewFormScreen(env: OpsEnv, id: String, onBack: () -> Unit) {
     // kept up here: opening a photo replaces the list, and coming back must not jump to the top
     val scroll = rememberScrollState()
     viewing?.let { (m, label) -> MediaViewer(env, m, fieldLabel = label, onClose = { viewing = null }); return }
-    BackHandler(onBack = onBack)
+    // what leaving sends first (set once the Review is drawn); not state: it never redraws anything
+    val flush = remember { arrayOf<() -> Unit>({}) }
+    val leave = { flush[0](); onBack() }
+    BackHandler(onBack = leave)
     Column(Modifier.fillMaxSize().background(Vayu.colors.bg)) {
-        SubHeader("Review", data?.b?.code, onBack)
+        SubHeader("Review", data?.b?.code, leave)
         val message = when {
             review == null && load.error != null -> load.error
             review == null || tree == null || data == null -> "Loading…"
@@ -119,6 +124,17 @@ fun ReviewFormScreen(env: OpsEnv, id: String, onBack: () -> Unit) {
             Text(message.orEmpty(), color = Vayu.colors.muted, modifier = Modifier.padding(20.dp)); return
         }
         OfflineNote(load.value)
+        // save as you go (owner, 2026-12-03); the suggestions shown are confirmed with the first save, as on the web
+        val auto = androidx.compose.runtime.remember(id) {
+            env.actions.autoSave(review.rowVersion, "bookings/$id/review", { changes, rv -> buildJsonObject {
+                put("row_version", rv)
+                put("answers", JsonLogic.toJson(review.defaults.filterKeys { it !in review.answers } + changes))
+            } }, kept = { (it["answers"] as? JsonObject)?.keys }) { e, _ -> reviewRefusal(e, env) }
+        }
+        auto.seen(review.rowVersion)
+        flush[0] = auto::leave
+        val canFill = env.can("review.fill") && load.value?.offline == false
+        if (canFill) SaveBar(auto) { k -> tree.fields.firstOrNull { it.key == k }?.label ?: k }
         review.last?.let { (by, at) ->
             Text("Last changed by $by · ${whenStamp(at, env.today())}", fontSize = 12.sp, color = Vayu.colors.muted,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
@@ -128,11 +144,12 @@ fun ReviewFormScreen(env: OpsEnv, id: String, onBack: () -> Unit) {
         // what Vayu knows of the timing (the server's TIMING_FACTS); unknown stays empty
         val timing = mapOf("late" to tm?.lateMinutes?.let { tm.late }, "late_minutes" to tm?.lateMinutes,
             "quick" to tm?.durationMinutes?.let { tm.quick }, "duration_minutes" to tm?.durationMinutes)
-        val filled = Filled(data.trees + ("review" to tree), data.answers + mapOf("review" to review.values, "timing" to timing),
+        val shown = review.values + (review.values.keys + auto.unsent.keys + auto.sending.keys).filter { auto.has(it) }.associateWith { auto.value(it) }
+        val filled = Filled(data.trees + ("review" to tree), data.answers + mapOf("review" to shown, "timing" to timing),
             booking, env.today().toString())
         // the Review may show its own questions too
         val sources = questionsOf(data.trees + ("booking" to bookingTree) + ("review" to tree))
-        val parts = data.answers + ("review" to review.values)
+        val parts = data.answers + ("review" to shown)
         val today = env.today()
         Column(Modifier.weight(1f).verticalScroll(scroll)) {
             filled.visiblePages("review").forEach { page ->
@@ -142,9 +159,19 @@ fun ReviewFormScreen(env: OpsEnv, id: String, onBack: () -> Unit) {
                     Text(sec.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Vayu.colors.ink2,
                         modifier = Modifier.padding(top = 12.dp).fillMaxWidth().background(Vayu.colors.soft).padding(horizontal = 20.dp, vertical = 8.dp))
                     fields.forEach { f ->
-                        // a Calculation set to "Ops can type over" opens too, as on the web
-                        val editable = env.can("review.fill") && load.value?.offline == false &&
-                            (f.editable || (f.level == "edit" && f.fieldType.kind == Kind.CALC && f.config["overwrite"] == true))
+                        val calc = f.fieldType.kind == Kind.CALC
+                        // answered right here, saved as you go; a Calculation set to "Ops can type over" opens a box, as on the web
+                        if (canFill && f.editable && !calc && f.fieldType.kind != Kind.SHOW) {
+                            Column(Modifier.padding(horizontal = 20.dp)) {
+                                Question(f, shown[f.key], filled.required("review", f.key), false,
+                                    auto.wrong(f.key) ?: answerProblem(f, shown[f.key]), false, opsFieldEnv(env),
+                                    note = reviewNote(review, f, today)?.let { t -> { Text(t, fontSize = 12.sp, color = Vayu.colors.muted) } }) {
+                                    auto.change(f.key, it)
+                                }
+                            }
+                            return@forEach
+                        }
+                        val editable = canFill && f.level == "edit" && calc && f.config["overwrite"] == true
                         Column(Modifier.padding(horizontal = 20.dp)) {
                             Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).clickable(enabled = editable, role = Role.Button) { editing = f }
                                 .padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
@@ -176,7 +203,7 @@ fun ReviewFormScreen(env: OpsEnv, id: String, onBack: () -> Unit) {
             Spacer(Modifier.height(24.dp))
         }
         editing?.let { f ->
-            val calc = f.fieldType.kind == Kind.CALC
+            val calc = true                         // the sheet is only for typing over a Calculation now
             // a Calculation's box starts empty unless Ops already typed over it
             var value by remember(f.key) { mutableStateOf(review.values[f.key]?.takeIf { !calc || f.key in review.typedOver }) }
             var error by remember(f.key) { mutableStateOf<String?>(null) }
@@ -186,15 +213,7 @@ fun ReviewFormScreen(env: OpsEnv, id: String, onBack: () -> Unit) {
                 put("row_version", review.rowVersion)
                 put("answers", JsonLogic.toJson(review.defaults.filterKeys { it !in review.answers } + if (calc) emptyMap() else mapOf(f.key to v)))
                 if (calc) put("calc", buildJsonObject { put(f.key, JsonLogic.toJson(v)) })
-            }, "Saved.", refused = { e ->
-                error = when (e.code) {
-                    "STALE_REVIEW" -> "Someone else saved this Review meanwhile. Their version is loaded now; check and save again."
-                        .also { env.refresh() }
-                    "INVALID_ANSWERS" -> e.answerErrors()[f.key]?.ifBlank { null }?.let { refusalText(it) } ?: e.message
-                    "FIELD_ACCESS" -> "You can't change this."
-                    else -> e.message
-                }
-            }) { editing = null }
+            }, "Saved.", refused = { e -> error = reviewRefusal(e, env).let { it.byKey[f.key] ?: it.words } }) { editing = null }
             VayuSheet({ editing = null }) {
                 Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
                     // typing over a Calculation: the same number box as a Number question
@@ -238,4 +257,12 @@ private fun ShownAnswer(env: OpsEnv, f: Field, sources: Map<String, Field>, part
         value == null -> Text("Not answered", color = Vayu.colors.muted)
         else -> Text(answerText(source, value, env), color = Vayu.colors.ink)
     }
+}
+
+/** Why the server refused a Review save: in words, and per question when it says which. */
+internal fun reviewRefusal(e: ApiError, env: OpsEnv): Refusal = when (e.code) {
+    "STALE_REVIEW" -> Refusal("Someone else saved this Review meanwhile; their version is loaded. Check and change again.").also { env.refresh() }
+    "INVALID_ANSWERS" -> Refusal(e.message, e.answerErrors().mapValues { (_, v) -> v.ifBlank { null }?.let { refusalText(it) } ?: e.message })
+    "FIELD_ACCESS" -> Refusal("You can't change this.", e.lockedKeys().associateWith { "You can't change this." })
+    else -> Refusal(e.message)
 }

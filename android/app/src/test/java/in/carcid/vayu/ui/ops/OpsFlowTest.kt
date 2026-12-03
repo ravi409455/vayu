@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.printToString
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -134,6 +135,18 @@ class OpsFlowTest {
             if (now != last) { last = now; since = System.currentTimeMillis() }
             System.currentTimeMillis() - since >= 500
         }
+    }
+
+    /** The save bar completed: the change reached the server. */
+    private fun savedBar() = compose.waitUntil(5_000) {
+        compose.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.expectValue(
+            androidx.compose.ui.semantics.SemanticsProperties.StateDescription, "Saved")).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    /** Let the pause before a save-as-you-go save pass (the main looper is paused in these tests). */
+    private fun afterPause() {
+        compose.waitForIdle()
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(AutoSave.SAVE_AFTER_MS + 50))
     }
 
     @Test fun todayShowsTheDayUnassignedAndExperts() {
@@ -418,13 +431,46 @@ class OpsFlowTest {
         waitFor("Inspection Data"); compose.onNodeWithText("Inspection Data").performScrollTo().performClick()
         waitFor("Chassis number")
         shot("ops_answers")
-        compose.onNodeWithText("Odometer").performClick()
-        waitFor("Was 12,400")
-        compose.onNodeWithText("Save").performClick()
+        // answered on the page and saved by itself a moment later (owner, 2026-12-03); the save bar says so
+        compose.onNodeWithContentDescription("Odometer").performTextReplacement("12500")
+        afterPause()
         compose.waitUntil(5_000) { server.bodiesOf("PATCH inspections/aaaaaaaa-0000-0000-0000-000000000001").isNotEmpty() }
         val body = Json.parseToJsonElement(server.bodiesOf("PATCH inspections/aaaaaaaa-0000-0000-0000-000000000001").single()).jsonObject
         assertEquals(2, body["row_version"]!!.jsonPrimitive.int)
-        assertEquals(12400, body["answers"]!!.jsonObject["inspection"]!!.jsonObject["odometer"]!!.jsonPrimitive.int)
+        assertEquals(12500, body["answers"]!!.jsonObject["inspection"]!!.jsonObject["odometer"]!!.jsonPrimitive.int)
+        savedBar()
+    }
+
+    /** An answer that needs another one: the bar names it, its follow-up opens on the tab it is on, and both are saved together. */
+    @Test fun aRefusedAnswerOpensItsFollowUpAndIsSavedWithIt() {
+        server.on("GET bookings/$B14/inspections", """[{"id":"aaaaaaaa-0000-0000-0000-000000000001","expert":4,"status":"submitted",
+            "submitted_at":"2026-11-24T10:40:00Z","created_at":"2026-11-24T09:00:00Z","row_version":2,"form_version":7,"start_version":1,"end_version":9,
+            "overrides":{},"scores":{},"answers":{"start":{"travel":"bike"},"inspection":{"chassis_no":"MA3","odometer":12400,"bonnet":"ok","door":"minor"},"end":{}}}]""")
+        server.on("GET form-versions/1", Fixtures.START)
+        server.on("GET form-versions/9", Fixtures.END)
+        val path = "PATCH inspections/aaaaaaaa-0000-0000-0000-000000000001"
+        server.on(path, """{"code":"INVALID_ANSWERS","detail":"Some answers are invalid.","errors":{"payment_amount":"required"}}""", code = 400)
+        show()
+        compose.onNodeWithText("Bookings").performClick()
+        waitFor("Manoj Pillai"); compose.onNodeWithText("Manoj Pillai").performClick()
+        waitFor("Inspection Data"); compose.onNodeWithText("Inspection Data").performScrollTo().performClick()
+        waitFor("Chassis number")
+        compose.onNodeWithText("Wrap-up").performClick()
+        waitFor("Taking payment?")
+        compose.onNodeWithText("Amount").assertDoesNotExist()
+        compose.onNodeWithText("Yes").performClick()
+        afterPause()
+        waitFor("Not saved · Taking payment?\nAmount: This is needed.")
+        compose.onNodeWithText("Amount: This is needed.").assertIsDisplayed()          // why, under the question
+        compose.onNodeWithText("Undo").assertIsDisplayed()
+        waitFor("Amount")                                                             // asked now, as it will be
+        shot("ops_answers_refused")
+        server.on(path, """{"row_version":3,"answers":{"end":{"taking_payment":true,"payment_amount":500}}}""")
+        compose.onNodeWithContentDescription("Amount").performTextReplacement("500")
+        afterPause()
+        savedBar()
+        val end = Json.parseToJsonElement(server.bodiesOf(path).last()).jsonObject["answers"]!!.jsonObject["end"]!!.jsonObject
+        assertEquals(setOf("taking_payment", "payment_amount"), end.keys)
     }
 
     /** The page list names every page of Check-in, Inspection and Wrap-up, numbered across all three; a page in another tab opens that tab. */
@@ -464,20 +510,19 @@ class OpsFlowTest {
         shot("ops_review")
         compose.onNodeWithText("Reset to automatic").performClick()
         compose.onNodeWithContentDescription("Fuel and gearbox").performTextInput("Diesel · ")
-        // the unsaved note reads on one line above Undo / Save (it was squeezed to a letter a line)
-        val note = compose.onNode(hasText("not saved", substring = true)).fetchSemanticsNode()
-        val layout = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
-        note.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action?.invoke(layout)
-        assertEquals(1, layout.single().lineCount)
-        assertTrue(note.size.width > note.size.height * 4)
-        shot("ops_review_unsaved")
-        compose.onNodeWithText("Save").performClick()
-        compose.waitUntil(5_000) { server.bodiesOf("PATCH inspections/aaaaaaaa-0000-0000-0000-000000000001/overrides").isNotEmpty() }
-        val body = Json.parseToJsonElement(server.bodiesOf("PATCH inspections/aaaaaaaa-0000-0000-0000-000000000001/overrides").single()).jsonObject
-        assertEquals(2, body["row_version"]!!.jsonPrimitive.int)
-        val kc = body["key_checks"]!!.jsonObject
+        // no Save: the changes go a moment later, with the row version, and each says it was saved
+        val path = "PATCH inspections/aaaaaaaa-0000-0000-0000-000000000001/overrides"
+        afterPause()
+        compose.waitUntil(5_000) {
+            server.bodiesOf(path).flatMap { Json.parseToJsonElement(it).jsonObject["key_checks"]?.jsonObject?.keys.orEmpty() }.toSet() == setOf("accident", "fuel")
+        }
+        val bodies = server.bodiesOf(path).map { Json.parseToJsonElement(it).jsonObject }
+        assertEquals(2, bodies.first()["row_version"]!!.jsonPrimitive.int)
+        val kc = bodies.flatMap { it["key_checks"]!!.jsonObject.entries }.associate { it.key to it.value }
         assertEquals("Diesel · Petrol · Manual", kc["fuel"]!!.jsonPrimitive.content)
         assertTrue(kc["accident"] is kotlinx.serialization.json.JsonNull)
+        savedBar()
+        shot("ops_review_saved")
     }
 
     /** Ops' Review on the phone: another form's answer, a suggestion, who set what, the fee worked out live, and a save. */
@@ -504,10 +549,11 @@ class OpsFlowTest {
         compose.onNodeWithText("Last changed by Asha · ", substring = true).assertIsDisplayed()
         compose.onNodeWithText("₹170").assertIsDisplayed()           // live: 50 (suggested T-shirt) + 120, not the stale ₹90 stored
         shot("ops_review_form")
-        compose.onNodeWithText("Wore the T-shirt?").performClick()
+        // answered on the page, saved by itself
         compose.onNodeWithText("No").performClick()
-        compose.onNodeWithText("Save").performClick()
+        afterPause()
         compose.waitUntil(5_000) { server.bodiesOf("PATCH bookings/$B14/review").isNotEmpty() }
+        savedBar()
         val body = Json.parseToJsonElement(server.bodiesOf("PATCH bookings/$B14/review").single()).jsonObject
         assertEquals(4, body["row_version"]!!.jsonPrimitive.int)
         assertEquals("false", body["answers"]!!.jsonObject["tshirt"]!!.jsonPrimitive.content)

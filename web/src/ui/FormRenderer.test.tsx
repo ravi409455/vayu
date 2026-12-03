@@ -305,8 +305,7 @@ describe("picture, automatic and manual fields", () => {
 
 describe("defaults on a new fill", () => {
   it("hands back the defaults of questions never answered, never over an answer", async () => {
-    const { parse } = await import("../rules/formula");
-    const yes = { default: "TRUE", default_ast: parse("TRUE") };
+    const yes = { default: true };
     const tree = { pages: [pageOf([fld("ok", "yes_no", { config: yes }), fld("kept", "yes_no", { config: yes })])], checks: [] };
     const onDefaults = vi.fn();
     render(

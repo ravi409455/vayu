@@ -71,12 +71,30 @@ function ViewTab({ v, on, onPick, own }: { v: (typeof VIEWS)[number]; on: boolea
 
 /** Pick one question and the answers to match (any of them). Questions already used elsewhere are
  *  left out. It needs exactly one Type: each type has its own questions. */
-function saved(f: Filters & { answer?: string; value?: string }): Filters {
-  const { answer, value, ...rest } = f;
-  return { ...rest, answers: rest.answers ?? (answer && value ? [[answer, value]] : []), match: rest.match ?? "all" };
+
+// filters a link may carry (a number on Today, a dashboard flag, the top search)
+const LINKED = ["search", "when", "date_from", "date_to", "stage"];
+// Filters live for the browser session only (sessionStorage): a refresh keeps them, a new session starts clean.
+const KEPT = "vayu:bookings:filters";
+function kept(): Partial<Filters> {
+  try {
+    return JSON.parse(sessionStorage.getItem(KEPT) ?? "{}") as Partial<Filters>;
+  } catch {
+    return {};
+  }
+}
+function keep(f: Filters): void {
+  try {
+    sessionStorage.setItem(KEPT, JSON.stringify({ ...f, search: "" }));
+  } catch {
+    /* storage blocked: the filters just are not kept */
+  }
 }
 
-/** Every booking: saved views as tabs, one row of filters (remembered per person), a list or a board. */
+/** Every booking: saved views as tabs, one row of filters, a list or a board. A new session opens
+ *  unfiltered (owner, 2026-12-03): no starting date. Filters the person sets stay for the session,
+ *  through a refresh too, until they remove them. A link that carries filters (a number on Today)
+ *  shows exactly what it asks for; its filters then become the session's and leave the address. */
 export function Bookings() {
   const { me, can } = useAuth();
   const nav = useNavigate();
@@ -86,29 +104,29 @@ export function Bookings() {
   const asked = sp.get("view") as View | null;
   const view: View = !asked || asked === "today" ? "all" : asked; // ?view=today: an old link, now All + Date Today
   const key = `vayu:bookings:${me?.id}`;
-  // Arriving from a number on Today (?all=1) shows exactly what that number counted: saved filters are set aside.
-  // The Date starts at Today on every visit (a search looks at any time); it is not remembered.
+  const linked = asked === "today" || LINKED.some((k) => sp.has(k));
   const [f, setF] = useState<Filters>(() => ({
     ...EMPTY,
-    ...(sp.get("all") ? EMPTY : saved(loadJSON<Filters & { answer?: string; value?: string }>(key, EMPTY))),
+    ...(linked ? {} : kept()),
     search: sp.get("search") ?? "",
     when: DATES.some(([k]) => k === sp.get("when"))
       ? (sp.get("when") as When)
       : sp.get("date_from") || sp.get("date_to")
         ? "custom"
-        : sp.get("search")
-          ? "any"
-          : "today",
-    date_from: sp.get("date_from") ?? "",
-    date_to: sp.get("date_to") ?? "",
+        : asked === "today"
+          ? "today"
+          : linked
+            ? "any"
+            : (kept().when ?? "any"),
+    ...(linked ? { date_from: sp.get("date_from") ?? "", date_to: sp.get("date_to") ?? "" } : {}),
     ...(sp.get("stage") ? { stage: sp.get("stage")! } : {}),
   }));
   const [layout, setLayout] = useState<"list" | "board">(() => loadJSON(`${key}:layout`, "list"));
   const [page, setPage] = useState(1);
   const [acting, setActing] = useState<{ kind: "assign" | "reschedule" | "cancel"; b: Booking } | null>(null);
   const [deleting, setDeleting] = useState<Booking | null>(null);
-  useEffect(() => saveJSON(key, { ...f, search: "", when: "today", date_from: "", date_to: "" }), [key, f]);
   useEffect(() => saveJSON(`${key}:layout`, layout), [key, layout]);
+  useEffect(() => keep(f), [f]);
   const urlSearch = sp.get("search");
   useEffect(() => {
     if (urlSearch !== null) {
@@ -116,6 +134,9 @@ export function Bookings() {
       setPage(1);
     }
   }, [urlSearch]);
+  useEffect(() => {
+    if (linked) setSp(view === "all" ? {} : { view }, { replace: true }); // taken in: a refresh reads the session's
+  }, [linked, view, setSp]);
   const set = (p: Partial<Filters>) => {
     setF({ ...f, ...p });
     setPage(1);

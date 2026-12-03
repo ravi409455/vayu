@@ -48,7 +48,7 @@ SYSTEM_FIELDS: dict[str, list[dict]] = {
 
 # the expert's pay (owner, 2026-12-02): bonuses T-shirt ₹50, on time ₹50, Google review ₹30; the
 # base fee differs by expert, written by Admin as IF({booking.assigned_expert} = "name", …)
-PAY = ('IF({review.tshirt}, 50, 0) + IF({review.on_time}, 50, 0) + '
+PAY = ('400 + IF({review.tshirt}, 50, 0) + IF({review.on_time}, 50, 0) + '
        'IF({review.google_review}, 30, 0) + {review.conveyance}')
 
 # fields a new form of a type starts with, as ordinary fields the Admin may change or remove
@@ -60,7 +60,7 @@ STARTER_FIELDS: dict[str, list[dict]] = {
         {"section": "Expert conduct", "key": "checkin_selfie", "label": "Check-in selfie",
          "type": "show_answer", "config": {"source": "start.selfie"}},
         {"section": "Expert conduct", "key": "on_time", "label": "Reached on time?",
-         "type": "yes_no", "required": True, "config": {"default": "NOT({timing.late})"}},
+         "type": "yes_no", "required": True},
         {"section": "Expert conduct", "key": "google_review", "label": "Google review taken?",
          "type": "yes_no", "required": True},
         # both payments an expert can take: the delay one (inspection forms, "Inspection Delay";

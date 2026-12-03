@@ -275,7 +275,7 @@ export function Dashboards() {
         : new Date(`${p}-01`).toLocaleDateString("en-IN", { month: "short", ...(short ? {} : { year: "numeric" }) });
   const experts = [...(s?.by_expert ?? [])].sort((a, b) => b.bookings - a.bookings);
   const shownExperts = allExperts ? experts : experts.slice(0, EXPERTS_SHOWN);
-  const flagLink = (view: string) => `/bookings?view=${view}&date_from=${from}&date_to=${to}&all=1`;
+  const flagLink = (view: string) => `/bookings?view=${view}&date_from=${from}&date_to=${to}`;
   return (
     <>
       <PageHeader

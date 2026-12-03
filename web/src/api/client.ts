@@ -30,7 +30,9 @@ export function csrfToken(): string {
 // so a slow save is never clicked twice. aria-busy, not disabled, so it never fights React over a
 // button's own disabled prop. Only the click's own work counts: a change sent within a second of
 // the click with no typing in between (typing means the next save is an autosave, not the click),
-// and a reload that starts right after one of its changes. A background poll never joins it.
+// and a reload that starts right after one of its changes. A background poll never joins it, nor
+// does a change sent with `background` (an upload, the start that follows the check-in): the click
+// just before it was for something else, and the next one (the wizard's Next) must not be ignored.
 let clicked: { el: HTMLButtonElement; at: number } | null = null;
 let busy: { el: HTMLButtonElement; calls: number; changes: number; changedAt: number } | null = null;
 if (typeof document !== "undefined") {
@@ -81,7 +83,13 @@ export type Page<T> = { count: number; next: string | null; previous: string | n
 
 export async function api<T = unknown>(
   path: string,
-  opts: { method?: string; body?: unknown; query?: Record<string, string | number | undefined>; signal?: AbortSignal } = {},
+  opts: {
+    method?: string;
+    body?: unknown;
+    query?: Record<string, string | number | undefined>;
+    signal?: AbortSignal;
+    background?: boolean;
+  } = {},
 ): Promise<T> {
   const method = opts.method ?? (opts.body === undefined ? "GET" : "POST");
   const q = opts.query
@@ -102,7 +110,7 @@ export async function api<T = unknown>(
     body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
     signal: opts.signal,
   });
-  const res = await withBusyButton(send, method !== "GET");
+  const res = await (opts.background ? send : withBusyButton(send, method !== "GET"));
   if (res.status === 204) return undefined as T;
   const type = res.headers.get("Content-Type") ?? "";
   const data = type.includes("json") ? await res.json() : {};

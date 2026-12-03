@@ -102,6 +102,13 @@ describe("the Review tab", () => {
     await waitFor(() => expect(sent).toEqual([{ answers: { tshirt: true, conveyance: 120 }, row_version: 1 }]));
   });
 
+  it("a suggestion Ops changed is no longer called a suggestion", async () => {
+    mount(REVIEW);
+    expect(await screen.findByText("Suggested · saved with your next change")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("radio", { name: "No" }));
+    expect(screen.queryByText("Suggested · saved with your next change")).toBeNull();
+  });
+
   it("saves one at a time and keeps what was typed while a save was on its way", async () => {
     const sent: { answers: Record<string, unknown>; row_version: number }[] = [];
     let release!: () => void;

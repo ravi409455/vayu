@@ -75,6 +75,7 @@ export function Job() {
     mutationFn: async (startAnswers?: Answers) => {
       const startUuid = session?.startUuid ?? crypto.randomUUID();
       const r = await api<{ inspection: { id: string; form_version: number } } & Forms>(`bookings/${id}/start`, {
+        background: true, // sent by the check-in being done, not by a click: Next stays usable
         body: {
           client_uuid: startUuid,
           client_started_at: new Date().toISOString(),

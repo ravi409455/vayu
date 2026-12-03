@@ -1,7 +1,7 @@
 /** A formula box: Admin reads question names ("{Conveyance}"), the form stores references
  *  ("{review.conveyance}"). Typing "{" lists questions to pick; the i explains formulas; a name
  *  no question has, or a formula that can't be read, is said under it. Used for a Calculation's
- *  formula and for any question's default. docs/plan-review-and-calculation.md */
+ *  formula. docs/plan-review-and-calculation.md */
 import { useLayoutEffect, useRef, useState } from "react";
 import { Field } from "../../../ui/kit";
 import { FormulaError, parse } from "../../../rules/formula";
