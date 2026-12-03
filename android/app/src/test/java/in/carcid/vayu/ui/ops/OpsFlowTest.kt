@@ -865,6 +865,7 @@ class OpsFlowTest {
         waitFor("Any type")
         assertEquals(0, compose.onAllNodes(hasText("Answer")).fetchSemanticsNodes().size)   // only once a type is picked
         compose.onNodeWithContentDescription("Inspection type: any").performClick()
+        waitFor("PDI")                                                            // the types load on their own
         compose.onNodeWithText("PDI").performClick()
         waitFor("Any question")                                                   // that type's questions, no form name in front
         compose.waitUntil(5_000) { server.queries.contains("type=pdi") }
@@ -881,7 +882,9 @@ class OpsFlowTest {
         show()
         compose.onNodeWithText("Bookings").performClick()
         compose.onNodeWithContentDescription("All filters").performClick()
+        waitFor("Any type")
         compose.onNodeWithContentDescription("Inspection type: any").performClick()
+        waitFor("PDI")                                                            // the types load on their own
         compose.onNodeWithText("PDI").performClick()
         waitFor("Any city")
         assertEquals(0, compose.onAllNodes(hasText("Answer")).fetchSemanticsNodes().size)
