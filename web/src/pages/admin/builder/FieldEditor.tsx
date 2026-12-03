@@ -6,6 +6,7 @@ import { AccessEditor } from "../../../ui/AccessEditor";
 import { ConditionBuilder, type FieldChoice } from "../../../ui/ConditionBuilder";
 import { CalcEditor } from "./CalcEditor";
 import { DefaultBox } from "./DefaultBox";
+import { useReportDirty } from "./useUnsaved";
 import { Check, Field, Pill, Tabs, useToast } from "../../../ui/kit";
 import { InfoTip } from "../../../ui/InfoTip";
 import { MoreMenu } from "../../../ui/Menu";
@@ -46,6 +47,7 @@ export function FieldEditor({
   siblings,
   checks,
   ownLink,
+  onDirty,
 }: {
   field: FormField;
   choices: FieldChoice[];
@@ -57,6 +59,8 @@ export function FieldEditor({
   ownLink?: boolean;
   onSave: (d: FieldDraft, validations?: ValidationDraft[]) => void;
   onDelete?: () => void;
+  /** told whether there are changes not saved yet */
+  onDirty?: (dirty: boolean) => void;
   readOnly: boolean;
   kind?: string;
   /** this field's validations (answer rules that point at it); given: the Logic tab edits them */
@@ -77,6 +81,7 @@ export function FieldEditor({
   const setCfg = (p: Record<string, unknown>) => set({ config: { ...cfg, ...p } });
   const valsDirty = JSON.stringify(vals) !== JSON.stringify(savedVals);
   const dirty = JSON.stringify(d) !== JSON.stringify({ ...field, level: undefined }) || valsDirty;
+  useReportDirty(dirty, onDirty);
   const ref = `${kind === "custom" ? "inspection" : kind}.${field.key}`;
   const type = typeLabel(field.type);
   const locked = field.locked || field.is_system;

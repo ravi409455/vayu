@@ -17,6 +17,8 @@ import kotlinx.serialization.json.put
 import java.io.File
 import `in`.carcid.vayu.core.forms.Filled
 import `in`.carcid.vayu.core.forms.FormTree
+import `in`.carcid.vayu.core.forms.CalcShown
+import `in`.carcid.vayu.core.forms.Field
 import `in`.carcid.vayu.core.forms.PARTS
 import `in`.carcid.vayu.core.rules.JsonLogic
 import `in`.carcid.vayu.core.writeAtomically
@@ -24,6 +26,9 @@ import java.time.OffsetDateTime
 
 /** Booking dates and times are India time (the server's zone), whatever zone the phone is set to. */
 val IST: java.time.ZoneId = java.time.ZoneId.of("Asia/Kolkata")
+
+private val DAY = java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.ENGLISH)
+private val DAY_TIME = java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy, h:mm a", java.util.Locale.ENGLISH)
 
 /** One lead as My leads and the lead page show it. */
 data class Job(
@@ -43,6 +48,9 @@ data class Job(
     /** When the check-in reached the server, and when Start inspection was tapped (null: not yet). */
     val arrivedAt: String? = null,
     val beganAt: String? = null,
+    /** The booking form's questions this lead has an answer to and the expert may see, in form order:
+     *  key, question, answer in words. Empty until a sync brought the questions. */
+    val details: List<Triple<String, String, String>> = emptyList(),
 ) {
     val open: Boolean get() = stage in OPEN
     companion object { val OPEN = setOf("assigned", "in_progress", "submitted") }
@@ -107,6 +115,8 @@ class JobStore(private val file: File) {
             put("lists", payload.obj("lists"))
             payload["typed_lists"]?.let { put("typed_lists", it) }
             put("types", payload.obj("types"))
+            payload["booking_fields"]?.let { put("booking_fields", it) }
+            put("people", payload.obj("people"))
             put("changes", payload["changes"] ?: JsonArray(emptyList()))
             if (server != null) put("server_time", server)
             put("synced_at", phoneNow)
@@ -127,6 +137,7 @@ class JobStore(private val file: File) {
         cache = JsonObject(emptyMap())
     }
 
+    @Suppress("UNCHECKED_CAST")
     fun jobs(): List<Job> {
         val d = data()
         val lists = d.obj("lists")
@@ -134,6 +145,24 @@ class JobStore(private val file: File) {
             it.jsonObject.s("key") == key
         }?.jsonObject?.s("label") ?: key
         val types = d.obj("types")
+        val people = d.obj("people")
+        val questions = (d["booking_fields"] as? JsonArray).orEmpty().map { it.jsonObject }.map { Field(
+            it.s("key"), it.s("label"), it.s("type"), "", false, null, null, true, "view", JsonLogic.fromJson(it.obj("config")) as? Map<String, Any?> ?: emptyMap()) }
+        fun words(f: Field, v: Any?): String = when {
+            v is List<*> -> v.joinToString(", ") { words(f, it) }
+            v == null -> ""
+            v is Boolean -> if (v) "Yes" else "No"
+            f.options.isNotEmpty() -> f.options.firstOrNull { it.key == v }?.label ?: v.toString()
+            f.type == "master_list" -> label(f.config["list"] as? String ?: "", v.toString())
+            f.type == "form_choice" -> types[v.toString()]?.jsonPrimitive?.contentOrNull ?: v.toString()
+            f.type == "user_picker" -> (v as? Number)?.let { people[it.toLong().toString()]?.jsonPrimitive?.contentOrNull }.orEmpty()
+            f.type == "gps" -> (v as? Map<*, *>)?.let { "${it["lat"]}, ${it["lng"]}" }.orEmpty()
+            f.type == "date" -> runCatching { java.time.LocalDate.parse(v.toString()).format(DAY) }.getOrDefault(v.toString())
+            f.type == "datetime" -> runCatching { OffsetDateTime.parse(v.toString()).atZoneSameInstant(IST).format(DAY_TIME) }.getOrDefault(v.toString())
+            v is Number -> CalcShown.number(if (f.type == "currency") f.copy(config = f.config + ("money" to true)) else f, v.toDouble()) +
+                ((f.config["unit"] as? String)?.takeIf { f.type == "number" }?.let { " $it" } ?: "")
+            else -> v.toString()
+        }
         return (d["jobs"] as? JsonArray ?: JsonArray(emptyList())).map { it.jsonObject }.map { j ->
             val a = j.obj("answers")
             val type = j.s("inspection_type")
@@ -152,6 +181,9 @@ class JobStore(private val file: File) {
                 cancelReason = j.s("cancel_reason").let { if (it.isEmpty()) "" else label("cancel_reason", it) },
                 arrivedAt = j["arrived_at"]?.jsonPrimitive?.contentOrNull,
                 beganAt = j["began_at"]?.jsonPrimitive?.contentOrNull,
+                details = questions.mapNotNull { f ->
+                    val v = a[f.key]?.let { JsonLogic.fromJson(it) }
+                    words(f, v).takeIf { it.isNotBlank() }?.let { Triple(f.key, f.label, it) } },
             )
         }.sortedWith(compareBy({ it.date }, { it.time }))
     }

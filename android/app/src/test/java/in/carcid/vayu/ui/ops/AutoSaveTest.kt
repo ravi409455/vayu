@@ -142,9 +142,10 @@ class AutoSaveTest {
     }
 
     @Test fun anAnswerAndTheFollowUpItNeedsGoTogether() = runTest {
-        val a = ruled(); a.labelOf = { if (it == "remark") "Remark" else it }
+        val a = ruled()
         a.change("door", "dent"); pause()
-        assertEquals("Remark: Check this.", a.wrong("door"))    // names the question that is needed
+        assertEquals("Check this.", a.wrong("remark"))          // under the question that is needed
+        assertNull(a.wrong("door"))
         assertEquals(mapOf("door" to "dent"), a.held)           // the page opens it
         a.change("remark", "small"); pause()
         assertEquals(mapOf("door" to "dent", "remark" to "small"), sent.last().first)

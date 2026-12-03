@@ -37,6 +37,34 @@ class JobStoreTest {
         assertTrue(JobStore(file).readyOffline(j))
     }
 
+    @Test fun theLeadHasEveryBookingAnswerTheServerSentInWords() {
+        val sent = Json.parseToJsonElement("""
+            {"server_time":"2026-11-24T05:00:00Z","forms":{},"changes":[],"types":{"pdi":"PDI"},
+             "lists":{"city":[{"key":"pune","label":"Pune"}]},"people":{"4":"Vikrant"},
+             "booking_fields":[
+               {"key":"inspection_type","label":"Type","type":"form_choice","config":{}},
+               {"key":"obd","label":"OBD scanning","type":"single_choice","config":{"options":[{"key":"yes","label":"Yes please"}]}},
+               {"key":"pending","label":"Pending Amount","type":"calc","config":{"money":true}},
+               {"key":"fee","label":"Fee","type":"currency","config":{}},
+               {"key":"km","label":"Distance","type":"number","config":{"unit":"km"}},
+               {"key":"city","label":"City","type":"master_list","config":{"list":"city"}},
+               {"key":"owner","label":"Lead owner","type":"user_picker","config":{}},
+               {"key":"stranger","label":"Stranger","type":"user_picker","config":{}},
+               {"key":"service","label":"Service history","type":"yes_no","config":{}},
+               {"key":"tags","label":"Tags","type":"multi_choice","config":{"options":[{"key":"a","label":"A"}]}},
+               {"key":"made","label":"Made","type":"date","config":{}},
+               {"key":"paid","label":"Paid at","type":"datetime","config":{}},
+               {"key":"empty","label":"Empty","type":"short_text","config":{}}],
+             "jobs":[{"id":"2","booking_id":"B2","stage":"assigned","inspection_type":"pdi","versions":{},"answers":{
+               "inspection_type":"pdi","obd":"yes","pending":0,"fee":1500,"km":12,"city":"pune","owner":4,"stranger":9,
+               "service":false,"tags":["a","typed"],"made":"2026-12-03","paid":"2026-12-03T09:00:00Z","hidden":"x"}}]}""").jsonObject
+        JobStore(file).apply(sent, phoneNow = 0)
+        assertEquals(listOf("Type" to "PDI", "OBD scanning" to "Yes please", "Pending Amount" to "₹0", "Fee" to "₹1,500",
+            "Distance" to "12 km", "City" to "Pune", "Lead owner" to "Vikrant", "Service history" to "No", "Tags" to "A, typed",
+            "Made" to "3 Dec 2026", "Paid at" to "3 Dec 2026, 2:30 PM"),
+            JobStore(file).jobs().single().details.map { it.second to it.third })
+    }
+
     @Test fun aCancelledJobKeepsOpsReasonAsItsLabel() {
         val p = Json.parseToJsonElement(payload(job("2", stage = "cancelled").replace("\"my_draft\":null", "\"my_draft\":null,\"cancel_reason\":\"customer\"")).toString()
             .replace("\"lists\":{", "\"lists\":{\"cancel_reason\":[{\"key\":\"customer\",\"label\":\"Customer cancelled\"}],")).jsonObject

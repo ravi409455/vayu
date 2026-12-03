@@ -471,8 +471,8 @@ class OpsFlowTest {
         compose.onNodeWithText("Amount").assertDoesNotExist()
         compose.onNodeWithText("Yes").performClick()
         afterPause()
-        waitFor("Not saved · Taking payment?\nAmount: This is needed.")
-        compose.onNodeWithText("Amount: This is needed.").assertIsDisplayed()          // why, under the question
+        waitFor("Not saved · Amount\nThis is needed.")
+        compose.onNodeWithText("This is needed.").assertIsDisplayed()                  // why, under the question it is about
         compose.onNodeWithText("Undo").assertIsDisplayed()
         waitFor("Amount")                                                             // asked now, as it will be
         shot("ops_answers_refused")
@@ -514,7 +514,7 @@ class OpsFlowTest {
         compose.onNodeWithText("Add Door photos").assertDoesNotExist()
         compose.onAllNodes(hasText("Minor") and !hasText("Repainted", substring = true))[1].performClick()
         afterPause()
-        waitFor("Not saved · Front left door\nDoor photos: This is needed.")
+        waitFor("Not saved · Door photos\nThis is needed.")
         // Undo after a photo was sent: the photo is taken back
         fun add(id: String) {
             server.on("POST media/initiate", """{"id":"$id","status":"uploaded"}""")

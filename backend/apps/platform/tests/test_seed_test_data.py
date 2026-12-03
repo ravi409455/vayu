@@ -210,6 +210,23 @@ def test_the_wipe_keeps_published_app_builds(settings, s3):  # noqa: F811
                               size=3, sha256="1" * 64, notes="")    # the next publish still works
 
 
+def test_the_wipe_never_reuses_a_form_versions_id(settings, s3):  # noqa: F811
+    """A phone keeps a published form by its id (staging, 2026-12-03: it showed an old check-in)."""
+    from apps.forms.models import Form, FormVersion
+    from apps.platform.setup import testdata
+
+    def version():
+        form = Form.objects.create(type="custom", key="x", name="X")
+        return FormVersion.objects.create(form=form, number=1).pk
+
+    before = version()
+    testdata.wipe()
+    assert version() > before
+    FormVersion.objects.all().delete()
+    testdata.wipe()                                        # nothing to go on from: still fine
+    assert version()
+
+
 def test_a_file_the_store_refuses_is_sent_again_and_a_lasting_failure_stops_the_seed(monkeypatch):
     """Staging, 2026-11-30: one "ServiceUnavailable" after 17 minutes lost the whole seed."""
     from apps.platform.setup import testdata

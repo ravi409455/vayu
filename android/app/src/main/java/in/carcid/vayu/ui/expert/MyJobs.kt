@@ -408,6 +408,8 @@ private fun JobRow(j: Job, today: LocalDate, d: Draft?, onOpen: (Job) -> Unit) {
     }
 }
 
+private val IN_HEADING = setOf("booking_id", "customer_name", "inspection_date", "inspection_time", "assigned_expert")
+
 @Composable
 fun JobDetailScreen(j: Job, ready: Boolean, today: LocalDate, onBack: () -> Unit, onStart: (Boolean) -> Unit,
                     draft: Draft? = null, blocked: String? = null, notices: List<String> = emptyList(), onDiscard: () -> Unit = {},
@@ -449,10 +451,15 @@ fun JobDetailScreen(j: Job, ready: Boolean, today: LocalDate, onBack: () -> Unit
             if (fresh && noCheckIn) { Spacer(Modifier.height(12.dp))
                 Banner("No check-in for this inspection. Tap Start when the customer and car are ready; it also counts as your arrival.", Tone.INFO, null) }
             Spacer(Modifier.height(14.dp))
-            Info("Car", j.car)
-            Info("Inspection", j.type)
-            Info("Address", place)
-            Info("Phone", phoneLabel(j.phone))
+            // every booking answer the expert may see (owner, 2026-12-03); what the heading says is not repeated
+            if (j.details.isEmpty()) {
+                Info("Car", j.car)
+                Info("Inspection", j.type)
+                Info("Address", place)
+                Info("Phone", phoneLabel(j.phone))
+            } else j.details.filter { it.first !in IN_HEADING }.forEach { (key, question, answer) ->
+                Info(question, if (key == "customer_phone") phoneLabel(answer) else answer)
+            }
             if (ready && j.open) Row(Modifier.padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = Vayu.colors.ok, modifier = Modifier.size(18.dp))
@@ -496,7 +503,7 @@ private fun Action(icon: ImageVector, label: String, modifier: Modifier, enabled
 @Composable
 private fun Info(label: String, value: String) {
     if (value.isBlank()) return
-    Column(Modifier.fillMaxWidth().heightIn(min = 58.dp), verticalArrangement = Arrangement.Center) {
+    Column(Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(vertical = 8.dp), verticalArrangement = Arrangement.Center) {
         Text(label, fontSize = 12.sp, color = Vayu.colors.muted)
         Text(value, color = Vayu.colors.ink)
     }

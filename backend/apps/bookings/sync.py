@@ -6,12 +6,16 @@ from datetime import timedelta
 from django.db.models import Prefetch, Q
 from django.utils import timezone
 
+from apps.accounts.models import User
 from apps.core.errors import CodedError
-from apps.forms.models import Form, FormType, FormVersion, MasterList, VersionStatus
+from apps.forms.access import levels_by_stage
+from apps.forms.fieldtypes import NOT_VALUES
+from apps.forms.models import Field, Form, FormType, FormVersion, MasterList, VersionStatus
 
 from . import activity
 from .models import Booking, Inspection
 from .serializers import BookingSerializer
+from .services import booking_form_version
 from .submissions import form_for_role, inspection_version, own_filter, versions_to_pin
 
 ACTIVE = ("assigned", "in_progress", "submitted")
@@ -47,6 +51,32 @@ def _pins(b: Booking, by_type: dict) -> dict:
         except CodedError:       # no published form for its type: listed, but nothing to fill yet
             by_type[b.inspection_type] = {}
     return by_type[b.inspection_type]
+
+
+# what the phone needs to word an answer (never a formula)
+SHOWN_CONFIG = ("options", "list", "unit", "money", "decimals")
+
+
+def _booking_fields(role: str) -> list[dict]:
+    """The booking form's questions, in form order, that this role may see at some stage (which
+    answers a lead carries already follows its own stage)."""
+    try:
+        version = booking_form_version()
+    except CodedError:                                  # no published booking form
+        return []
+    levels = levels_by_stage(version, role).values()
+    rows = Field.objects.filter(version=version).exclude(type__in=NOT_VALUES).order_by(
+        "section__page__order", "section__order", "order", "pk")
+    return [{"key": f.key, "label": f.label, "type": f.type,
+             "config": {k: f.config[k] for k in SHOWN_CONFIG if k in f.config}}
+            for f in rows if any(by_key.get(f.key, "hidden") != "hidden" for by_key in levels)]
+
+
+def _people(fields: list[dict], jobs: list[dict]) -> dict[str, str]:
+    """Names of the people the leads' answers point at (Lead owner)."""
+    keys = [f["key"] for f in fields if f["type"] == "user_picker"]
+    ids = {j["answers"][k] for j in jobs for k in keys if isinstance(j["answers"].get(k), int)}
+    return {str(u.pk): u.shown_name for u in User.objects.filter(pk__in=ids)}
 
 
 def payload(user, have: set[int], since, context, drafts: set[int] | None = None) -> dict:
@@ -90,7 +120,9 @@ def payload(user, have: set[int], since, context, drafts: set[int] | None = None
     mine = {b.inspection_type for b in bookings}
     types = dict(Form.objects.filter(type="custom", inspection_type__in=mine)
                  .exclude(inspection_type="").values_list("inspection_type", "name"))
+    fields = _booking_fields(user.role)
     return {"server_time": timezone.now(), "jobs": jobs, "types": types,
+            "booking_fields": fields, "people": _people(fields, jobs),
             "forms": {str(i): form_for_role(v, user.role, "in_progress")
                       for i, v in versions.items()},
             "lists": lists, "typed_lists": typed_lists, "changes": changes}

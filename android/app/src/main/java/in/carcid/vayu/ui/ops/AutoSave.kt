@@ -44,7 +44,8 @@ sealed interface Saving {
     data object Sending : Saving
     data object Saved : Saving
     /** [retry]: sending it again as it is may work (no connection); false for a wrong answer, which only another answer fixes */
-    data class Failed(val message: String, val retry: Boolean = true) : Saving
+    /** [about]: the question [message] speaks of, when it is another one this answer makes needed */
+    data class Failed(val message: String, val retry: Boolean = true, val about: String? = null) : Saving
 }
 
 /** A save that went through: the new row version, and the changes the server did not keep (their question is not asked as things stand). */
@@ -101,8 +102,9 @@ class AutoSave(private val scope: CoroutineScope, private var rowVersion: Int,
     /** What the page shows for [key] until the reload has it: the newest change, if any. */
     fun has(key: String) = key in unsent || key in sending || key in saved
     fun value(key: String): Any? = when (key) { in unsent -> unsent[key]; in sending -> sending[key]; else -> saved[key] }
-    /** Why [key]'s answer was refused, for the line under its question. */
-    fun wrong(key: String): String? = (state[key] as? Saving.Failed)?.takeIf { !it.retry }?.message
+    /** Why [key] holds up a save, for the line under its question: its own answer was refused, or another one needs it. */
+    fun wrong(key: String): String? = state.entries.firstNotNullOfOrNull { (k, s) ->
+        (s as? Saving.Failed)?.takeIf { !it.retry && (it.about ?: k) == key }?.message }
 
     /** The row version the screen shows now: a newer one (someone else saved) is used by the next save,
      *  and once it holds this screen's saves their answers come from the reload. */
@@ -178,9 +180,10 @@ class AutoSave(private val scope: CoroutineScope, private var rowVersion: Int,
                 batch.forEach { (k, v) -> attempt(mapOf(k to v), holding = true) }
                 return
             }
-            // refused because of another question: say which, as well as why
-            val other = why.byKey.entries.first().let { (k, v) -> "${labelOf(k)}: $v" }
-            keep(batch.filterKeys { it in atFault }) { Saving.Failed(why.byKey[it] ?: other, retry = false) }
+            // refused because of another question: that one is named, not the answer held for it
+            val (otherKey, other) = why.byKey.entries.first()
+            keep(batch.filterKeys { it in atFault }) { k ->
+                why.byKey[k]?.let { Saving.Failed(it, retry = false) } ?: Saving.Failed(other, retry = false, about = otherKey) }
             held = held + batch.filterKeys { it in atFault }
             (batch - atFault).takeIf { it.isNotEmpty() }?.let { attempt(it, holding = true) }
             return
@@ -239,7 +242,7 @@ fun SaveBar(a: AutoSave, labelOf: (String) -> String) {
         if (failed != null) Row(Modifier.fillMaxWidth().background(Vayu.colors.badTint).padding(start = 20.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val f = failed.value as Saving.Failed
-            Text(if (f.retry) "Not saved · ${f.message}" else "Not saved · ${labelOf(failed.key)}\n${f.message}", fontSize = 13.sp, color = Vayu.colors.bad,
+            Text(if (f.retry) "Not saved · ${f.message}" else "Not saved · ${labelOf(f.about ?: failed.key)}\n${f.message}", fontSize = 13.sp, color = Vayu.colors.bad,
                 maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
             Text(if (f.retry) "Try again" else "Undo", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Vayu.colors.bad,
                 modifier = Modifier.clickable(role = Role.Button) { if (f.retry) a.flush() else a.undo() }.padding(horizontal = 8.dp, vertical = 10.dp))
