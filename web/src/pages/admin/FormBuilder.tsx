@@ -65,6 +65,7 @@ export function FormBuilder() {
   const run = async (fn: () => Promise<unknown>, done?: string) => {
     try {
       await fn();
+      unsaved.onDirty(false); // saved: nothing to ask about while the page reloads
       if (done) say(done);
       await reload();
     } catch (e) {

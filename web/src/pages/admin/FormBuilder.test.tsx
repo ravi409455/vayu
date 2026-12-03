@@ -199,6 +199,13 @@ describe("unsaved changes in the form builder", () => {
     await screen.findByText("Ready to publish");
     await u.click(screen.getByRole("button", { name: "Close" }));
     expect(label()).toHaveValue("Second question");
+    // saved, the reload still on its way: no question
+    await u.type(label(), " saved");
+    await u.click(screen.getByRole("button", { name: "Save field" }));
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes("fields/12"))).toBe(true));
+    await u.click(screen.getByText("First question"));
+    expect(ask()).toBeNull();
+    await u.click(screen.getByText("Second question"));
     await u.type(label(), " again");
     await u.click(screen.getByText("Elsewhere"));
     await u.click(screen.getByRole("button", { name: "Discard changes" }));
