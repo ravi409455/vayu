@@ -71,12 +71,9 @@ function ViewTab({ v, on, onPick, own }: { v: (typeof VIEWS)[number]; on: boolea
 
 /** Pick one question and the answers to match (any of them). Questions already used elsewhere are
  *  left out. It needs exactly one Type: each type has its own questions. */
-function saved(f: Filters & { answer?: string; value?: string }): Filters {
-  const { answer, value, ...rest } = f;
-  return { ...rest, answers: rest.answers ?? (answer && value ? [[answer, value]] : []), match: rest.match ?? "all" };
-}
 
-/** Every booking: saved views as tabs, one row of filters (remembered per person), a list or a board. */
+/** Every booking: saved views as tabs, one row of filters, a list or a board. It opens unfiltered
+ *  (owner, 2026-12-03): no starting date, nothing remembered; only what the link itself asks for. */
 export function Bookings() {
   const { me, can } = useAuth();
   const nav = useNavigate();
@@ -86,19 +83,16 @@ export function Bookings() {
   const asked = sp.get("view") as View | null;
   const view: View = !asked || asked === "today" ? "all" : asked; // ?view=today: an old link, now All + Date Today
   const key = `vayu:bookings:${me?.id}`;
-  // Arriving from a number on Today (?all=1) shows exactly what that number counted: saved filters are set aside.
-  // The Date starts at Today on every visit (a search looks at any time); it is not remembered.
   const [f, setF] = useState<Filters>(() => ({
     ...EMPTY,
-    ...(sp.get("all") ? EMPTY : saved(loadJSON<Filters & { answer?: string; value?: string }>(key, EMPTY))),
     search: sp.get("search") ?? "",
     when: DATES.some(([k]) => k === sp.get("when"))
       ? (sp.get("when") as When)
       : sp.get("date_from") || sp.get("date_to")
         ? "custom"
-        : sp.get("search")
-          ? "any"
-          : "today",
+        : asked === "today"
+          ? "today"
+          : "any",
     date_from: sp.get("date_from") ?? "",
     date_to: sp.get("date_to") ?? "",
     ...(sp.get("stage") ? { stage: sp.get("stage")! } : {}),
@@ -107,7 +101,6 @@ export function Bookings() {
   const [page, setPage] = useState(1);
   const [acting, setActing] = useState<{ kind: "assign" | "reschedule" | "cancel"; b: Booking } | null>(null);
   const [deleting, setDeleting] = useState<Booking | null>(null);
-  useEffect(() => saveJSON(key, { ...f, search: "", when: "today", date_from: "", date_to: "" }), [key, f]);
   useEffect(() => saveJSON(`${key}:layout`, layout), [key, layout]);
   const urlSearch = sp.get("search");
   useEffect(() => {

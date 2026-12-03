@@ -104,7 +104,7 @@ export function Today() {
         ? `${by("completed")} of ${all.length} completed, ${by("checked_in")} checked in, ${by("in_progress")} in progress${cancelled ? `, ${cancelled} cancelled` : ""}`
         : "",
       bar: q.data ? { done: by("completed"), going, of: all.length } : undefined,
-      to: "/bookings?all=1",
+      to: "/bookings?when=today",
     },
     // "All assigned" only when the server said 0, never when the number is unknown
     {
@@ -113,7 +113,7 @@ export function Today() {
       value: unassigned ?? "—",
       sub: unassigned === undefined ? "" : unassigned ? "Need expert" : "All assigned",
       tip: "Today's bookings that have no expert yet",
-      to: "/bookings?view=unassigned&all=1",
+      to: "/bookings?view=unassigned&when=today",
       tone: unassigned ? "warn" : "",
     },
     {
@@ -122,7 +122,7 @@ export function Today() {
       value: checkedIn ?? "—",
       sub: "Not started",
       tip: "The expert has checked in but not tapped Start inspection yet",
-      to: "/bookings?view=checked_in&when=any&all=1",
+      to: "/bookings?view=checked_in&when=any",
       tone: "ok",
     },
     {
@@ -131,7 +131,7 @@ export function Today() {
       value: inProgress ?? "—",
       sub: "Inspecting",
       tip: "Inspections under way right now",
-      to: "/bookings?view=in_progress&when=any&all=1",
+      to: "/bookings?view=in_progress&when=any",
       tone: "info",
     },
     {
@@ -140,7 +140,7 @@ export function Today() {
       value: uploading ?? "—",
       sub: "Files coming",
       tip: "Submitted; photos and videos are still uploading from the phone",
-      to: "/bookings?view=uploading&when=any&all=1",
+      to: "/bookings?view=uploading&when=any",
     },
     {
       label: "Completed",
@@ -148,7 +148,7 @@ export function Today() {
       value: doneToday ?? "—",
       sub: "Report ready",
       tip: "Today's bookings that are finished, with their report",
-      to: "/bookings?view=completed&all=1",
+      to: "/bookings?view=completed&when=today",
       tone: "ok",
     },
     ...(seesTiming
@@ -159,7 +159,7 @@ export function Today() {
             value: lateToday ?? "—",
             sub: `${grace}+ min late`,
             tip: `Checked in more than ${grace} minutes after the booked time (Settings)`,
-            to: "/bookings?view=late&all=1",
+            to: "/bookings?view=late&when=today",
             tone: lateToday ? "warn" : "",
           },
           {
@@ -168,7 +168,7 @@ export function Today() {
             value: quickToday ?? "—",
             sub: "Below min",
             tip: "Finished faster than the minimum time set for its type (Settings)",
-            to: "/bookings?view=quick&all=1",
+            to: "/bookings?view=quick&when=today",
             tone: quickToday ? "warn" : "",
           },
         ]

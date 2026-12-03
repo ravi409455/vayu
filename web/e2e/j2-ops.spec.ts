@@ -65,7 +65,7 @@ test("J2: Ops run a booking from creation to cancellation", async ({ page }) => 
   expect(list.results[0].stage).toBe("cancelled");
 });
 
-test("booking filters are remembered per person", async ({ page }) => {
+test("the Bookings page opens unfiltered: filters are not remembered", async ({ page }) => {
   await signIn(page, "ops");
   await page.goto("/bookings?view=all");
   const tick = async (box: RegExp, name: string) => {
@@ -75,11 +75,10 @@ test("booking filters are remembered per person", async ({ page }) => {
   };
   await tick(/^City:/, "Pune");
   await tick(/^Stage:/, "Cancelled");
-  await page.reload();
   await expect(page.getByRole("button", { name: "City: Pune" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Stage: Cancelled" })).toBeVisible();
-  await page.getByRole("button", { name: "Clear all" }).click();
+  await page.reload();
   await expect(page.getByRole("button", { name: "City: All cities" })).toBeVisible();
+  await expect(page.getByLabel("Date")).toHaveValue("any");
 });
 
 test("the Bookings page finds a booking by customer, and an expert cannot open the board", async ({ page }) => {
