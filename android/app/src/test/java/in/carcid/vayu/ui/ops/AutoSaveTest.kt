@@ -45,6 +45,33 @@ class AutoSaveTest {
         assertEquals(2, sent.size)
     }
 
+    /** CI, 2026-12-03: Undo tapped while the next try was on its way did nothing. */
+    @Test fun undoDuringASaveHappensWhenItEnds() = runTest {
+        val gone = mutableListOf<Map<String, Any?>>()
+        val a = AutoSave(backgroundScope, 4, { c, rv ->
+            kotlinx.coroutines.delay(1000)
+            if ("door" in c) throw ApiError("INVALID_ANSWERS", "No.", 400)
+            Sent(rv + 1, lost = c.keys.filter { it == "photo" }.toSet())
+        }, refusal = { e, _ -> Refusal(e.message, mapOf("door" to "Photo needed.")) }, dropped = { gone += it })
+        a.change("door", "minor"); advanceTimeBy(1900); runCurrent()
+        assertEquals(setOf("door"), a.held.keys)
+        a.change("photo", listOf("id")); advanceTimeBy(900); runCurrent()
+        a.undo()
+        assertEquals("minor", a.value("door"))                  // still on its way
+        advanceTimeBy(2200); runCurrent()
+        assertEquals(false, a.has("door"))
+        assertEquals(setOf("door", "photo"), gone.flatMap { it.keys }.toSet())      // the photo is taken back too
+        assertEquals(false, a.busy)
+    }
+
+    /** Its question went (the answer that asked for it was undone first): the server keeps nothing, so the photo is taken back. */
+    @Test fun anAnswerTheServerDidNotKeepIsGivenUp() = runTest {
+        val gone = mutableListOf<Map<String, Any?>>()
+        val a = AutoSave(backgroundScope, 4, { c, rv -> Sent(rv + 1, lost = c.keys) }, dropped = { gone += it })
+        a.change("photo", listOf("id")); advanceTimeBy(801); runCurrent()
+        assertEquals(listOf(mapOf("photo" to listOf("id"))), gone)
+    }
+
     @Test fun typingWaitsLongerThanATap() = runTest {
         val a = saver()
         a.change("note", "ab", typed = true); advanceTimeBy(1000); a.change("note", "abc", typed = true); advanceTimeBy(1400)

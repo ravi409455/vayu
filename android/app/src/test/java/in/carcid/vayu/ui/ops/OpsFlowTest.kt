@@ -521,6 +521,7 @@ class OpsFlowTest {
             compose.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(hasText("Add Door photos"))
             compose.onNodeWithText("Add Door photos").performClick()
         }
+        server.on(path, """{"code":"INVALID_ANSWERS","detail":"Some answers are invalid.","errors":{"door":"required"}}""", code = 400, lateMs = 700)
         add(ids[0])
         compose.waitUntil(5_000) { server.bodiesOf("POST media/initiate").size == 1 }
         val sent = server.bodiesOf(path).size
