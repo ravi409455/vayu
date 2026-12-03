@@ -58,10 +58,25 @@ class AutoSaveTest {
         a.change("photo", listOf("id")); advanceTimeBy(900); runCurrent()
         a.undo()
         assertEquals("minor", a.value("door"))                  // still on its way
-        advanceTimeBy(2200); runCurrent()
+        advanceTimeBy(5000); runCurrent()
         assertEquals(false, a.has("door"))
         assertEquals(setOf("door", "photo"), gone.flatMap { it.keys }.toSet())      // the photo is taken back too
         assertEquals(false, a.busy)
+    }
+
+    @Test fun aDelayedUndoNeverDropsAnAnswerRefusedAfterTheTap() = runTest {
+        val bad = mutableMapOf("door" to "Bad door.")
+        val a = AutoSave(backgroundScope, 4, { c, rv ->
+            kotlinx.coroutines.delay(1000)
+            if (c.keys.any { it in bad }) throw ApiError("INVALID_ANSWERS", "No.", 400)
+            Sent(rv + 1)
+        }, refusal = { e, c -> Refusal(e.message, bad.filterKeys { it in c }) })
+        a.change("door", "minor"); advanceTimeBy(1900); runCurrent()
+        bad["km"] = "Bad km."
+        a.change("km", -1); advanceTimeBy(900); runCurrent()
+        a.undo(); advanceTimeBy(6000); runCurrent()
+        assertEquals(false, a.has("door"))
+        assertEquals(-1, a.value("km")); assertEquals("Bad km.", a.wrong("km"))
     }
 
     /** Its question went (the answer that asked for it was undone first): the server keeps nothing, so the photo is taken back. */

@@ -527,7 +527,10 @@ class OpsFlowTest {
         val sent = server.bodiesOf(path).size
         compose.waitUntil(5_000) { afterPause(); server.bodiesOf(path).size > sent }
         waitFor("Undo"); compose.onNodeWithText("Undo").performClick()
-        compose.waitUntil(5_000) { compose.waitForIdle(); server.requests.any { it.first == "DELETE media/${ids[0]}" } }
+        // the photo's question is not asked any more: the server takes the save and does not keep it
+        server.on(path, """{"row_version":3,"answers":{"inspection":{"door":"ok"}}}""")
+        compose.waitUntil(10_000) { afterPause(); server.requests.any { it.first == "DELETE media/${ids[0]}" } }
+        server.on(path, """{"code":"INVALID_ANSWERS","detail":"Some answers are invalid.","errors":{"door_photos":"required"}}""", code = 400)
         // again, and this time it fits
         compose.onAllNodes(hasText("Minor") and !hasText("Repainted", substring = true))[1].performClick()
         afterPause(); waitFor("Add Door photos")

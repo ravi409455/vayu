@@ -93,7 +93,7 @@ class AutoSave(private val scope: CoroutineScope, private var rowVersion: Int,
     private var timer: Job? = null
     private var running: Job? = null
     private var wait = afterMs
-    private var undoNext = false
+    private var undoNext = emptySet<String>()
 
     /** Every change not yet saved (being sent, then newer ones): what the page shows over the saved answers. */
     val changes: Map<String, Any?> get() = saved + sending + unsent
@@ -125,14 +125,15 @@ class AutoSave(private val scope: CoroutineScope, private var rowVersion: Int,
     /** The screen is left: send what is left, and say if the server does not take it. */
     fun leave() { left = true; flush() }
 
-    /** Drop the refused answers: the saved ones show again. While a save is on its way, once it ends. */
-    fun undo() { if (running?.isActive == true) undoNext = true else drop() }
+    /** Drop the refused answers: the saved ones show again. While a save is on its way, once it ends:
+     *  only those refused when it was tapped, never one refused since. */
+    fun undo() { if (running?.isActive == true) undoNext = held.keys else drop(held.keys) }
 
-    private fun drop() {
-        undoNext = false
-        val drop = held.keys.filter { state[it] != Saving.Waiting }.toSet()      // not one answered anew since
+    private fun drop(keys: Set<String>) {
+        undoNext = emptySet()
+        val drop = keys.filter { it in held && state[it] != Saving.Waiting }.toSet()      // not one answered anew since
         val gone = unsent.filterKeys { it in drop }
-        unsent = unsent - drop; state = state - drop; held = emptyMap()
+        unsent = unsent - drop; state = state - drop; held = held - keys
         dropped(gone)
     }
 
@@ -153,8 +154,10 @@ class AutoSave(private val scope: CoroutineScope, private var rowVersion: Int,
             } finally {
                 sending = emptyMap()
                 held = held.filterKeys { it in unsent }
-                if (undoNext) drop()
-                if (unsent.keys.any { state[it] == Saving.Waiting }) later()
+                val undone = undoNext.isNotEmpty()
+                if (undone) drop(undoNext)
+                // what waited for an undone answer is tried without it
+                if (unsent.keys.any { state[it] == Saving.Waiting } || undone && unsent.isNotEmpty()) later()
             }
             if (left && unsent.isNotEmpty()) { say("Not saved: " + unsent.keys.joinToString { labelOf(it) }); dropped(unsent) }
         }
@@ -189,7 +192,7 @@ class AutoSave(private val scope: CoroutineScope, private var rowVersion: Int,
         held = held + waits
         val done = batch - waits.keys
         done.filterKeys { it in sent.lost }.takeIf { it.isNotEmpty() }?.let(dropped)
-        saved = saved + done; savedAt = rowVersion
+        saved = saved - done.keys + done.filterKeys { it !in sent.lost }; savedAt = rowVersion
         sending = sending - done.keys
         saves += 1
         // a newer change to the same question is still waiting: its state stays
