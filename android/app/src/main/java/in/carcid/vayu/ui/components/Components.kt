@@ -29,6 +29,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
@@ -263,8 +264,10 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
     Box(modifier.fillMaxWidth().heightIn(min = 54.dp).clip(RoundedCornerShape(14.dp))
         .background(if (enabled) Vayu.colors.primary else Vayu.colors.soft)
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
-        Text(text, style = MaterialTheme.typography.labelLarge, fontSize = 16.sp,
-            color = if (enabled) Vayu.colors.onPrimary else Vayu.colors.muted)
+        // one line, clear of the edges: a long page name shrinks to fit
+        BasicText(text, style = MaterialTheme.typography.labelLarge.copy(color = if (enabled) Vayu.colors.onPrimary else Vayu.colors.muted),
+            maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false,
+            autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 16.sp), modifier = Modifier.padding(horizontal = 14.dp))
     }
 }
 

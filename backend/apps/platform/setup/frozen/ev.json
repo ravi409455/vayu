@@ -5109,10 +5109,10 @@
     ]
    },
    {
-    "title": "Battery, Charger and Hood",
+    "title": "Battery & Charger",
     "sections": [
      {
-      "title": "Battery, Charger and Hood",
+      "title": "Battery & Charger",
       "fields": [
        {
         "key": "charger_output_kilowatts",
@@ -11965,10 +11965,10 @@
     ]
    },
    {
-    "title": "Car Images From All Directions",
+    "title": "Car Images",
     "sections": [
      {
-      "title": "Car Images From All Directions",
+      "title": "Car Images",
       "fields": [
        {
         "key": "front",
@@ -12200,7 +12200,7 @@
      "key": "battery",
      "label": "Battery",
      "sections": [
-      "Battery, Charger and Hood",
+      "Battery & Charger",
       "Auxiliary Battery"
      ]
     },

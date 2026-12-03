@@ -177,7 +177,8 @@ private fun expertExtras(vm: AppViewModel, me: `in`.carcid.vayu.core.api.Me): Ex
                     asset = { id -> loadAsset(ctx.cacheDir, id, vm.graph.api::formAsset) },
                     opsChanges = vm.jobs.notices().filter { it.first == job.id }.map { it.second },
                     typedList = store::typedList,
-                    backup = vm.graph.backup, fileAccess = ::hasFileAccess, job = job)
+                    backup = vm.graph.backup, fileAccess = ::hasFileAccess, job = job,
+                    stage = { store.jobs().firstOrNull { it.id == job.id }?.stage }, refresh = vm.jobs::sync)
             },
             onDiscard = { drafts.discard(it); vm.graph.backup?.dropBooking(it) },
             onClearSent = { drafts.clearSentCopies() },

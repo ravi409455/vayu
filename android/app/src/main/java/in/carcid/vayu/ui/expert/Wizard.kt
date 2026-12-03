@@ -115,6 +115,9 @@ class InspectionEnv(
     val fileAccess: () -> Boolean = { true },
     /** The lead (booked time, phone) for the Ready to start screen; null in tests that don't need it. */
     val job: `in`.carcid.vayu.core.sync.Job? = null,
+    /** The lead's stage as the phone last heard it, and a way to ask the server again. */
+    val stage: () -> String? = { null },
+    val refresh: () -> Unit = {},
 )
 
 /**
@@ -129,6 +132,7 @@ fun rememberTick(drafts: DraftStore): androidx.compose.runtime.State<Long> =
     }
 
 private const val TYPING_PAUSE_MS = 400L
+private const val COMPLETED_CHECK_MS = 8_000L
 
 /** [startNow]: the expert already said "Start now" on the lead (a type with no check-in form). */
 @Composable
@@ -137,7 +141,16 @@ fun InspectionScreen(env: InspectionEnv, onClose: () -> Unit, startNow: Boolean 
     val tick by rememberTick(env.drafts)
     // the draft can leave the phone while this is open (finished work pruned after a sync)
     val draft = remember(tick) { env.drafts.get(env.model.bookingId) }
-    if (draft == null) { LaunchedEffect(Unit) { onClose() }; return }
+    // finished work leaves the phone at the sync that says the lead is completed: the Submitted
+    // screen then stays, with its last step ticked, until the expert closes it
+    val sent = remember { arrayOfNulls<Draft>(1) }
+    if (draft?.locked == true) sent[0] = draft
+    if (draft == null) {
+        val was = sent[0]
+        if (was != null && env.stage() == "completed") SubmittedScreen(was, onClose, completed = { true })
+        else LaunchedEffect(Unit) { onClose() }
+        return
+    }
     val filled = remember(tick) { env.model.filled(draft) }
     if (filled == null) {
         Column(Modifier.fillMaxSize().background(Vayu.colors.bg).safeDrawingPadding().padding(20.dp)) {
@@ -150,7 +163,7 @@ fun InspectionScreen(env: InspectionEnv, onClose: () -> Unit, startNow: Boolean 
     LaunchedEffect(tick) {
         if (!draft.locked) PARTS.forEach { part -> filled.defaults(part).forEach { (k, v) -> env.model.set(part, k, v) } }
     }
-    if (draft.locked) { SubmittedScreen(draft, onClose); return }
+    if (draft.locked) { SubmittedScreen(draft, onClose, completed = { env.stage() == "completed" }, onCheck = env.refresh); return }
     // checked in (or no check-in form), not started: the inspection pages wait for the Start tap
     val noCheckIn = filled.visiblePages("start").isEmpty()
     if (draft.beganAt == null && (draft.startedAt != null || noCheckIn) && !(startNow && noCheckIn)) {
@@ -522,10 +535,22 @@ private fun ReviewRow(title: String, sub: String?, onClick: () -> Unit) {
 
 /** After Submit: answers are locked; files keep sending in the background. */
 @Composable
-fun SubmittedScreen(draft: Draft, onClose: () -> Unit) {
+fun SubmittedScreen(draft: Draft, onClose: () -> Unit,
+                    /** has the server completed the lead (as the phone last heard)? [onCheck] asks it again */
+                    completed: () -> Boolean = { false }, onCheck: () -> Unit = {}) {
     BackHandler(onBack = onClose)
     val sent = draft.files.count { it.sent }
     val total = draft.files.size
+    // the server completes the lead once it has checked every file: asked now and then while this
+    // screen is open, so the last step ticks by itself
+    var done by remember { mutableStateOf(completed()) }
+    val arrived = draft.submitSent && sent == total
+    LaunchedEffect(arrived) {
+        while (arrived && !done) {
+            onCheck(); kotlinx.coroutines.delay(COMPLETED_CHECK_MS)
+            done = completed()
+        }
+    }
     Column(Modifier.fillMaxSize().background(Vayu.colors.bg).safeDrawingPadding()) {
         IconButtonBack(onClose)
         Column(Modifier.padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -550,7 +575,7 @@ fun SubmittedScreen(draft: Draft, onClose: () -> Unit) {
             Column(Modifier.fillMaxWidth().padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 StepLine(1, if (draft.submitSent) "Answers sent and locked" else "Answers locked; sending when there is signal", draft.submitSent)
                 if (total > 0) StepLine(2, if (sent == total) "Files arrived" else "Files arriving · ${total - sent} left", sent == total)
-                StepLine(if (total > 0) 3 else 2, "Completed", false)
+                StepLine(if (total > 0) 3 else 2, if (done) "Completed" else "Waiting to be completed", done)
             }
             if (draft.problem != null) Text(problemText(draft), color = Vayu.colors.bad, modifier = Modifier.padding(top = 16.dp))
         }

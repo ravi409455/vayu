@@ -10102,14 +10102,14 @@
    }
   },
   "transmission_and_clutch_pedal": {
-   "name": "Transmission and Clutch Pedal",
+   "name": "Transmission & Clutch",
    "forms": [
     "pdi",
     "used_car"
    ],
    "parent": null,
    "definition": {
-    "title": "Transmission and Clutch Pedal",
+    "title": "Transmission & Clutch",
     "fields": [
      {
       "key": "check_gear_box_transmission_shifting",
@@ -11960,7 +11960,7 @@
    }
   },
   "car_images_from_all_directions": {
-   "name": "Car Images From All Directions",
+   "name": "Car Images",
    "forms": [
     "pdi",
     "used_car",
@@ -11968,7 +11968,7 @@
    ],
    "parent": null,
    "definition": {
-    "title": "Car Images From All Directions",
+    "title": "Car Images",
     "fields": [
      {
       "key": "front",
