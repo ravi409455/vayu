@@ -8,10 +8,12 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
 from apps.accounts import audit
+from apps.core import events
 from apps.core.concurrency import check_row_version
 from apps.core.errors import CodedError
 
 from . import promote
+from .formula import parse
 from .models import (
     Field,
     Form,
@@ -41,8 +43,11 @@ def _build_first_version(form: Form) -> FormVersion:
         if title not in sections:
             sections[title] = Section.objects.create(version=version, page=page, title=title,
                                                      order=len(sections))
+        config = dict(spec.pop("config", {}))
+        if spec["type"] == "calc":                       # stored read, as the builder saves it
+            config["ast"] = parse(config["formula"])
         Field.objects.create(version=version, section=sections[title], order=order,
-                             is_system=locked, **{"config": {}, **spec})
+                             is_system=locked, config=config, **spec)
     if not sections:                                          # no system fields: one empty section
         Section.objects.create(version=version, page=page, title="Section 1", order=0)
     return version
@@ -60,7 +65,8 @@ def create_form(actor: Any, *, key: str, name: str, inspection_type: str = "") -
 
 SYSTEM_FORM_NAMES = {FormType.BOOKING: ("booking", "Booking"),
                      FormType.START: ("start", "Start"),
-                     FormType.END: ("end", "End")}
+                     FormType.END: ("end", "End"),
+                     FormType.REVIEW: ("review", "Review")}
 
 
 def ensure_system_forms() -> None:
@@ -158,6 +164,7 @@ def publish_version(actor: Any, version_id: int, row_version: int) -> FormVersio
         version.refresh_from_db()
         audit.record(actor, "form.publish", "form_version", version.id,
                      f"Published {version.form.key} v{version.number}")
+        events.emit("form.published", version=version.id, form_type=version.form.type)
     return version
 
 

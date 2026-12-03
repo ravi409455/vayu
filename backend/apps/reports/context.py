@@ -7,7 +7,7 @@ from typing import Any
 
 from django.utils import timezone
 
-from apps.bookings.models import Booking, Inspection
+from apps.bookings.models import Booking, BookingReview, Inspection
 from apps.bookings.services import booking_form_version
 from apps.forms.fieldtypes import NOT_VALUES
 from apps.forms.models import PARTS, Field, MasterListItem, Page, Section
@@ -80,8 +80,10 @@ def display(f: Field | None, value: Any) -> tuple[str, str | None, bool]:
     if t == "number":
         n = f"{value:g}" if isinstance(value, float) else str(value)
         return (f"{n} {c['unit']}" if c.get("unit") else n), None, False
-    if t == "currency":
+    if t == "currency" or (t == "calc" and c.get("money")):
         return (f"₹{value:,.2f}" if value % 1 else f"₹{int(value):,}"), None, False
+    if t == "calc":
+        return (f"{value:g}" if isinstance(value, float) else str(value)), None, False
     if t == "date":
         return date.fromisoformat(value).strftime("%d-%m-%Y"), None, False
     if t == "datetime":
@@ -124,7 +126,13 @@ class Source:
         self.answers = {"booking": self.booking.answers,
                         **{p: dict(self.insp.answers.get(p) or {}) for p in PARTS}}
         self.answers["inspection"].update({k: v for k, v in scores.get("derived", {}).items()})
-        versions = (("booking", booking_form_version()), *self.insp.pinned().items())
+        self.answers["inspection"].update(scores.get("fields", {}))
+        # Ops' Review: in the report only where Admin places one of its questions
+        review = BookingReview.objects.filter(booking=self.booking).select_related("version") \
+            .first()
+        self.answers["review"] = dict(review.answers) if review else {}
+        versions = (("booking", booking_form_version()), *self.insp.pinned().items(),
+                    ("review", review.version if review else None))
         for kind, version in versions:
             self.fields[kind] = ({f.key: f for f in Field.objects.filter(version=version)
                                   .select_related("section__page")} if version else {})

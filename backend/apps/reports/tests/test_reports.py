@@ -466,6 +466,8 @@ def test_display_formats_every_field_type():
     assert display(f("single_choice", options=CHOICES), "scratch")[1] == "warn"
     assert display(f("currency"), 1500) == ("₹1,500", None, False)
     assert display(f("currency"), 1499.5)[0] == "₹1,499.50"
+    assert display(f("calc", money=True), 670) == ("₹670", None, False)       # a Calculation
+    assert display(f("calc"), 2.5)[0] == "2.5" and display(f("calc"), 3)[0] == "3"
     assert display(f("date"), "2026-10-14")[0] == "14-10-2026"
     assert display(f("datetime"), "2026-10-14T15:29:00+05:30")[0] == "14-10-2026 15:29"
     assert display(f("gps"), {"lat": 28.6, "lng": 77.2})[0] == "28.60000, 77.20000"

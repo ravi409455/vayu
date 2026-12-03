@@ -10,7 +10,7 @@ from rest_framework.exceptions import ValidationError
 from apps.forms.access import STAGES, hidden_inspection_forms, levels_for
 from apps.forms.models import Field, Form, FormType, FormVersion
 
-from .models import Inspection
+from .models import BookingReview, Inspection
 from .submissions import latest_published
 
 TYPES = ("single_choice", "multi_choice", "yes_no")
@@ -18,8 +18,9 @@ NOT_FILLED = "__none__"
 TYPED = "__typed__"                        # any answer the expert typed (not one of the choices)
 MAX_ANSWERS = 10                           # answer filters in one request: each is a sub-query
 PARTS: dict[str, str] = {FormType.START: "start", FormType.CUSTOM: "inspection",
-                         FormType.END: "end"}
-FORM_WORD: dict[str, str] = {FormType.START: "Check-in", FormType.END: "Wrap-up"}
+                         FormType.END: "end", FormType.REVIEW: "review"}
+FORM_WORD: dict[str, str] = {FormType.START: "Check-in", FormType.END: "Wrap-up",
+                             FormType.REVIEW: "Review"}
 
 
 def fields_for(user, inspection_type: str | None = None) -> list[dict]:
@@ -33,9 +34,12 @@ def fields_for(user, inspection_type: str | None = None) -> list[dict]:
 def _rows(user, inspection_type: str | None = None) -> list[dict]:
     """fields_for, plus per row the forms where the field is visible to this person ("forms"):
     the filter looks only at inspections made with those, never at a form that hides it."""
+    from apps.accounts.permissions import scope_for
+
     hidden_forms = set(hidden_inspection_forms(user))
+    types = [t for t in PARTS if t != FormType.REVIEW or scope_for(user, "review.fill")]
     rows: dict[str, dict[str, Any]] = {}
-    for form in Form.objects.filter(is_active=True, type__in=list(PARTS)).order_by("type", "name"):
+    for form in Form.objects.filter(is_active=True, type__in=types).order_by("type", "name"):
         if form.id in hidden_forms:
             continue
         other_type = form.type == FormType.CUSTOM and form.inspection_type != inspection_type
@@ -105,12 +109,20 @@ def _rule(rows: list[dict], user, field: str, value: str, own: bool) -> Q:
     if row is None:
         raise ValidationError({"answer": "Choose a field from the list."})
     part, key = field.split(".", 1)
-    path = f"answers__{part}__{key}"
-    pinned = {"inspection": "form_version", "start": "start_version", "end": "end_version"}[part]
-    done = Inspection.objects.filter(booking=OuterRef("pk"), status="submitted",
-                                     **{f"{pinned}__form_id__in": row["forms"]})
-    if own:
-        done = done.filter(expert=user)
+    done: Any
+    if part == "review":                  # Ops' Review: its own answers, never an expert's
+        pinned, prefix = "version", "answers"
+        done = BookingReview.objects.filter(booking=OuterRef("pk"),
+                                            version__form_id__in=row["forms"])
+    else:
+        pinned = {"inspection": "form_version", "start": "start_version",
+                  "end": "end_version"}[part]
+        prefix = f"answers__{part}"
+        done = Inspection.objects.filter(booking=OuterRef("pk"), status="submitted",
+                                         **{f"{pinned}__form_id__in": row["forms"]})
+        if own:
+            done = done.filter(expert=user)
+    path = f"{prefix}__{key}"
     done = done.filter(_visible(user, pinned, row["forms"], key))
     # one answer or several (any of them): Critical,Major; each once, and each must be a real
     # choice, so a value list is never longer than the field's own choices
@@ -121,7 +133,7 @@ def _rule(rows: list[dict], user, field: str, value: str, own: bool) -> Q:
     picked = [v for v in values if v not in (NOT_FILLED, TYPED)]
     if TYPED in values:
         choices = [o["value"] for o in row["options"] if o["value"] != TYPED]
-        filled = done.filter(**{f"answers__{part}__has_key": key}).exclude(**{path: None})
+        filled = done.filter(**{f"{prefix}__has_key": key}).exclude(**{path: None})
         typed = (filled.exclude(**{path: []}).exclude(**{f"{path}__contained_by": choices})
                  if row["type"] == "multi_choice" else filled.exclude(**{f"{path}__in": choices}))
         rule |= Q(Exists(typed))
@@ -136,14 +148,15 @@ def _rule(rows: list[dict], user, field: str, value: str, own: bool) -> Q:
                 said |= Q(**{path: v})
         rule |= Q(Exists(done.filter(said)))
     if NOT_FILLED in values:
-        filled = done.filter(**{f"answers__{part}__has_key": key}).exclude(**{path: None}) \
+        filled = done.filter(**{f"{prefix}__has_key": key}).exclude(**{path: None}) \
             .exclude(**{path: []})
         rule |= Q(Exists(done)) & ~Q(Exists(filled))
     return rule
 
 
 def _visible(user, pinned: str, forms: list[int], key: str) -> Q:
-    """Inspections whose own form version shows `key` to this person at the booking's stage now.
+    """Inspections (or Reviews) whose own form version shows `key` to this person at the
+    booking's stage now.
     Fails closed: a version or stage where it is hidden (or absent) never matches."""
     if user.role == "admin":
         return Q()

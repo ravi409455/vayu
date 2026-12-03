@@ -88,6 +88,11 @@ class InspectionSerializer(serializers.ModelSerializer):
             if "scores" in data and role != "admin":
                 self._hide_scores(data["scores"], self._levels(instance.form_version, role, stage))
             for part, version in instance.pinned().items():
+                calc = (data.get("overrides") or {}).get("calc") or {}
+                if part in calc and role != "admin":      # typed-over values follow access too
+                    shown = self._levels(version, role, stage) if version is not None else {}
+                    calc[part] = {k: v for k, v in calc[part].items()
+                                  if shown.get(k, "hidden") != "hidden"}
                 if part not in data["answers"]:
                     continue
                 if version is not None:

@@ -115,8 +115,9 @@ def delay() -> list[dict]:
         # plain answers: a late start is not an issue of the car
         {**fields["inspection_45_minutes_delayed"], "config": {"options": [
             {"key": "no", "label": "No"}, {"key": "yes", "label": "Yes"}]}},
+        # money, never under the ₹500 late fee (owner, 2026-12-03)
         {**fields["amount"], "key": "delay_amount", "label": "Amount (Pending + 500)",
-         "show_if": late},
+         "type": "currency", "config": {"min": 500}, "show_if": late},
         {**fields["payment_mode"], "key": "delay_payment_mode", "show_if": late,
          "config": {"options": [{"key": "cash", "label": "Cash"},
                                 {"key": "upi", "label": "UPI"}]}},

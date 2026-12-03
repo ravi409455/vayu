@@ -13,6 +13,7 @@ import {
   List,
   Megaphone,
   ScrollText,
+  Sheet,
   Shield,
   SlidersHorizontal,
   Users,
@@ -29,7 +30,7 @@ import { CrumbProvider } from "./ui/crumb";
 import { Logo } from "./ui/Logo";
 import { TopBar } from "./ui/TopBar";
 
-type Item = { to: string; label: string; icon: LucideIcon; perm?: string; role?: string };
+type Item = { to: string; label: string; icon: LucideIcon; perm?: string | string[]; role?: string };
 const GROUPS: { title: string; items: Item[] }[] = [
   {
     title: "Work",
@@ -39,6 +40,7 @@ const GROUPS: { title: string; items: Item[] }[] = [
       { to: "/bookings", label: "Bookings", icon: ClipboardList, perm: "bookings.view", role: "ops-admin" },
       { to: "/problems", label: "Needs you", icon: AlertTriangle, perm: "bookings.view", role: "ops-admin" },
       { to: "/dashboards", label: "Dashboard", icon: BarChart3, perm: "dashboards.view" },
+      { to: "/reports", label: "Reports", icon: Sheet, perm: ["exports.manage", "exports.download"] },
     ],
   },
   {
@@ -66,7 +68,7 @@ const GROUPS: { title: string; items: Item[] }[] = [
 
 /** Ops only ever work with bookings: these pages and nothing else (no templates, lists,
  *  users), whatever permissions their role has behind the scenes. */
-export const OPS_PAGES = ["/today", "/bookings", "/problems", "/dashboards", "/settings"];
+export const OPS_PAGES = ["/today", "/bookings", "/problems", "/dashboards", "/reports", "/settings"];
 
 /** Which links a person sees: by permission, and by role (the expert has a different home). */
 export function visibleNav(role: string, can: (p: string) => boolean): { title: string; items: Item[] }[] {
@@ -76,7 +78,7 @@ export function visibleNav(role: string, can: (p: string) => boolean): { title: 
       if (i.role === "expert") return role === "expert";
       if (i.role === "ops-admin" && role === "expert") return false;
       if (role === "ops" && !OPS_PAGES.includes(i.to)) return false;
-      return !i.perm || can(i.perm);
+      return !i.perm || [i.perm].flat().some(can);
     }),
   })).filter((g) => g.items.length > 0);
 }

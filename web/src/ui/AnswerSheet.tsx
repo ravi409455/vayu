@@ -6,7 +6,8 @@ import type { FormField, FormPage, FormSection, FormVersion, Option, User } from
 import { evaluateTree, type Answers, type Ctx, type Kind } from "../lib/formSpec";
 import { fmtDay, fmtPhone, fmtStamp, fmtTime, mapsUrl } from "../lib/format";
 import { Thumb } from "./MediaThumb";
-import { NOT_ASKED_TYPES } from "../lib/fieldTypes";
+import { NOT_ASKED_TYPES, WORKED_OUT_TYPES } from "../lib/fieldTypes";
+import { fmtCalc } from "./Calc";
 import { isEmpty } from "../rules/rules";
 import { keys } from "../api/keys";
 
@@ -113,6 +114,8 @@ export const READERS: Record<string, (a: ReadArgs) => ReactNode> = {
     </>
   ),
   currency: ({ v }) => <>₹{Number(v).toLocaleString("en-IN")}</>,
+  calc: ({ f, v }) => <>{fmtCalc(f, v)}</>,
+  show_answer: text, // never on a sheet (not asked); here so every type has a reader
   date: ({ v }) => <>{fmtDay(v)}</>,
   time: ({ v }) => <>{fmtTime(v)}</>,
   datetime: ({ v }) => <>{fmtStamp(v)}</>,
@@ -152,6 +155,7 @@ export function AnswerSheet({
   onEdit,
   editing,
   anchor,
+  action,
 }: {
   part: SheetPart;
   filter?: SheetFilter;
@@ -159,13 +163,15 @@ export function AnswerSheet({
   onEdit?: (page: FormPage, section: FormSection) => void;
   editing?: { sectionId: number; node: ReactNode } | null;
   anchor?: (page: FormPage) => string;
+  /** something to do with one answer (Ops typing over a Calculation), shown after it */
+  action?: (f: FormField) => ReactNode;
 }) {
   const rows = readableFields(part.kind, part.tree, part.values, part.ctx);
   const keep = (f: FormField) => {
     const v = part.values[f.key];
     if (filter === "defects") return !!defectOf(f, v);
     if (filter === "edited") return !!edited?.has(f.key);
-    if (filter === "empty") return isEmpty(v);
+    if (filter === "empty") return isEmpty(v) && !WORKED_OUT_TYPES.includes(f.type);
     return true;
   };
   const pages = part.tree.pages
@@ -183,7 +189,8 @@ export function AnswerSheet({
         <div key={page.id} id={anchor?.(page)} className="sheet-page">
           {sections.map(({ s, fields }) => {
             const all = rows.filter((r) => r.section.id === s.id).map((r) => r.f);
-            const answered = all.filter((f) => !isEmpty(part.values[f.key])).length;
+            const asked = all.filter((f) => !WORKED_OUT_TYPES.includes(f.type));
+            const answered = asked.filter((f) => !isEmpty(part.values[f.key])).length;
             const defects = all.filter((f) => defectOf(f, part.values[f.key])).length;
             const isEditing = editing?.sectionId === s.id;
             return (
@@ -194,7 +201,7 @@ export function AnswerSheet({
                     {!generic(page.title) && !generic(s.title) && s.title !== page.title && <span className="muted"> · {page.title}</span>}
                   </h3>
                   <span className="muted small">
-                    {answered} of {all.length} answered{defects ? ` · ${defects} defect${defects > 1 ? "s" : ""}` : ""}
+                    {answered} of {asked.length} answered{defects ? ` · ${defects} defect${defects > 1 ? "s" : ""}` : ""}
                   </span>
                   {onEdit && !isEditing && (
                     <button className="sm" onClick={() => onEdit(page, s)}>
@@ -217,6 +224,7 @@ export function AnswerSheet({
                             <AnswerValue f={f} v={v} />
                             {sev && <span className="pill bad">{sev}</span>}
                             {changed && <span className="pill">Edited by Ops</span>}
+                            {action?.(f)}
                           </div>
                         </div>
                       );

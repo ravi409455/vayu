@@ -29,6 +29,8 @@ const Today = lazyPage(() => import("./pages/ops/Today").then((m) => ({ default:
 const BookingPage = lazyPage(() => import("./pages/ops/Booking").then((m) => ({ default: m.BookingPage })));
 const Problems = lazyPage(() => import("./pages/ops/Problems").then((m) => ({ default: m.Problems })));
 const Bookings = lazyPage(() => import("./pages/ops/Bookings").then((m) => ({ default: m.Bookings })));
+const Reports = lazyPage(() => import("./pages/admin/Reports").then((m) => ({ default: m.Reports })));
+const ReportEditor = lazyPage(() => import("./pages/admin/ReportEditor").then((m) => ({ default: m.ReportEditor })));
 const Dashboards = lazyPage(() => import("./pages/ops/Dashboards").then((m) => ({ default: m.Dashboards })));
 const VerifyPage = lazyPage(() => import("./pages/Public").then((m) => ({ default: m.VerifyPage })));
 const ReportMediaPage = lazyPage(() => import("./pages/Public").then((m) => ({ default: m.ReportMediaPage })));
@@ -114,6 +116,22 @@ export function App() {
               element={
                 <RequireAuth perm="dashboards.view">
                   <Dashboards />
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/reports"
+              element={
+                <RequireAuth perm={["exports.manage", "exports.download"]}>
+                  <Reports />
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/reports/:id"
+              element={
+                <RequireAuth perm="exports.manage">
+                  <ReportEditor />
                 </RequireAuth>
               }
             />

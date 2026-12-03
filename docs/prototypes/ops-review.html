@@ -1,0 +1,633 @@
+<title>Vayu Ops Review</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Roboto:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: three screens switched by a top bar — Ops web Review tab (live, editable), Admin form builder (Calculation + Show answer), Ops phone. Colours are Vayu's own theme. */
+:root {
+  --bg: #F6F7F9; --panel: #FFFFFF; --soft: #F2F4F7; --ink: #1C2330; --ink2: #344054; --muted: #5D6679;
+  --line: #E3E6EC; --line2: #D0D5DD; --brand: #A62830; --brandTint: #FBEAEC;
+  --ok: #15703F; --okTint: #E6F4EC; --warn: #B54708; --warnTint: #FDF0E1; --bad: #B3261E; --badTint: #FBE9E7;
+  --info: #1D5FD1; --infoTint: #E7EFFC; --primary: #1C2330; --onPrimary: #FFFFFF; --phone: #0E1320;
+  --web: "Inter", system-ui, sans-serif; --app: "Roboto", system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #070B14; --panel: #0F1626; --soft: #162034; --ink: #E6EAF2; --ink2: #C3CAD6; --muted: #9AA4B5;
+  --line: #26324A; --line2: #364562; --brand: #C83A45; --brandTint: #3A1B22;
+  --ok: #4CC283; --okTint: #123524; --warn: #F0994A; --warnTint: #3B2A12; --bad: #F2776F; --badTint: #3D1D1A;
+  --info: #7AAAFF; --infoTint: #16264A; --primary: #E6EAF2; --onPrimary: #0B1220; --phone: #000; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #070B14; --panel: #0F1626; --soft: #162034; --ink: #E6EAF2; --ink2: #C3CAD6; --muted: #9AA4B5;
+  --line: #26324A; --line2: #364562; --brand: #C83A45; --brandTint: #3A1B22;
+  --ok: #4CC283; --okTint: #123524; --warn: #F0994A; --warnTint: #3B2A12; --bad: #F2776F; --badTint: #3D1D1A;
+  --info: #7AAAFF; --infoTint: #16264A; --primary: #E6EAF2; --onPrimary: #0B1220; --phone: #000; color-scheme: dark }
+
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body { background: var(--bg); color: var(--ink); font: 14px/1.5 var(--web); }
+.wrap { max-width: 1180px; margin: 0 auto; padding-block: 24px 60px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 22px }
+h1 { font-size: 24px; margin: 0; text-wrap: balance }
+h2 { font-size: 16px; margin: 0 }
+h3 { font-size: 14px; margin: 0 }
+.lede { color: var(--muted); margin: 4px 0 0; max-width: 75ch }
+.muted { color: var(--muted) } .small { font-size: 12px }
+.eyebrow { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted) }
+:focus-visible { outline: 2px solid var(--info); outline-offset: 2px }
+button { font: inherit; color: inherit; cursor: pointer }
+.switch { display: flex; gap: 6px; flex-wrap: wrap; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 6px; width: fit-content; max-width: 100% }
+.switch button { border: 0; background: none; padding: 8px 14px; border-radius: 8px; font-weight: 500; color: var(--muted) }
+.switch button[aria-pressed=true] { background: var(--primary); color: var(--onPrimary) }
+.note { background: var(--infoTint); color: var(--ink2); border-radius: 10px; padding: 10px 14px; font-size: 13px; max-width: 80ch }
+.note b { color: var(--info) }
+
+/* web booking */
+.page { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 22px; display: grid; gap: 16px; min-width: 0 }
+.bk-head { display: grid; gap: 6px }
+.bk-title { font-size: 22px; font-weight: 700 } .bk-title span { color: var(--muted); font-weight: 600 }
+.pills { display: flex; gap: 6px; flex-wrap: wrap }
+.pill { font-size: 12px; padding: 3px 10px; border-radius: 99px; background: var(--soft); color: var(--ink2); white-space: nowrap }
+.pill.ok { background: var(--okTint); color: var(--ok) } .pill.warn { background: var(--warnTint); color: var(--warn) } .pill.info { background: var(--infoTint); color: var(--info) }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); overflow-x: auto }
+.tabs span { padding: 10px 14px; color: var(--muted); white-space: nowrap; border-bottom: 2px solid transparent }
+.tabs span.on { color: var(--ink); font-weight: 600; border-color: var(--brand) }
+.tabs span.new::after { content: "new"; font-size: 10px; margin-left: 6px; color: var(--brand); font-weight: 600 }
+.review { display: grid; grid-template-columns: minmax(0, 1fr); max-width: 820px; gap: 18px; align-items: start }
+@media (max-width: 900px) { .review { grid-template-columns: minmax(0, 1fr) } }
+.status { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px }
+.status.done { background: var(--okTint); border-color: transparent }
+.q { border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: grid; gap: 10px; min-width: 0 }
+.q-head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; flex-wrap: wrap }
+.q-head b { font-size: 14px }
+.seg { display: inline-flex; border: 1px solid var(--line2); border-radius: 9px; overflow: hidden }
+.seg button { border: 0; background: var(--panel); padding: 6px 18px; font-weight: 500 }
+.seg button + button { border-left: 1px solid var(--line2) }
+.seg button[aria-pressed=true] { background: var(--primary); color: var(--onPrimary) }
+.seg button:disabled { cursor: default; opacity: .8 }
+.dflt { font-size: 12px; color: var(--muted) } .dflt i { font-style: normal; color: var(--info) }
+.show { display: flex; gap: 12px; align-items: center; background: var(--soft); border-radius: 10px; padding: 10px; min-width: 0 }
+.show .src { font-size: 11px; color: var(--muted); letter-spacing: .02em }
+.show .val { font-weight: 600 }
+.thumb { width: 92px; height: 64px; border-radius: 8px; flex: none; background: linear-gradient(135deg, #3b4658, #1b2230); position: relative; overflow: hidden; border: 0; padding: 0 }
+.thumb::after { content: ""; position: absolute; left: 30%; top: 18%; width: 40%; height: 64%; border-radius: 40% 40% 10% 10%; background: #8a6d5a }
+.thumb.shirt::before { content: ""; position: absolute; left: 22%; bottom: 0; width: 56%; height: 36%; border-radius: 10px 10px 0 0; background: #A62830; z-index: 1 }
+.thumb.pay { background: linear-gradient(180deg, #f4f6fb, #dfe5f0) } .thumb.pay::after { left: 15%; top: 20%; width: 70%; height: 12%; border-radius: 3px; background: #1d5fd1; box-shadow: 0 14px 0 #9aa4b5, 0 26px 0 #9aa4b5 }
+.shows { display: grid; gap: 8px }
+.show > div + div { padding-left: 16px; border-left: 1px solid var(--line2) }
+.show.empty { background: none; border: 1px dashed var(--line2) }
+.val.mono { font-family: var(--mono); font-weight: 500 }
+.val.long { font-weight: 400; max-width: 65ch }
+.gallery { display: flex; gap: 4px; align-items: center; flex: none }
+.gallery .thumb { width: 56px; height: 44px }
+.gallery .more { font-size: 12px; color: var(--muted); padding: 0 4px }
+.thumb.car { background: linear-gradient(160deg, #9aa7bb, #4a566a) } .thumb.car::after { left: 12%; top: 45%; width: 76%; height: 30%; border-radius: 30% 30% 8px 8px; background: #d9dee7 }
+.thumb.car.b { background: linear-gradient(160deg, #b8a98f, #5b5142) } .thumb.car.c { background: linear-gradient(160deg, #8fb0b8, #3e5a61) }
+.thumb.vid { background: linear-gradient(135deg, #2a3446, #0d121b) } .thumb.vid::after { display: none }
+.thumb .play { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-size: 18px }
+.thumb .dur { position: absolute; right: 5px; bottom: 3px; font-size: 10px; color: #fff; background: rgba(0,0,0,.55); padding: 0 4px; border-radius: 3px }
+.thumb.map { background: repeating-linear-gradient(45deg, #d8e6d2 0 10px, #cfe0c8 10px 20px) } .thumb.map::after { left: 44%; top: 30%; width: 12px; height: 12px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: #B3261E }
+.thumb.sig { background: #fff; border: 1px solid var(--line2) } .thumb.sig::after { left: 15%; top: 40%; width: 70%; height: 2px; border-radius: 0; background: #1c2330; transform: rotate(-8deg); box-shadow: 4px -6px 0 #1c2330 }
+.file { width: 56px; height: 64px; flex: none; border-radius: 6px; background: var(--badTint); color: var(--bad); display: grid; place-items: center; font-weight: 700; font-size: 13px }
+.show a { color: var(--info) }
+.money { display: flex; align-items: center; border: 1px solid var(--line2); border-radius: 8px; width: 160px; overflow: hidden; background: var(--panel) }
+.money span { padding: 0 10px; color: var(--muted) }
+.money input { border: 0; background: none; font: inherit; color: var(--ink); padding: 8px 10px 8px 0; width: 100%; min-width: 0 }
+.money input:disabled { color: var(--ink) }
+.calc { border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: grid; gap: 8px; background: var(--soft) }
+.calc .big { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums }
+.calc .wait { font-size: 15px; color: var(--muted); font-weight: 600 }
+.break { display: grid; gap: 4px; font-size: 13px; font-variant-numeric: tabular-nums }
+.break div { display: flex; justify-content: space-between; gap: 12px }
+.break .off { color: var(--muted); text-decoration: line-through }
+.lock { font-size: 11px; color: var(--muted) }
+.btn { border: 1px solid var(--line2); background: var(--panel); border-radius: 8px; padding: 8px 14px; font-weight: 500; white-space: nowrap }
+.btn.primary { background: var(--primary); color: var(--onPrimary); border-color: var(--primary) }
+.btn.ok { background: var(--ok); color: #fff; border-color: var(--ok) }
+.btn:disabled { opacity: .45; cursor: not-allowed }
+.side { display: grid; gap: 12px; position: sticky; top: 12px }
+.card { border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: grid; gap: 8px }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 13px } .kv dt { color: var(--muted) } .kv dd { margin: 0 }
+.who { display: grid; gap: 6px }
+.who label { display: flex; gap: 8px; align-items: center; font-size: 13px }
+.log { font-size: 12px; display: grid; gap: 6px }
+.log div { border-left: 2px solid var(--line2); padding-left: 8px }
+
+/* builder */
+.builder { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 18px; align-items: start }
+@media (max-width: 860px) { .builder { grid-template-columns: minmax(0, 1fr) } }
+.flist { display: grid; gap: 4px }
+.flist button { text-align: left; border: 1px solid transparent; background: none; border-radius: 8px; padding: 8px 10px; display: grid; gap: 1px }
+.flist button small { color: var(--muted); font-size: 11px }
+.flist button[aria-pressed=true] { background: var(--infoTint); border-color: var(--info) }
+.flist .grp { font-size: 11px; color: var(--muted); padding: 10px 10px 2px; text-transform: uppercase; letter-spacing: .06em }
+.editor { display: grid; gap: 16px; min-width: 0 }
+.fld { display: grid; gap: 6px }
+.fld > label { font-weight: 600; font-size: 13px }
+input.t, select.t { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line2); border-radius: 8px; padding: 8px 10px; width: 100%; max-width: 420px }
+textarea.f { font: 13px/1.6 var(--mono); color: var(--ink); background: var(--panel); border: 1px solid var(--line2); border-radius: 8px; padding: 10px 12px; width: 100%; min-height: 140px; resize: vertical }
+textarea.f.badf { border-color: var(--bad) }
+.ins { display: flex; flex-wrap: wrap; gap: 6px; align-items: center }
+.ins button { border: 1px solid var(--line2); background: var(--panel); border-radius: 99px; padding: 3px 10px; font-size: 12px }
+.ins button.fn { font-family: var(--mono) }
+.ins .lab { font-size: 11px; color: var(--muted); margin-right: 2px }
+.err { color: var(--bad); font-size: 12px; font-weight: 500 } .good { color: var(--ok); font-size: 12px; font-weight: 500 }
+.try { width: 100%; border-collapse: collapse; font-size: 13px }
+.try td { padding: 6px 8px; border-bottom: 1px solid var(--line) } .try td:first-child { color: var(--muted) }
+.try select, .try input { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line2); border-radius: 6px; padding: 3px 6px; width: 110px }
+.tog { display: flex; gap: 10px; align-items: flex-start; font-size: 13px }
+.tog input { margin-top: 3px }
+.scroll { overflow-x: auto }
+
+.fb { display: grid; grid-template-columns: 170px minmax(0, 1fr) 340px; gap: 16px; align-items: start }
+@media (max-width: 1000px) { .fb { grid-template-columns: minmax(0, 1fr) } }
+.fb-rail { display: grid; gap: 4px }
+.pg { text-align: left; border: 1px solid transparent; background: none; border-radius: 8px; padding: 7px 10px }
+.pg[aria-pressed=true] { background: var(--soft); font-weight: 600 }
+.add-row { text-align: left; border: 1px dashed var(--line2); background: none; border-radius: 8px; padding: 7px 10px; color: var(--info); font-size: 13px; width: 100% }
+.add-section { border: 1px dashed var(--line2); background: none; border-radius: 10px; padding: 12px; color: var(--info); font-weight: 500; width: 100% }
+.fb-canvas { display: grid; gap: 12px; min-width: 0 }
+.canvas-head { display: flex; justify-content: space-between; align-items: baseline }
+.sec { border: 1px solid var(--line); border-radius: 12px; overflow: hidden }
+.sec.on { border-color: var(--info) }
+.sec-head { display: flex; gap: 8px; align-items: center; padding: 10px 12px; background: var(--soft); cursor: pointer }
+.sec-head strong { flex: 1 }
+.sec-body { display: grid; gap: 2px; padding: 8px }
+.frow { display: flex; gap: 8px; align-items: center; padding: 8px; border-radius: 8px; cursor: pointer; border: 1px solid transparent; min-width: 0 }
+.frow:hover { background: var(--soft) } .frow.on { border-color: var(--info); background: var(--infoTint) }
+.frow .grow { flex: 1; min-width: 0 }
+.grip { color: var(--muted); font-size: 11px; letter-spacing: -2px; cursor: grab }
+.req { color: var(--bad) }
+.type-tag { font-size: 11px; color: var(--muted); background: var(--soft); padding: 2px 8px; border-radius: 99px; white-space: nowrap }
+.type-tag.new { color: var(--brand); background: var(--brandTint) }
+.icon { border: 0; background: none; padding: 2px 4px; opacity: .55; font-size: 13px } .icon:hover { opacity: 1 }
+.fb-insp { border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: grid; gap: 14px; position: sticky; top: 12px; min-width: 0 }
+.fb-insp .t { max-width: 100% }
+.modal { position: fixed; inset: 0; background: rgba(8,12,20,.5); display: grid; place-items: center; z-index: 20; padding: 16px }
+.dlg { background: var(--panel); border-radius: 14px; padding: 20px; width: min(640px, 100%); max-height: 85vh; overflow: auto; display: grid; gap: 14px }
+.tgrp { display: grid; gap: 6px; margin-bottom: 10px }
+.tlist { display: flex; flex-wrap: wrap; gap: 6px }
+.tlist button { border: 1px solid var(--line2); background: var(--panel); border-radius: 8px; padding: 7px 12px }
+.tlist button.new { border-color: var(--brand); color: var(--brand); font-weight: 600 }
+.sec-title { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-top: 6px }
+
+.lab-row { display: flex; align-items: center; gap: 8px }
+.lab-row label { font-weight: 600; font-size: 13px }
+.ibtn { width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--line2); background: var(--panel); font: italic 600 12px/1 Georgia, serif; color: var(--info); padding: 0 }
+.ibtn[aria-expanded=true] { background: var(--infoTint); border-color: var(--info) }
+.fwrap { position: relative }
+.suggest { position: absolute; left: 8px; right: 8px; top: calc(100% - 4px); background: var(--panel); border: 1px solid var(--line2); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.18); z-index: 5; padding: 4px; display: grid }
+.suggest .opt { display: flex; justify-content: space-between; gap: 10px; padding: 7px 10px; border-radius: 7px; cursor: pointer; font-size: 13px }
+.suggest .opt small { color: var(--muted); white-space: nowrap }
+.suggest .opt.on { background: var(--infoTint) }
+.suggest .none { padding: 8px 10px; color: var(--muted); font-size: 13px }
+.helpbox { background: var(--soft); border-radius: 10px; padding: 12px; display: grid; gap: 6px; font-size: 12px }
+.helpbox code { font-family: var(--mono); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px }
+code { font-family: var(--mono) }
+.calc { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; display: grid; gap: 14px }
+.calc-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px }
+.calc-label { font-weight: 600; font-size: 14px; color: var(--ink2) }
+.calc-val { font-size: 32px; font-weight: 700; letter-spacing: -.01em; font-variant-numeric: tabular-nums; line-height: 1.2; margin-top: 4px }
+.calc-wait { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 6px }
+.calc-dash { font-size: 28px; font-weight: 700; color: var(--muted); opacity: .6 }
+.calc-wait > span:last-child { background: var(--warnTint); color: var(--warn); border-radius: 99px; padding: 4px 12px; font-size: 13px }
+.calc-tag { font-size: 11px; font-weight: 600; color: var(--info); background: var(--infoTint); border-radius: 99px; padding: 3px 10px; white-space: nowrap }
+.uses { display: grid; gap: 6px }
+.uses-lab { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted) }
+#uses { display: flex; flex-wrap: wrap; gap: 6px }
+.use { display: inline-flex; border: 1px solid var(--line2); border-radius: 8px; overflow: hidden; font-size: 12px }
+.use-n { padding: 4px 8px; color: var(--muted); background: var(--soft) }
+.use-v { padding: 4px 8px; font-weight: 600 }
+.use.miss { border-color: var(--warn) } .use.miss .use-v { color: var(--warn); font-weight: 500 }
+.howto summary { cursor: pointer; color: var(--info); font-size: 13px; width: fit-content }
+.howto pre { margin: 8px 0 0; font: 12px/1.8 var(--mono); background: var(--soft); border-radius: 8px; padding: 10px 12px; overflow-x: auto; white-space: pre }
+.howto mark { background: var(--infoTint); color: var(--info); border-radius: 4px; padding: 0 4px; font-weight: 600 }
+.howto mark.miss { background: var(--warnTint); color: var(--warn) }
+/* phone */
+.phone-row { display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-start }
+.phone { width: 340px; max-width: 100%; background: var(--phone); border-radius: 36px; padding: 12px; flex: none }
+.screen { background: var(--bg); border-radius: 26px; overflow: hidden; font-family: var(--app); height: 690px; display: flex; flex-direction: column }
+.p-top { padding: 14px 16px 8px; background: var(--panel); border-bottom: 1px solid var(--line) }
+.p-top .t1 { font-size: 17px; font-weight: 700 } .p-top .t2 { font-size: 12px; color: var(--muted) }
+.p-tabs { display: flex; gap: 2px; overflow-x: auto; padding: 0 8px; background: var(--panel); border-bottom: 1px solid var(--line); font-size: 13px }
+.p-tabs span { padding: 10px 10px; color: var(--muted); white-space: nowrap; border-bottom: 2px solid transparent } .p-tabs span.on { color: var(--ink); font-weight: 600; border-color: var(--brand) }
+.p-body { flex: 1; overflow-y: auto; padding: 12px; display: grid; gap: 10px; align-content: start }
+.p-card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: grid; gap: 8px }
+.p-card .thumb { width: 100%; height: 120px }
+.p-sec { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 4px 2px 0 }
+.p-big { font-size: 22px; font-weight: 700 }
+.p-foot { padding: 10px 12px 16px; background: var(--panel); border-top: 1px solid var(--line); display: flex; gap: 8px; align-items: center; justify-content: space-between }
+.p-foot .big { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums }
+.p-seg { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line2); border-radius: 10px; overflow: hidden }
+.p-seg button { border: 0; background: var(--panel); padding: 9px; font-weight: 500 } .p-seg button + button { border-left: 1px solid var(--line2) }
+.p-seg button[aria-pressed=true] { background: var(--primary); color: var(--onPrimary) }
+.p-notes { display: grid; gap: 10px; max-width: 420px; min-width: 0; flex: 1 }
+.p-notes li { margin-bottom: 6px }
+</style>
+
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Prototype · not built</span>
+    <h1>Ops Review: expert pay</h1>
+    <p class="lede">Review is a normal form Admin builds (screen 2); every question in it, including "Approved?", is an ordinary question. Screen 1 is how Ops see it; try changing T-shirt, On time or Conveyance and the fee recalculates. Experts never see any of this.</p>
+  </header>
+
+  <div class="switch" role="group" aria-label="Screen">
+    <button data-v="web" aria-pressed="true">1 · Ops: Review tab (web)</button>
+    <button data-v="builder" aria-pressed="false">2 · Admin: building the form</button>
+    <button data-v="phone" aria-pressed="false">3 · Ops phone app</button>
+  </div>
+
+  <!-- 1 WEB -->
+  <section id="v-web" class="page">
+    <div class="bk-head">
+      <span class="muted small">ZO31293 · PDI</span>
+      <div class="bk-title">Zoya Merchant <span>· Ford Aspire</span></div>
+      <div class="pills"><span class="pill ok">Completed</span><span class="pill">Yesterday, 7:30 pm</span><span class="pill">Delhi</span><span class="pill">Expert: Priyanshu</span></div>
+    </div>
+    <div class="tabs"><span>Booking</span><span>Inspection</span><span>Media 64</span><span title="was Review">Ratings</span><span class="on new">Review</span><span>Report</span></div>
+
+    <div class="review">
+      <div style="display:grid;gap:12px;min-width:0">
+        
+        <div class="sec-title">Expert conduct</div>
+        <div class="q">
+          <div class="q-head"><b>Wore the CarCID T-shirt?</b><div class="seg" data-q="tshirt"><button>Yes</button><button>No</button></div></div>
+          <div class="dflt">Default: <i>expert's own check-in answer (Yes)</i></div>
+          <div class="show"><button class="thumb shirt" aria-label="Enlarge photo"></button><div><div class="src">CHECK-IN · YOUR PHOTO WITH CAR'S NUMBER PLATE</div><div class="val">Photo · 6:32 pm</div><div class="small muted">Click to enlarge</div></div></div>
+        </div>
+
+        <div class="q">
+          <div class="q-head"><b>Reached on time?</b><div class="seg" data-q="ontime"><button>Yes</button><button>No</button></div></div>
+          <div class="dflt">Default: <i>Yes, Vayu didn't flag "Arrived late"</i></div>
+          <div class="show"><div><div class="src">TIMING · BOOKED → ARRIVED</div><div class="val">Booked 7:30 pm · arrived 6:32 pm · 58 min early</div></div></div>
+        </div>
+
+        <div class="sec-title">Payment</div>
+        <div class="q">
+          <div class="q-head"><b>Payment taken properly?</b><div class="seg" data-q="payment"><button>Yes</button><button>No</button></div></div>
+          <div class="show"><button class="thumb pay" aria-label="Enlarge screenshot"></button><div><div class="src">WRAP-UP · PAYMENT MODE · AMOUNT · SCREENSHOT</div><div class="val">UPI · ₹1,499</div><div class="small muted">Screenshot attached</div></div></div>
+        </div>
+
+        <div class="sec-title">Expert pay</div>
+        <div class="q">
+          <div class="q-head"><b>Conveyance</b><div class="money"><span>₹</span><input id="conv" inputmode="numeric" placeholder="Type amount" aria-label="Conveyance in rupees"></div></div>
+          <div class="show"><div><div class="src">CHECK-IN · CURRENT LOCATION</div><div class="val">84, MG Road, Delhi · Open in Maps</div></div></div>
+        </div>
+
+        <div class="sec-title">Inspection evidence</div>
+        <div class="q">
+          <div class="q-head"><b>Report quality OK?</b><div class="seg" data-q="quality"><button>Yes</button><button>No</button></div></div>
+          <div class="dflt">Admin placed these "Show answer" fields here, one of each kind, so Ops can judge without leaving the tab.</div>
+          <div class="shows">
+            <div class="show"><button class="thumb shirt" aria-label="Enlarge photo"></button><div><div class="src">PHOTO · CHECK-IN · NUMBER PLATE PHOTO</div><div class="val">1 photo · 6:32 pm</div><div class="small muted">Click to enlarge</div></div></div>
+            <div class="show"><div class="gallery"><button class="thumb car"></button><button class="thumb car b"></button><button class="thumb car c"></button><span class="more">+5</span></div><div><div class="src">PHOTOS · INSPECTION · EXTERIOR BODY</div><div class="val">8 photos</div><div class="small muted">Click any to open the viewer</div></div></div>
+            <div class="show"><button class="thumb vid" aria-label="Play video"><span class="play">▶</span><span class="dur">0:42</span></button><div><div class="src">VIDEO · INSPECTION · ENGINE START VIDEO</div><div class="val">42 s · 18 MB</div><div class="small muted">Plays here</div></div></div>
+            <div class="show"><div><div class="src">SHORT TEXT · CAR DETAILS · CHASSIS NUMBER</div><div class="val mono">MA3FJEB1S00412345</div></div></div>
+            <div class="show"><div><div class="src">LONG TEXT · EXPERT COMMENTS</div><div class="val long">Small dent on the rear left door, paint matches. AC cooling fine. Customer asked about the spare key; dealer will hand it over at delivery.</div></div></div>
+            <div class="show"><div><div class="src">NUMBER · CAR DETAILS · ODOMETER</div><div class="val">14 km</div></div><div><div class="src">CURRENCY · WRAP-UP · AMOUNT PAID</div><div class="val">₹1,499</div></div></div>
+            <div class="show"><div><div class="src">YES / NO · CHECK-IN · WEARING CARCID T-SHIRT?</div><div class="val">Yes</div></div><div><div class="src">CHOICE · WRAP-UP · PAYMENT MODE</div><div class="val"><span class="pill">UPI</span></div></div><div><div class="src">MULTI-CHOICE · DOCUMENTS SEEN</div><div class="val"><span class="pill">RC</span> <span class="pill">Invoice</span> <span class="pill">Insurance</span></div></div></div>
+            <div class="show"><div><div class="src">DATE · TIME · CHECK-IN · DATE</div><div class="val">Yesterday, 6:32 pm</div></div><div><div class="src">USER · BOOKING · ASSIGNED EXPERT</div><div class="val">Priyanshu</div></div></div>
+            <div class="show"><span class="thumb map" aria-hidden="true"></span><div><div class="src">LOCATION · CHECK-IN · CURRENT LOCATION</div><div class="val">84, MG Road, Delhi</div><div class="small"><a href="https://maps.google.com" target="_blank" rel="noopener">Open in Maps</a> · 0.2 km from the booking address</div></div></div>
+            <div class="show"><span class="file">PDF</span><div><div class="src">FILE · WRAP-UP · PAYMENT RECEIPT</div><div class="val">receipt-ZO31293.pdf · 210 KB</div><div class="small muted">Open · Download</div></div></div>
+            <div class="show"><span class="thumb sig" aria-hidden="true"></span><div><div class="src">SIGNATURE · WRAP-UP · CUSTOMER SIGNATURE</div><div class="val">Signed · Zoya Merchant</div></div></div>
+            <div class="show empty"><div><div class="src">PHOTO · INSPECTION · SPARE WHEEL</div><div class="val muted">Not answered</div><div class="small muted">The expert left this empty (it wasn't required)</div></div></div>
+          </div>
+        </div>
+
+        <div class="calc" aria-live="polite">
+          <div class="calc-top">
+            <div><div class="calc-label">Total inspection fee</div><div id="total"></div></div>
+            <span class="calc-tag">ƒx Calculation</span>
+          </div>
+          <div class="uses"><span class="uses-lab">Uses</span><div id="uses"></div></div>
+        </div>
+
+        <div class="sec-title">Approval</div>
+        <div class="q">
+          <div class="q-head"><b>Approved?</b><div class="seg" data-q="approved"><button>Yes</button><button>No</button></div></div>
+          <div class="dflt">A plain Yes / No question, like the rest. The payout export filters on Approved = Yes.</div>
+        </div>
+        <div class="saved small muted" id="saved">Saved as you go.</div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- 2 BUILDER -->
+  <section id="v-builder" class="page" hidden>
+    <div class="bk-head"><span class="muted small">Forms › System forms</span><div class="bk-title">Review <span>· v3 draft · only Ops and Admin see it</span></div>
+      <div class="pills"><span class="pill">Check-in</span><span class="pill">Wrap-up</span><span class="pill info">Review</span><span class="muted small" style="align-self:center">System forms: same builder for all three</span></div></div>
+    <div class="note"><b>A normal form.</b> Pages, sections and questions, all of your choosing, just like check-in and wrap-up. The pay questions are only what <i>we</i> put in it today. Two new question types work in every form: <b>Calculation</b> and <b>Show answer</b>. Even "Approved?" is just a Yes / No question. Click anything to edit it, use + to add, 🗑 to remove.</div>
+    <div class="fb">
+      <aside class="fb-rail">
+        <div class="eyebrow">Pages</div>
+        <button class="pg" aria-pressed="true">Review</button>
+        <button class="add-row" id="addPage">+ Add page</button>
+        <div class="eyebrow" style="margin-top:14px">Form</div>
+        <button class="pg" id="formSet">Form settings</button>
+      </aside>
+      <div class="fb-canvas" id="canvas"></div>
+      <aside class="fb-insp" id="insp"></aside>
+    </div>
+  </section>
+
+  <div class="modal" id="addDlg" hidden>
+    <div class="dlg" role="dialog" aria-label="Add a question">
+      <div class="q-head"><h2>Add a question</h2><button class="btn" id="dlgClose">Close</button></div>
+      <div id="typeGrid"></div>
+    </div>
+  </div>
+
+  <!-- 3 PHONE -->
+  <section id="v-phone" class="page" hidden>
+    <div class="phone-row">
+      <div class="phone"><div class="screen">
+        <div class="p-top"><div class="t2">ZO31293 · PDI · Completed</div><div class="t1">Zoya Merchant</div><div class="t2">Expert: Priyanshu</div></div>
+        <div class="p-tabs"><span>Booking</span><span>Inspection</span><span>Media</span><span>Ratings</span><span class="on">Review</span><span>Report</span></div>
+        <div class="p-body">
+          <div class="p-card"><b>Wore the CarCID T-shirt?</b><span class="thumb shirt"></span><span class="small muted">Check-in photo · tap to enlarge</span><div class="p-seg"><button aria-pressed="true">Yes</button><button aria-pressed="false">No</button></div></div>
+          <div class="p-card"><b>Reached on time?</b><span class="small muted">Booked 7:30 pm · arrived 6:32 pm · 58 min early</span><div class="p-seg"><button aria-pressed="true">Yes</button><button aria-pressed="false">No</button></div></div>
+          <div class="p-card"><b>Payment taken properly?</b><span class="small muted">UPI · ₹1,499 · screenshot</span><div class="p-seg"><button aria-pressed="false">Yes</button><button aria-pressed="false">No</button></div></div>
+          <div class="p-card"><b>Report quality OK?</b>
+            <div class="gallery"><span class="thumb car"></span><span class="thumb car b"></span><span class="thumb car c"></span><span class="more">+5</span></div>
+            <span class="small muted">Exterior Body · 8 photos</span>
+            <span class="thumb vid" style="height:90px"><span class="play">▶</span><span class="dur">0:42</span></span>
+            <span class="small muted">Engine start video · tap to play</span>
+            <span class="small"><b>Expert comments:</b> Small dent on the rear left door, paint matches…</span>
+            <span class="small"><b>Chassis:</b> MA3FJEB1S00412345 · <b>Odometer:</b> 14 km</span>
+            <div class="p-seg"><button aria-pressed="true">Yes</button><button aria-pressed="false">No</button></div></div>
+          <div class="p-sec">Expert pay</div>
+          <div class="p-card"><b>Conveyance</b><div class="money" style="width:100%"><span>₹</span><input value="120" disabled aria-label="Conveyance"></div></div>
+          <div class="p-card"><b>Total inspection fee</b><span class="p-big">₹670</span><span class="small muted">Calculation · read-only</span></div>
+          <div class="p-sec">Approval</div>
+          <div class="p-card"><b>Approved?</b><div class="p-seg"><button aria-pressed="false">Yes</button><button aria-pressed="false">No</button></div></div>
+        </div>
+      </div></div>
+      <div class="p-notes">
+        <h2>On the Ops phone</h2>
+        <ul class="small" style="padding-left:18px;margin:0">
+          <li>The same Review tab, with the same fields Admin built.</li>
+          <li>Shown section by section, exactly as Admin built it. Nothing pinned or special.</li>
+          <li>A Calculation shows inline like any answer and updates as Ops answer.</li>
+          <li>The expert's app never gets this tab or its data. It isn't even sent to their phone.</li>
+          <li>Calculation fields in the inspection form itself (if Admin adds any) update live on the expert's phone too.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+// ---- screen switch
+const views = ["web", "builder", "phone"];
+document.querySelectorAll(".switch button").forEach(b => b.onclick = () => {
+  views.forEach(v => document.getElementById("v-" + v).hidden = v !== b.dataset.v);
+  document.querySelectorAll(".switch button").forEach(x => x.setAttribute("aria-pressed", x === b));
+});
+
+// ---- web review state
+const st = { tshirt: "Yes", ontime: "Yes", payment: null, conv: "", approved: null, quality: null, edits: 0 };
+const rupee = n => "₹" + n.toLocaleString("en-IN");
+const now = () => new Date().toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+
+function render() {
+  const locked = false;
+  document.querySelectorAll(".seg").forEach(seg => {
+    seg.querySelectorAll("button").forEach(btn => {
+      btn.setAttribute("aria-pressed", st[seg.dataset.q] === btn.textContent);
+      btn.disabled = locked;
+    });
+  });
+  const conv = document.getElementById("conv");
+  conv.disabled = locked; if (conv.value !== st.conv) conv.value = st.conv;
+  // the calculation
+  // a Calculation knows only its formula and the answers it uses: it shows the result, those answers, and the formula
+  const inputs = [["Inspection type", "PDI", "Booking"], ["Wore the CarCID T-shirt?", st.tshirt], ["Reached on time?", st.ontime], ["Conveyance", st.conv === "" ? null : rupee(Number(st.conv))]];
+  const missing = inputs.filter(i => i[1] == null).map(i => i[0]);
+  const sum = 400 + (st.tshirt === "Yes" ? 50 : 0) + (st.ontime === "Yes" ? 100 : 0) + Number(st.conv || 0);
+  document.getElementById("total").innerHTML = missing.length
+    ? `<div class="calc-wait"><span class="calc-dash">₹ —</span><span>Waiting for ${missing.map(m => `<b>${m}</b>`).join(", ")}</span></div>`
+    : `<div class="calc-val">${rupee(sum)}</div>`;
+  document.getElementById("uses").innerHTML = inputs.map(([n, v, g]) =>
+    `<span class="use ${v == null ? "miss" : ""}"><span class="use-n">${g ? g + " · " : ""}${n}</span><span class="use-v">${v ?? "not answered"}</span></span>`).join("");
+  document.getElementById("saved").textContent = st.edits ? `Saved · last change by Asha, ${now()}` : "Saved as you go.";
+}
+document.querySelectorAll(".seg button").forEach(b => b.onclick = () => { st[b.parentElement.dataset.q] = b.textContent; st.edits++; render(); });
+document.getElementById("conv").oninput = e => { st.conv = e.target.value.replace(/\D/g, "").slice(0, 5); st.edits++; render(); };
+render();
+
+// ---- builder: a generic form (pages > sections > questions)
+const TYPES = [
+  ["Text", [["short_text","Short text"],["long_text","Long text"],["number","Number"],["currency","Money (₹)"],["phone","Phone"],["date","Date"],["time","Time"],["datetime","Date and time"]]],
+  ["Choices", [["single_choice","Choose one"],["multi_choice","Choose several"],["yes_no","Yes / No"],["master_list","From a master list"],["user_picker","Pick a user"]]],
+  ["Media", [["photo","Photos"],["video","Videos"],["file","Files"],["signature","Signature"],["gps","GPS location"]]],
+  ["Display", [["image","Picture"],["show","Show answer (new)"]]],
+  ["Automatic", [["calc","Calculation (new)"]]],
+];
+const TNAME = Object.fromEntries(TYPES.flatMap(g => g[1]));
+let uid = 100;
+const form = { sections: [
+  { id: 1, title: "Expert conduct", fields: [
+    { id: 11, type: "yes_no", label: "Wore the CarCID T-shirt?", req: true, dflt: "{Check-in · Wearing CarCID T-shirt?}" },
+    { id: 12, type: "show", label: "T-shirt photo", src: "photo" },
+    { id: 13, type: "yes_no", label: "Reached on time?", req: true, dflt: 'IF({Timing · Arrived late}, "No", "Yes")' },
+  ]},
+  { id: 2, title: "Payment", fields: [
+    { id: 21, type: "yes_no", label: "Payment taken properly?", req: true },
+    { id: 22, type: "show", label: "Payment details", src: "num" },
+    { id: 23, type: "show", label: "Payment receipt", src: "file" },
+  ]},
+  { id: 3, title: "Expert pay", fields: [
+    { id: 31, type: "currency", label: "Conveyance", req: true },
+    { id: 32, type: "calc", label: "Total inspection fee", overwrite: false,
+      formula: 'IF({Booking · Inspection type} = "PPI", 600, 400)\n+ IF({Wore the CarCID T-shirt?} = "Yes", 50, 0)\n+ IF({Reached on time?} = "Yes", 100, 0)\n+ {Conveyance}' },
+  ]},
+  { id: 4, title: "Approval", fields: [
+    { id: 41, type: "yes_no", label: "Approved?" },
+  ]},
+]};
+let sel = { kind: "field", id: 32 };
+let addTo = null;
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const findField = id => { for (const s of form.sections) { const f = s.fields.find(f => f.id === id); if (f) return [s, f]; } return [] };
+
+function drawCanvas() {
+  const c = document.getElementById("canvas");
+  c.innerHTML = `<div class="canvas-head"><h2>Review</h2><span class="muted small">${form.sections.reduce((n, s) => n + s.fields.length, 0)} questions</span></div>`
+    + form.sections.map(s => `<div class="sec ${sel.kind === "section" && sel.id === s.id ? "on" : ""}">
+      <div class="sec-head" data-sec="${s.id}"><span class="grip">⋮⋮</span><strong>${esc(s.title)}</strong><span class="muted small">${s.fields.length}</span><button class="icon" data-delsec="${s.id}" aria-label="Remove section">🗑</button></div>
+      <div class="sec-body">${s.fields.map(f => `<div class="frow ${sel.kind === "field" && sel.id === f.id ? "on" : ""}" data-f="${f.id}">
+        <span class="grip">⋮⋮</span><span class="grow">${esc(f.label)}${f.req ? ' <span class="req">*</span>' : ""}</span>
+        <span class="type-tag ${f.type === "calc" || f.type === "show" ? "new" : ""}">${TNAME[f.type]}${f.dflt ? " · default" : ""}</span>
+        <button class="icon" data-del="${f.id}" aria-label="Remove question">🗑</button></div>`).join("")}
+        <button class="add-row" data-add="${s.id}">+ Add question</button></div></div>`).join("")
+    + `<button class="add-section" id="addSec">+ Add section</button>`;
+  c.querySelectorAll("[data-f]").forEach(e => e.onclick = ev => { if (ev.target.closest("[data-del]")) return; sel = { kind: "field", id: +e.dataset.f }; draw(); });
+  c.querySelectorAll("[data-sec]").forEach(e => e.onclick = ev => { if (ev.target.closest("[data-delsec]")) return; sel = { kind: "section", id: +e.dataset.sec }; draw(); });
+  c.querySelectorAll("[data-del]").forEach(e => e.onclick = () => { const [s] = findField(+e.dataset.del); s.fields = s.fields.filter(f => f.id !== +e.dataset.del); if (sel.id === +e.dataset.del) sel = { kind: "form" }; draw(); });
+  c.querySelectorAll("[data-delsec]").forEach(e => e.onclick = () => { form.sections = form.sections.filter(s => s.id !== +e.dataset.delsec); sel = { kind: "form" }; draw(); });
+  c.querySelectorAll("[data-add]").forEach(e => e.onclick = () => { addTo = +e.dataset.add; openAdd(); });
+  document.getElementById("addSec").onclick = () => { const s = { id: ++uid, title: "New section", fields: [] }; form.sections.push(s); sel = { kind: "section", id: s.id }; draw(); };
+}
+
+const FIELDS_FOR_FORMULA = () => ["Booking · Inspection type", "Booking · City", "Check-in · Wearing CarCID T-shirt?", "Wrap-up · Amount paid", "Timing · Arrived late",
+  ...form.sections.flatMap(s => s.fields.filter(f => f.type !== "show" && f.type !== "calc").map(f => f.label))];
+
+function drawInsp() {
+  const el = document.getElementById("insp");
+  if (sel.kind === "form") {
+    el.innerHTML = `<h3>Form settings</h3>
+      <div class="fld"><label>Who can fill it</label><span class="small">People with <b>Fill review</b> (Ops, Admin). Never experts.</span></div>
+      <div class="fld"><label>Opens</label><span class="small">When the booking is Completed</span></div>
+      <span class="small muted">Nothing else is special about this form: approval, pay, checks are all just questions you add.</span>`;
+    return;
+  }
+  if (sel.kind === "section") {
+    const s = form.sections.find(s => s.id === sel.id); if (!s) return el.innerHTML = "";
+    el.innerHTML = `<h3>Section</h3><div class="fld"><label for="st">Title</label><input class="t" id="st" value="${esc(s.title)}"></div><span class="small muted">Show this section only if… (same conditions as other forms)</span>`;
+    el.querySelector("#st").oninput = e => { s.title = e.target.value; drawCanvas(); };
+    return;
+  }
+  const [, f] = findField(sel.id); if (!f) return el.innerHTML = "";
+  let body = `<h3>${TNAME[f.type]}</h3>
+    <div class="fld"><label for="fl">Question</label><input class="t" id="fl" value="${esc(f.label)}"></div>`;
+  if (f.type !== "show" && f.type !== "calc") body += `<label class="tog"><input type="checkbox" id="rq" ${f.req ? "checked" : ""}><span>Required</span></label>
+    <div class="fld"><label for="df">Default (optional)</label><textarea class="f" id="df" spellcheck="false" style="min-height:52px" placeholder='e.g. {Check-in · Wearing CarCID T-shirt?}'>${esc(f.dflt || "")}</textarea>
+    <span class="small muted">Filled in when Ops first open the form. They can change it.</span></div>`;
+  if (f.type === "show") body += `<div class="fld"><label for="sf">Show the answer from</label><select class="t" id="sf">${Object.entries(SRC).map(([k, v]) => `<option value="${k}" ${k === f.src ? "selected" : ""}>${v[0]}</option>`).join("")}</select></div>
+    <div class="show" id="srcprev"></div><span class="small muted">Read-only. Empty answers show "Not answered".</span>`;
+  if (f.type === "calc") body += `<div class="fld"><div class="lab-row"><label for="formula">Formula</label><button class="ibtn" id="help" aria-expanded="false" aria-label="How formulas work">i</button></div>
+      <div class="fwrap"><textarea class="f" id="formula" spellcheck="false">${esc(f.formula || "")}</textarea><div class="suggest" id="sug" role="listbox" hidden></div></div>
+      <span class="small muted">Type <code>{</code> to pick a question.</span>
+      <div class="helpbox" id="helpbox" hidden>
+        <b>Formulas</b>
+        <div><code>{Question}</code> uses an answer: from this form, the booking, check-in, the inspection or wrap-up.</div>
+        <div><code>+ - * /</code> add, subtract, multiply, divide · <code>( )</code> group</div>
+        <div><code>= &lt;&gt; &lt; &gt; &lt;= &gt;=</code> compare</div>
+        <div><code>IF(test, then, else)</code> <span class="muted">IF({On time} = "Yes", 100, 0)</span></div>
+        <div><code>AND(a, b, …)</code> <code>OR(a, b, …)</code> <span class="muted">IF(AND({T-shirt} = "Yes", {On time} = "Yes"), 150, 0)</span></div>
+        <div><code>ROUND(number, places)</code> <span class="muted">ROUND({Km} * 4.5, 0)</span></div>
+        <div>Words go in quotes: <code>"Yes"</code>, <code>"PPI"</code>. Until every question it uses is answered, it shows "— waiting for …".</div>
+      </div>
+      <div id="fcheck"></div></div>
+    <div class="fld"><label>Try it with example answers</label><div class="scroll"><table class="try"><tbody id="trybody"></tbody></table></div></div>
+    <label class="tog"><input type="checkbox" id="ovr" ${f.overwrite ? "checked" : ""}><span><b>Ops can overwrite the result</b><br><span class="muted">Off: always the formula's answer.</span></span></label>
+    <span class="small muted">Shows "— waiting for …" until every question it uses is answered.</span>`;
+  el.innerHTML = body;
+  el.querySelector("#fl").oninput = e => { f.label = e.target.value; drawCanvas(); };
+  const rq = el.querySelector("#rq"); if (rq) rq.onchange = e => { f.req = e.target.checked; drawCanvas(); };
+  const df = el.querySelector("#df"); if (df) df.oninput = e => { f.dflt = e.target.value; drawCanvas(); };
+  const sf = el.querySelector("#sf"); if (sf) { const p = () => el.querySelector("#srcprev").innerHTML = SRC[f.src][1]; sf.onchange = e => { f.src = e.target.value; p(); }; p(); }
+  if (f.type === "calc") {
+    el.querySelector("#ovr").onchange = e => f.overwrite = e.target.checked;
+    const fx = el.querySelector("#formula");
+    fx.oninput = () => { f.formula = fx.value; tryIt(f); };
+    const help = el.querySelector("#help"), hb = el.querySelector("#helpbox");
+    help.onclick = () => { hb.hidden = !hb.hidden; help.setAttribute("aria-expanded", !hb.hidden); };
+    autocomplete(fx, el.querySelector("#sug"), () => { f.formula = fx.value; tryIt(f); });
+    tryIt(f);
+  }
+}
+const draw = () => { drawCanvas(); drawInsp(); };
+
+// typing "{" opens a short list of questions; more letters narrow it; Enter or click puts in {Question}
+function autocomplete(fx, box, changed) {
+  let items = [], pick = 0, start = -1;
+  const close = () => { box.hidden = true; start = -1; };
+  const show = () => {
+    const at = fx.selectionStart, before = fx.value.slice(0, at), open = before.lastIndexOf("{");
+    if (open < 0 || before.slice(open).includes("}")) return close();
+    start = open;
+    const q = before.slice(open).replace(/^\{+/, "").toLowerCase();
+    items = FIELDS_FOR_FORMULA().filter(n => n.toLowerCase().includes(q)).slice(0, 6);
+    if (!items.length) { box.innerHTML = `<div class="none">No question matches "${esc(q)}"</div>`; box.hidden = false; return; }
+    pick = Math.min(pick, items.length - 1);
+    box.innerHTML = items.map((n, i) => { const [g, ...r] = n.split(" · "); const grp = r.length ? g : "This form", name = r.length ? r.join(" · ") : n;
+      return `<div role="option" class="opt ${i === pick ? "on" : ""}" data-i="${i}"><span>${esc(name)}</span><small>${esc(grp)}</small></div>`; }).join("");
+    box.querySelectorAll("[data-i]").forEach(o => o.onmousedown = e => { e.preventDefault(); put(+o.dataset.i); });
+    box.hidden = false;
+  };
+  const put = i => {
+    const at = fx.selectionStart; const t = `{${items[i]}}`;
+    fx.value = fx.value.slice(0, start) + t + fx.value.slice(at);
+    fx.selectionStart = fx.selectionEnd = start + t.length; close(); changed();
+  };
+  fx.addEventListener("input", () => { pick = 0; show(); });
+  fx.addEventListener("click", show);
+  fx.addEventListener("blur", () => setTimeout(close, 100));
+  fx.addEventListener("keydown", e => {
+    if (box.hidden || !items.length) return;
+    if (e.key === "ArrowDown") { pick = (pick + 1) % items.length; show(); e.preventDefault(); }
+    else if (e.key === "ArrowUp") { pick = (pick - 1 + items.length) % items.length; show(); e.preventDefault(); }
+    else if (e.key === "Enter" || e.key === "Tab") { put(pick); e.preventDefault(); }
+    else if (e.key === "Escape") { close(); e.stopPropagation(); }
+  });
+}
+
+const SRC = {
+  photo: ["Check-in · Your photo with car's number plate (Photo)", `<span class="thumb shirt"></span><div><div class="src">PHOTO</div><div class="val">The photo, click to enlarge</div></div>`],
+  photos: ["Inspection · Exterior Body (Photos, many)", `<div class="gallery"><span class="thumb car"></span><span class="thumb car b"></span><span class="thumb car c"></span><span class="more">+5</span></div><div><div class="src">PHOTOS</div><div class="val">All photos in a strip, opens the viewer</div></div>`],
+  video: ["Inspection · Engine start video (Video)", `<span class="thumb vid"><span class="play">▶</span><span class="dur">0:42</span></span><div><div class="src">VIDEO</div><div class="val">Plays right here</div></div>`],
+  text: ["Car Details · Chassis number (Short text)", `<div><div class="src">SHORT TEXT</div><div class="val mono">MA3FJEB1S00412345</div></div>`],
+  long: ["Expert Comments (Long text)", `<div><div class="src">LONG TEXT</div><div class="val long">Small dent on the rear left door, paint matches…</div></div>`],
+  num: ["Wrap-up · Payment mode + amount (Money)", `<div><div class="src">MONEY</div><div class="val">UPI · ₹1,499</div></div>`],
+  choice: ["Wrap-up · Payment mode (Choose one)", `<div><div class="src">CHOICE</div><div class="val"><span class="pill">UPI</span></div></div>`],
+  yesno: ["Check-in · Wearing CarCID T-shirt? (Yes / No)", `<div><div class="src">YES / NO</div><div class="val">Yes</div></div>`],
+  date: ["Check-in · Date (Date and time)", `<div><div class="src">DATE AND TIME</div><div class="val">Yesterday, 6:32 pm</div></div>`],
+  gps: ["Check-in · Current Location (GPS)", `<span class="thumb map"></span><div><div class="src">LOCATION</div><div class="val">84, MG Road, Delhi · Open in Maps</div></div>`],
+  file: ["Wrap-up · Payment receipt (Files)", `<span class="file">PDF</span><div><div class="src">FILE</div><div class="val">receipt-ZO31293.pdf · Open</div></div>`],
+  sig: ["Wrap-up · Customer signature (Signature)", `<span class="thumb sig"></span><div><div class="src">SIGNATURE</div><div class="val">Signed</div></div>`],
+};
+
+function openAdd() {
+  document.getElementById("typeGrid").innerHTML = TYPES.map(([g, ts]) => `<div class="tgrp"><div class="eyebrow">${g}</div><div class="tlist">${ts.map(([id, l]) => `<button data-t="${id}" class="${id === "calc" || id === "show" ? "new" : ""}">${l}</button>`).join("")}</div></div>`).join("");
+  document.querySelectorAll("#typeGrid [data-t]").forEach(b => b.onclick = () => {
+    const s = form.sections.find(s => s.id === addTo); const t = b.dataset.t;
+    const f = { id: ++uid, type: t, label: t === "show" ? "Shown answer" : t === "calc" ? "New calculation" : "New question", src: "photo", formula: "" };
+    s.fields.push(f); sel = { kind: "field", id: f.id }; closeAdd(); draw();
+  });
+  document.getElementById("addDlg").hidden = false;
+}
+const closeAdd = () => document.getElementById("addDlg").hidden = true;
+document.getElementById("dlgClose").onclick = closeAdd;
+document.getElementById("addDlg").onclick = e => { if (e.target.id === "addDlg") closeAdd(); };
+document.getElementById("formSet").onclick = () => { sel = { kind: "form" }; draw(); };
+document.getElementById("addPage").onclick = () => {};
+
+// ---- a tiny formula reader, just for this prototype
+function check(src, vals, known) {
+  const unknown = [...src.matchAll(/\{([^}]*)\}/g)].map(m => m[1]).filter(n => !known.includes(n));
+  if (unknown.length) return { err: `Unknown question {${unknown[0]}}. Pick from "Insert field".` };
+  let js = src.replace(/\{([^}]*)\}/g, (_, n) => JSON.stringify(vals[n] ?? null));
+  const words = js.replace(/"[^"]*"/g, "").match(/[A-Za-z_]+/g) || [];
+  const bad = words.find(w => !["IF", "AND", "OR", "ROUND", "null", "true", "false"].includes(w));
+  if (bad) return { err: `"${bad}" isn't a function. Use IF, AND, OR or ROUND.` };
+  if (/[^\s\d.+\-*/(),"<>=A-Za-z_]/.test(js.replace(/"[^"]*"/g, ""))) return { err: "Only numbers, questions, + − × ÷, comparisons and IF / AND / OR / ROUND." };
+  js = js.replace(/<>/g, "!=").replace(/([^<>!=])=([^=])/g, "$1==$2");
+  try {
+    const v = Function("IF", "AND", "OR", "ROUND", `"use strict";return (${js});`)((c, a, b) => c ? a : b, (...a) => a.every(Boolean), (...a) => a.some(Boolean), (n, d) => Number(n.toFixed(d)));
+    if (typeof v !== "number" || isNaN(v)) return { err: "The formula doesn't give a number." };
+    return { v };
+  } catch { return { err: "Check the brackets and commas." }; }
+}
+const EX = { "Booking · Inspection type": ["PDI", "PPI", "EV"], "Booking · City": ["Delhi", "Pune"], "Check-in · Wearing CarCID T-shirt?": ["Yes", "No"], "Timing · Arrived late": ["false", "true"] };
+const tryVals = {};
+function tryIt(f) {
+  const known = FIELDS_FOR_FORMULA();
+  const used = [...new Set([...f.formula.matchAll(/\{([^}]*)\}/g)].map(m => m[1]).filter(n => known.includes(n)))];
+  const tb = document.getElementById("trybody");
+  tb.innerHTML = used.map(n => {
+    const [, q] = form.sections.flatMap(s => s.fields.map(x => [s, x])).find(([, x]) => x.label === n) || [];
+    const opts = EX[n] || (q && q.type === "yes_no" ? ["Yes", "No"] : null);
+    if (!(n in tryVals)) tryVals[n] = opts ? opts[0] : "120";
+    return `<tr><td>${esc(n)}</td><td>${opts ? `<select data-n="${esc(n)}">${opts.map(o => `<option ${o === tryVals[n] ? "selected" : ""}>${o}</option>`).join("")}</select>` : `<input data-n="${esc(n)}" value="${esc(tryVals[n])}" inputmode="numeric">`}</td></tr>`;
+  }).join("") + `<tr><td><b>Result</b></td><td><b id="t-out"></b></td></tr>`;
+  tb.querySelectorAll("[data-n]").forEach(i => i.oninput = () => { tryVals[i.dataset.n] = i.value; tryIt(f); });
+  const vals = {}; used.forEach(n => { const v = tryVals[n]; vals[n] = v === "" ? null : v === "true" ? true : v === "false" ? false : isNaN(+v) ? v : +v; });
+  const r = check(f.formula, vals, known);
+  document.getElementById("formula").classList.toggle("badf", !!r.err);
+  document.getElementById("fcheck").innerHTML = r.err ? `<span class="err">${r.err}</span>` : `<span class="good">Formula OK</span>`;
+  const empty = used.find(n => vals[n] === null);
+  document.getElementById("t-out").textContent = r.err ? "—" : empty ? `— waiting for ${empty}` : "₹" + r.v.toLocaleString("en-IN");
+}
+draw();
+</script>

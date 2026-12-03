@@ -4,10 +4,23 @@ import type { Access, Check as Validation, FormField, Option } from "../../../ap
 import { uploadFile } from "../../../api/client";
 import { AccessEditor } from "../../../ui/AccessEditor";
 import { ConditionBuilder, type FieldChoice } from "../../../ui/ConditionBuilder";
+import { CalcEditor } from "./CalcEditor";
+import { FormulaBox } from "./FormulaBox";
+import { questions } from "../../../lib/formulaText";
 import { Check, Field, Pill, Tabs, useToast } from "../../../ui/kit";
 import { InfoTip } from "../../../ui/InfoTip";
 import { MoreMenu } from "../../../ui/Menu";
-import { CHOICE_TYPES, iconFor, NO_TEXT_TYPES, slugKey, typeLabel, UPLOAD_TYPES } from "../../../lib/fieldTypes";
+import {
+  CHOICE_TYPES,
+  DEFAULT_TYPES,
+  iconFor,
+  NO_TEXT_TYPES,
+  NOT_ASKED_TYPES,
+  slugKey,
+  typeLabel,
+  UPLOAD_TYPES,
+  WORKED_OUT_TYPES,
+} from "../../../lib/fieldTypes";
 
 export type FieldDraft = Pick<
   FormField,
@@ -138,19 +151,22 @@ export function FieldEditor({
             </Field>
             {!field.is_system && (
               <div className="switch-list">
-                <label className="switch-row">
-                  <span className="grow">
-                    Required <InfoTip label="About Required">It must be answered before the form can be submitted.</InfoTip>
-                  </span>
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    className="switch"
-                    checked={d.required}
-                    onChange={(e) => set({ required: e.target.checked })}
-                    aria-label="Required"
-                  />
-                </label>
+                {!WORKED_OUT_TYPES.includes(field.type) &&
+                  !NOT_ASKED_TYPES.includes(field.type) && ( // never answered: nothing to require
+                    <label className="switch-row">
+                      <span className="grow">
+                        Required <InfoTip label="About Required">It must be answered before the form can be submitted.</InfoTip>
+                      </span>
+                      <input
+                        type="checkbox"
+                        role="switch"
+                        className="switch"
+                        checked={d.required}
+                        onChange={(e) => set({ required: e.target.checked })}
+                        aria-label="Required"
+                      />
+                    </label>
+                  )}
                 <label className="switch-row">
                   <span className="grow">
                     Visible <InfoTip label="About Visible">Turned off, the field is hidden everywhere, for everyone.</InfoTip>
@@ -256,11 +272,13 @@ export function FieldEditor({
                 </select>
               </Field>
             )}
-            {!locked && field.type === "number" && (
+            {!locked && (field.type === "number" || field.type === "currency") && (
               <div className="grid2">
-                <Field label="Unit">
-                  <input value={String(cfg.unit ?? "")} onChange={(e) => setCfg({ unit: e.target.value || undefined })} />
-                </Field>
+                {field.type === "number" && (
+                  <Field label="Unit">
+                    <input value={String(cfg.unit ?? "")} onChange={(e) => setCfg({ unit: e.target.value || undefined })} />
+                  </Field>
+                )}
                 <Field label="Smallest">
                   <input
                     type="number"
@@ -380,11 +398,57 @@ export function FieldEditor({
                 </div>
               </>
             )}
+            {!locked && field.type === "calc" && (
+              <CalcEditor
+                key={field.id}
+                cfg={cfg}
+                setCfg={setCfg}
+                choices={choices}
+                own={kind === "custom" ? "inspection" : kind}
+                fieldKey={field.key}
+              />
+            )}
+            {!locked && field.type === "show_answer" && (
+              <Field
+                label="Show the answer of"
+                tip="Any question of the booking, check-in, inspection or wrap-up (this form's own too). It shows here read-only, photos and videos too, live on the expert's phone; an empty one reads “Not answered yet”."
+              >
+                <select
+                  aria-label="Show the answer of"
+                  value={String(cfg.source ?? "")}
+                  onChange={(e) => setCfg({ source: e.target.value })}
+                >
+                  <option value="">Choose a question…</option>
+                  {choices
+                    .filter(
+                      (c) =>
+                        /^(booking|start|inspection|end)\./.test(c.value) &&
+                        c.value !== `${kind === "custom" ? "inspection" : kind}.${field.key}`,
+                    )
+                    .map((c) => (
+                      <option key={c.value} value={c.value}>
+                        {c.label}
+                      </option>
+                    ))}
+                </select>
+              </Field>
+            )}
             {extra}
           </>
         )}
         {pane === "logic" && (
           <>
+            {!locked &&
+              DEFAULT_TYPES.includes(field.type) && ( // any form: filled in until someone answers
+                <FormulaBox
+                  key={`default-${field.id}`}
+                  label="Default (optional)"
+                  help="Filled in until someone answers; they can change it. Type { to pick a question."
+                  value={String(cfg.default ?? "")}
+                  onChange={(text) => setCfg({ default: text.trim() ? text : undefined })}
+                  qs={questions(choices, kind === "custom" ? "inspection" : kind, field.key)}
+                />
+              )}
             {field.is_system ? (
               <p className="muted small">
                 System fields are always shown and always required: the platform relies on them. They can still have validations.

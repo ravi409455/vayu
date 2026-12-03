@@ -153,6 +153,24 @@ class Inspection(models.Model):
                 "end": self.end_version}
 
 
+class BookingReview(models.Model):
+    """Ops' Review of a completed booking (docs/plan-review-and-calculation.md): the answers to
+    the Review form, kept apart from the inspection's so they can never reach an expert's phone.
+    One per booking; [version]: the newest Review form until approved, then the one it was
+    approved on."""
+
+    booking = models.OneToOneField(Booking, on_delete=models.CASCADE, related_name="review")
+    version = models.ForeignKey("forms.FormVersion", on_delete=models.PROTECT, related_name="+")
+    answers = models.JSONField(default=dict)    # cleaned, Calculations worked out
+    overrides = models.JSONField(default=dict)  # {"calc": {key: number}}: Ops typed over
+    row_version = models.PositiveIntegerField(default=0)
+    last_change = models.JSONField(default=dict)
+    last_edited_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
+                                       on_delete=models.PROTECT, related_name="+")
+    last_edited_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+
 class BookingActivity(models.Model):
     """What happened to a booking, for its timeline and the "edited by Ops" filter.
     Append-only. Every change keeps its old and new value (long text cut, files counted), shown
@@ -165,7 +183,7 @@ class BookingActivity(models.Model):
     booking_ref = models.CharField(max_length=64, blank=True)    # the Booking ID as it was
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
                               on_delete=models.PROTECT, related_name="+")  # null: the system
-    # created | changed | edited | inspection_edited | ratings_changed
+    # created | changed | edited | inspection_edited | ratings_changed | review_edited
     kind = models.CharField(max_length=24)
     changes = models.JSONField(default=dict)   # {key: [old, new]}, see activity.log
     keys = models.JSONField(default=list)      # every changed key ("part.key" for inspections)

@@ -113,7 +113,7 @@ export type RatingConfig = {
   thresholds?: Record<string, number>;
 };
 /** booking, start and end always exist once (Admins name them); custom forms are what Admins build. */
-export type FormType = "booking" | "start" | "end" | "custom";
+export type FormType = "booking" | "start" | "end" | "review" | "custom";
 export type FormSummary = {
   id: number;
   key: string;

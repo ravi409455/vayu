@@ -174,6 +174,31 @@ def _check_derived(type: str, config: dict) -> None:
             raise ConfigError(f"{k} is required.")
 
 
+def _check_calc(type: str, config: dict) -> None:
+    """The formula must read (formula.py); its tree is the server's own (set when saved)."""
+    from .formula import FormulaError, parse
+
+    if not isinstance(config.get("formula"), str):
+        raise ConfigError("formula is required.")
+    try:
+        tree = parse(config["formula"])
+    except FormulaError as e:
+        raise ConfigError(f"The formula can't be read: {e}") from e
+    if "ast" in config and config["ast"] != tree:
+        raise ConfigError("ast must be the formula's own tree.")
+    _int_in(config, "decimals", 0, 4)
+    for k in ("money", "overwrite"):
+        if not isinstance(config.get(k, False), bool):
+            raise ConfigError(f"{k} must be true or false.")
+
+
+def _check_show_answer(type: str, config: dict) -> None:
+    from .formula import REF_RE
+
+    if not isinstance(config.get("source"), str) or not REF_RE.fullmatch(config["source"]):
+        raise ConfigError("source is required: the question to show, as form.key.")
+
+
 def validate_config(type: str, config: Any) -> None:
     if not isinstance(config, dict):
         raise ConfigError("config must be an object.")
@@ -183,7 +208,21 @@ def validate_config(type: str, config: Any) -> None:
         raise ConfigError(f"Unknown config keys for {type}: {', '.join(sorted(unknown))}.")
     if "auto" in config and not isinstance(config["auto"], bool):
         raise ConfigError("auto must be true or false.")
+    if "default" in config:
+        _check_default(config["default"])
     spec.check_config(type, config)
+
+
+def _check_default(text: Any) -> None:
+    """A default is a formula (formula.py) whose value fills the question until someone answers."""
+    from .formula import FormulaError, parse
+
+    if not isinstance(text, str):
+        raise ConfigError("default must be a formula.")
+    try:
+        parse(text)
+    except FormulaError as e:
+        raise ConfigError(f"The default can't be read: {e}") from e
 
 
 # ---------------------------------------------------------------- runtime
@@ -248,6 +287,11 @@ def _clean_derived(field, value: Any) -> Any:
     if not isinstance(value, bool):
         raise AnswerError("INVALID_TYPE", "Choose yes or no.")
     return value
+
+
+def _clean_calc(field, value: Any) -> Any:
+    """An Ops overwrite of a Calculation: a number, at most the question's decimals."""
+    return _number(value, decimals=field.config.get("decimals", 0))
 
 
 def _typed(allowed: bool, value: str, labels: dict[str, str]) -> str:
@@ -351,7 +395,8 @@ def _clean_number(field, value: Any) -> Any:
 
 
 def _clean_currency(field, value: Any) -> Any:
-    return _number(value, decimals=2, lo=0)
+    c = field.config          # money is never below 0, whatever the minimum says
+    return _number(value, decimals=2, lo=max(0, c.get("min", 0)), hi=c.get("max"))
 
 
 def _clean_phone(field, value: Any) -> Any:
@@ -435,35 +480,39 @@ class FieldType:
     value: bool = True
     choice: bool = False
     system: bool = False
+    worked_out: bool = False      # from a formula, by the server; what a client sends is dropped
 
 
 def _keys(*names: str) -> frozenset:
     return frozenset(names)
 
 
+# default (any question with an answer, any form): a formula whose value fills the question
+# until someone answers; clients get its tree as default_ast (serializers.FieldSerializer)
 TYPES: dict[str, FieldType] = {
     # allow_typed: an answer may also be text the expert typed (not one of the options)
-    "single_choice": FieldType(_keys("options", "display", "allow_typed"), _clean_single,
+    "single_choice": FieldType(_keys("options", "display", "allow_typed", "default"), _clean_single,
                                _check_choices, choice=True),
-    "multi_choice": FieldType(_keys("options", "display", "allow_typed"), _clean_multi,
+    "multi_choice": FieldType(_keys("options", "display", "allow_typed", "default"), _clean_multi,
                               _check_choices, choice=True),
-    "yes_no": FieldType(_keys(), _clean_yes_no),
-    "currency": FieldType(_keys(), _clean_currency),
-    "phone": FieldType(_keys(), _clean_phone),
+    "yes_no": FieldType(_keys("default"), _clean_yes_no),
+    "currency": FieldType(_keys("min", "max", "default"), _clean_currency, _check_number),
+    "phone": FieldType(_keys("default"), _clean_phone),
     "signature": FieldType(_keys(), _clean_signature, value=False),
-    "date": FieldType(_keys("auto"), _clean_date),
-    "time": FieldType(_keys("auto"), _clean_time),
-    "datetime": FieldType(_keys("auto"), _clean_datetime),
+    "date": FieldType(_keys("auto", "default"), _clean_date),
+    "time": FieldType(_keys("auto", "default"), _clean_time),
+    "datetime": FieldType(_keys("auto", "default"), _clean_datetime),
     "gps": FieldType(_keys("auto"), _clean_gps),
     "image": FieldType(_keys("asset", "name"), _no_answer, _check_image, value=False),
-    "master_list": FieldType(_keys("list"), _clean_master_list, _check_master_list),
-    "form_choice": FieldType(_keys(), _clean_form_choice),
-    "user_picker": FieldType(_keys("role"), _clean_user, _check_user_picker),
+    "master_list": FieldType(_keys("list", "default"), _clean_master_list, _check_master_list),
+    "form_choice": FieldType(_keys("default"), _clean_form_choice),
+    "user_picker": FieldType(_keys("role", "default"), _clean_user, _check_user_picker),
     # scan: the Android app offers to read it with the camera (the expert can still type over it)
-    "short_text": FieldType(_keys("max_length", "pattern", "pattern_message", "scan"),
+    "short_text": FieldType(_keys("max_length", "pattern", "pattern_message", "scan", "default"),
                             _clean_text, _check_text),
-    "long_text": FieldType(_keys("max_length"), _clean_text, _check_text),
-    "number": FieldType(_keys("unit", "min", "max", "decimals"), _clean_number, _check_number),
+    "long_text": FieldType(_keys("max_length", "default"), _clean_text, _check_text),
+    "number": FieldType(_keys("unit", "min", "max", "decimals", "default"), _clean_number,
+                        _check_number),
     # issue_photo: always an issue photo when filled; photo_of: the check this photo shows
     # ops_upload: Ops and Admin may add or replace this field's files on the web (default yes)
     # camera: which camera the Android app opens first (default back); the expert can still flip
@@ -477,11 +526,18 @@ TYPES: dict[str, FieldType] = {
                       _clean_files, _check_file, value=False),
     "derived": FieldType(_keys("rule", "true_label", "false_label"), _clean_derived,
                          _check_derived, system=True),
+    # worked out by the server from formula (its tree in ast); money: shown with ₹; overwrite: Ops
+    # may type over it (kept in the inspection's overrides). What a client sends is never kept.
+    "calc": FieldType(_keys("formula", "ast", "decimals", "money", "overwrite"), _clean_calc,
+                      _check_calc, worked_out=True),
+    # shows another form's answer (source: "start.selfie"), photos and videos too; no answer
+    "show_answer": FieldType(_keys("source"), _no_answer, _check_show_answer, value=False),
 }
 ALLOWED_KEYS: dict[str, set[str]] = {t: set(s.config_keys) for t, s in TYPES.items()}
 NOT_VALUES = frozenset(t for t, s in TYPES.items() if not s.value)     # photo, video, ... image
 CHOICES = frozenset(t for t, s in TYPES.items() if s.choice)
 SYSTEM_FILLED = frozenset(t for t, s in TYPES.items() if s.system)
+WORKED_OUT = frozenset(t for t, s in TYPES.items() if s.worked_out)
 
 
 def clean_answer(field, value: Any, *, override: bool = False) -> Any:

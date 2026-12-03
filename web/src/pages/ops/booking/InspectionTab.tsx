@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { answerErrors, api, ApiError } from "../../../api/client";
 import type { Booking, FormPage, FormSection, Inspection } from "../../../api/types";
 import { useAuth } from "../../../auth";
-import { missingFields } from "../../../lib/formSpec";
+import { missingFields, sourcesOf } from "../../../lib/formSpec";
 import { fmtStamp } from "../../../lib/format";
 import { saveDirty } from "../../../lib/saveDirty";
 import { isEmpty } from "../../../rules/rules";
@@ -11,6 +11,7 @@ import { FormRenderer } from "../../../ui/FormRenderer";
 import { type Stale, StaleDialog } from "../../../ui/StaleDialog";
 import { Empty, Modal, useToast } from "../../../ui/kit";
 import { OpsMediaEditor } from "./OpsMediaEditor";
+import { CalcOverwrite } from "./CalcOverwrite";
 import { SectionEditor } from "./SectionEditor";
 import { type Activity, NO_ANSWERS, onlySection, type Part, PART_ORDER, type Parts, toMediaField, type Trees } from "./parts";
 
@@ -241,6 +242,23 @@ export function InspectionTab({
               filter={filter}
               edited={edited[part]}
               anchor={(p) => `${part}-p${p.id}`}
+              action={(f) =>
+                f.type === "calc" && f.config.overwrite === true && insp?.status === "submitted" && can("ratings.override") ? (
+                  <CalcOverwrite
+                    f={f}
+                    overwritten={
+                      (insp.overrides?.calc as Record<string, Record<string, number>> | undefined)?.[part]?.[f.key] !== undefined
+                    }
+                    send={(value) =>
+                      api(`inspections/${insp.id}/overrides`, {
+                        method: "PATCH",
+                        body: { calc: { [part]: { [f.key]: value } }, row_version: insp.row_version },
+                      })
+                    }
+                    onSaved={onSaved}
+                  />
+                ) : null
+              }
               onEdit={
                 canEdit
                   ? (page, section) => {
@@ -261,6 +279,7 @@ export function InspectionTab({
                             pages={onlySection(editing.page, editing.section)}
                             values={vals[part]}
                             ctx={ctxFor(part)}
+                            sources={sourcesOf({ inspection: trees.inspection, start: trees.start, end: trees.end })}
                             errors={errors}
                             bookingId={booking.id}
                             onChange={change(part)}

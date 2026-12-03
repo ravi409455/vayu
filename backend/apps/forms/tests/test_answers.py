@@ -117,6 +117,11 @@ def test_currency():
     ok(f("currency"), "1499.50", 1499.5)
     bad(f("currency"), -1, "OUT_OF_RANGE")
     bad(f("currency"), 10.555, "TOO_MANY_DECIMALS")
+    # its own smallest and largest (owner, 2026-12-03); never below 0 whatever the minimum says
+    ok(f("currency", min=500, max=5000), 500, 500)
+    bad(f("currency", min=500), 499.99, "OUT_OF_RANGE")
+    bad(f("currency", max=5000), 5000.5, "OUT_OF_RANGE")
+    bad(f("currency", min=-10), -1, "OUT_OF_RANGE")
 
 
 @pytest.mark.parametrize("raw", ["9876543210", "+91 98765 43210", "+919876543210",

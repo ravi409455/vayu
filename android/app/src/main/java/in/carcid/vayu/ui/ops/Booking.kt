@@ -98,7 +98,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 
 /** Where a booking's rows lead. */
-enum class Part { ANSWERS, MEDIA, REVIEW, HISTORY }
+enum class Part { ANSWERS, MEDIA, REVIEW, REVIEW_FORM, HISTORY }
 
 /** The inspection that counts on a booking: the latest submitted one, else the latest draft. */
 fun currentInspection(list: List<Inspection>): Inspection? =
@@ -220,13 +220,18 @@ fun BookingScreen(env: OpsEnv, id: String, onBack: () -> Unit, onPart: (Part) ->
             if (insp != null) {
                 val sc = insp.scores
                 val word = sc.o("overall").s("word").replaceFirstChar { it.uppercase() }
-                Section("Review")
+                Section("Ratings")
                 val nRatings = sc.o("ratings").size; val nChecks = sc.o("key_checks").size
                 val ov = insp.overrides; val changed = ov.o("ratings").size + (if (ov["overall"] != null) 1 else 0) +
                     sc.o("key_checks").values.count { (it as? JsonObject)?.s("edited") == "true" }
                 NavRow("Overall: ${word.ifBlank { "—" }}", listOfNotNull("$nChecks Key Check${if (nChecks == 1) "" else "s"}".takeIf { nChecks > 0 },
                     "$nRatings rating${if (nRatings == 1) "" else "s"}".takeIf { nRatings > 0 },
                     "$changed changed by Ops".takeIf { changed > 0 }).joinToString(" · ")) { onPart(Part.REVIEW) }
+            }
+            // Ops' Review (expert pay): only with Fill review, never experts; it opens once completed
+            if (env.can("review.fill") && b.stage == "completed") {
+                Section("Review")
+                NavRow("Review", "Expert conduct, payment and pay") { onPart(Part.REVIEW_FORM) }
             }
             timeRows(b, java.time.Instant.ofEpochMilli(env.data.clock())).takeIf { it.isNotEmpty() }?.let { Section("Times"); TimesCard(it) }
             Section("Details")

@@ -10,7 +10,7 @@ type Want = { ns: string; id: number };
 type Tree = { ns: string; v: FormVersion };
 
 /** The name a form's answers go by in rules: the custom form is "inspection". */
-export const nsOf = (type: string) => (type === "custom" ? "inspection" : type) as "booking" | "start" | "end" | "inspection";
+export const nsOf = (type: string) => (type === "custom" ? "inspection" : type) as "booking" | "start" | "end" | "inspection" | "review";
 
 /** A custom form offers start / end only while it begins / ends with them (otherwise a rule on them
  *  cannot be published). */
@@ -68,20 +68,40 @@ export function useRefChoices(customFormId?: number): RefChoice[] {
   );
 }
 
+/** What Vayu knows about a booking's timing (the server's TIMING_FACTS): only the Review reads it. */
+const TIMING: RefChoice[] = [
+  { value: "timing.late", label: "timing: Arrived late", type: "yes_no" },
+  { value: "timing.late_minutes", label: "timing: Minutes late", type: "number" },
+  { value: "timing.quick", label: "timing: Too quick", type: "yes_no" },
+  { value: "timing.duration_minutes", label: "timing: Inspection minutes", type: "number" },
+];
+
 /** For the form builder: fields a condition can point at: the version being edited plus the other
  *  forms' published ones (booking, start, end; never another custom form). */
 export function useFieldChoices(f: FormSummary | undefined, v: FormVersion | undefined): RefChoice[] {
   const forms = useList<FormSummary>(keys.forms(), "forms").data ?? [];
   const want = forms
-    .filter((x) => x.type !== "custom" && x.type !== f?.type && !!x.published_version && (f?.type !== "custom" || offers(x.type, v)))
+    // the Review reads every part, custom forms included (as "inspection"); nothing reads the Review
+    .filter((x) =>
+      f?.type === "review"
+        ? x.type !== "review" && !!x.published_version
+        : x.type !== "custom" &&
+          x.type !== "review" &&
+          x.type !== f?.type &&
+          !!x.published_version &&
+          (f?.type !== "custom" || offers(x.type, v)),
+    )
     .map((x) => ({ ns: nsOf(x.type), id: x.published_version!.id }));
   const trees = useVersions(want);
   const nsList = want.map((x) => x.ns).join(",");
   return useMemo(
-    () => [
-      ...(v ? fieldsOf([{ ns: f ? nsOf(f.type) : "inspection", v }]) : []),
-      ...fieldsOf((trees ?? []).filter((t) => nsList.split(",").includes(t.ns))),
-    ],
+    () =>
+      [
+        ...(v ? fieldsOf([{ ns: f ? nsOf(f.type) : "inspection", v }]) : []),
+        ...fieldsOf((trees ?? []).filter((t) => nsList.split(",").includes(t.ns))),
+        ...(f?.type === "review" ? TIMING : []),
+      ].filter((c, i, all) => all.findIndex((x) => x.value === c.value) === i), // one per question: forms can share keys
+
     [f, v, trees, nsList],
   );
 }

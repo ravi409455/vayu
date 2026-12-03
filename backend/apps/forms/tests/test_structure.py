@@ -48,12 +48,12 @@ def test_system_fields_are_created_per_type(make_form, tree, kind, expected):
             "taking_payment", "payment_mode", "payment_amount", "payment_screenshot"}
 
 
-def test_the_three_system_forms_exist_once_and_cannot_be_added(make_form, admin):
+def test_the_system_forms_exist_once_and_cannot_be_added(make_form, admin):
     from apps.forms.models import Form
 
     assert sorted(Form.objects.exclude(type="custom").values_list("type", flat=True)) == [
-        "booking", "end", "start"]
-    for kind in ("booking", "start", "end"):
+        "booking", "end", "review", "start"]
+    for kind in ("booking", "start", "end", "review"):
         r = admin.post("/api/v1/forms", {"key": f"{kind}2", "type": kind, "name": kind},
                        format="json")
         assert r.status_code == 400

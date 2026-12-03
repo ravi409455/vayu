@@ -1004,6 +1004,7 @@ div.field > .label-row > span:first-child {
 .rail {
   position: sticky;
   top: 16px;
+  z-index: 1; /* a page name's tip sits over the questions */
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 14px;
@@ -1024,6 +1025,37 @@ div.field > .label-row > span:first-child {
   border-radius: 8px;
   cursor: pointer;
   font-size: 14px;
+}
+.rail-item > :not(.grow),
+.field-row > :not(.grow) {
+  flex-shrink: 0; /* a long name must not squeeze the icons */
+}
+.cut-tip {
+  position: relative;
+}
+.cut-tip .ellipsis {
+  overflow: clip; /* hidden can be scrolled sideways (a text drag), cutting off the name's start */
+}
+.cut-tip[data-tip]:hover {
+  z-index: 41; /* the tip sits over the rows below */
+}
+.cut-tip[data-tip]:hover::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 8px;
+  top: calc(100% + 2px);
+  width: max-content;
+  max-width: min(420px, 80vw);
+  border: 1px solid var(--line);
+  white-space: normal;
+  background: #101828;
+  color: #fff;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  pointer-events: none;
+  z-index: 40;
 }
 .rail-item:hover {
   background: var(--subtle);
@@ -1068,8 +1100,7 @@ div.field > .label-row > span:first-child {
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 14px;
-  margin-bottom: 14px;
-  overflow: hidden;
+  margin-bottom: 14px; /* no overflow: hidden, it would cut off a question's name tip */
 }
 .sec-card.on {
   border-color: var(--ink);
@@ -1082,6 +1113,7 @@ div.field > .label-row > span:first-child {
   padding: 10px 12px;
   background: var(--subtle);
   border-bottom: 1px solid var(--line);
+  border-radius: 13px 13px 0 0;
   cursor: pointer;
 }
 .sec-body {
@@ -3274,6 +3306,54 @@ button.danger:disabled {
   max-width: 520px;
   margin: 8vh auto;
   padding: 16px;
+}
+.download-page {
+  max-width: 420px;
+}
+.download-page .brand-logo {
+  justify-content: center;
+}
+.download-card {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 28px 24px;
+  text-align: center;
+}
+.download-card h1 {
+  font-size: 20px;
+  margin: 4px 0 0;
+}
+.download-card > p {
+  margin: 0;
+}
+.download-card [role="status"] {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  margin-top: 8px;
+}
+.download-icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--subtle);
+  color: var(--ink);
+}
+.download-icon.bad {
+  background: var(--bad-tint);
+  color: var(--bad);
+}
+.download-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: center;
+  width: 100%;
+  min-height: 44px;
+  font-size: 16px;
 }
 .brand-logo {
   display: flex;
@@ -5918,6 +5998,117 @@ dl.facts dd {
   margin: 0;
   min-width: 0;
 }
+/* a Calculation's value (ui/Calc.tsx): big when worked out, a quiet dash while it waits */
+.calc-value {
+  margin: 4px 0 0;
+  font-size: 24px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.calc-wait {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 4px 0 0;
+}
+.calc-dash {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--muted);
+}
+/* the builder's formula box (pages/admin/builder/CalcEditor.tsx) */
+.formula-wrap {
+  position: relative;
+}
+textarea.formula {
+  width: 100%;
+  min-height: 120px;
+  font:
+    13px/1.6 ui-monospace,
+    Menlo,
+    monospace;
+  resize: vertical;
+}
+.formula-suggest {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: calc(100% - 4px);
+  z-index: 5;
+  display: grid;
+  padding: 4px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+.formula-suggest [role="option"] {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.formula-suggest [role="option"].on {
+  background: var(--hover);
+}
+.formula-help {
+  display: grid;
+  gap: 6px;
+  max-width: 420px;
+  font-size: 12px;
+}
+.try-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.try-table td {
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--line);
+}
+.try-table td:first-child {
+  color: var(--muted);
+}
+.calc-overwrite {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-left: 8px;
+}
+.calc-overwrite input {
+  width: 110px;
+}
+/* the Review tab: who set an answer and when, under it; another form's answer shown in it */
+.answer-note {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.shown-answer {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--soft, var(--hover));
+}
+/* photos and videos sit on the page as thumbnails, without the text answer's grey box */
+.shown-answer.shown-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 0;
+  background: none;
+}
+.shown-file {
+  padding: 0;
+  border: 0;
+  background: none;
+  border-radius: 8px;
+  overflow: hidden;
+  cursor: zoom-in;
+}
 /* a list that takes a typed answer: one more answer of your own, then Add */
 .typed-add {
   display: flex;
@@ -5928,4 +6119,123 @@ dl.facts dd {
 .typed-add input {
   flex: 1;
   min-width: 0;
+}
+/* Reports (pages/admin/Reports.tsx, ReportEditor.tsx) */
+.seg.wrap {
+  flex-wrap: wrap;
+}
+.report-range {
+  margin: 10px 0;
+}
+.report-editor {
+  display: grid;
+  gap: 12px;
+}
+.report-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 14px;
+  align-items: start;
+}
+/* the question picker stays in view while the column list scrolls (below the 52px top bar),
+   and its search box stays at its top while the questions scroll */
+.report-pick {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  position: sticky;
+  top: 64px;
+  max-height: calc(100vh - 220px); /* room for the top bar and the sort row below, so it stays in view */
+  overflow: auto;
+  padding: 0 8px 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+.report-pick > input {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0 -8px;
+  padding-top: 8px;
+  border-width: 0 0 1px;
+  border-radius: 10px 10px 0 0;
+  background: var(--panel);
+}
+.report-pick p {
+  margin: 8px 0 2px;
+}
+.report-pick .report-form {
+  font-weight: 600;
+  font-size: 13px;
+  margin-top: 12px;
+}
+.report-add {
+  display: block;
+  text-align: left;
+  padding: 3px 0 3px 10px;
+}
+.report-chosen {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  min-height: 60px;
+}
+.report-chosen > p {
+  padding: 10px 12px;
+}
+.report-col {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) minmax(0, 1fr) 48px 24px;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+.report-col-name {
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.report-sort {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.report-sort select {
+  width: auto;
+  min-width: 200px;
+}
+@media (max-width: 900px) {
+  .report-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* who changed the Review last: one quiet line, right-aligned over the cards */
+.review-last {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin: 0 0 10px;
+}
+/* rows inside a grouped list share the list's border (a standalone .switch-row, as on Notices,
+   has its own box) */
+.switch-list .switch-row {
+  border: 0;
+  border-radius: 0;
+  padding: 10px 12px;
+}
+.switch-list .switch-row + .switch-row {
+  border-top: 1px solid var(--line);
+}
+/* "Waiting for …" on a Calculation wraps inside its column instead of running out of it */
+.calc-wait .pill {
+  white-space: normal;
+  max-width: 100%;
+  line-height: 1.4;
+  padding: 4px 10px;
+  border-radius: 10px;
 }

@@ -12,7 +12,7 @@ from django.utils import timezone
 from rest_framework.response import Response
 
 from apps.accounts.models import Role, User
-from apps.bookings.models import Booking, Inspection
+from apps.bookings.models import Booking, BookingReview, Inspection
 from apps.core.errors import CodedError, fail
 from apps.core.pagination import Pages
 from apps.forms.models import Field, Form, FormType
@@ -54,6 +54,13 @@ def _rows(form: Form, start: datetime, end: datetime, expert: int | None) -> Que
         qs: QuerySet[Any] = Booking.objects.filter(created_at__gte=start, created_at__lt=end) \
             .select_related("assigned_expert").order_by("created_at", "id")
         return qs.filter(assigned_expert_id=expert) if expert else qs
+    if form.type == FormType.REVIEW:    # Ops' Review: by its booking's inspection date
+        qs = BookingReview.objects.filter(
+            version__form=form, booking__inspection_date__gte=start.date(),
+            booking__inspection_date__lt=end.date()) \
+            .select_related("booking__assigned_expert", "version") \
+            .order_by("booking__inspection_date", "booking__booking_id")
+        return qs.filter(booking__assigned_expert_id=expert) if expert else qs
     insp = Inspection.objects.select_related("booking", "expert", "form_version",
                                              "start_version", "end_version")
     if form.type == FormType.START:     # every check-in, whatever happened to it afterwards
@@ -75,6 +82,8 @@ PART: dict[str, tuple[str, str]] = {FormType.START: ("start", "start_version"),
 def _answers(form: Form, row: Any) -> tuple[dict[str, Any], Any]:
     if form.type == FormType.BOOKING:
         return row.answers, None
+    if form.type == FormType.REVIEW:
+        return row.answers, row.version
     part, version = PART[form.type]
     return row.answers.get(part) or {}, getattr(row, version)
 
@@ -139,6 +148,12 @@ def _body(form: Form, row: Any, allowed: list[str], files: dict[str, list[str]],
                 "expert": _person(row.assigned_expert), "created_at": row.created_at,
                 "data": only(answers, allowed), "files": files}
     b = row.booking
+    if form.type == FormType.REVIEW:
+        return {"booking": {"id": str(b.id), "booking_id": b.booking_id, "stage": b.stage,
+                            "inspection_type": b.inspection_type},
+                "expert": _person(b.assigned_expert), "inspection_date": b.inspection_date,
+                "last_edited_at": row.last_edited_at, "form_version": version.number,
+                "data": only(answers, allowed), "files": files}
     out = {"booking": {"id": str(b.id), "booking_id": b.booking_id, "stage": b.stage,
                        "inspection_type": b.inspection_type},
            "expert": _person(row.expert),

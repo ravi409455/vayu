@@ -26,6 +26,7 @@ import { InspectionTab } from "./booking/InspectionTab";
 import { MediaTab } from "./booking/MediaTab";
 import { ReportTab, useReport } from "./booking/ReportTab";
 import { ReviewTab } from "./booking/ReviewTab";
+import { ReviewFormTab, useReview } from "./booking/ReviewFormTab";
 import { TimingCard } from "./booking/TimingCard";
 import { WaitingFiles } from "./booking/WaitingFiles";
 import { type Activity, idsOf, labelOf, mediaFields, type Part } from "./booking/parts";
@@ -41,6 +42,7 @@ function NewBooking() {
   const nav = useNavigate();
   const { booking: tree, loading } = useTrees();
   const [values, setValues] = useState<Answers>({});
+  const addDefaults = (found: Answers) => setValues((v) => ({ ...found, ...v })); // never over an answer
   const [errors, setErrors] = useState<Record<string, string>>({});
   const create = useMutation({
     mutationFn: () => api<Booking>("bookings", { body: { answers: values } }),
@@ -72,6 +74,7 @@ function NewBooking() {
           values={values}
           errors={errors}
           readOnlyKeys={["assigned_expert"]}
+          onDefaults={addDefaults}
           onChange={(k, v) => {
             setValues({ ...values, [k]: v });
             setErrors({ ...errors, [k]: "" });
@@ -82,7 +85,7 @@ function NewBooking() {
   );
 }
 
-type Tab = "booking" | "inspection" | "media" | "review" | "report";
+type Tab = "booking" | "inspection" | "media" | "ratings" | "review" | "report";
 type ActionKind = "assign" | "reschedule" | "cancel" | "release" | "type";
 
 function Detail({ id }: { id: string }) {
@@ -129,6 +132,8 @@ function Detail({ id }: { id: string }) {
       .filter((i) => i.status === "submitted")
       .sort((a, c) => (c.submitted_at ?? "").localeCompare(a.submitted_at ?? ""))[0] ?? (insps.data ?? [])[0];
   const pinned = usePinnedTrees(insp); // the exact versions this inspection was started on
+  // the Review's questions name its activity (only for who may fill it; it opens once completed)
+  const reviewTree = useReview(id, can("review.fill") && b.data?.stage === "completed").tree;
   const report = useReport(id, booking?.stage === "completed" && can("reports.view")); // for the "PDF out of date" label
   if (b.isError) return <LoadError error={b.error} what="booking" onRetry={b.refetch} />;
   if (!booking) return <p className="muted pad">Loading…</p>;
@@ -208,7 +213,9 @@ function Detail({ id }: { id: string }) {
           { id: "booking", label: "Booking" },
           { id: "inspection", label: "Inspection" },
           { id: "media", label: mediaCount ? `Media ${mediaCount}` : "Media" },
-          { id: "review", label: "Review" },
+          { id: "ratings", label: "Ratings" },
+          // Ops' Review (expert pay): only people with Fill review; never experts
+          ...(can("review.fill") ? [{ id: "review" as const, label: "Review" }] : []),
           { id: "report", label: "Report" },
         ]}
       />
@@ -277,6 +284,7 @@ function Detail({ id }: { id: string }) {
               labels={(k) => {
                 const [p, f] = k.split(".");
                 if (p === "check") return pinned.inspection?.key_checks?.find((x) => x.key === f)?.label ?? f!;
+                if (p === "review") return labelOf(reviewTree.data, f!);
                 return f ? labelOf(pinned[p as Part], f) : labelOf(trees.booking, k);
               }}
               typeLabel={typeLabel}
@@ -295,7 +303,10 @@ function Detail({ id }: { id: string }) {
                 <InspectionTab booking={booking} insp={insp} trees={pinned} activity={activity.data ?? []} onSaved={reload} />
               )}
           {!insps.isError && current === "media" && <MediaTab booking={booking} insp={insp} trees={pinned} onChanged={reload} />}
-          {!insps.isError && current === "review" && <ReviewTab booking={booking} insp={insp} trees={pinned} onSaved={reload} />}
+          {!insps.isError && current === "ratings" && <ReviewTab booking={booking} insp={insp} trees={pinned} onSaved={reload} />}
+          {!insps.isError && current === "review" && can("review.fill") && (
+            <ReviewFormTab booking={booking} insp={insp} trees={pinned} bookingTree={trees.booking} />
+          )}
           {current === "report" && <ReportTab booking={booking} activity={activity.data ?? []} />}
         </div>
       </div>

@@ -3,7 +3,7 @@
 Decided across three grill sessions plus a spec review on 2026-11-22. This is a brand-new system: nothing is migrated from Clappia.
 Reference report: `SA37926PDI.pdf` (PDI, 35 pp). Clappia (garuda) was reviewed read-only as a domain reference.
 
-**Guiding principle:** the system **records data through admin-designed forms**. Ops apply the business judgement, and external systems compute things (distance, payouts) and write back through the API. Keep auto-calculation to a minimum. The only automatic logic is listed in §5.4.
+**Guiding principle:** the system **records data through admin-designed forms**. Ops apply the business judgement, and external systems compute things (distance) and write back through the API. Keep auto-calculation to a minimum. The only automatic logic is listed in §5.4; Admin's own **Calculation** questions are one of them (owner, 2026-12-02: e.g. an expert's fee from Ops' review answers).
 
 ---
 
@@ -75,6 +75,8 @@ Reference report: `SA37926PDI.pdf` (PDI, 35 pp). Clappia (garuda) was reviewed r
   - Date and place: date, time, datetime, GPS location.
   - Media: photo(s), video(s), file (photo or PDF ≤20 MB), signature.
   - **System-filled** (derived Key Checks, suggested ratings): read-only, and Ops can override.
+  - **Show answer:** shows another form's answer (any kind, photos and videos too) read-only inside this form.
+  - **Calculation:** an Excel-style formula Admin writes over other answers (this form, the booking, check-in, wrap-up). Shown read-only, worked out live on web and phone and again by the server, which keeps its own value. Admin may let Ops type over it (`docs/plan-review-and-calculation.md`).
   - No repeating blocks.
 - **Conditions:** show/hide and required-if, based on **any field of the same booking, across forms** (e.g. a checklist rule reads fuel type from the Booking form).
 - No built-in expert notes, photo annotation or damage diagram.
@@ -131,7 +133,26 @@ forms at the end of the day; the app keeps its generic nature").
        - Battery & Charging (EV) ← Battery/Charger/Hood, Auxiliary Battery
      - Each category starts at **5**. Each defect deducts **Minor 0.25 / Major 1 / Critical 3**, with a minimum of 1. Shown as a whole number, rounded half up.
      - Overall = average of the categories: **≥4.5 Excellent, ≥3.5 Good, ≥2.5 Average, else Bad**. Any Critical defect anywhere caps the overall at **Average**.
-3. **Recalculation:** when Ops edit answers after submit, Key Checks and suggestions recalculate, but **any value Ops overrode stays as Ops set it**.
+3. **Calculation questions** (§4): worked out from the formula Admin wrote. A Calculation waits ("Waiting for …") until every answer it uses is filled; Ops never see the formula. Where Admin allows it, Ops with permission to edit submissions may type over the value, and "Back to calculated" undoes it.
+4. **Recalculation:** when Ops edit answers after submit, or the booking's answers change, Key Checks, suggestions and Calculations recalculate, but **any value Ops overrode stays as Ops set it**.
+
+### 5.5 Ops' Review of a completed booking (owner, 2026-12-02)
+- A fourth system form, **Review**, built in the form builder like check-in and wrap-up. Ops fill it on the booking's **Review** tab (the old Review tab is now **Ratings**) once the booking is Completed and any inspection conflict is settled. One Review per booking; it reads the booking and the inspection that counts.
+- **Never experts:** the Review needs the **Fill review** permission, which the Expert role can never hold, and **See bookings**. Experts never see its questions, answers or activity.
+- It starts with the pay questions: T-shirt, on time, Google review, conveyance, the total fee (a Calculation: T-shirt ₹50 + on time ₹50 + Google review ₹30 + conveyance; Admin adds each expert's base fee, e.g. `IF({Booking · Assigned expert} = "priyanshu", 450, 400)`), and **Approved?**, which is a plain Yes/No question with no special behaviour.
+- Saved as Ops go: a required question still empty doesn't stop a save. One line says who changed the Review last and when (not a name under every answer).
+- A Review follows the newest published Review form until it is Approved (answers carry over by question); an approved Review stays on the version it was approved on.
+- **Defaults** (any form, any question with a typed answer; owner 2026-12-03): a question may have a default formula. On a new booking and the expert's form (web and phone) it fills a question nobody has answered yet; one someone cleared stays empty, and an answer is never replaced. On the Review, Ops see it as a suggestion, worked out from what they may see, saved with their next change. Review formulas can also read the booking's timing (late, minutes late, too quick, inspection minutes) for people allowed to see timing.
+- **Outputs:** the bookings list can filter by a Review answer (people with Fill review). An API key can be given the Review form and read it like other forms (one row per booking, by inspection date). Admin may place Review questions in the PDF report; none are there unless placed, and a Review change marks the report out of date. Expert pay is worked out with **Reports** (§5.6), not a pay-specific page (owner, 2026-12-02: keep the product generic).
+- **Show answer** works in every form. On the expert's phone it reads the live draft and the photos on the phone (offline too), shows "Not answered yet" until the source is answered, and never shows a question hidden from experts; only the Review may show a Review answer.
+- **On the Ops phone too:** the booking shows a Review row (Completed bookings, Fill review); the questions read like the inspection's answers and a tap changes one. Photos and videos from other forms open full size there as on the web, and a Calculation Ops may type over can be typed over (and set back to calculated). Online only.
+
+### 5.6 Reports: booking data as Excel (owner, 2026-12-02)
+- A **Reports** page lists report templates: name, who created it and when, the last download, the number of columns, and a **Download** button.
+- A template holds its **columns** (any question of the booking, check-in, inspection, wrap-up or Review forms, picked from a list grouped by form, page and section, plus booking facts: stage, created at, expert username, check-in and submit times, minutes late, inspection minutes), each with its **own header**; its **filters** (the bookings list's city, type, expert, stage and answer filters) and a **sort** on up to two of its columns.
+- **Download:** pick the inspection dates (Today, Last 7 days, This week, Last week, This month, Last month or custom, up to a year) and get one Excel file: one row per booking, a bold frozen header (no filter arrows, owner 2026-12-03). **Every cell is text**, as the app shows the answer (choices by their labels, people by name, dates as dd-mm-yyyy); photo, video and file questions give download links valid for 7 days. No type conversion and no Total row (owner, 2026-12-02: converting is done in the sheet).
+- **Who:** "Create, edit and delete report templates" and "Download reports", Admin only by default; Admin can give them to Ops; never experts. A person only gets the columns and bookings they may see. Every download goes in the audit log (who, which report, which dates, how many bookings).
+- The test data has a sample, **Expert payout**, with the columns of the owner's payout sheet that Vayu has.
 
 ## 6. Offline & sync rules
 - **Fully offline-first.** Jobs and frozen form versions are pre-downloaded. Answers are saved on the phone instantly. **Drafts live on the phone only**: if the phone is lost before submit, the inspection is redone (only photos already uploaded survive).

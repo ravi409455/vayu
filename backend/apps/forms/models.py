@@ -49,12 +49,14 @@ class FormType(models.TextChoices):
     BOOKING = "booking"
     START = "start"          # the check-in an expert does before the inspection
     END = "end"              # the wrap-up (payment...) after it
+    REVIEW = "review"        # Ops' review of a completed booking (expert pay...): never experts
     CUSTOM = "custom"        # PDI, PPI, EV...: what Admins build
 
 
-SYSTEM_TYPES = (FormType.BOOKING, FormType.START, FormType.END)
+SYSTEM_TYPES = (FormType.BOOKING, FormType.START, FormType.END, FormType.REVIEW)
 # the name each form's answers go by in rules, PDF templates and stored data
-NAMESPACE = {"booking": "booking", "start": "start", "end": "end", "custom": "inspection"}
+NAMESPACE = {"booking": "booking", "start": "start", "end": "end", "review": "review",
+             "custom": "inspection"}
 # the parts of one inspection's answers (the booking's own answers live on the booking)
 PARTS = ("inspection", "start", "end")
 
@@ -77,7 +79,7 @@ class Form(models.Model):
     class Meta:
         constraints = [
             models.UniqueConstraint(
-                fields=["type"], condition=Q(type__in=["booking", "start", "end"]),
+                fields=["type"], condition=Q(type__in=["booking", "start", "end", "review"]),
                 name="one_system_form_per_type"),
             models.UniqueConstraint(
                 fields=["inspection_type"],
@@ -292,6 +294,8 @@ class FieldType(models.TextChoices):
     FORM_CHOICE = "form_choice"  # the booking form's pick of a custom form (shown by name)
     IMAGE = "image"      # a picture the Admin uploads, shown to people filling the form (read-only)
     DERIVED = "derived"  # system-filled (Key Checks), Ops can override
+    CALC = "calc"        # worked out from a formula by the server (formula.py); Ops may overwrite
+    SHOW_ANSWER = "show_answer"  # shows another form's answer here, read-only (config.source)
 
 
 class FieldKey(models.Model):

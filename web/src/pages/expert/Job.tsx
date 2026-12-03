@@ -5,7 +5,7 @@ import { answerErrors, api, ApiError, explain } from "../../api/client";
 import { shownStage, STAGE_LABEL, STAGE_TONE, useLabels, useTypeLabels } from "../../api/labels";
 import type { Booking } from "../../api/types";
 import { useRefresh } from "../../api/hooks";
-import { missingFields, pageGaps, submittable, type Answers } from "../../lib/formSpec";
+import { missingFields, pageGaps, sourcesOf, submittable, type Answers } from "../../lib/formSpec";
 import { applyMedia, lockedFrom, reconcileMedia, unvisited, wizardSteps, type Part, type ServerMedia, type Tree } from "../../lib/wizard";
 import { loadJSON, removeKey, saveJSON } from "../../lib/store";
 import { discardFile, isLocalId, realId, resumeUploads, summary, uploadFor, useUploads, retryFailed } from "../../lib/uploadManager";
@@ -345,6 +345,8 @@ function Wizard({
   const step = Math.min(draft.step, steps.length - 1);
   const cur = steps[step]!;
   const set = (kind: Part) => (key: string, v: unknown) => setDraft((d) => ({ ...d, [kind]: { ...d[kind], [key]: v } }));
+  // never over an answer: only questions still missing from the draft take their default
+  const defaults = (kind: Part) => (found: Answers) => setDraft((d) => ({ ...d, [kind]: { ...found, ...d[kind] } }));
   const [blocked, setBlocked] = useState<string[]>([]);
   const [confirm, setConfirm] = useState<null | "discard" | "submit">(null);
   const stepId = steps[Math.min(draft.step, steps.length - 1)]?.id;
@@ -543,11 +545,13 @@ function Wizard({
             tree={trees[cur.kind]!}
             values={draft[cur.kind]}
             ctx={ctx}
+            sources={sourcesOf(trees)}
             pages={[cur.page]}
             role="expert"
             bookingId={id}
             errors={errors[cur.kind]}
             onChange={set(cur.kind)}
+            onDefaults={defaults(cur.kind)}
           />
         )}
         {cur.kind === "review" && (

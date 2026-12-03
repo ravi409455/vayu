@@ -1,0 +1,1683 @@
+[
+ {
+  "name": "pay example",
+  "text": "IF({booking.inspection_type} = \"PPI\", 600, 400) + IF({review.tshirt} = \"Yes\", 50, 0) + IF({review.ontime}, 100, 0) + {review.conveyance}",
+  "ast": {
+   "op": "+",
+   "args": [
+    {
+     "op": "+",
+     "args": [
+      {
+       "op": "+",
+       "args": [
+        {
+         "fn": "IF",
+         "args": [
+          {
+           "op": "=",
+           "args": [
+            {
+             "ref": "booking.inspection_type"
+            },
+            {
+             "text": "PPI"
+            }
+           ]
+          },
+          {
+           "num": 600
+          },
+          {
+           "num": 400
+          }
+         ]
+        },
+        {
+         "fn": "IF",
+         "args": [
+          {
+           "op": "=",
+           "args": [
+            {
+             "ref": "review.tshirt"
+            },
+            {
+             "text": "Yes"
+            }
+           ]
+          },
+          {
+           "num": 50
+          },
+          {
+           "num": 0
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "fn": "IF",
+       "args": [
+        {
+         "ref": "review.ontime"
+        },
+        {
+         "num": 100
+        },
+        {
+         "num": 0
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "ref": "review.conveyance"
+    }
+   ]
+  },
+  "values": {
+   "booking.inspection_type": {
+    "choice": [
+     "pdi",
+     "PDI"
+    ]
+   },
+   "review.tshirt": true,
+   "review.ontime": false,
+   "review.conveyance": 120
+  },
+  "decimals": 0,
+  "expected": {
+   "value": 570
+  }
+ },
+ {
+  "name": "choice matches label",
+  "text": "IF({booking.inspection_type} = \"ppi\", 1, 0)",
+  "ast": {
+   "fn": "IF",
+   "args": [
+    {
+     "op": "=",
+     "args": [
+      {
+       "ref": "booking.inspection_type"
+      },
+      {
+       "text": "ppi"
+      }
+     ]
+    },
+    {
+     "num": 1
+    },
+    {
+     "num": 0
+    }
+   ]
+  },
+  "values": {
+   "booking.inspection_type": {
+    "choice": [
+     "ppi",
+     "PPI"
+    ]
+   }
+  },
+  "decimals": 0,
+  "expected": {
+   "value": 1
+  }
+ },
+ {
+  "name": "waiting one",
+  "text": "400 + {review.conveyance}",
+  "ast": {
+   "op": "+",
+   "args": [
+    {
+     "num": 400
+    },
+    {
+     "ref": "review.conveyance"
+    }
+   ]
+  },
+  "values": {
+   "review.conveyance": null
+  },
+  "decimals": 0,
+  "expected": {
+   "waiting": [
+    "review.conveyance"
+   ]
+  }
+ },
+ {
+  "name": "waiting in untaken branch",
+  "text": "IF(TRUE, 1, {review.km})",
+  "ast": {
+   "fn": "IF",
+   "args": [
+    {
+     "bool": true
+    },
+    {
+     "num": 1
+    },
+    {
+     "ref": "review.km"
+    }
+   ]
+  },
+  "values": {
+   "review.km": null
+  },
+  "decimals": 0,
+  "expected": {
+   "waiting": [
+    "review.km"
+   ]
+  }
+ },
+ {
+  "name": "waiting order of first use",
+  "text": "{review.b} + {review.a} + {review.b}",
+  "ast": {
+   "op": "+",
+   "args": [
+    {
+     "op": "+",
+     "args": [
+      {
+       "ref": "review.b"
+      },
+      {
+       "ref": "review.a"
+      }
+     ]
+    },
+    {
+     "ref": "review.b"
+    }
+   ]
+  },
+  "values": {
+   "review.a": null,
+   "review.b": null
+  },
+  "decimals": 0,
+  "expected": {
+   "waiting": [
+    "review.b",
+    "review.a"
+   ]
+  }
+ },
+ {
+  "name": "arithmetic",
+  "text": "2 + 3 * 4 - 10 / 4",
+  "ast": {
+   "op": "-",
+   "args": [
+    {
+     "op": "+",
+     "args": [
+      {
+       "num": 2
+      },
+      {
+       "op": "*",
+       "args": [
+        {
+         "num": 3
+        },
+        {
+         "num": 4
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "op": "/",
+     "args": [
+      {
+       "num": 10
+      },
+      {
+       "num": 4
+      }
+     ]
+    }
+   ]
+  },
+  "values": {},
+  "decimals": 2,
+  "expected": {
+   "value": 11.5
+  }
+ },
+ {
+  "name": "unary",
+  "text": "-(2 - 5)",
+  "ast": {
+   "op": "neg",
+   "args": [
+    {
+     "op": "-",
+     "args": [
+      {
+       "num": 2
+      },
+      {
+       "num": 5
+      }
+     ]
+    }
+   ]
+  },
+  "values": {},
+  "decimals": 0,
+  "expected": {
+   "value": 3
+  }
+ },
+ {
+  "name": "round result default 0",
+  "text": "10 / 3",
+  "ast": {
+   "op": "/",
+   "args": [
+    {
+     "num": 10
+    },
+    {
+     "num": 3
+    }
+   ]
+  },
+  "values": {},
+  "decimals": 0,
+  "expected": {
+   "value": 3
+  }
+ },
+ {
+  "name": "round result 2",
+  "text": "10 / 3",
+  "ast": {
+   "op": "/",
+   "args": [
+    {
+     "num": 10
+    },
+    {
+     "num": 3
+    }
+   ]
+  },
+  "values": {},
+  "decimals": 2,
+  "expected": {
+   "value": 3.33
+  }
+ },
+ {
+  "name": "round result 4",
+  "text": "2 / 3",
+  "ast": {
+   "op": "/",
+   "args": [
+    {
+     "num": 2
+    },
+    {
+     "num": 3
+    }
+   ]
+  },
+  "values": {},
+  "decimals": 4,
+  "expected": {
+   "value": 0.6667
+  }
+ },
+ {
+  "name": "half away from zero",
+  "text": "2.5",
+  "ast": {
+   "num": 2.5
+  },
+  "values": {},
+  "decimals": 0,
+  "expected": {
+   "value": 3
+  }
+ },
+ {
+  "name": "negative half",
+  "text": "-2.5",
+  "ast": {
+   "op": "neg",
+   "args": [
+    {
+     "num": 2.5
+    }
+   ]
+  },
+  "values": {},
+  "decimals": 0,
+  "expected": {
+   "value": -3
+  }
+ },
+ {
+  "name": "float noise 1.005",
+  "text": "1.005",
+  "ast": {
+   "num": 1.005
+  },
+  "values": {},
+  "decimals": 2,
+  "expected": {
+   "value": 1.01
+  }
+ },
+ {
+  "name": "float noise 1.015",
+  "text": "1.015",
+  "ast": {
+   "num": 1.015
+  },
+  "values": {},
+  "decimals": 2,
+  "expected": {
+   "value": 1.02
+  }
+ },
+ {
+  "name": "0.1+0.2",
+  "text": "0.1 + 0.2",
+  "ast": {
+   "op": "+",
+   "args": [
+    {
+     "num": 0.1
+    },
+    {
+     "num": 0.2
+    }
+   ]
+  },
+  "values": {},
+  "decimals": 2,
+  "expected": {
+   "value": 0.3
+  }
+ },
+ {
+  "name": "whole stays whole",
+  "text": "4 * 0.25",
+  "ast": {
+   "op": "*",
+   "args": [
+    {
+     "num": 4
+    },
+    {
+     "num": 0.25
+    }
+   ]
+  },
+  "values": {},
+  "decimals": 2,
+  "expected": {
+   "value": 1
+  }
+ },
+ {
+  "name": "round function",
+  "text": "ROUND(2.345, 2) * 100",
+  "ast": {
+   "op": "*",
+   "args": [
+    {
+     "fn": "ROUND",
+     "args": [
+      {
+       "num": 2.345
+      },
+      {
+       "num": 2
+      }
+     ]
+    },
+    {
+     "num": 100
+    }
+   ]
+  },
+  "values": {},
+  "decimals": 0,
+  "expected": {
+   "value": 235
+  }
+ },
+ {
+  "name": "round function negative",
+  "text": "ROUND(-1.25, 1) * 10",
+  "ast": {
+   "op": "*",
+   "args": [
+    {
+     "fn": "ROUND",
+     "args": [
+      {
+       "op": "neg",
+       "args": [
+        {
+         "num": 1.25
+        }
+       ]
+      },
+      {
+       "num": 1
+      }
+     ]
+    },
+    {
+     "num": 10
+    }
+   ]
+  },
+  "values": {},
+  "decimals": 0,
+  "expected": {
+   "value": -13
+  }
+ },
+ {
+  "name": "round bad places",
+  "text": "ROUND(1, 1.5)",
+  "ast": {
+   "fn": "ROUND",
+   "args": [
+    {
+     "num": 1
+    },
+    {
+     "num": 1.5
+    }
+   ]
+  },
+  "values": {},
+  "decimals": 0,
+  "expected": {
+   "error": "BAD_ROUND_PLACES"
+  }
+ },
+ {
+  "name": "round places too many",
+  "text": "ROUND(1, 11)",
+  "ast": {
+   "fn": "ROUND",
+   "args": [
+    {
+     "num": 1
+    },
+    {
+     "num": 11
+    }
+   ]
+  },
+  "values": {},
+  "decimals": 0,
+  "expected": {
+   "error": "BAD_ROUND_PLACES"
+  }
+ },
+ {
+  "name": "divide by zero",
+  "text": "1 / {review.km}",
+  "ast": {
+   "op": "/",
+   "args": [
+    {
+     "num": 1
+    },
+    {
+     "ref": "review.km"
+    }
+   ]
+  },
+  "values": {
+   "review.km": 0
+  },
+  "decimals": 0,
+  "expected": {
+   "error": "DIVIDE_BY_ZERO"
+  }
+ },
+ {
+  "name": "text in arithmetic",
+  "text": "1 + \"2\"",
+  "ast": {
+   "op": "+",
+   "args": [
+    {
+     "num": 1
+    },
+    {
+     "text": "2"
+    }
+   ]
+  },
+  "values": {},
+  "decimals": 0,
+  "expected": {
+   "error": "NOT_A_NUMBER"
+  }
+ },
+ {
+  "name": "yes/no in arithmetic",
+  "text": "1 + {review.tshirt}",
+  "ast": {
+   "op": "+",
+   "args": [
+    {
+     "num": 1
+    },
+    {
+     "ref": "review.tshirt"
+    }
+   ]
+  },
+  "values": {
+   "review.tshirt": true
+  },
+  "decimals": 0,
+  "expected": {
+   "error": "NOT_A_NUMBER"
+  }
+ },
+ {
+  "name": "if on number",
+  "text": "IF(1, 2, 3)",
+  "ast": {
+   "fn": "IF",
+   "args": [
+    {
+     "num": 1
+    },
+    {
+     "num": 2
+    },
+    {
+     "num": 3
+    }
+   ]
+  },
+  "values": {},
+  "decimals": 0,
+  "expected": {
+   "error": "NOT_YES_NO"
+  }
+ },
+ {
+  "name": "if on text",
+  "text": "IF(\"Yes\", 2, 3)",
+  "ast": {
+   "fn": "IF",
+   "args": [
+    {
+     "text": "Yes"
+    },
+    {
+     "num": 2
+    },
+    {
+     "num": 3
+    }
+   ]
+  },
+  "values": {},
+  "decimals": 0,
+  "expected": {
+   "error": "NOT_YES_NO"
+  }
+ },
+ {
+  "name": "result text",
+  "text": "\"abc\"",
+  "ast": {
+   "text": "abc"
+  },
+  "values": {},
+  "decimals": 0,
+  "expected": {
+   "error": "NOT_A_NUMBER_RESULT"
+  }
+ },
+ {
+  "name": "result boolean",
+  "text": "1 = 1",
+  "ast": {
+   "op": "=",
+   "args": [
+    {
+     "num": 1
+    },
+    {
+     "num": 1
+    }
+   ]
+  },
+  "values": {},
+  "decimals": 0,
+  "expected": {
+   "error": "NOT_A_NUMBER_RESULT"
+  }
+ },
+ {
+  "name": "if result text",
+  "text": "IF(TRUE, \"a\", 1)",
+  "ast": {
+   "fn": "IF",
+   "args": [
+    {
+     "bool": true
+    },
+    {
+     "text": "a"
+    },
+    {
+     "num": 1
+    }
+   ]
+  },
+  "values": {},
+  "decimals": 0,
+  "expected": {
+   "error": "NOT_A_NUMBER_RESULT"
+  }
+ },
+ {
+  "name": "text compare ignores case",
+  "text": "IF({start.city} = \"DELHI\", 1, 0)",
+  "ast": {
+   "fn": "IF",
+   "args": [
+    {
+     "op": "=",
+     "args": [
+      {
+       "ref": "start.city"
+      },
+      {
+       "text": "DELHI"
+      }
+     ]
+    },
+    {
+     "num": 1
+    },
+    {
+     "num": 0
+    }
+   ]
+  },
+  "values": {
+   "start.city": "Delhi"
+  },
+  "decimals": 0,
+  "expected": {
+   "value": 1
+  }
+ },
+ {
+  "name": "yes equals true",
+  "text": "IF({review.t} = \"yes\", 1, 0)",
+  "ast": {
+   "fn": "IF",
+   "args": [
+    {
+     "op": "=",
+     "args": [
+      {
+       "ref": "review.t"
+      },
+      {
+       "text": "yes"
+      }
+     ]
+    },
+    {
+     "num": 1
+    },
+    {
+     "num": 0
+    }
+   ]
+  },
+  "values": {
+   "review.t": true
+  },
+  "decimals": 0,
+  "expected": {
+   "value": 1
+  }
+ },
+ {
+  "name": "no equals false",
+  "text": "IF({review.t} = \"No\", 1, 0)",
+  "ast": {
+   "fn": "IF",
+   "args": [
+    {
+     "op": "=",
+     "args": [
+      {
+       "ref": "review.t"
+      },
+      {
+       "text": "No"
+      }
+     ]
+    },
+    {
+     "num": 1
+    },
+    {
+     "num": 0
+    }
+   ]
+  },
+  "values": {
+   "review.t": false
+  },
+  "decimals": 0,
+  "expected": {
+   "value": 1
+  }
+ },
+ {
+  "name": "true not equal no",
+  "text": "IF({review.t} = \"No\", 1, 0)",
+  "ast": {
+   "fn": "IF",
+   "args": [
+    {
+     "op": "=",
+     "args": [
+      {
+       "ref": "review.t"
+      },
+      {
+       "text": "No"
+      }
+     ]
+    },
+    {
+     "num": 1
+    },
+    {
+     "num": 0
+    }
+   ]
+  },
+  "values": {
+   "review.t": true
+  },
+  "decimals": 0,
+  "expected": {
+   "value": 0
+  }
+ },
+ {
+  "name": "number not equal text",
+  "text": "IF(1 = \"1\", 1, 0)",
+  "ast": {
+   "fn": "IF",
+   "args": [
+    {
+     "op": "=",
+     "args": [
+      {
+       "num": 1
+      },
+      {
+       "text": "1"
+      }
+     ]
+    },
+    {
+     "num": 1
+    },
+    {
+     "num": 0
+    }
+   ]
+  },
+  "values": {},
+  "decimals": 0,
+  "expected": {
+   "value": 0
+  }
+ },
+ {
+  "name": "choice key",
+  "text": "IF({inspection.x} = \"not_ok\", 1, 0)",
+  "ast": {
+   "fn": "IF",
+   "args": [
+    {
+     "op": "=",
+     "args": [
+      {
+       "ref": "inspection.x"
+      },
+      {
+       "text": "not_ok"
+      }
+     ]
+    },
+    {
+     "num": 1
+    },
+    {
+     "num": 0
+    }
+   ]
+  },
+  "values": {
+   "inspection.x": {
+    "choice": [
+     "not_ok",
+     "Not OK"
+    ]
+   }
+  },
+  "decimals": 0,
+  "expected": {
+   "value": 1
+  }
+ },
+ {
+  "name": "choice label",
+  "text": "IF({inspection.x} = \"not ok\", 1, 0)",
+  "ast": {
+   "fn": "IF",
+   "args": [
+    {
+     "op": "=",
+     "args": [
+      {
+       "ref": "inspection.x"
+      },
+      {
+       "text": "not ok"
+      }
+     ]
+    },
+    {
+     "num": 1
+    },
+    {
+     "num": 0
+    }
+   ]
+  },
+  "values": {
+   "inspection.x": {
+    "choice": [
+     "not_ok",
+     "Not OK"
+    ]
+   }
+  },
+  "decimals": 0,
+  "expected": {
+   "value": 1
+  }
+ },
+ {
+  "name": "choice other",
+  "text": "IF({inspection.x} = \"ok\", 1, 0)",
+  "ast": {
+   "fn": "IF",
+   "args": [
+    {
+     "op": "=",
+     "args": [
+      {
+       "ref": "inspection.x"
+      },
+      {
+       "text": "ok"
+      }
+     ]
+    },
+    {
+     "num": 1
+    },
+    {
+     "num": 0
+    }
+   ]
+  },
+  "values": {
+   "inspection.x": {
+    "choice": [
+     "not_ok",
+     "Not OK"
+    ]
+   }
+  },
+  "decimals": 0,
+  "expected": {
+   "value": 0
+  }
+ },
+ {
+  "name": "choice vs choice",
+  "text": "IF({inspection.x} = {inspection.y}, 1, 0)",
+  "ast": {
+   "fn": "IF",
+   "args": [
+    {
+     "op": "=",
+     "args": [
+      {
+       "ref": "inspection.x"
+      },
+      {
+       "ref": "inspection.y"
+      }
+     ]
+    },
+    {
+     "num": 1
+    },
+    {
+     "num": 0
+    }
+   ]
+  },
+  "values": {
+   "inspection.x": {
+    "choice": [
+     "a",
+     "A"
+    ]
+   },
+   "inspection.y": {
+    "choice": [
+     "a",
+     "Other label"
+    ]
+   }
+  },
+  "decimals": 0,
+  "expected": {
+   "value": 1
+  }
+ },
+ {
+  "name": "choice in arithmetic",
+  "text": "{inspection.x} + 1",
+  "ast": {
+   "op": "+",
+   "args": [
+    {
+     "ref": "inspection.x"
+    },
+    {
+     "num": 1
+    }
+   ]
+  },
+  "values": {
+   "inspection.x": {
+    "choice": [
+     "a",
+     "A"
+    ]
+   }
+  },
+  "decimals": 0,
+  "expected": {
+   "error": "NOT_A_NUMBER"
+  }
+ },
+ {
+  "name": "order numbers",
+  "text": "IF(AND(1 < 2, 2 <= 2, 3 > 2, 3 >= 4), 1, 0)",
+  "ast": {
+   "fn": "IF",
+   "args": [
+    {
+     "fn": "AND",
+     "args": [
+      {
+       "op": "<",
+       "args": [
+        {
+         "num": 1
+        },
+        {
+         "num": 2
+        }
+       ]
+      },
+      {
+       "op": "<=",
+       "args": [
+        {
+         "num": 2
+        },
+        {
+         "num": 2
+        }
+       ]
+      },
+      {
+       "op": ">",
+       "args": [
+        {
+         "num": 3
+        },
+        {
+         "num": 2
+        }
+       ]
+      },
+      {
+       "op": ">=",
+       "args": [
+        {
+         "num": 3
+        },
+        {
+         "num": 4
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "num": 1
+    },
+    {
+     "num": 0
+    }
+   ]
+  },
+  "values": {},
+  "decimals": 0,
+  "expected": {
+   "value": 0
+  }
+ },
+ {
+  "name": "order dates as text",
+  "text": "IF({start.date} < \"2026-12-02\", 1, 0)",
+  "ast": {
+   "fn": "IF",
+   "args": [
+    {
+     "op": "<",
+     "args": [
+      {
+       "ref": "start.date"
+      },
+      {
+       "text": "2026-12-02"
+      }
+     ]
+    },
+    {
+     "num": 1
+    },
+    {
+     "num": 0
+    }
+   ]
+  },
+  "values": {
+   "start.date": "2026-12-01"
+  },
+  "decimals": 0,
+  "expected": {
+   "value": 1
+  }
+ },
+ {
+  "name": "order mixed",
+  "text": "IF(1 < \"2\", 1, 0)",
+  "ast": {
+   "fn": "IF",
+   "args": [
+    {
+     "op": "<",
+     "args": [
+      {
+       "num": 1
+      },
+      {
+       "text": "2"
+      }
+     ]
+    },
+    {
+     "num": 1
+    },
+    {
+     "num": 0
+    }
+   ]
+  },
+  "values": {},
+  "decimals": 0,
+  "expected": {
+   "error": "CANT_COMPARE"
+  }
+ },
+ {
+  "name": "order booleans",
+  "text": "IF(TRUE < FALSE, 1, 0)",
+  "ast": {
+   "fn": "IF",
+   "args": [
+    {
+     "op": "<",
+     "args": [
+      {
+       "bool": true
+      },
+      {
+       "bool": false
+      }
+     ]
+    },
+    {
+     "num": 1
+    },
+    {
+     "num": 0
+    }
+   ]
+  },
+  "values": {},
+  "decimals": 0,
+  "expected": {
+   "error": "CANT_COMPARE"
+  }
+ },
+ {
+  "name": "not equal",
+  "text": "IF({review.t} <> \"Yes\", 1, 0)",
+  "ast": {
+   "fn": "IF",
+   "args": [
+    {
+     "op": "<>",
+     "args": [
+      {
+       "ref": "review.t"
+      },
+      {
+       "text": "Yes"
+      }
+     ]
+    },
+    {
+     "num": 1
+    },
+    {
+     "num": 0
+    }
+   ]
+  },
+  "values": {
+   "review.t": false
+  },
+  "decimals": 0,
+  "expected": {
+   "value": 1
+  }
+ },
+ {
+  "name": "and or",
+  "text": "IF(OR(FALSE, AND(TRUE, TRUE)), 5, 6)",
+  "ast": {
+   "fn": "IF",
+   "args": [
+    {
+     "fn": "OR",
+     "args": [
+      {
+       "bool": false
+      },
+      {
+       "fn": "AND",
+       "args": [
+        {
+         "bool": true
+        },
+        {
+         "bool": true
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "num": 5
+    },
+    {
+     "num": 6
+    }
+   ]
+  },
+  "values": {},
+  "decimals": 0,
+  "expected": {
+   "value": 5
+  }
+ },
+ {
+  "name": "not",
+  "text": "IF(NOT({review.t}), 5, 6)",
+  "ast": {
+   "fn": "IF",
+   "args": [
+    {
+     "fn": "NOT",
+     "args": [
+      {
+       "ref": "review.t"
+      }
+     ]
+    },
+    {
+     "num": 5
+    },
+    {
+     "num": 6
+    }
+   ]
+  },
+  "values": {
+   "review.t": true
+  },
+  "decimals": 0,
+  "expected": {
+   "value": 6
+  }
+ },
+ {
+  "name": "and checks all",
+  "text": "IF(AND(FALSE, 1), 1, 0)",
+  "ast": {
+   "fn": "IF",
+   "args": [
+    {
+     "fn": "AND",
+     "args": [
+      {
+       "bool": false
+      },
+      {
+       "num": 1
+      }
+     ]
+    },
+    {
+     "num": 1
+    },
+    {
+     "num": 0
+    }
+   ]
+  },
+  "values": {},
+  "decimals": 0,
+  "expected": {
+   "error": "NOT_YES_NO"
+  }
+ },
+ {
+  "name": "booleans equal",
+  "text": "IF({review.a} = {review.b}, 1, 0)",
+  "ast": {
+   "fn": "IF",
+   "args": [
+    {
+     "op": "=",
+     "args": [
+      {
+       "ref": "review.a"
+      },
+      {
+       "ref": "review.b"
+      }
+     ]
+    },
+    {
+     "num": 1
+    },
+    {
+     "num": 0
+    }
+   ]
+  },
+  "values": {
+   "review.a": true,
+   "review.b": true
+  },
+  "decimals": 0,
+  "expected": {
+   "value": 1
+  }
+ },
+ {
+  "name": "min max abs",
+  "text": "MIN(3, -1, 2) + MAX(1, 7) + ABS(-4)",
+  "ast": {
+   "op": "+",
+   "args": [
+    {
+     "op": "+",
+     "args": [
+      {
+       "fn": "MIN",
+       "args": [
+        {
+         "num": 3
+        },
+        {
+         "op": "neg",
+         "args": [
+          {
+           "num": 1
+          }
+         ]
+        },
+        {
+         "num": 2
+        }
+       ]
+      },
+      {
+       "fn": "MAX",
+       "args": [
+        {
+         "num": 1
+        },
+        {
+         "num": 7
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "fn": "ABS",
+     "args": [
+      {
+       "op": "neg",
+       "args": [
+        {
+         "num": 4
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "values": {},
+  "decimals": 0,
+  "expected": {
+   "value": 10
+  }
+ },
+ {
+  "name": "cap conveyance",
+  "text": "MIN({review.km} * 4.5, 300)",
+  "ast": {
+   "fn": "MIN",
+   "args": [
+    {
+     "op": "*",
+     "args": [
+      {
+       "ref": "review.km"
+      },
+      {
+       "num": 4.5
+      }
+     ]
+    },
+    {
+     "num": 300
+    }
+   ]
+  },
+  "values": {
+   "review.km": 90
+  },
+  "decimals": 0,
+  "expected": {
+   "value": 300
+  }
+ },
+ {
+  "name": "big",
+  "text": "10 * 10 * 10 * 10 * 10 * 10 * 10 * 10 * 10 * 10 * 10 * 10 * 10 * 10 * 10 * 10",
+  "ast": {
+   "op": "*",
+   "args": [
+    {
+     "op": "*",
+     "args": [
+      {
+       "op": "*",
+       "args": [
+        {
+         "op": "*",
+         "args": [
+          {
+           "op": "*",
+           "args": [
+            {
+             "op": "*",
+             "args": [
+              {
+               "op": "*",
+               "args": [
+                {
+                 "op": "*",
+                 "args": [
+                  {
+                   "op": "*",
+                   "args": [
+                    {
+                     "op": "*",
+                     "args": [
+                      {
+                       "op": "*",
+                       "args": [
+                        {
+                         "op": "*",
+                         "args": [
+                          {
+                           "op": "*",
+                           "args": [
+                            {
+                             "op": "*",
+                             "args": [
+                              {
+                               "op": "*",
+                               "args": [
+                                {
+                                 "num": 10
+                                },
+                                {
+                                 "num": 10
+                                }
+                               ]
+                              },
+                              {
+                               "num": 10
+                              }
+                             ]
+                            },
+                            {
+                             "num": 10
+                            }
+                           ]
+                          },
+                          {
+                           "num": 10
+                          }
+                         ]
+                        },
+                        {
+                         "num": 10
+                        }
+                       ]
+                      },
+                      {
+                       "num": 10
+                      }
+                     ]
+                    },
+                    {
+                     "num": 10
+                    }
+                   ]
+                  },
+                  {
+                   "num": 10
+                  }
+                 ]
+                },
+                {
+                 "num": 10
+                }
+               ]
+              },
+              {
+               "num": 10
+              }
+             ]
+            },
+            {
+             "num": 10
+            }
+           ]
+          },
+          {
+           "num": 10
+          }
+         ]
+        },
+        {
+         "num": 10
+        }
+       ]
+      },
+      {
+       "num": 10
+      }
+     ]
+    },
+    {
+     "num": 10
+    }
+   ]
+  },
+  "values": {},
+  "decimals": 0,
+  "expected": {
+   "value": 10000000000000000
+  }
+ },
+ {
+  "name": "too big",
+  "text": "MAX(1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000*1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000)",
+  "ast": {
+   "fn": "MAX",
+   "args": [
+    {
+     "op": "*",
+     "args": [
+      {
+       "num": 1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+      },
+      {
+       "num": 1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+      }
+     ]
+    }
+   ]
+  },
+  "values": {},
+  "decimals": 0,
+  "expected": {
+   "error": "TOO_BIG"
+  }
+ },
+ {
+  "name": "negative zero",
+  "text": "-0 * 5",
+  "ast": {
+   "op": "*",
+   "args": [
+    {
+     "op": "neg",
+     "args": [
+      {
+       "num": 0
+      }
+     ]
+    },
+    {
+     "num": 5
+    }
+   ]
+  },
+  "values": {},
+  "decimals": 2,
+  "expected": {
+   "value": 0
+  }
+ },
+ {
+  "name": "number answer int",
+  "text": "{review.km} / 2",
+  "ast": {
+   "op": "/",
+   "args": [
+    {
+     "ref": "review.km"
+    },
+    {
+     "num": 2
+    }
+   ]
+  },
+  "values": {
+   "review.km": 5
+  },
+  "decimals": 1,
+  "expected": {
+   "value": 2.5
+  }
+ }
+]

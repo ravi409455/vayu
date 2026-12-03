@@ -6,10 +6,75 @@ import { fetchAll } from "../api/hooks";
 import { ist } from "../lib/format";
 import { useInspectionTypes, useListItems } from "../api/labels";
 import type { FormField, MasterList, Option, User } from "../api/types";
-import { Field } from "./kit";
+import { Field, Modal } from "./kit";
 import { keys } from "../api/keys";
 import type { RenderProps } from "./FormRenderer";
 import { MediaField } from "./MediaField";
+import { sourcesOf } from "../lib/formSpec";
+import { CalcOutcome } from "./Calc";
+import { AnswerValue } from "./AnswerSheet";
+import { Thumb } from "./MediaThumb";
+import { PreviewMedia } from "./PreviewMedia";
+import { MEDIA_TYPES } from "../lib/fieldTypes";
+import type { Outcome } from "../rules/formula";
+
+/** Another form's answer, read-only: the source question's own reader (photos, text, …). */
+function ShownAnswer({ f, p }: { f: FormField; p: RenderProps }) {
+  const ref = String(f.config.source ?? "");
+  const [ns, key] = ref.split(".") as [string, string];
+  // this form's own questions are read live, as they are being answered
+  const own = ns === p.kind;
+  // a question hidden from this person never reaches the browser, so it can't be a source here
+  const source = p.sources?.[ref] ?? (own ? sourcesOf({ [ns]: p.tree })[ref] : undefined);
+  const value = own ? p.values[key] : (p.ctx as Record<string, Record<string, unknown> | undefined> | undefined)?.[ns]?.[key];
+  if (!source && ns === "booking" && value != null && value !== "") return <div className="shown-answer">{String(value)}</div>; // the booking form isn't loaded here
+  if (!source) return <p className="muted">This question isn't in this booking's forms.</p>;
+  if (value == null || value === "" || (Array.isArray(value) && value.length === 0)) return <p className="muted">Not answered yet</p>;
+  if (MEDIA_TYPES.includes(source.type) && Array.isArray(value) && value.length > 0)
+    return <ShownFiles label={source.label || source.key} ids={value.map(String)} video={source.type === "video"} />;
+  return (
+    <div className="shown-answer">
+      <AnswerValue f={source} v={value} />
+    </div>
+  );
+}
+
+/** Photos and videos of another form: large enough to judge by, and each opens full size (a video
+ *  plays) — a thumbnail alone is too small to check a T-shirt or a payment screenshot. */
+function ShownFiles({ label, ids, video }: { label: string; ids: string[]; video: boolean }) {
+  const [open, setOpen] = useState<string | null>(null);
+  return (
+    <div className="shown-answer shown-files">
+      {ids.map((id, i) => (
+        <button
+          key={id}
+          type="button"
+          className="shown-file"
+          aria-label={`Open ${label} ${i + 1} of ${ids.length}`}
+          onClick={() => setOpen(id)}
+        >
+          <Thumb id={id} video={video} size={160} />
+        </button>
+      ))}
+      {open && (
+        <Modal title={label} wide onClose={() => setOpen(null)}>
+          <PreviewMedia id={open} video={video} />
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+/** ref -> label of the questions a formula here may name, for "Waiting for …": this form's and,
+ *  where given (the Review), the other forms'. */
+function questionNames(p: RenderProps): Record<string, string> {
+  return {
+    ...Object.fromEntries(Object.entries(p.sources ?? {}).map(([ref, f]) => [ref, f.label || f.key])),
+    ...Object.fromEntries(
+      p.tree.pages.flatMap((pg) => pg.sections.flatMap((s) => s.fields.map((f) => [`${p.kind}.${f.key}`, f.label || f.key]))),
+    ),
+  };
+}
 
 type InputArgs = {
   f: FormField;
@@ -168,6 +233,8 @@ export const INPUTS: Record<string, (a: InputArgs) => ReactNode> = {
       <strong>{derived === true ? String(f.config.true_label ?? "Yes") : String(f.config.false_label ?? "No")}</strong>
     </p>
   ),
+  calc: ({ f, derived, p }) => <CalcOutcome f={f} outcome={derived as Outcome | null} names={questionNames(p)} />,
+  show_answer: ({ f, p }) => <ShownAnswer f={f} p={p} />,
 };
 
 export function FieldInput({
@@ -219,9 +286,12 @@ export function FieldInput({
     );
   }
   const input = (INPUTS[f.type] ?? INPUTS.short_text!)({ f, value, str, derived, readOnly, onChange, p, common });
+  const note = p.notes?.[f.key];
   return (
     <Field bare label={label} help={f.helper_text || undefined} error={err} ids={ids}>
       {input}
+      {p.action?.(f)}
+      {note && <span className="answer-note">{note}</span>}
     </Field>
   );
 }

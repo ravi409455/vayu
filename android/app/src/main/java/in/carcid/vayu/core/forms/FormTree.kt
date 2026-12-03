@@ -3,6 +3,7 @@ package `in`.carcid.vayu.core.forms
 import `in`.carcid.vayu.core.s
 
 import `in`.carcid.vayu.core.rules.FormRules
+import `in`.carcid.vayu.core.rules.Formula
 import `in`.carcid.vayu.core.rules.JsonLogic
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -31,7 +32,7 @@ data class Field(
     } }
     /** What this type is (FieldTypes: one place per type). */
     val fieldType: FieldType get() = FieldTypes.of(type)
-    val editable: Boolean get() = level == "edit" && !fieldType.systemMade
+    val editable: Boolean get() = level == "edit" && fieldType.answerable
     /** Never typed by the expert: computed, or only shown. */
     val answerable: Boolean get() = fieldType.answerable
     val isMedia: Boolean get() = fieldType.media
@@ -61,8 +62,10 @@ data class FormTree(val id: Int, val pages: List<Page>, val checks: List<FormRul
         },
         pages.flatMap { p -> p.sections.flatMap { s -> s.fields.map { f ->
             FormRules.Field(f.key, f.type, "s${s.id}", f.visible, f.showIf, f.required, f.requiredIf,
-                f.options.map { FormRules.Option(it.key, it.isDefect) }, if (f.type == "derived") f.config["rule"] else null,
-                if (f.type == "photo") f.config["photo_of"] as? String else null)
+                f.options.map { FormRules.Option(it.key, it.isDefect, it.label) }, if (f.type == "derived") f.config["rule"] else null,
+                if (f.type == "photo") f.config["photo_of"] as? String else null,
+                tree = if (f.type == "calc") f.config["ast"] else null,
+                decimals = (f.config["decimals"] as? Number)?.toInt() ?: 0)
         } } },
         checks)
 
@@ -92,6 +95,13 @@ data class FormTree(val id: Int, val pages: List<Page>, val checks: List<FormRul
     }
 }
 
+/**
+ * What a Show answer question shows: the question it reads ([source], null when this inspection's
+ * forms don't have it, or hide it from this person) and its answer now. [fromBooking]: a booking
+ * answer, shown even without the booking form's question (the phone has the answers only).
+ */
+data class Shown(val source: Field?, val value: Any?, val fromBooking: Boolean = false)
+
 /** A question still to answer. */
 data class Gap(val part: String, val key: String, val label: String, val pageId: Int, val pageTitle: String)
 
@@ -104,12 +114,29 @@ class Filled(val trees: Map<String, FormTree?>, val answers: Map<String, Map<Str
     private val results = HashMap<String, FormRules.Result>()
 
     fun result(part: String): FormRules.Result = results.getOrPut(part) {
+        // every part given (the Review also reads "review" and "timing"), then the booking's
         FormRules.evaluate(trees[part]!!.spec(part),
-            mapOf("booking" to booking) + PARTS.associateWith { answers[it] }, today)
+            PARTS.associateWith { answers[it] } + answers + mapOf("booking" to booking), today)
     }
 
     fun visible(part: String, key: String) = result(part).visible[key] == true
+
+    /** A Calculation as it reads now: its number, "Waiting for …", or why it can't be worked out. */
+    fun calcShown(part: String, f: Field): CalcShown {
+        val names = trees[part]?.fields.orEmpty().associate { "$part.${it.key}" to it.label }
+        return CalcShown.of(f, result(part).calc[f.key], names)
+    }
     fun required(part: String, key: String) = result(part).required[key] == true
+
+    /** A Show answer question's source and its answer as it is now (the live draft). */
+    fun shown(f: Field): Shown {
+        val ref = f.config["source"] as? String ?: return Shown(null, null)
+        val form = ref.substringBefore(".")
+        val key = ref.substringAfter(".")
+        if (form == "booking") return Shown(null, booking[key], fromBooking = true)
+        val source = trees[form]?.fields?.firstOrNull { it.key == key }?.takeIf { it.level != "hidden" }
+        return Shown(source, source?.let { answers[form]?.get(key) })
+    }
 
     /** The Admin's message of a broken answer rule on this field (first failing rule wins), else null. */
     fun checkMessage(part: String, key: String): String? = result(part).let { r ->
@@ -133,6 +160,26 @@ class Filled(val trees: Map<String, FormTree?>, val answers: Map<String, Map<Str
 
     fun allGaps(): List<Gap> = PARTS.flatMap { gaps(it) }
 
+    /**
+     * The defaults of [part]'s visible questions never answered yet (their key is not in its
+     * answers): key -> value. One someone cleared keeps its key, so it is not filled again.
+     */
+    fun defaults(part: String): Map<String, Any?> {
+        val t = trees[part] ?: return emptyMap()
+        val mine = if (part == "booking") booking else answers[part].orEmpty()
+        val out = mutableMapOf<String, Any?>()
+        for (f in t.fields) {
+            val ast = f.config["default_ast"] ?: continue
+            if (f.type !in DEFAULT_TYPES || f.key in mine || !visible(part, f.key) || f.level == "view") continue
+            val named = Formula.refs(ast).associateWith { ref ->
+                val v = (if (ref.startsWith("booking.")) booking else answers[ref.substringBefore(".")].orEmpty())[ref.substringAfter(".")]
+                when (v) { is Number -> v.toDouble(); is String, is Boolean -> v; else -> null }
+            }
+            asAnswer(f.type, Formula.evaluateAny(ast, named))?.let { out[f.key] = it }
+        }
+        return out
+    }
+
     fun pageGaps(part: String, page: Page): List<Gap> = gaps(part).filter { it.pageId == page.id }
 
     /** Only answers of visible, answerable fields: what the server receives. */
@@ -142,4 +189,22 @@ class Filled(val trees: Map<String, FormTree?>, val answers: Map<String, Map<Str
         return t.fields.filter { it.answerable && visible(part, it.key) && !FormRules.isEmpty(values[it.key]) }
             .associate { it.key to values[it.key] }
     }
+}
+
+/** Questions that may have a default (the server's config key "default"). */
+val DEFAULT_TYPES = setOf("yes_no", "number", "currency", "short_text", "long_text", "phone", "single_choice",
+    "multi_choice", "date", "time", "datetime", "master_list", "user_picker", "form_choice")
+
+/** A default's value as an answer of [type]; null when it can't be one (the server checks the rest). */
+internal fun asAnswer(type: String, v: Any?): Any? = when {
+    v == null -> null
+    type == "yes_no" -> v as? Boolean
+    type == "number" || type == "currency" -> v as? Double
+    type in setOf("short_text", "long_text", "phone") -> when (v) {
+        is Double -> if (v % 1.0 == 0.0) v.toLong().toString() else v.toString()
+        is String -> v
+        else -> null
+    }
+    type == "multi_choice" -> (v as? String)?.let { listOf(it) }
+    else -> v as? String
 }

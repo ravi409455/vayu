@@ -1,4 +1,5 @@
-import { evaluateTree, type Answers, type Ctx, type Kind } from "../lib/formSpec";
+import { useEffect } from "react";
+import { defaultsFor, evaluateTree, type Answers, type Ctx, type Kind } from "../lib/formSpec";
 import type { FormField, FormPage, FormVersion } from "../api/types";
 import { FieldInput } from "./FieldInputs";
 
@@ -20,12 +21,26 @@ export type RenderProps = {
   mediaUrl?: (id: string) => Promise<{ url: string; preview_url: string | null; removed?: boolean } | null>;
   onMediaRemove?: (field: FormField, id: string) => void;
   mediaEditor?: (field: FormField, ids: string[]) => React.ReactNode; // Ops: their own Replace / Add
+  /** a line under an answer, e.g. who set it and when (the Review) */
+  notes?: Record<string, string>;
+  /** "form.key" -> that question, for Show answer questions (the other forms' trees) */
+  sources?: Record<string, FormField>;
+  /** something to do with one answer, shown after it (Ops typing over a Calculation) */
+  action?: (field: FormField) => React.ReactNode;
+  /** a new fill (a new booking, the expert's form): questions never answered get their default */
+  onDefaults?: (values: Answers) => void;
 };
 
 /** Draws a form tree: only what is visible, with the right input for each type, and the
  *  access level the server assigned (view = read-only). Ratings and Key Checks never show to experts. */
 export function FormRenderer(p: RenderProps) {
   const result = evaluateTree(p.kind, p.tree, p.values, p.ctx);
+  const { onDefaults, kind, tree, values, ctx } = p;
+  useEffect(() => {
+    if (!onDefaults) return;
+    const found = defaultsFor(kind, tree, values, ctx);
+    if (Object.keys(found).length > 0) onDefaults(found);
+  }, [onDefaults, kind, tree, values, ctx]);
   const pages = p.pages ?? p.tree.pages;
   // one page / one section: their names ("Page 1", "Section 1") say nothing, so they are not shown
   const onePage = p.tree.pages.length === 1,
@@ -52,7 +67,7 @@ export function FormRenderer(p: RenderProps) {
                     key={f.id}
                     f={f}
                     value={p.values[f.key]}
-                    derived={result.derived[f.key]}
+                    derived={f.type === "calc" ? result.calc[f.key] : result.derived[f.key]}
                     required={!!result.required[f.key]}
                     error={p.errors?.[f.key]}
                     readOnly={p.readOnly || p.readOnlyKeys?.includes(f.key) || f.level === "view" || f.type === "derived"}

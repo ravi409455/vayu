@@ -1,7 +1,7 @@
 package `in`.carcid.vayu.core.forms
 
 /** What kind of answer a field takes; screens draw and word answers by kind (Q3: one place per type). */
-enum class Kind { TEXT, NUMBER, WHEN, YES_NO, CHOICE, MULTI, LIST, FORM_CHOICE, USER, GPS, MEDIA, SIGNATURE, IMAGE, SYSTEM }
+enum class Kind { TEXT, NUMBER, WHEN, YES_NO, CHOICE, MULTI, LIST, FORM_CHOICE, USER, GPS, MEDIA, SIGNATURE, IMAGE, SYSTEM, CALC, SHOW }
 
 /** Which of the server's answer checks the phone runs while the expert types (Checks.kt). */
 enum class Check { NONE, PHONE, NUMBER, CURRENCY, SHORT_TEXT, LONG_TEXT }
@@ -13,8 +13,8 @@ enum class Check { NONE, PHONE, NUMBER, CURRENCY, SHORT_TEXT, LONG_TEXT }
  */
 data class FieldType(val key: String, val kind: Kind, val check: Check = Check.NONE,
                      val media: Boolean = false, val systemMade: Boolean = false) {
-    /** A person can answer it (not filled by the system, not a picture the Admin shows). */
-    val answerable: Boolean get() = !systemMade && kind != Kind.IMAGE
+    /** A person can answer it (not filled by the system, not a picture the Admin shows, not worked out). */
+    val answerable: Boolean get() = !systemMade && kind !in setOf(Kind.IMAGE, Kind.CALC, Kind.SHOW)
 }
 
 /** Every field type, the same list as the server's FieldType (FieldTypesTest checks it). */
@@ -38,6 +38,10 @@ object FieldTypes {
         FieldType("signature", Kind.SIGNATURE, media = true),
         FieldType("image", Kind.IMAGE),
         FieldType("derived", Kind.SYSTEM, systemMade = true),
+        // worked out from a formula, live here and again by the server (Formula.kt); never typed
+        FieldType("calc", Kind.CALC),
+        // another form's answer shown here (config.source); nothing to answer
+        FieldType("show_answer", Kind.SHOW),
     )
     private val byKey = all.associateBy { it.key }
 

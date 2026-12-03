@@ -9,8 +9,8 @@ test("J4: Ops review a completed inspection", async ({ page }) => {
   await signIn(page, "ops");
   await page.goto(`/booking/${id}`);
 
-  // override the Exterior rating, then edit an answer: the override stays
-  await page.getByRole("tab", { name: "Review" }).click();
+  // override the Exterior rating (Ratings tab), then edit an answer: the override stays
+  await page.getByRole("tab", { name: "Ratings" }).click();
   await expect(page.getByText("Suggested").first()).toBeVisible();
   await page.getByRole("radiogroup", { name: "Exterior rating" }).getByRole("radio", { name: "2", exact: true }).click();
   await expect(page.getByText("Overridden").first()).toBeVisible();
@@ -19,7 +19,7 @@ test("J4: Ops review a completed inspection", async ({ page }) => {
   await page.getByLabel("Odometer").fill("150");
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByRole("status").filter({ hasText: "recalculated" })).toBeVisible();
-  await page.getByRole("tab", { name: "Review" }).click();
+  await page.getByRole("tab", { name: "Ratings" }).click();
   await expect(page.getByRole("radiogroup", { name: "Exterior rating" }).getByRole("radio", { name: "2", exact: true })).toHaveAttribute(
     "aria-checked",
     "true",

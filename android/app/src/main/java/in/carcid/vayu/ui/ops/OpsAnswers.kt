@@ -286,7 +286,7 @@ fun opsFieldEnv(env: OpsEnv, lists: Map<String, List<Pair<String, String>>> = em
 
 private fun typed(v: Any?) = "$v (typed)"
 
-private fun answerText(f: Field, v: Any?, env: OpsEnv): String = when (f.fieldType.kind) {
+internal fun answerText(f: Field, v: Any?, env: OpsEnv): String = when (f.fieldType.kind) {
     // an answer that is not one of the options was typed by the expert: marked for Ops (2026-12-02)
     Kind.CHOICE -> f.options.firstOrNull { it.key == v }?.label ?: if (v == null) shown(v) else typed(v)
     Kind.MULTI -> (v as? List<*>)?.joinToString(", ") { k -> f.options.firstOrNull { it.key == k }?.label ?: typed(k) } ?: "—"
@@ -301,4 +301,6 @@ private fun answerText(f: Field, v: Any?, env: OpsEnv): String = when (f.fieldTy
     Kind.MEDIA -> (v as? List<*>)?.size?.let { n -> "$n ${if (f.type == "file") "file" else f.type}${if (n == 1) "" else "s"}" } ?: "—"
     Kind.SIGNATURE -> if (v == null) "—" else "Signed"
     Kind.TEXT, Kind.YES_NO, Kind.GPS, Kind.IMAGE, Kind.SYSTEM -> shown(v)
+    Kind.CALC -> (v as? Number)?.let { `in`.carcid.vayu.core.forms.CalcShown.number(f, it.toDouble()) } ?: "—"
+    Kind.SHOW -> "—"                       // never listed here (not answerable): a copy of another answer
 }
