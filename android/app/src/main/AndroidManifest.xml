@@ -42,6 +42,7 @@
         <meta-data android:name="io.sentry.auto-init" android:value="false" />
         <!-- pushes from the server (Firebase) -->
         <receiver android:name=".ReminderReceiver" android:exported="false" />
+        <receiver android:name=".core.update.InstallReceiver" android:exported="false" />
         <service android:name=".VayuMessaging" android:exported="false">
             <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>
         </service>
