@@ -16,14 +16,12 @@ from typing import Any
 
 from django.conf import settings
 from django.core.management import call_command
-from django.db import connection
-from django.db.models import Max
 from django.utils import timezone
 
 from apps.accounts.models import Role, User
 from apps.bookings import activity, services, submissions, timing
 from apps.bookings.models import Booking, Inspection
-from apps.forms.models import Field, Form, FormVersion, MasterListItem, VersionStatus
+from apps.forms.models import Field, Form, MasterListItem, VersionStatus
 from apps.forms.rules import truthy
 from apps.media import storage
 from apps.media.models import MediaAsset
@@ -98,16 +96,11 @@ def wipe() -> None:
     from apps.notify.models import AppRelease
 
     releases = list(AppRelease.objects.all())
-    # ids are not used twice: phones and servers keep a published form by its id, so a new form
+    # ids are never used twice: phones and servers keep a published form by its id, so a new form
     # under an old id would be taken for the old one
-    last = FormVersion.objects.aggregate(Max("pk"))["pk__max"] or 0
-    call_command("flush", interactive=False, verbosity=0)
-    with connection.cursor() as c:
-        c.execute("SELECT setval(pg_get_serial_sequence(%(table)s, 'id'), greatest(%(last)s, "
-                  "nextval(pg_get_serial_sequence(%(table)s, 'id'))))",
-                  {"table": FormVersion._meta.db_table, "last": last})
+    call_command("flush", interactive=False, verbosity=0, reset_sequences=False)
     for r in releases:
-        r.pk = None                  # new ids: flush restarted the id counter at 1
+        r.pk = None
     AppRelease.objects.bulk_create(releases)
     client = storage.client()
     gone = [{"Key": o["Key"]}

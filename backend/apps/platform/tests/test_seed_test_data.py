@@ -215,16 +215,13 @@ def test_the_wipe_never_reuses_a_form_versions_id(settings, s3):  # noqa: F811
     from apps.forms.models import Form, FormVersion
     from apps.platform.setup import testdata
 
-    def version():
-        form = Form.objects.create(type="custom", key="x", name="X")
-        return FormVersion.objects.create(form=form, number=1).pk
-
-    before = version()
-    testdata.wipe()
-    assert version() > before
-    FormVersion.objects.all().delete()
-    testdata.wipe()                                        # nothing to go on from: still fine
-    assert version()
+    form = Form.objects.create(type="custom", key="x", name="X")
+    FormVersion.objects.create(form=form, number=1)
+    used = set(FormVersion.objects.values_list("pk", flat=True))
+    testdata.wipe()                                 # makes the check-in and wrap-up forms anew
+    form = Form.objects.create(type="custom", key="x", name="X")
+    FormVersion.objects.create(form=form, number=1)
+    assert not used & set(FormVersion.objects.values_list("pk", flat=True))
 
 
 def test_a_file_the_store_refuses_is_sent_again_and_a_lasting_failure_stops_the_seed(monkeypatch):
