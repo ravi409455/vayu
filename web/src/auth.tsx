@@ -109,6 +109,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           wipe(qc);
           await wipeWork();
           try {
+            sessionStorage.removeItem("vayu:bookings:filters"); // the Bookings filters kept for this session
             localStorage.setItem(SIGNED_OUT, String(Date.now()));
           } catch {
             /* storage off: other tabs find out at their next request */

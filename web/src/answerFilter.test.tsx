@@ -7,7 +7,10 @@ import { AuthProvider } from "./auth";
 import { Bookings } from "./pages/ops/Bookings";
 import { ToastProvider } from "./ui/kit";
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  sessionStorage.clear(); // the page keeps its filters for the session
+});
 
 function serve(perms: Record<string, string>) {
   const calls: string[] = [];
@@ -163,6 +166,32 @@ describe("typing in the Bookings filter (F-085)", () => {
     await u.click(screen.getByRole("tab", { name: /^Upcoming/ }));
     await waitFor(() => expect(calls.at(-1)).toMatch(/upcoming=1/));
     expect(calls.filter((c) => c.includes("upcoming=1")).at(-1)).not.toMatch(/date_from/);
+  });
+  it("filters stay through a refresh in the same session; a link with its own filters sets them aside", async () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("sessionStorage", {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => store.set(k, v),
+    });
+    serve({ "bookings.view": "all" });
+    const u = userEvent.setup();
+    show("/bookings");
+    await tick(u, /^Type:/, "PDI");
+    await u.selectOptions(screen.getByLabelText("Date"), "tomorrow");
+    cleanup(); // a refresh
+    show("/bookings");
+    expect(await screen.findByRole("button", { name: "Remove PDI" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Date")).toHaveValue("tomorrow");
+    cleanup(); // a number on Today: exactly what it counted
+    show("/bookings?view=unassigned&when=today");
+    expect(await screen.findByLabelText("Date")).toHaveValue("today");
+    expect(screen.queryByRole("button", { name: "Remove PDI" })).toBeNull();
+    await u.click(screen.getByRole("button", { name: "Clear all" }));
+    cleanup(); // removed by hand: gone after a refresh too
+    show("/bookings");
+    expect(await screen.findByLabelText("Date")).toHaveValue("any");
+    expect(screen.queryByRole("status", { name: "Filters on" })).toBeNull();
+    vi.unstubAllGlobals();
   });
   it("says what is filtered, with a × on each filter and Clear all", async () => {
     const calls = serve({ "bookings.view": "all" });
