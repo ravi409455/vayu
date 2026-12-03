@@ -11108,10 +11108,10 @@
     ]
    },
    {
-    "title": "Transmission and Clutch Pedal",
+    "title": "Transmission & Clutch",
     "sections": [
      {
-      "title": "Transmission and Clutch Pedal",
+      "title": "Transmission & Clutch",
       "fields": [
        {
         "key": "check_gear_box_transmission_shifting",
@@ -12943,10 +12943,10 @@
     ]
    },
    {
-    "title": "Car Images From All Directions",
+    "title": "Car Images",
     "sections": [
      {
-      "title": "Car Images From All Directions",
+      "title": "Car Images",
       "fields": [
        {
         "key": "front",
@@ -13182,7 +13182,7 @@
       "Battery and Charging",
       "CNG",
       "OBD Scan",
-      "Transmission and Clutch Pedal"
+      "Transmission & Clutch"
      ]
     },
     {

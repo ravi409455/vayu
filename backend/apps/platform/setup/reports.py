@@ -12,13 +12,13 @@ ASSETS = Path(__file__).resolve().parents[1] / "seed_assets"
 TITLES = {"pdi": "PDI", "used_car": "PPI", "ev": "EV"}       # the PDF's file name ending
 # sections the report shows in their own places, not as a page of checks
 COVER = ("Car Details", "Car Documents")
-PICTURES = "Car Images From All Directions"
+PICTURES = "Car Images"
 FINAL = "Final Car Result"
 # long sections print two checks a row (four columns)
 TWO_PER_ROW = ("exterior", "body frame", "engine", "electrical", "tyres")
 # the Ops-only pages (common.py): never a page of checks, each prints in its own place
 OPS_COMMENTS, OPS_CHECKS, OPS_DETAILS = "Expert Comments", "Key Checks", "Additional Details"
-SERVICE = "Service History Details"
+SERVICE = "Service History"
 DELAY = "Inspection Delay"        # a late start and its payment: ours, never the customer's
 VARIANT = "Car Variant"
 # what an empty service-history answer prints (Clappia's starting values)
@@ -187,7 +187,7 @@ def _section_page(s, page, kids: list, shared: bool) -> dict:
 
 
 # small sections that share a report page (review, 2026-11-27), in the form's own order
-TOGETHER = [{"Battery and Charging", "OBD Scan"}, {"Transmission and Clutch Pedal", "Axle"}]
+TOGETHER = [{"Battery and Charging", "OBD Scan"}, {"Transmission & Clutch", "Axle"}]
 
 
 def _together(pages: list[dict]) -> list[dict]:

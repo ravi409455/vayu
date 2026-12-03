@@ -149,6 +149,28 @@ class MyJobsTest {
         assertEquals(0, compose.onAllNodes(hasText("They keep sending", substring = true)).fetchSemanticsNodes().size)
     }
 
+    @Test fun theSubmittedScreenTicksCompletedOnceTheServerSaysSo() {
+        fun f(sent: Boolean) = `in`.carcid.vayu.core.draft.LocalFile("p", "inspection", "door", "photo", "p", "image/jpeg", "camera", 1, "x", "Door", sent = sent)
+        var stage = "submitted"; var asked = 0
+        val files = androidx.compose.runtime.mutableStateOf(listOf(f(false)))
+        compose.mainClock.autoAdvance = false
+        compose.setContent { VayuTheme(ThemeMode.LIGHT) {
+            SubmittedScreen(`in`.carcid.vayu.core.draft.Draft("42", "DEMO-42", "Zoya Merchant", emptyMap(), "tour", files = files.value, submitSent = true),
+                onClose = {}, completed = { stage == "completed" }, onCheck = { asked++ })
+        } }
+        compose.mainClock.advanceTimeBy(20_000)
+        compose.onNodeWithText("Waiting to be completed").assertIsDisplayed()
+        assertEquals(0, asked)                                     // a file is still on its way: nothing to ask yet
+        files.value = listOf(f(true)); androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+        compose.mainClock.advanceTimeByFrame(); compose.mainClock.advanceTimeBy(9_000)
+        assertEquals(true, asked >= 1)
+        compose.onNodeWithText("Waiting to be completed").assertIsDisplayed()
+        stage = "completed"; compose.mainClock.advanceTimeBy(9_000); compose.mainClock.advanceTimeByFrame()
+        compose.onNodeWithText("Completed").assertIsDisplayed()
+        val before = asked; compose.mainClock.advanceTimeBy(30_000)
+        assertEquals(before, asked)                                // ticked: it stops asking
+    }
+
     /** F-194: with the phone's text at 1.3, an overdue lead's date shows in full and the bell count sits clear of the bell. */
     @Test fun largeTextKeepsDatesWhole() {
         val late = j("3", "Sunil Das", "10:00", date = "2026-11-22")

@@ -146,7 +146,7 @@ def test_ops_own_page_comes_first_and_experts_never_see_it(admin):
         mine = ["expert_comments", "manufacturing_date", "price_estimate"] + [
             f"key_check_{n}_{x}" for n in range(1, 6) for x in ("label", "value")]
         if key == "used_car":             # its own Ops-only page of service history comes next
-            assert pages[1].title == "Service History Details"
+            assert pages[1].title == "Service History"
             mine += ["last_service_date", "total_services", "service_history_analysis"]
         for stage in STAGES:
             levels = levels_for(v, "expert", stage)
@@ -309,7 +309,7 @@ def test_a_late_start_is_a_library_page_of_every_inspection_form_after_ops_pages
         v = Form.objects.get(key=key).versions.get(status="published")
         titles = [p.title for p in Page.objects.filter(version=v).order_by("order")]
         at = titles.index("Inspection Delay")
-        assert titles[at - 1] == ("Service History Details" if key == "used_car"
+        assert titles[at - 1] == ("Service History" if key == "used_car"
                                   else "Additional Checks")
         assert titles[at + 1] == "Car Details"
         mine = live_fields(key)
@@ -378,15 +378,15 @@ def test_each_inspection_gets_its_report_in_the_pdi_design(admin, s3):  # noqa: 
     # the issues have a page to themselves; Key Checks, Ops' own and the comment share the next
     assert titles[:4] == ["Cover", "Key checks", "Issues found", "Detailed report"]
     # two small sections share a page (each keeps its heading); every other section has its own
-    assert "Transmission and Clutch Pedal and Axle" in titles and "Axle" not in titles
+    assert "Transmission & Clutch and Axle" in titles and "Axle" not in titles
     assert "Battery and Charging and OBD Scan" in titles and "OBD Scan" not in titles
     issues = next(p for p in d["pages"] if p["title"] == "Issues found")
     assert "style_rules" not in issues["parts"][1]          # no row is highlighted
     assert "Exterior Body" in titles and "Fuel Filler Flap" not in titles    # prints with its parent
     assert not {"Expert Comments", "Additional Checks"} & set(titles)        # Ops' page: no page
-    assert d["filename"].endswith("PPI.pdf") and "Battery, Charger and Hood" not in titles
+    assert d["filename"].endswith("PPI.pdf") and "Battery & Charger" not in titles
     ev = latest("ev")
-    assert "Battery, Charger and Hood" in [p["title"] for p in ev["pages"]]
+    assert "Battery & Charger" in [p["title"] for p in ev["pages"]]
 
 
 def test_the_production_setup_never_imports_demo_code():

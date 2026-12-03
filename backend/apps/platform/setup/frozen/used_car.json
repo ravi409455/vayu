@@ -147,10 +147,10 @@
     ]
    },
    {
-    "title": "Service History Details",
+    "title": "Service History",
     "sections": [
      {
-      "title": "Service History Details",
+      "title": "Service History",
       "access": {
        "expert": {
         "draft": "hidden",
@@ -11055,7 +11055,7 @@
     "title": "Test drive",
     "sections": [
      {
-      "title": "Transmission and Clutch Pedal",
+      "title": "Transmission & Clutch",
       "fields": [
        {
         "key": "check_gear_box_transmission_shifting",
@@ -12889,10 +12889,10 @@
     ]
    },
    {
-    "title": "Car Images From All Directions",
+    "title": "Car Images",
     "sections": [
      {
-      "title": "Car Images From All Directions",
+      "title": "Car Images",
       "fields": [
        {
         "key": "front",
@@ -13045,7 +13045,7 @@
         "type": "photo"
        }
       ],
-      "parent": "Car Images From All Directions"
+      "parent": "Car Images"
      }
     ]
    }
@@ -13106,7 +13106,7 @@
      "key": "drive_train",
      "label": "Drive Train",
      "sections": [
-      "Transmission and Clutch Pedal",
+      "Transmission & Clutch",
       "Axle",
       "Brakes and Steering",
       "Brakes",
