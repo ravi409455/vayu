@@ -23,6 +23,11 @@ const Ctx = createContext<Auth | null>(null);
 function wipe(qc: QueryClient): void {
   qc.removeQueries({ predicate: (q) => q.queryKey[0] !== keys.me()[0] });
   uploads.reset(); // nothing keeps sending (or retrying) under the next person
+  try {
+    sessionStorage.removeItem("vayu:bookings:filters"); // the Bookings filters kept for the session
+  } catch {
+    /* storage off: nothing was kept */
+  }
 }
 
 const LAST_PERSON = "vayu:last-person";
@@ -109,7 +114,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           wipe(qc);
           await wipeWork();
           try {
-            sessionStorage.removeItem("vayu:bookings:filters"); // the Bookings filters kept for this session
             localStorage.setItem(SIGNED_OUT, String(Date.now()));
           } catch {
             /* storage off: other tabs find out at their next request */
