@@ -1,8 +1,6 @@
 package `in`.carcid.vayu.ui.ops
 
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import `in`.carcid.vayu.ui.expert.answered
 
 import androidx.compose.material.icons.automirrored.outlined.List
@@ -19,7 +17,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -27,12 +24,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,15 +36,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import `in`.carcid.vayu.core.api.ApiError
 import `in`.carcid.vayu.core.ops.a
 import `in`.carcid.vayu.core.ops.o
 import `in`.carcid.vayu.core.s
-import `in`.carcid.vayu.ui.components.PrimaryButton
-import `in`.carcid.vayu.ui.components.SoftButton
 import `in`.carcid.vayu.ui.components.SoftField
 import `in`.carcid.vayu.ui.theme.Vayu
-import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -59,25 +49,45 @@ import kotlinx.serialization.json.put
 
 /**
  * Review (web: ReviewTab): Key Checks, the overall word and ratings. Key Checks are plain text Ops
- * type over (editable once the expert submits); a dot marks what the answers suggest. Changes wait
- * for Save (Undo drops them), so a stray tap changes nothing. "Back to suggested" / "Reset to
+ * type over (editable once the expert submits); a dot marks what the answers suggest. Changes save
+ * as you go (owner, 2026-12-03), each saying "Saved" under it. "Back to suggested" / "Reset to
  * automatic" drop an override.
  */
 @Composable
 fun ReviewScreen(env: OpsEnv, id: String, onBack: () -> Unit) {
-    val scope = rememberCoroutineScope()
     val data = rememberBooking(env, id)
-    // unsaved choices: "overall" -> word, "r:<key>" -> 1..5, "k:<key>" -> text; null means back to suggested / automatic
-    var pending by remember(data?.insp?.rowVersion) { mutableStateOf(mapOf<String, Any?>()) }
-    var saving by remember { mutableStateOf(false) }
-    BackHandler(onBack = onBack)
+    // what leaving sends first (set once the ratings are drawn); not state: it never redraws anything
+    val flush = remember { arrayOf<() -> Unit>({}) }
+    val leave = { flush[0](); onBack() }
+    BackHandler(onBack = leave)
     Column(Modifier.fillMaxSize().background(Vayu.colors.bg)) {
-        SubHeader("Review", data?.let { "${it.b.code} · ${it.b.customer}" }, onBack)
+        SubHeader("Review", data?.let { "${it.b.code} · ${it.b.customer}" }, leave)
         val insp = data?.insp
         if (insp == null) { Text(if (data == null) "Loading…" else "Key Checks and ratings are worked out once the expert submits.", color = Vayu.colors.muted, modifier = Modifier.padding(20.dp)); return }
         val s = insp.scores
-        val edit = env.can("ratings.override") && !data.offline && !saving
-        fun pick(k: String, v: Any?) { if (edit) pending = pending + (k to v) }
+        // changes save as you go: "overall" -> word, "r:<key>" -> 1..5, "k:<key>" -> text; null means back to suggested / automatic
+        val auto = remember(insp.id) {
+            env.actions.autoSave(insp.rowVersion, "inspections/${insp.id}/overrides", { changes, rv -> buildJsonObject {
+                if ("overall" in changes) put("overall", (changes["overall"] as String?)?.let { JsonPrimitive(it) } ?: JsonNull)
+                val rs = changes.filterKeys { it.startsWith("r:") }; val ks = changes.filterKeys { it.startsWith("k:") }
+                if (rs.isNotEmpty()) put("ratings", buildJsonObject { rs.forEach { (k, v) -> put(k.drop(2), (v as Int?)?.let { JsonPrimitive(it) } ?: JsonNull) } })
+                if (ks.isNotEmpty()) put("key_checks", buildJsonObject { ks.forEach { (k, v) -> put(k.drop(2), (v as String?)?.let { JsonPrimitive(it) } ?: JsonNull) } })
+                put("row_version", rv)
+            } }) { e ->
+                (if (e.code == "STALE_INSPECTION") "Someone else changed it meanwhile; their version is loaded. Check and change again."
+                    .also { env.refresh() } else e.message) to emptyMap()
+            }
+        }
+        auto.seen(insp.rowVersion)
+        flush[0] = auto::flush
+        val pending = auto.changes
+        val edit = env.can("ratings.override") && !data.offline
+        val kcLabels = data.raw["inspection"]?.a("key_checks").orEmpty().associate { (it as JsonObject).s("key") to it.s("label") }
+        val catLabels = data.raw["inspection"]?.o("rating_config")?.a("categories").orEmpty().associate { (it as JsonObject).s("key") to it.s("label") }
+        if (edit) SaveBar(auto) { k ->
+            when { k == "overall" -> "Overall"; k.startsWith("k:") -> kcLabels[k.drop(2)] ?: k.drop(2); else -> catLabels[k.drop(2)] ?: k.drop(2) }
+        }
+        fun pick(k: String, v: Any?) { if (edit) auto.change(k, v) }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
             if (data.offline) OfflineNote(rememberLoad(env, "bookings/$id").value)
             val kcs = data.raw["inspection"]?.a("key_checks").orEmpty().map { it as JsonObject }
@@ -94,8 +104,7 @@ fun ReviewScreen(env: OpsEnv, id: String, onBack: () -> Unit) {
                     Text(kc.s("label"), fontWeight = FontWeight.SemiBold, color = Vayu.colors.ink, modifier = Modifier.weight(1f))
                     if (v.s("edited") == "true" && !reset) Text("Edited", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Vayu.colors.warn)
                 }
-                SoftField(text, { t -> if (kcEdit) pending = if (t == v.s("value")) pending - k else pending + (k to t.take(500)) },
-                    kc.s("label"), enabled = kcEdit)
+                SoftField(text, { t -> if (kcEdit) auto.change(k, t.take(500)) }, kc.s("label"), enabled = kcEdit)
                 if (v.s("edited") == "true" && k !in pending) Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Automatic: ${v.s("auto").ifBlank { "empty" }}" + if (kcEdit) " · " else "", fontSize = 13.sp, color = Vayu.colors.muted,
                         maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
@@ -108,7 +117,8 @@ fun ReviewScreen(env: OpsEnv, id: String, onBack: () -> Unit) {
             val nowWord = if ("overall" in pending) (pending["overall"] as String?) ?: sugWord else overall.s("word")
             val mineOverall = if ("overall" in pending) pending["overall"] != null else overall.s("overridden") == "true"
             Picks(listOf("excellent", "good", "average", "bad"), nowWord, sugWord, columns = 2, label = { it.replaceFirstChar(Char::uppercase) }) { pick("overall", it) }
-            if (mineOverall) BackLink("Back to suggested (${sugWord.replaceFirstChar(Char::uppercase)})") { pick("overall", null) }
+            // the answers may suggest no word yet: then the choice is only taken back
+            if (mineOverall) BackLink(if (sugWord.isBlank()) "Clear" else "Back to suggested (${sugWord.replaceFirstChar(Char::uppercase)})") { pick("overall", null) }
             val cats = data.raw["inspection"]?.o("rating_config")?.a("categories").orEmpty().map { it as JsonObject }
             if (cats.isNotEmpty()) Section("Ratings")
             cats.forEach { c ->
@@ -119,35 +129,11 @@ fun ReviewScreen(env: OpsEnv, id: String, onBack: () -> Unit) {
                 val mine = if (k in pending) pending[k] != null else r.s("overridden") == "true"
                 Row(Modifier.padding(top = 12.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(c.s("label"), fontWeight = FontWeight.SemiBold, color = Vayu.colors.ink, modifier = Modifier.weight(1f))
-                    if (mine) BackLink("Back to suggested ($sug)") { pick(k, null) } else Text("suggested $sug", fontSize = 13.sp, color = Vayu.colors.muted)
+                    if (mine) BackLink(if (sug.isBlank()) "Clear" else "Back to suggested ($sug)") { pick(k, null) } else Text("suggested $sug", fontSize = 13.sp, color = Vayu.colors.muted)
                 }
                 Picks((1..5).map { "$it" }, now, sug, columns = 5) { pick(k, it.toInt()) }
             }
             Spacer(Modifier.height(24.dp))
-        }
-        if (pending.isNotEmpty()) {
-            HorizontalDivider(color = Vayu.colors.line)
-            // the note sits on its own line: Save fills the row's width, so beside it the note had none
-            Text("${pending.size} change${if (pending.size == 1) "" else "s"} not saved", color = Vayu.colors.warn, fontWeight = FontWeight.SemiBold, fontSize = 13.sp,
-                maxLines = 1, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp))
-            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SoftButton("Undo", { pending = emptyMap() })
-                PrimaryButton(if (saving) "Saving…" else "Save", {
-                    scope.launch {
-                        saving = true
-                        val body = buildJsonObject {
-                            if ("overall" in pending) put("overall", (pending["overall"] as String?)?.let { JsonPrimitive(it) } ?: JsonNull)
-                            val rs = pending.filterKeys { it.startsWith("r:") }; val ks = pending.filterKeys { it.startsWith("k:") }
-                            if (rs.isNotEmpty()) put("ratings", buildJsonObject { rs.forEach { (k, v) -> put(k.drop(2), (v as Int?)?.let { JsonPrimitive(it) } ?: JsonNull) } })
-                            if (ks.isNotEmpty()) put("key_checks", buildJsonObject { ks.forEach { (k, v) -> put(k.drop(2), (v as String?)?.let { JsonPrimitive(it) } ?: JsonNull) } })
-                            put("row_version", insp.rowVersion)
-                        }
-                        env.actions.send("PATCH", "inspections/${insp.id}/overrides", body, "Saved.", refused = { e ->
-                            env.say(if (e.code == "STALE_INSPECTION") "Someone else changed it meanwhile; loaded their version." else e.message); env.refresh(); saving = false
-                        }) { saving = false }
-                    }
-                }, Modifier.weight(1f), enabled = !saving)
-            }
         }
     }
 }

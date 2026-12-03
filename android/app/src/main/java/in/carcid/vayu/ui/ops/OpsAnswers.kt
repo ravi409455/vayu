@@ -55,7 +55,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import `in`.carcid.vayu.core.api.ApiError
 import `in`.carcid.vayu.core.api.answerErrors
 import `in`.carcid.vayu.core.forms.Field
 import `in`.carcid.vayu.core.forms.Filled
@@ -67,13 +66,10 @@ import `in`.carcid.vayu.core.ops.a
 import `in`.carcid.vayu.core.ops.rows
 import `in`.carcid.vayu.core.s
 import `in`.carcid.vayu.core.rules.JsonLogic
-import `in`.carcid.vayu.ui.components.PrimaryButton
-import `in`.carcid.vayu.ui.components.SoftButton
 import `in`.carcid.vayu.ui.expert.FieldEnv
 import `in`.carcid.vayu.ui.expert.Question
 import `in`.carcid.vayu.ui.theme.Vayu
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -118,7 +114,6 @@ fun AnswersScreen(env: OpsEnv, id: String, startPart: String, onBack: () -> Unit
     var jump by remember { mutableStateOf(false) }
     // a page picked in the page list: scrolled to once its tab is on screen
     var scrollTo by remember { mutableStateOf<Int?>(null) }
-    var editing by remember { mutableStateOf<Pair<String, Field>?>(null) }
     var viewing by remember { mutableStateOf<MediaItem?>(null) }
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
     val media = MediaItem.list(rememberLoad(env, "bookings/$id/media").value?.data?.rows().orEmpty()).filter { it.status in ARRIVED }
@@ -131,10 +126,13 @@ fun AnswersScreen(env: OpsEnv, id: String, startPart: String, onBack: () -> Unit
             onAdd = pf?.takeIf { up.canAdd(it.first, it.second, have) }?.let { { viewing = null; up.pick(it.first, it.second, null) } })
         return
     }
-    BackHandler(onBack = onBack)
+    // what leaving sends first (set once the answers are drawn); not state: it never redraws anything
+    val flush = remember { arrayOf<() -> Unit>({}) }
+    val leave = { flush[0](); onBack() }
+    BackHandler(onBack = leave)
     Column(Modifier.fillMaxSize().background(Vayu.colors.bg)) {
         Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back to the booking", tint = Vayu.colors.ink) }
+            IconButton(onClick = leave) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back to the booking", tint = Vayu.colors.ink) }
             Text(data?.let { "${it.b.code} · ${it.b.customer}" }.orEmpty(), fontSize = 13.sp, color = Vayu.colors.muted, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             IconButton(onClick = { jump = true }) { Icon(Icons.AutoMirrored.Outlined.List, contentDescription = "Jump to a page", tint = Vayu.colors.ink) }
@@ -143,6 +141,28 @@ fun AnswersScreen(env: OpsEnv, id: String, startPart: String, onBack: () -> Unit
         if (data?.insp == null || filled == null) {
             Text(if (data == null) "Loading…" else "No inspection yet.", color = Vayu.colors.muted, modifier = Modifier.padding(20.dp)); return
         }
+        // changes save as you go (owner, 2026-12-03); keys are "part.key"
+        val auto = remember(data.insp.id) {
+            env.actions.autoSave(data.insp.rowVersion, "inspections/${data.insp.id}", { changes, rv -> buildJsonObject {
+                put("row_version", rv)
+                put("answers", buildJsonObject {
+                    changes.entries.groupBy({ it.key.substringBefore(".") }, { it.key.substringAfter(".") to it.value }).forEach { (p, kv) ->
+                        put(p, buildJsonObject { kv.forEach { (k, v) -> put(k, JsonLogic.toJson(v)) } })
+                    }
+                })
+            } }) { e ->
+                when (e.code) {
+                    "STALE_INSPECTION" -> ("Someone else saved this inspection meanwhile; their version is loaded. Check and change again." to emptyMap<String, String>())
+                        .also { env.refresh() }
+                    "INVALID_ANSWERS" -> e.message to e.answerErrors().mapValues { (_, v) -> v.ifBlank { null }?.let { refusalText(it) } ?: e.message }
+                        .mapKeys { (k, _) -> if ("." in k) k else "$part.$k" }
+                    "FIELD_ACCESS" -> "You can't change this at this stage." to emptyMap()
+                    else -> e.message to emptyMap()
+                }
+            }
+        }
+        auto.seen(data.insp.rowVersion)
+        flush[0] = auto::flush
         val names = mapOf("start" to "Check-in", "inspection" to "Inspection", "end" to "Wrap-up")
         val parts = PARTS.filter { filled.visiblePages(it).isNotEmpty() }
         if (part !in parts) part = parts.firstOrNull() ?: return
@@ -181,6 +201,9 @@ fun AnswersScreen(env: OpsEnv, id: String, startPart: String, onBack: () -> Unit
             }
         }
         OfflineNote(rememberLoad(env, "bookings/$id").value)
+        if (env.can("submissions.edit") && !data.offline) SaveBar(auto) { k ->
+            data.trees[k.substringBefore(".")]?.fields?.firstOrNull { it.key == k.substringAfter(".") }?.label ?: k
+        }
         LaunchedEffect(scrollTo, part) { scrollTo?.let { list.scrollToItem(it); scrollTo = null } }
         androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f), state = list) {
             rows.forEachIndexed { pi, (pg, fs) ->
@@ -192,11 +215,21 @@ fun AnswersScreen(env: OpsEnv, id: String, startPart: String, onBack: () -> Unit
                     }
                 }
                 items(fs, key = { "f${it.key}" }) { f ->
-                    val v = answers[f.key]
-                    val editable = env.can("submissions.edit") && !data.offline && !f.isMedia
+                    val ak = "$part.${f.key}"
+                    val v = if (auto.has(ak)) auto.value(ak) else answers[f.key]
+                    val editable = env.can("submissions.edit") && !data.offline && !f.isMedia && f.editable
                     val bad = problemOf(f, v)
-                    Column(Modifier.padding(horizontal = 20.dp)) {
-                        Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).clickable(enabled = editable, role = Role.Button) { editing = part to f }.padding(vertical = 10.dp),
+                    // answered right here, saved as you go; the check's own photos stay beside it
+                    if (editable) Column(Modifier.padding(horizontal = 20.dp)) {
+                        val mine = media.filter { it.fieldKey in setOf(f.key) + photosOf[f.key].orEmpty() }
+                        Question(f, v, filled.required(part, f.key), false, answerProblem(f, v), false,
+                            opsFieldEnv(env), note = if (mine.isEmpty()) null else { {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    mine.take(4).forEach { m -> MediaTile(env, m, size = 56.dp) { viewing = m } }
+                                }
+                            } }) { auto.change(ak, it) }
+                    } else Column(Modifier.padding(horizontal = 20.dp)) {
+                        Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Column(Modifier.weight(1f)) {
                                 Text(f.label, fontSize = 12.sp, color = Vayu.colors.muted)
@@ -240,35 +273,6 @@ fun AnswersScreen(env: OpsEnv, id: String, startPart: String, onBack: () -> Unit
                 }
             }
             Spacer(Modifier.height(24.dp))
-        }
-        editing?.let { (p, f) ->
-            var value by remember(f.key) { mutableStateOf(data.answers[p]?.get(f.key)) }
-            var error by remember(f.key) { mutableStateOf<String?>(null) }
-            VayuSheet({ editing = null }) {
-                Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
-                    Text(pageOf[f.key].orEmpty(), fontSize = 13.sp, color = Vayu.colors.muted)
-                    Question(f, value, filled.required(p, f.key), false, error ?: answerProblem(f, value), false, opsFieldEnv(env)) { value = it; error = null }
-                    Text("Was ${answerText(f, data.answers[p]?.get(f.key), env)}" +
-                        (data.insp.expert?.let { ", answered by ${env.labels.person(it)}." } ?: "."), fontSize = 13.sp, color = Vayu.colors.muted)
-                    Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SoftButton("Cancel", { editing = null }, Modifier.weight(1f))
-                        PrimaryButton("Save", {
-                            env.actions.send("PATCH", "inspections/${data.insp.id}", buildJsonObject {
-                                put("row_version", data.insp.rowVersion)
-                                put("answers", buildJsonObject { put(p, buildJsonObject { put(f.key, JsonLogic.toJson(value)) }) })
-                            }, "Saved.", refused = { e ->
-                                error = when (e.code) {
-                                    "STALE_INSPECTION" -> "Someone else saved this inspection meanwhile. Their version is loaded now; check and save again."
-                                        .also { env.refresh() }
-                                    "INVALID_ANSWERS" -> e.answerErrors()[f.key]?.ifBlank { null }?.let { refusalText(it) } ?: e.message
-                                    "FIELD_ACCESS" -> "You can't change this at this stage."
-                                    else -> e.message
-                                }
-                            }) { editing = null }
-                        }, Modifier.weight(1f))
-                    }
-                }
-            }
         }
     }
 }

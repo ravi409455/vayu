@@ -34,4 +34,14 @@ class OpsActions(private val data: OpsData, private val scope: CoroutineScope,
         job.start()
         return job
     }
+
+    /** Save as you go on one screen (AutoSave), in this scope so leaving the screen still sends:
+     *  PATCH [path] with [body] (the changes and the row version); reloads the screens after each save. */
+    fun autoSave(rowVersion: Int, path: String, body: (Map<String, Any?>, Int) -> JsonObject,
+                 refusal: (ApiError) -> Pair<String, Map<String, String>> = { it.message to emptyMap() }) =
+        AutoSave(scope, rowVersion, { changes, rv ->
+            val r = data.act("PATCH", path, body(changes, rv)) as? JsonObject
+            refresh()
+            r?.int("row_version") ?: rv
+        }, refusal)
 }
