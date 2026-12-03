@@ -36,11 +36,15 @@ class OpsActions(private val data: OpsData, private val scope: CoroutineScope,
         return job
     }
 
+    /** Uploads whose answer was given up: gone from the server too. */
+    fun takeBack(media: List<*>) = media.forEach { id -> scope.launch { try { data.act("DELETE", "media/$id") } catch (e: ApiError) { } } }
+
     /** Save as you go on one screen (AutoSave), in this scope so leaving the screen still sends:
      *  PATCH [path] with [body] (the changes and the row version); reloads the screens after each save. */
     fun autoSave(rowVersion: Int, path: String, body: (Map<String, Any?>, Int) -> JsonObject,
                  /** the reply's answers by the same keys as the changes, when it holds them */
                  kept: (JsonObject) -> Set<String>? = { null },
+                 dropped: (Map<String, Any?>) -> Unit = {},
                  refusal: (ApiError, Set<String>) -> Refusal = { e, _ -> Refusal(e.message) }) =
         AutoSave(scope, rowVersion, { changes, rv ->
             val r = data.act("PATCH", path, body(changes, rv)) as? JsonObject
@@ -48,5 +52,5 @@ class OpsActions(private val data: OpsData, private val scope: CoroutineScope,
             val there = r?.let(kept)
             Sent(r?.int("row_version") ?: rv,
                 if (there == null) emptySet() else changes.filterValues { !FormRules.isEmpty(it) }.keys - there)
-        }, refusal, say)
+        }, refusal, say, dropped)
 }

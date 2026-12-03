@@ -4,6 +4,7 @@ import pytest
 from rest_framework.exceptions import ValidationError
 
 from apps.bookings.models import Inspection
+from apps.forms import access
 from apps.forms.models import Field
 
 from .conftest import create
@@ -57,6 +58,7 @@ def test_unknown_fields_values_and_hidden_fields_are_refused(ienv):
     assert ienv.ops.get("/api/v1/bookings", {"answer": "inspection.nope", "value": "x"}).status_code == 400
     assert ienv.ops.get("/api/v1/bookings", {"answer": "inspection.door", "value": "x"}).status_code == 400
     Field.objects.filter(key="door").update(access={"ops": {"completed": "hidden"}})
+    access._published_levels.cache_clear()       # a live version changed behind the cache
     assert "inspection.door" not in {r["field"] for r in ienv.ops.get("/api/v1/bookings/answer-fields").json()}
     assert ienv.ops.get("/api/v1/bookings", {"answer": "inspection.door", "value": "ok"}).status_code == 400
 

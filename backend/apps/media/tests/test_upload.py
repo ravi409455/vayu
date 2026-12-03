@@ -611,9 +611,11 @@ def test_the_expert_can_list_the_files_on_the_booking_and_others_cannot(job, set
     other = APIClient()
     other.force_authenticate(user=env.make_user("expert", username="e7"))
     assert other.get(f"/api/v1/bookings/{b['id']}/media").status_code == 404
+    from apps.forms import access
     from apps.forms.models import Field
 
     Field.objects.filter(key="photo_a").update(access={"expert": {"in_progress": "hidden"}})
+    access._published_levels.cache_clear()       # a live version changed behind the cache
     assert env.expert.get(f"/api/v1/bookings/{b['id']}/media").json() == []
 
 

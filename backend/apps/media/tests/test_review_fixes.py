@@ -31,10 +31,13 @@ def completed(env, b, settings):
 # ---------------------------------------------------- hidden fields stay hidden for media
 
 def test_media_link_and_zip_respect_hidden_fields(job, settings):
+    from apps.forms import access
+
     env, b = job
     a = completed(env, b, settings)
     assert env.ops.get(f"/api/v1/media/{a}/url").status_code == 200
     Field.objects.filter(key="photo_a").update(access={"ops": {"completed": "hidden"}})
+    access._published_levels.cache_clear()       # a live version changed behind the cache
     assert env.ops.get(f"/api/v1/media/{a}/url").status_code == 404       # as if it did not exist
     assert env.admin.get(f"/api/v1/media/{a}/url").status_code == 200
     r = env.ops.post(f"/api/v1/bookings/{b['id']}/media-zip", {"kind": "image"}, format="json")

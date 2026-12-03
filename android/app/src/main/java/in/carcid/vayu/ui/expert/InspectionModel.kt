@@ -76,7 +76,7 @@ class InspectionModel(
         f.visiblePages(part).map { Step("${part[0]}${it.id}", it.title, part, it) }
     } + Step("review", "Review", null, null)
 
-    private fun commit(change: (Draft) -> Draft): Draft = drafts.update(bookingId, change)!!
+    private fun commit(typed: Boolean = false, change: (Draft) -> Draft): Draft = drafts.update(bookingId, typed, change)!!
 
     /** "Now" for a stamp, and whether the phone's clock was checked when it was taken. */
     private fun stamped(d: Draft, change: (Draft, String) -> Draft): Draft =
@@ -106,9 +106,9 @@ class InspectionModel(
         kick()
     }
 
-    fun set(part: String, key: String, value: Any?) {
+    fun set(part: String, key: String, value: Any?, typed: Boolean = false) {
         if (draft.locked) return
-        commit { it.withAnswer(part, key, value) }
+        commit(typed) { it.withAnswer(part, key, value) }
     }
 
     fun go(index: Int, step: Step) {

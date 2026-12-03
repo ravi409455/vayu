@@ -5,6 +5,7 @@ from unittest import mock
 import pytest
 
 from apps.bookings.models import BookingActivity, Inspection
+from apps.forms import access, rules
 from apps.forms.models import Field
 from apps.media.models import MediaAsset, MediaZip
 from apps.media.tests.conftest import initiate_body, jpeg, upload
@@ -297,3 +298,35 @@ def test_an_inspection_edit_adds_only_own_files_on_unblocked_fields(job, setting
                       "answers": {"inspection": {"photo_a": [a, mine]}}}, format="json")
     assert r.status_code == 403 and r.json()["code"] == "OPS_UPLOAD_BLOCKED"
     assert photos(b) == [a]
+
+
+@pytest.mark.django_db(transaction=True, serialized_rollback=True)
+def test_an_answer_and_the_photo_it_needs_are_saved_together(job, settings):
+    """Ops, 2026-12-03: an answer that makes a photo needed is refused alone and taken with it."""
+    env, b = job
+    submitted(env, b, settings)
+    f = Field.objects.get(key="photo_a")
+    insp = Inspection.objects.get(booking_id=b["id"])
+    rule = {"!!": [{"var": "inspection.ops_says"}]}
+    Field.objects.bulk_create([Field(version=f.version, section=f.section, key="ops_says",  # behind
+                                     label="Ops says", type="yes_no", order=99, config={})])   # the guard
+    Field.objects.filter(pk=f.pk).update(required=False, show_if=rule, required_if=rule)
+    rules._published_spec.cache_clear()
+    access._published_levels.cache_clear()
+    rest = {k: v for k, v in insp.answers["inspection"].items() if k != "photo_a"}
+    Inspection.objects.filter(pk=insp.pk).update(answers={**insp.answers, "inspection": rest})
+    MediaZip.objects.create(booking_id=b["id"], kind="image", status="ready", key="z.zip")
+
+    def save(**answers):
+        return env.ops.patch(f"/api/v1/inspections/{insp.id}", {"row_version": insp.row_version,
+                             "answers": {"inspection": answers}}, format="json")
+    r = save(ops_says=True)
+    assert r.status_code == 400 and r.json()["errors"] == {"photo_a": "required"}
+    new = ops_upload(env, b, settings).json()["id"]
+    MediaAsset.objects.filter(pk=new).update(status="pending")
+    r = save(ops_says=True, photo_a=[new])
+    assert r.status_code == 409 and r.json()["code"] == "UPLOAD_NOT_FINISHED"
+    MediaAsset.objects.filter(pk=new).update(status="uploaded")
+    assert save(ops_says=True, photo_a=[new]).status_code == 200
+    assert photos(b) == [new]
+    assert not MediaZip.objects.exists()                          # it no longer matches

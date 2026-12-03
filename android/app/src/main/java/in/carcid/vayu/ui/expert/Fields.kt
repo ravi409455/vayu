@@ -88,6 +88,7 @@ import `in`.carcid.vayu.core.rules.FormRules
 import `in`.carcid.vayu.ui.components.ChoiceRow
 import `in`.carcid.vayu.ui.components.StackedOption
 import `in`.carcid.vayu.ui.components.ToggleChip
+import `in`.carcid.vayu.ui.components.wholeAboveKeyboard
 import `in`.carcid.vayu.ui.theme.Vayu
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -174,8 +175,8 @@ private fun Input(f: Field, value: Any?, missing: Boolean, readOnly: Boolean, en
     when (f.fieldType.kind) {
         Kind.TEXT -> TextInput(f, value as? String ?: "", missing, readOnly, env,
             keyboard = if (f.type == "phone") KeyboardType.Phone else KeyboardType.Text) { onChange(it.ifEmpty { null }) }
-        Kind.NUMBER -> TextInput(f, (value as? Double)?.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() } ?: (value as? String ?: ""),
-            missing, readOnly, env, keyboard = KeyboardType.Decimal) { t -> onChange(t.toDoubleOrNull() ?: if (t.isEmpty()) null else t) }
+        Kind.NUMBER -> TextInput(f, (value as? Double)?.let(::numberText) ?: (value as? String ?: ""),
+            missing, readOnly, env, keyboard = KeyboardType.Decimal, stored = { it.toDoubleOrNull()?.let(::numberText) ?: it }) { t -> onChange(t.toDoubleOrNull() ?: if (t.isEmpty()) null else t) }
         Kind.WHEN -> DateInput(f, value as? String, readOnly, env, onChange)
         Kind.YES_NO -> {
             val sel = when (value) { true -> "Yes"; false -> "No"; else -> null }
@@ -199,6 +200,8 @@ private fun Input(f: Field, value: Any?, missing: Boolean, readOnly: Boolean, en
         Kind.SHOW -> ShownAnswer(value as? Shown, env)
     }
 }
+
+private fun numberText(n: Double) = if (n % 1.0 == 0.0) n.toLong().toString() else n.toString()
 
 /** A Calculation: its number large, or a quiet line while it waits (never the formula). [value] is
  *  what Filled.calcShown gives while filling, or the stored number when reading. */
@@ -246,14 +249,19 @@ internal fun shownText(f: Field?, v: Any?, env: FieldEnv): String {
 
 @Composable
 private fun TextInput(f: Field, value: String, missing: Boolean, readOnly: Boolean, env: FieldEnv,
-                      keyboard: KeyboardType, onChange: (String) -> Unit) {
+                      keyboard: KeyboardType, stored: (String) -> String = { it }, onChange: (String) -> Unit) {
+    // the letters as typed, shown at once; the answer they make may come back later, or written
+    // another way ("12." is kept as 12), and replaces them only when it says something else
+    var text by remember { mutableStateOf(value) }
+    var seen by remember { mutableStateOf(value) }
+    if (value != seen) { seen = value; if (stored(text) != value) text = value }
     val scan = f.type == "short_text" && f.config["scan"] == true && !readOnly
     val long = f.type == "long_text"
-    Row(Modifier.fillMaxWidth().heightIn(min = if (long) 96.dp else 52.dp).clip(RoundedCornerShape(12.dp)).background(Vayu.colors.soft)
+    Row(Modifier.fillMaxWidth().wholeAboveKeyboard().heightIn(min = if (long) 96.dp else 52.dp).clip(RoundedCornerShape(12.dp)).background(Vayu.colors.soft)
         .let { if (missing) it.border(2.dp, Vayu.colors.bad, RoundedCornerShape(12.dp)) else it }
         .padding(start = 14.dp, end = 6.dp), verticalAlignment = if (long) Alignment.Top else Alignment.CenterVertically) {
         if (f.type == "currency") Text("₹ ", color = Vayu.colors.muted)
-        BasicTextField(value, onChange, readOnly = readOnly, singleLine = !long,
+        BasicTextField(text, { text = it; onChange(it) }, readOnly = readOnly, singleLine = !long,
             keyboardOptions = KeyboardOptions(keyboardType = keyboard),
             textStyle = MaterialTheme.typography.bodyLarge.copy(color = Vayu.colors.ink,
                 fontFamily = if (scan) FontFamily.Monospace else FontFamily.Default),

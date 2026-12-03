@@ -83,6 +83,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import kotlinx.coroutines.flow.collectLatest
 import java.time.Instant
 
 /** Which full-screen tool is open over the wizard. */
@@ -116,11 +117,24 @@ class InspectionEnv(
     val job: `in`.carcid.vayu.core.sync.Job? = null,
 )
 
+/**
+ * Redraw count of the drafts. While letters are typed it waits for a short pause: the letters show
+ * at once (TextInput) and are in the draft at once, but the page's rules, counts and the lead list
+ * are worked out once per pause, not once per letter.
+ */
+@Composable
+fun rememberTick(drafts: DraftStore): androidx.compose.runtime.State<Long> =
+    androidx.compose.runtime.produceState(0L, drafts) {
+        drafts.changes.collectLatest { if (drafts.typing) kotlinx.coroutines.delay(TYPING_PAUSE_MS); value = it }
+    }
+
+private const val TYPING_PAUSE_MS = 400L
+
 /** [startNow]: the expert already said "Start now" on the lead (a type with no check-in form). */
 @Composable
 fun InspectionScreen(env: InspectionEnv, onClose: () -> Unit, startNow: Boolean = false) {
     if (startNow) LaunchedEffect(Unit) { env.model.startNow() }
-    val tick by env.drafts.changes.collectAsState()
+    val tick by rememberTick(env.drafts)
     // the draft can leave the phone while this is open (finished work pruned after a sync)
     val draft = remember(tick) { env.drafts.get(env.model.bookingId) }
     if (draft == null) { LaunchedEffect(Unit) { onClose() }; return }
@@ -333,7 +347,7 @@ private fun Wizard(env: InspectionEnv, draft: Draft, filled: Filled, onClose: ()
                                     onViewFile = { fld, file -> tool = Tool.View(fld, file) },
                                     onLocate = { _, done -> scope.launch { done(Locator.fix(ctx)?.let(Locator::answer)) } },
                                     asset = env.asset)) { v ->
-                                model.set(part, f.key, v)
+                                model.set(part, f.key, v, typed = f.isTyped)
                                 // a tap answer moves the eye to the next question still open on this page
                                 if (f.type in setOf("single_choice", "yes_no") && v != null) {
                                     val after = shown.dropWhile { it.key != f.key }.drop(1)
@@ -363,6 +377,8 @@ private fun Wizard(env: InspectionEnv, draft: Draft, filled: Filled, onClose: ()
                     // the last check-in page sends the check-in (the arrival) instead of going on
                     val sends = shut && index + 1 == firstInspection
                     PrimaryButton(if (sends) "Send check-in" else "Next · ${steps[index + 1].title}", {
+                        // as answered now: the last letters typed may not be drawn yet
+                        val gaps = (model.filled() ?: filled).pageGaps(part, step.page)
                         if ((step.page.gate || sends) && gaps.isNotEmpty()) {
                             blocked = listOf("Finish this page first: " + gaps.joinToString(", ") { it.label })
                             scope.launch { requesters[gaps.first().key]?.bringIntoView() }

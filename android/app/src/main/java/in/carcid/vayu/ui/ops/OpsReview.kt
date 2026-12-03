@@ -104,7 +104,7 @@ fun ReviewScreen(env: OpsEnv, id: String, onBack: () -> Unit) {
                     Text(kc.s("label"), fontWeight = FontWeight.SemiBold, color = Vayu.colors.ink, modifier = Modifier.weight(1f))
                     if (v.s("edited") == "true" && !reset) Text("Edited", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Vayu.colors.warn)
                 }
-                SoftField(text, { t -> if (kcEdit) auto.change(k, t.take(500)) }, kc.s("label"), enabled = kcEdit)
+                SoftField(text, { t -> if (kcEdit) auto.change(k, t.take(500), typed = true) }, kc.s("label"), enabled = kcEdit)
                 if (v.s("edited") == "true" && k !in pending) Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Automatic: ${v.s("auto").ifBlank { "empty" }}" + if (kcEdit) " · " else "", fontSize = 13.sp, color = Vayu.colors.muted,
                         maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))

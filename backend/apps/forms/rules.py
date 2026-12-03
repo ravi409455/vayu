@@ -3,6 +3,7 @@ the TypeScript and Kotlin adapters implement the same thing and run the same tes
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import Any
 
 import jsonlogic_rs
@@ -50,13 +51,49 @@ def evaluate(rule: Any, data: Any) -> Any:
     same as the TypeScript adapter. (jsonlogic-rs raises ValueError where json-logic-js returns a
     value; found by differential fuzzing.)"""
     try:
-        return jsonlogic_rs.apply(rule, data)
+        return jsonlogic_rs.apply(rule, _read_by(rule, data))
     except Exception:  # noqa: BLE001
         return None
     except BaseException as e:  # a Rust panic must not take the worker down
         if type(e).__name__ == "PanicException":
             return None
         raise
+
+
+def _read_by(rule: Any, data: Any) -> Any:
+    """The part of [data] the rule reads: jsonlogic-rs turns all it is given into JSON on every
+    call, and a form has hundreds of rules over the whole inspection's answers. All of it when a
+    path is not a plain one ("", a number, worked out)."""
+    if not isinstance(data, dict):
+        return data
+    out: dict = {}
+    todo = [rule]
+    while todo:
+        node = todo.pop()
+        if isinstance(node, list):
+            todo += node
+        elif isinstance(node, dict):
+            for op, args in node.items():
+                if op in ITERATING_OPS and isinstance(args, list):
+                    todo += args[:1] + args[2:]       # the second runs on each item, not on data
+                    continue
+                todo.append(args)
+                if op != "var":
+                    continue
+                path = args[0] if isinstance(args, list) and args else args
+                if not isinstance(path, str) or not path:
+                    return data
+                root, _, rest = path.partition(".")
+                if root not in data:
+                    continue
+                inner, key = data[root], rest.partition(".")[0]
+                if not isinstance(inner, dict) or not key:
+                    out[root] = inner                         # whole
+                elif out.get(root) is not inner:
+                    part = out.setdefault(root, {})
+                    if key in inner:
+                        part[key] = inner[key]
+    return out
 
 
 def truthy(rule: Any, data: dict) -> bool:
@@ -237,23 +274,37 @@ def _work_out(spec: FormSpec, visible: dict[str, bool], base: dict, labels: dict
 # ------------------------------------------------------------------ from the database
 
 def spec_from_version(version) -> FormSpec:
+    """A published version never changes, so its spec is kept in memory (bounded, as access.py
+    keeps its levels); treat it as read-only. A draft is read each time."""
+    if version.status == "published":
+        return _published_spec(version.id, f"{version.published_at}|{version.row_version}",
+                               version.form.ns)
+    return _read_spec(version.id, version.form.ns)
+
+
+@lru_cache(maxsize=64)
+def _published_spec(version_id: int, stamp: str, ns: str) -> FormSpec:
+    return _read_spec(version_id, ns)
+
+
+def _read_spec(version_id: int, ns: str) -> FormSpec:
     from .models import Field, Page, Section, VersionCheck
 
     containers = [Container(id=f"p{p.id}", kind="page", visible=p.visible, show_if=p.show_if)
-                  for p in Page.objects.filter(version=version)]
+                  for p in Page.objects.filter(version_id=version_id)]
     containers += [Container(id=f"s{s.id}", kind="section", parent=f"p{s.page_id}",
                              visible=s.visible, show_if=s.show_if)
-                   for s in Section.objects.filter(version=version)]
+                   for s in Section.objects.filter(version_id=version_id)]
     fields = [FieldSpec(key=f.key, type=f.type, section=f"s{f.section_id}", visible=f.visible,
                         show_if=f.show_if, required=f.required, required_if=f.required_if,
                         options=f.config.get("options", []), rule=f.config.get("rule"),
                         photo_of=f.config.get("photo_of") if f.type == "photo" else None,
                         tree=_tree(f) if f.type == "calc" else None,
                         decimals=f.config.get("decimals", 0) if f.type == "calc" else 0)
-              for f in Field.objects.filter(version=version)]
+              for f in Field.objects.filter(version_id=version_id)]
     checks = [CheckSpec(rule=c.rule, message=c.message, fields=c.fields, id=c.id)
-              for c in VersionCheck.objects.filter(version=version)]
-    return FormSpec(form=version.form.ns, containers=containers, fields=fields, checks=checks)
+              for c in VersionCheck.objects.filter(version_id=version_id)]
+    return FormSpec(form=ns, containers=containers, fields=fields, checks=checks)
 
 
 def _tree(f) -> Any:

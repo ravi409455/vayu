@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.printToString
@@ -57,6 +58,16 @@ private fun booking(id: String, code: String, name: String, time: String, stage:
    "began_at":${if (began && stage in setOf("in_progress", "submitted", "completed")) "\"${TODAY}T10:10:00+05:30\"" else "null"},
    "conflict":"$conflict","alerts":[],"answers":{"customer_name":"$name","customer_phone":"+919876500014","address":"$code demo street",
    "city":"delhi","car_make_model":"nexon","inspection_date":"$TODAY","inspection_time":"$time"}}"""
+
+/** The phone's photos: every file is a JPEG. */
+class Photos : android.content.ContentProvider() {
+    override fun onCreate() = true
+    override fun getType(uri: android.net.Uri) = "image/jpeg"
+    override fun query(uri: android.net.Uri, p: Array<String>?, s: String?, a: Array<String>?, o: String?): android.database.Cursor? = null
+    override fun insert(uri: android.net.Uri, v: android.content.ContentValues?): android.net.Uri? = null
+    override fun delete(uri: android.net.Uri, s: String?, a: Array<String>?) = 0
+    override fun update(uri: android.net.Uri, v: android.content.ContentValues?, s: String?, a: Array<String>?) = 0
+}
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -146,7 +157,7 @@ class OpsFlowTest {
     /** Let the pause before a save-as-you-go save pass (the main looper is paused in these tests). */
     private fun afterPause() {
         compose.waitForIdle()
-        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(AutoSave.SAVE_AFTER_MS + 50))
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(AutoSave.TYPED_AFTER_MS + 50))
     }
 
     @Test fun todayShowsTheDayUnassignedAndExperts() {
@@ -471,6 +482,62 @@ class OpsFlowTest {
         savedBar()
         val end = Json.parseToJsonElement(server.bodiesOf(path).last()).jsonObject["answers"]!!.jsonObject["end"]!!.jsonObject
         assertEquals(setOf("taking_payment", "payment_amount"), end.keys)
+    }
+
+    /** A refused answer that needs a photo: the photo is added under it, and the two are saved together; Undo takes the photo back. */
+    @Test fun aRefusedAnswerGetsItsPhotoAndIsSavedWithIt() {
+        val ids = listOf("bbbbbbbb-0000-0000-0000-000000000001", "bbbbbbbb-0000-0000-0000-000000000002")
+        val path = "PATCH inspections/aaaaaaaa-0000-0000-0000-000000000001"
+        server.on(path, """{"code":"INVALID_ANSWERS","detail":"Some answers are invalid.","errors":{"door_photos":"required"}}""", code = 400)
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val uri = android.net.Uri.parse("content://photos/1")
+        org.robolectric.Robolectric.buildContentProvider(Photos::class.java).create("photos")
+        org.robolectric.Shadows.shadowOf(ctx.contentResolver).registerInputStreamSupplier(uri) { byteArrayOf(1, 2, 3).inputStream() }
+        val picker = object : androidx.activity.result.ActivityResultRegistry() {
+            override fun <I, O> onLaunch(requestCode: Int, contract: androidx.activity.result.contract.ActivityResultContract<I, O>, input: I,
+                                         options: androidx.core.app.ActivityOptionsCompat?) { dispatchResult(requestCode, uri) }
+        }
+        val b = """{"id":"$B14","booking_id":"DEMO-14","stage":"completed"""" + day[2].substringAfter(""""stage":"submitted"""").replace("TWO_EXPERTS", "")
+        server.on("GET bookings/$B14", b)
+        server.on("GET bookings/$B14/inspections", """[{"id":"aaaaaaaa-0000-0000-0000-000000000001","expert":4,"status":"submitted",
+            "submitted_at":"2026-11-24T10:40:00Z","created_at":"2026-11-24T09:00:00Z","row_version":2,"form_version":7,"start_version":null,"end_version":null,
+            "overrides":{},"scores":{},"answers":{"start":{},"inspection":{"chassis_no":"MA3","odometer":12400,"bonnet":"ok","door":"ok"},"end":{}}}]""")
+        compose.setContent { androidx.compose.runtime.CompositionLocalProvider(androidx.activity.compose.LocalActivityResultRegistryOwner provides
+            object : androidx.activity.result.ActivityResultRegistryOwner { override val activityResultRegistry = picker }) {
+            VayuTheme(ThemeMode.LIGHT) { OpsHome(me, data, { LocalDate.parse(TODAY) }, onProfile = {}) }
+        } }
+        compose.onNodeWithText("Bookings").performClick()
+        waitFor("Manoj Pillai"); compose.onNodeWithText("Manoj Pillai").performClick()
+        waitFor("Inspection Data"); compose.onNodeWithText("Inspection Data").performScrollTo().performClick()
+        waitFor("Front left door")
+        compose.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(hasText("Front left door"))
+        compose.onNodeWithText("Add Door photos").assertDoesNotExist()
+        compose.onAllNodes(hasText("Minor") and !hasText("Repainted", substring = true))[1].performClick()
+        afterPause()
+        waitFor("Not saved · Front left door\nDoor photos: This is needed.")
+        // Undo after a photo was sent: the photo is taken back
+        fun add(id: String) {
+            server.on("POST media/initiate", """{"id":"$id","status":"uploaded"}""")
+            compose.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(hasText("Add Door photos"))
+            compose.onNodeWithText("Add Door photos").performClick()
+        }
+        add(ids[0])
+        compose.waitUntil(5_000) { server.bodiesOf("POST media/initiate").size == 1 }
+        val sent = server.bodiesOf(path).size
+        compose.waitUntil(5_000) { afterPause(); server.bodiesOf(path).size > sent }
+        waitFor("Undo"); compose.onNodeWithText("Undo").performClick()
+        compose.waitUntil(5_000) { compose.waitForIdle(); server.requests.any { it.first == "DELETE media/${ids[0]}" } }
+        // again, and this time it fits
+        compose.onAllNodes(hasText("Minor") and !hasText("Repainted", substring = true))[1].performClick()
+        afterPause(); waitFor("Add Door photos")
+        server.on(path, """{"row_version":3,"answers":{"inspection":{"door":"minor","door_photos":["${ids[1]}"]}}}""")
+        add(ids[1])
+        compose.waitUntil(5_000) { server.bodiesOf("POST media/initiate").size == 2 }
+        compose.waitUntil(5_000) { afterPause(); ids[1] in server.bodiesOf(path).last() }
+        val a = Json.parseToJsonElement(server.bodiesOf(path).last()).jsonObject["answers"]!!.jsonObject["inspection"]!!.jsonObject
+        assertEquals(setOf("door", "door_photos"), a.keys)
+        savedBar()
+        assertTrue(server.requests.none { it.first == "DELETE media/${ids[1]}" || it.first.endsWith("/attach") })
     }
 
     /** The page list names every page of Check-in, Inspection and Wrap-up, numbered across all three; a page in another tab opens that tab. */

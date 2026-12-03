@@ -80,6 +80,8 @@ def _levels(rows: list[tuple[str, str, dict, dict, dict]], kind: str, role: str,
 def levels_for(version, role: str, stage: str) -> dict[str, str]:
     """{field key: hidden|view|edit} for a role at a stage. Experts never get write access to
     system-filled fields, even if a layer says so."""
+    if version.status == "published" and stage in STAGES:
+        return dict(levels_by_stage(version, role)[stage])
     return _levels(_rows(version.id), version.form.type, role, stage)
 
 

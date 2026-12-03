@@ -153,7 +153,7 @@ private fun expertExtras(vm: AppViewModel, me: `in`.carcid.vayu.core.api.Me): Ex
     val ctx = LocalContext.current
     val drafts = vm.graph.drafts(me.id)
     val store = vm.graph.jobs(me.id)
-    val tick by drafts.changes.collectAsState()
+    val tick by `in`.carcid.vayu.ui.expert.rememberTick(drafts)
     val jobs by vm.jobs.state.collectAsState()
     val bell by vm.bell.state.collectAsState()
     val opening by vm.opening.collectAsState()

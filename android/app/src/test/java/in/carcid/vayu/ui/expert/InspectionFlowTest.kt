@@ -1,5 +1,6 @@
 package `in`.carcid.vayu.ui.expert
 
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
@@ -10,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
 import `in`.carcid.vayu.core.draft.BOOKING
@@ -155,10 +157,29 @@ class InspectionFlowTest {
         compose.onNodeWithContentDescription("Chassis number").performTextInput("MA3YPKCSKTJ273129")
         compose.onNodeWithContentDescription("Odometer").performTextInput("12450")
         assertEquals(12450.0, model.draft.answer("inspection", "odometer"))   // saved as it is typed
-        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(500); compose.waitForIdle()           // the page is redrawn at a pause in typing
         compose.onNode(hasText("Finish this page first", substring = true)).assertDoesNotExist()  // done: message gone
         compose.onNodeWithText("Next · Exterior").performClick()
         compose.onNodeWithText("Bonnet").assertIsDisplayed()
+    }
+
+    /** Next right after the last letter, before the page is redrawn: judged by the answers as they are. */
+    @Test fun nextRightAfterTypingNeverUsesTheOldAnswers() {
+        show(started = true)
+        compose.onNodeWithText("Car").performClick()
+        compose.onNodeWithText("Next · Vehicle").performClick()
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithContentDescription("Chassis number").performTextInput("MA3YPKCSKTJ273129")
+        compose.onNodeWithContentDescription("Odometer").performTextInput("12.")
+        compose.mainClock.advanceTimeBy(600)
+        compose.onNodeWithContentDescription("Odometer").assert(hasText("12."))          // kept as typed, though stored as 12
+        compose.onNodeWithContentDescription("Odometer").performTextReplacement("125")
+        compose.onNodeWithText("Next · Exterior").performClick()
+        compose.mainClock.autoAdvance = true
+        compose.mainClock.advanceTimeBy(1000); compose.waitForIdle()
+        compose.onNodeWithText("Bonnet").assertIsDisplayed()
+        assertEquals(125.0, model.draft.answer("inspection", "odometer"))
     }
 
     @Test fun aDefectOpensItsFollowUpAndTheLayoutsFollowTheRule() {

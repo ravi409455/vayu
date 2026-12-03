@@ -45,6 +45,16 @@ class AutoSaveTest {
         assertEquals(2, sent.size)
     }
 
+    @Test fun typingWaitsLongerThanATap() = runTest {
+        val a = saver()
+        a.change("note", "ab", typed = true); advanceTimeBy(1000); a.change("note", "abc", typed = true); advanceTimeBy(1400)
+        assertEquals(0, sent.size)
+        advanceTimeBy(101); runCurrent()
+        assertEquals(listOf(mapOf("note" to "abc")), sent.map { it.first })
+        a.change("note", "abcd", typed = true); a.change("ok", true); advanceTimeBy(801); runCurrent()
+        assertEquals(mapOf("note" to "abcd", "ok" to true), sent.last().first)
+    }
+
     @Test fun leavingSendsWhatIsLeftAtOnce() = runTest {
         val a = saver()
         a.change("km", 7); a.flush(); runCurrent()
