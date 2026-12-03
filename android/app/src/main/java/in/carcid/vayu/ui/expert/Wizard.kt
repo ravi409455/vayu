@@ -510,8 +510,7 @@ private fun ReviewPage(draft: Draft, filled: Filled, steps: List<Step>, missingO
                 Text("NOT OPENED YET", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Vayu.colors.muted, modifier = Modifier.padding(top = 20.dp, bottom = 4.dp))
                 notOpened.forEach { s -> ReviewRow(s.title, null) { go(steps.indexOf(s)) } }
             }
-            Text((if (draft.files.isNotEmpty()) "$sent of ${draft.files.size} files sent; the rest keep sending after you submit. " else "") +
-                "Once submitted, only Ops can change answers.", color = Vayu.colors.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 20.dp))
+            Text(filesLine(sent, draft.files.size) + "Once submitted, only Ops can change answers.", color = Vayu.colors.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 20.dp))
         }
         Box(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp)) {
             PrimaryButton("Submit inspection", onSubmit, enabled = gaps.isEmpty())
@@ -531,6 +530,13 @@ private fun ReviewRow(title: String, sub: String?, onClick: () -> Unit) {
         Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, tint = Vayu.colors.muted, modifier = Modifier.size(18.dp))
     }
     HorizontalDivider(color = Vayu.colors.line)
+}
+
+/** The Review page's word on the files: "the rest keep sending" only while some are left. */
+internal fun filesLine(sent: Int, total: Int): String = when {
+    total == 0 -> ""
+    sent >= total -> (if (total == 1) "The file is sent. " else "All $total files are sent. ")
+    else -> "$sent of $total files sent; the rest keep sending after you submit. "
 }
 
 /** After Submit: answers are locked; files keep sending in the background. */
