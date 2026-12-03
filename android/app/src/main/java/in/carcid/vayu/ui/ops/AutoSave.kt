@@ -62,6 +62,10 @@ class AutoSave(private val scope: CoroutineScope, private var rowVersion: Int,
     var unsent by mutableStateOf(mapOf<String, Any?>()); private set
     /** Sent and not yet answered: key -> value (still shown, so the page does not jump back). */
     var sending by mutableStateOf(mapOf<String, Any?>()); private set
+    /** Saved, until the reload brings the row version that has them: still shown, or the page would
+     *  flash back to the old answer between the save and the reload (owner, 2026-12-03). */
+    private var saved by mutableStateOf(mapOf<String, Any?>())
+    private var savedAt = 0
     var state by mutableStateOf(mapOf<String, Saving>()); private set
     /** The last refusal, for the line at the top; null once a save goes through. */
     var problem by mutableStateOf<String?>(null); private set
@@ -71,14 +75,18 @@ class AutoSave(private val scope: CoroutineScope, private var rowVersion: Int,
     private var running: Job? = null
 
     /** Every change not yet saved (being sent, then newer ones): what the page shows over the saved answers. */
-    val changes: Map<String, Any?> get() = sending + unsent
+    val changes: Map<String, Any?> get() = saved + sending + unsent
 
     /** What the page shows for [key] until the reload has it: the newest change, if any. */
-    fun has(key: String) = key in unsent || key in sending
-    fun value(key: String): Any? = if (key in unsent) unsent[key] else sending[key]
+    fun has(key: String) = key in unsent || key in sending || key in saved
+    fun value(key: String): Any? = when (key) { in unsent -> unsent[key]; in sending -> sending[key]; else -> saved[key] }
 
-    /** A newer row version arrived with a reload (someone else saved): the next save uses it. */
-    fun seen(version: Int) { if (running?.isActive != true && version > rowVersion) rowVersion = version }
+    /** The row version the screen shows now: a newer one (someone else saved) is used by the next save,
+     *  and once it holds this screen's saves their answers come from the reload. */
+    fun seen(version: Int) {
+        if (running?.isActive != true && version > rowVersion) rowVersion = version
+        if (saved.isNotEmpty() && version >= savedAt) saved = emptyMap()
+    }
 
     fun change(key: String, value: Any?) {
         unsent = unsent + (key to value)
@@ -101,6 +109,7 @@ class AutoSave(private val scope: CoroutineScope, private var rowVersion: Int,
         running = scope.launch {
             try {
                 rowVersion = send(batch, rowVersion)
+                saved = saved + batch; savedAt = rowVersion
                 problem = null
                 saves += 1
                 state = state + batch.keys.filter { state[it] == Saving.Sending }.associateWith { Saving.Saved }

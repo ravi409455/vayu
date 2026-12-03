@@ -58,4 +58,12 @@ class AutoSaveTest {
         a.change("km", 900); advanceTimeBy(801); runCurrent()
         assertEquals(Saving.Failed("Must be between 100 and 500.", retry = false), a.state["km"])
     }
+
+    @Test fun aSavedAnswerStaysShownUntilTheReloadHasIt() = runTest {
+        val a = saver()
+        a.change("km", 12); advanceTimeBy(801); runCurrent()
+        assertEquals(12, a.value("km"))                         // saved, the reload not back yet: no flash of the old answer
+        a.seen(4); assertEquals(12, a.value("km"))              // an older copy still loading
+        a.seen(5); assertEquals(false, a.has("km"))             // the reload has it
+    }
 }
