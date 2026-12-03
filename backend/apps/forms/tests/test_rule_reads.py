@@ -2,7 +2,10 @@
 import jsonlogic_rs
 import pytest
 
-from apps.forms.rules import _read_by
+from apps.forms.models import Field, FormVersion
+from apps.forms.rules import _read_by, spec_from_version
+from apps.forms.tests.conftest import publish
+from apps.forms.tests.test_calculation import form_v  # noqa: F401
 
 DATA = {"booking": {"city": "pune"}, "inspection": {"a": "x", "n": 3, "gps": {"lat": 1.5}, "none": None,
         "many": ["p", "q"]}, "start": {}, "_today": "2026-12-03", "_defects": ["inspection.a"]}
@@ -32,3 +35,21 @@ def test_only_what_it_reads_and_the_same_answer(rule, reads):
     given = _read_by(rule, DATA)
     assert given == reads
     assert jsonlogic_rs.apply(rule, given) == jsonlogic_rs.apply(rule, DATA)
+
+
+@pytest.mark.django_db
+def test_a_published_forms_rules_are_read_once_a_drafts_each_time(form_v, add_field):  # noqa: F811
+    v, section = form_v
+    add_field(section, "km", type="number")
+
+    def keys():
+        return {f.key for f in spec_from_version(FormVersion.objects.get(pk=v)).fields}
+    assert "km" in keys()
+    Field.objects.filter(version=v, key="km").update(key="kms")
+    assert "kms" in keys()                                   # a draft: as it is now
+    publish(v)
+    assert "kms" in keys()
+    Field.objects.filter(version=v, key="kms").update(key="changed")
+    assert "kms" in keys()                                   # published: kept in memory
+    FormVersion.objects.filter(pk=v).update(row_version=99)
+    assert "changed" in keys()                               # other content: read again

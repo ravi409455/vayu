@@ -4,7 +4,7 @@ from unittest import mock
 
 import pytest
 
-from apps.bookings.models import BookingActivity, Inspection
+from apps.bookings.models import Booking, BookingActivity, Inspection
 from apps.forms import access, rules
 from apps.forms.models import Field
 from apps.media.models import MediaAsset, MediaZip
@@ -327,6 +327,10 @@ def test_an_answer_and_the_photo_it_needs_are_saved_together(job, settings):
     r = save(ops_says=True, photo_a=[new])
     assert r.status_code == 409 and r.json()["code"] == "UPLOAD_NOT_FINISHED"
     MediaAsset.objects.filter(pk=new).update(status="uploaded")
+    Booking.objects.filter(pk=b["id"]).update(conflict="TWO_EXPERTS")
+    r = save(ops_says=True, photo_a=[new])
+    assert r.status_code == 409 and r.json()["code"] == "CONFLICT_OPEN"
+    Booking.objects.filter(pk=b["id"]).update(conflict="")
     assert save(ops_says=True, photo_a=[new]).status_code == 200
     assert photos(b) == [new]
     assert not MediaZip.objects.exists()                          # it no longer matches
