@@ -102,12 +102,14 @@ export function Users() {
 
   const save = useMutation({
     mutationFn: (f: Form) => {
-      const { home: _typed, ...u } = f; // the typed text: sent as the two numbers
-      const t = travelBody(f, travel);
+      // the typed home text goes as the two numbers; travel and cities only for an expert, so a
+      // form switched away from Expert never sends what was typed there (beta #1-2)
+      const { home: _typed, home_lat: _la, home_lng: _ln, travel_rate: _tr, cities, ...u } = f;
+      const t = { ...travelBody(f, travel), cities: f.role === "expert" ? (cities ?? []) : [] };
       return u.id
         ? api(`users/${u.id}`, {
             method: "PATCH",
-            body: { name: u.name, email: u.email, role: u.role, phone: u.phone ?? "", cities: u.cities ?? [], ...t },
+            body: { name: u.name, email: u.email, role: u.role, phone: u.phone ?? "", ...t },
           })
         : api("users", { body: { ...u, ...t } });
     },
@@ -297,7 +299,7 @@ export function Users() {
               onChange={(e) => setForm({ ...form, phone: e.target.value })}
             />
           </Field>
-          {form.role !== "admin" && (
+          {form.role === "expert" && (
             <Field label="Cities" help="Where they work. Notices for a city reach only the people with that city.">
               <MultiPick
                 label="Cities"

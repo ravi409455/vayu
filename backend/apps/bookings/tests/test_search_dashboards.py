@@ -358,3 +358,20 @@ def test_summary_hides_timing_from_those_who_may_not_see_it(many, monkeypatch):
     for stats in [body["period"], body["previous"], *body["by_expert"]]:
         assert all(stats[k] is None for k in dashboards.TIMING_KEYS)
     assert "bookings" in body["period"]
+
+
+def test_mine_counts_only_bookings_i_own(many):
+    """?mine=1 on both dashboards: only bookings whose Lead owner is the caller (beta #9)."""
+    from apps.bookings.models import Booking
+    for b in Booking.objects.all():
+        owner = many.admin_user if b.booking_id == "CH40004" else many.ops_user
+        b.answers = {**b.answers, "lead_owner": owner.id}
+        b.save(update_fields=["answers"])
+    assert sum(r["count"] for r in volume(many.ops, "group=month&by=type")) == 4
+    assert sum(r["count"] for r in volume(many.ops, "group=month&by=type&mine=1")) == 3
+    assert volume(many.admin, "group=month&by=type&mine=1") == [
+        {"period": "2026-11", "key": "used_car", "count": 1}]
+    q = "date_from=2026-10-01&date_to=2026-11-30"
+    assert many.ops.get(f"/api/v1/dashboards/summary?{q}&mine=1").json()["period"]["bookings"] == 3
+    assert many.admin.get(f"/api/v1/dashboards/summary?{q}&mine=1").json()["period"]["bookings"] == 1
+    assert many.admin.get(f"/api/v1/dashboards/summary?{q}").json()["period"]["bookings"] == 4

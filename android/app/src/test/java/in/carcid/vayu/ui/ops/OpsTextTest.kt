@@ -123,6 +123,18 @@ class OpsTextTest {
         assertEquals("28 Oct – 3 Nov", rangeLabel(java.time.LocalDate.of(2026, 10, 28), java.time.LocalDate.of(2026, 11, 3)))
     }
 
+    @Test fun dashboardPeriodsMatchTheWeb() {
+        val d = LocalDate.of(2026, 12, 7)
+        assertEquals(d to d, dashPeriod(0, d))
+        assertEquals(LocalDate.of(2026, 12, 1) to d, dashPeriod(1, d))
+        assertEquals(LocalDate.of(2026, 11, 8) to d, dashPeriod(2, d))
+        assertEquals(LocalDate.of(2026, 12, 1) to d, dashPeriod(3, d))                       // This month: from the 1st
+        assertEquals(LocalDate.of(2026, 12, 1).let { it to it }, dashPeriod(3, LocalDate.of(2026, 12, 1)))
+        val pick = LocalDate.of(2026, 10, 3) to LocalDate.of(2026, 10, 9)
+        assertEquals(pick, dashPeriod(4, d, pick))
+        assertEquals(LocalDate.of(2026, 11, 8) to d, dashPeriod(4, d))                       // Custom before a pick: 30 days
+    }
+
     @Test fun reportDownloadsAndSharesReadAsWords() {
         val env = OpsEnv(`in`.carcid.vayu.core.api.Me(id = 1, username = "ops", name = "Priya Ops", role = "ops", mustChangePassword = false, theme = "light"), `in`.carcid.vayu.core.ops.OpsData(
             `in`.carcid.vayu.core.api.Api("http://localhost/", `in`.carcid.vayu.core.auth.MemoryTokenStore()), java.io.File("build/tmp-ops")),

@@ -34,14 +34,12 @@ def may_see_travel(request: Any) -> bool:
 
 
 def check_travel(role: str, current: dict[str, Any], given: dict[str, Any]) -> dict[str, Any]:
-    """The travel fields to save. Only an expert has them (a role change clears them); home is
-    both coordinates or neither."""
+    """The travel fields to save. Only an expert has them: for anyone else they are cleared and
+    whatever was sent is ignored (a form switched from Expert may still send them, beta #1-2);
+    home is both coordinates or neither."""
     from .models import Role
 
     if role != Role.EXPERT:
-        if any(v is not None for v in given.values()):
-            raise ValidationError({"home_lat": "Only an expert has a home location and travel "
-                                               "rate."})
         return dict.fromkeys(TRAVEL)
     values = {**current, **given}
     if (values.get("home_lat") is None) != (values.get("home_lng") is None):

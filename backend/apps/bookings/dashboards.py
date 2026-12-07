@@ -70,8 +70,18 @@ def csv_filename(by: str, date_from: date | None, date_to: date | None) -> str:
     return f"bookings-by-{by.replace('_', '-')}{'_' + span if span else ''}.csv"
 
 
-def volume_rows(group: str, by: str, date_from: date | None, date_to: date | None) -> list[dict]:
-    qs = Booking.objects.exclude(inspection_date=None)
+def mine(request) -> int | None:
+    """?mine=1: only bookings whose Lead owner is the caller (beta #9)."""
+    return request.user.id if request.query_params.get("mine") == "1" else None
+
+
+def _owned(qs, owner: int | None):
+    return qs if owner is None else qs.filter(answers__lead_owner=owner)
+
+
+def volume_rows(group: str, by: str, date_from: date | None, date_to: date | None,
+                owner: int | None = None) -> list[dict]:
+    qs = _owned(Booking.objects.exclude(inspection_date=None), owner)
     if date_from:
         qs = qs.filter(inspection_date__gte=date_from)
     if date_to:
@@ -99,7 +109,7 @@ class DashboardVolume(APIView):
                 bounds.append(date.fromisoformat(q[name]) if q.get(name) else None)
             except ValueError as e:
                 raise ValidationError({name: "Use YYYY-MM-DD."}) from e
-        rows = volume_rows(q["group"], q["by"], *bounds)
+        rows = volume_rows(q["group"], q["by"], *bounds, owner=mine(request))
         if q.get("export") == "csv":
             if scope_for(request.user, "dashboards.export", request) is None:
                 raise PermissionDenied("You may not export dashboard data.")
@@ -161,13 +171,14 @@ def _stats(r: dict) -> dict:
 TIMING_KEYS = ("on_time", "late", "late_pct", "quick", "quick_pct")
 
 
-def summary(start: date, end: date) -> dict:
+def summary(start: date, end: date, owner: int | None = None) -> dict:
     days = (end - start).days + 1
     prev_start = start - timedelta(days=days)
     cfg = timing.config()
     agg = _aggregates(cfg)
-    now = Booking.objects.filter(inspection_date__gte=start, inspection_date__lte=end)
-    before = Booking.objects.filter(inspection_date__gte=prev_start, inspection_date__lt=start)
+    now = _owned(Booking.objects.filter(inspection_date__gte=start, inspection_date__lte=end), owner)
+    before = _owned(Booking.objects.filter(inspection_date__gte=prev_start,
+                                           inspection_date__lt=start), owner)
     rows = (now.exclude(stage="cancelled").filter(assigned_expert__isnull=False)
             .values("assigned_expert").annotate(**agg).order_by("-total", "assigned_expert"))
     experts = [{"expert": r["assigned_expert"], **_stats(r)} for r in rows]
@@ -183,7 +194,7 @@ class DashboardSummary(APIView):
     declared_permissions = ("dashboards.view",)
 
     def get(self, request):
-        out = summary(*_bounds(request.query_params))
+        out = summary(*_bounds(request.query_params), owner=mine(request))
         # timing (on time, started late, too quick) only for those who may see timing flags;
         # blanked, not removed, so every screen keeps its shape and shows a dash
         if scope_for(request.user, "bookings.review_timing", request) is None:
