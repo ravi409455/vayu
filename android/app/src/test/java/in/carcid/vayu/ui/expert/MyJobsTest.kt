@@ -126,6 +126,17 @@ class MyJobsTest {
         assertEquals(listOf("42"), gone)
     }
 
+    @Test fun aCancelArrivingWhileTheLeadIsOpenStillAsks() {
+        val lead = androidx.compose.runtime.mutableStateOf(j("42", "Zoya Merchant", "20:45"))
+        val draft = `in`.carcid.vayu.core.draft.Draft("42", "DEMO-42", "Zoya Merchant", emptyMap(), "tour")
+        compose.setContent { VayuTheme(ThemeMode.LIGHT) {
+            JobDetailScreen(lead.value, ready = true, today = today, onBack = {}, onStart = {}, draft = draft)
+        } }
+        assertEquals(0, compose.onAllNodes(hasText("Finish only if Ops asked you.")).fetchSemanticsNodes().size)
+        lead.value = lead.value.copy(stage = "cancelled")                 // the sync brings the cancel
+        compose.onNodeWithText("Finish only if Ops asked you.").assertIsDisplayed()
+    }
+
     @Test fun aCancelledLeadSaysSoOnceButNeverWhy() {
         val gone = j("42", "Zoya Merchant", "20:45", stage = "cancelled").copy(cancelReason = "Customer cancelled")
         val draft = `in`.carcid.vayu.core.draft.Draft("42", "DEMO-42", "Zoya Merchant", emptyMap(), "tour")

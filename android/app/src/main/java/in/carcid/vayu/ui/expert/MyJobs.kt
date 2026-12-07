@@ -422,8 +422,9 @@ fun JobDetailScreen(j: Job, ready: Boolean, today: LocalDate, onBack: () -> Unit
     // no check-in form: one tap is the arrival and the start, asked once more like on Ready to start
     val noCheckIn = j.versions["start"] == null
     var asking by remember { mutableStateOf<String?>(null) }
-    // a lead Ops cancelled while the expert worked on it: asked once, never with the reason (beta #11)
-    var cancelAsk by remember { mutableStateOf(if (j.stage == "cancelled" && draft != null && !draft.locked && !draft.cancelSeen) "ask" else null) }
+    // a lead Ops cancelled while the expert worked on it: asked once, never with the reason (beta #11);
+    // keyed on the stage so a cancel that arrives while this page is open still asks
+    var cancelAsk by remember(j.stage) { mutableStateOf(if (j.stage == "cancelled" && draft != null && !draft.locked && !draft.cancelSeen) "ask" else null) }
     val byOps = completedByOps(j.stage, draft)
     val place = listOf(j.address, j.city).filter { it.isNotBlank() }.joinToString(", ")
     Column(Modifier.fillMaxSize().background(Vayu.colors.bg).safeDrawingPadding()) {
