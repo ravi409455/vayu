@@ -312,7 +312,7 @@ private fun Wizard(env: InspectionEnv, draft: Draft, filled: Filled, onClose: ()
         val full by env.drafts.writeFailed.collectAsState()
         if (full) Text("The phone is full, so the last answers are not saved yet. Free up space (Uploads → Phone storage).",
             color = Vayu.colors.bad, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-        if (byOps) Banner("Ops completed this inspection. You can't send it any more.", Tone.OK, null, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+        if (byOps) Banner("Ops finished this. No need to send.", Tone.OK, null, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         if (step.isReview) ReviewPage(draft, filled, steps, missingOn, { go(it) }, Modifier.weight(1f), canSubmit = !byOps, onSubmit = {
             val notOpened = steps.filter { !it.isReview && it.id !in draft.visited }
             if (notOpened.isNotEmpty()) confirm = "submit" else model.submit()
@@ -446,7 +446,7 @@ private fun Wizard(env: InspectionEnv, draft: Draft, filled: Filled, onClose: ()
             }
             // only once the inspection has started; clears the inspection pages only (beta #18)
             if (draft.beganAt != null && !byOps) item {
-                Text("Discard inspection answers…", color = Vayu.colors.bad, fontWeight = FontWeight.SemiBold, modifier = Modifier
+                Text("Discard data", color = Vayu.colors.bad, fontWeight = FontWeight.SemiBold, modifier = Modifier
                     .clickable(role = Role.Button) { pages = false; confirm = "discard" }.padding(horizontal = 20.dp, vertical = 16.dp))
                 Spacer(Modifier.height(16.dp))
             }
@@ -454,7 +454,7 @@ private fun Wizard(env: InspectionEnv, draft: Draft, filled: Filled, onClose: ()
     }
 
     when (confirm) {
-        "discard", "discard2" -> DiscardDialogs(draft, second = confirm == "discard2", onNext = { confirm = "discard2" },
+        "discard" -> DiscardDialog(draft,
             onDiscard = { confirm = null; model.discardInspection(); if (firstInspection >= 0) go(firstInspection) },
             onKeep = { confirm = null })
         "submit" -> {
@@ -468,25 +468,20 @@ private fun Wizard(env: InspectionEnv, draft: Draft, filled: Filled, onClose: ()
     }
 }
 
-/** Discard's two questions (approved prototype): what stays, then what goes. */
+/** Discard's one question, in the fewest words (owner: experts need no detail on what stays). */
 @Composable
-fun DiscardDialogs(draft: Draft, second: Boolean, onNext: () -> Unit, onDiscard: () -> Unit, onKeep: () -> Unit) {
-    val (answers, photos, unsent) = discardCounts(draft)
-    if (!second) AlertDialog(onDismissRequest = onKeep,
-        title = { Text("Discard inspection answers?") },
-        text = { Text("Check-in and wrap-up stay.") },
-        confirmButton = { TextButton(onNext) { Text("Next", color = Vayu.colors.bad) } },
-        dismissButton = { TextButton(onKeep) { Text("Keep") } })
-    else AlertDialog(onDismissRequest = onKeep,
-        title = { Text("Clear $answers answer${if (answers == 1) "" else "s"}, $photos photo${if (photos == 1) "" else "s"}?") },
-        text = if (unsent == 0) null else { { Text("$unsent unsent photo${if (unsent == 1) "" else "s"} will be lost.", color = Vayu.colors.bad) } },
+fun DiscardDialog(draft: Draft, onDiscard: () -> Unit, onKeep: () -> Unit) {
+    val unsent = unsentInspectionFiles(draft)
+    AlertDialog(onDismissRequest = onKeep,
+        title = { Text("Discard data?") },
+        text = if (unsent == 0) null else { { Text("$unsent photo${if (unsent == 1) "" else "s"} not sent yet will be lost.", color = Vayu.colors.bad) } },
         confirmButton = { TextButton(onDiscard) { Text("Discard", color = Vayu.colors.bad) } },
         dismissButton = { TextButton(onKeep) { Text("Keep") } })
 }
 
 private fun problemText(d: Draft) = when (d.problemCode) {
     "NOT_ASSIGNED" -> "This lead was given to another expert. You can still submit what you did, or discard it."
-    "INVALID_STAGE" -> "This lead was cancelled. Your draft is still sent to Ops if you submit."
+    "INVALID_STAGE" -> "Lead cancelled. If you send, Ops still get it."
     "APP_TOO_OLD" -> "Update the app to start new leads."
     else -> d.problem ?: ""
 }

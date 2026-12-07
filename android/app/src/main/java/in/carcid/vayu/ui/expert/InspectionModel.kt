@@ -190,12 +190,8 @@ class InspectionModel(
     }
 }
 
-/** What Discard clears: inspection answers, their files, and the files not sent yet (lost). */
-fun discardCounts(d: Draft): Triple<Int, Int, Int> {
-    val files = d.files.filter { it.part == "inspection" }
-    val answers = d.answers["inspection"].orEmpty().values.count { it != null && it != "" && it != emptyList<Any>() }
-    return Triple(answers, files.size, files.count { !it.sent })
-}
+/** The inspection files Discard loses for good: never sent. */
+fun unsentInspectionFiles(d: Draft): Int = d.files.count { it.part == "inspection" && !it.sent }
 
 /** Ops completed this lead from the progress copy (beta #19): the phone's draft can only be viewed or cleared. */
 fun completedByOps(stage: String?, d: Draft?): Boolean =

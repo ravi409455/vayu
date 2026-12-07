@@ -105,7 +105,7 @@ class MyJobsTest {
         compose.onNodeWithText("Zoya Merchant").assertIsDisplayed()
         // no buttons on the list (owner, 2026-12-07): sent or discarded from the lead's own page
         assertEquals(0, compose.onAllNodes(hasText("Submit anyway")).fetchSemanticsNodes().size)
-        assertEquals(0, compose.onAllNodes(hasText("Discard draft")).fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodes(hasText("Discard data")).fetchSemanticsNodes().size)
     }
 
     @Test fun discardingADraftFromTheLeadAsksFirst() {
@@ -116,13 +116,13 @@ class MyJobsTest {
             ExpertHome(me, JobsState(jobs + moved), today, {}, {}, ExpertExtras(drafts = mapOf("42" to draft), onDiscard = { gone += it }))
         } }
         compose.onNodeWithText("Zoya Merchant").performClick()
-        compose.onNodeWithText("Discard draft").performClick()
-        compose.onNodeWithText("Discard DEMO-42?").assertIsDisplayed()
-        compose.onNodeWithText("Keep it").performClick()
+        compose.onNodeWithText("Discard data").performClick()
+        compose.onNodeWithText("Discard data?").assertIsDisplayed()
+        compose.onNodeWithText("Keep").performClick()
         assertEquals(emptyList<String>(), gone)
-        compose.onNodeWithText("Discard draft").performClick()
+        compose.onNodeWithText("Discard data").performClick()
         assertEquals(emptyList<String>(), gone)
-        compose.onAllNodes(hasText("Discard draft")).onLast().performClick()  // the dialog's button
+        compose.onNodeWithText("Discard").performClick()  // the dialog's button
         assertEquals(listOf("42"), gone)
     }
 
@@ -132,13 +132,12 @@ class MyJobsTest {
         compose.setContent { VayuTheme(ThemeMode.LIGHT) {
             JobDetailScreen(gone, ready = true, today = today, onBack = {}, onStart = {}, draft = draft)
         } }
-        compose.onNodeWithText("This lead was cancelled").assertIsDisplayed()          // the pop-up, once (beta #11)
+        compose.onNodeWithText("Finish only if Ops asked you.").assertIsDisplayed()          // the pop-up, once (beta #11)
         compose.onNodeWithText("Continue").performClick()
         compose.onNodeWithText("Cancelled").assertIsDisplayed()
-        compose.onNodeWithText("Ops cancelled this lead.").assertIsDisplayed()
-        // only the inspection-only Discard on a cancelled lead, and only once the inspection started
-        assertEquals(0, compose.onAllNodes(hasText("Discard draft")).fetchSemanticsNodes().size)
-        assertEquals(0, compose.onAllNodes(hasText("Discard inspection answers…")).fetchSemanticsNodes().size)
+        compose.onNodeWithText("Lead cancelled").assertIsDisplayed()          // the banner
+        // Discard on a cancelled lead only once the inspection started
+        assertEquals(0, compose.onAllNodes(hasText("Discard data")).fetchSemanticsNodes().size)
         assertEquals(0, compose.onAllNodes(hasText("Customer cancelled", substring = true)).fetchSemanticsNodes().size)
         assertEquals(0, compose.onAllNodes(hasText("Ready to work without signal")).fetchSemanticsNodes().size)
     }

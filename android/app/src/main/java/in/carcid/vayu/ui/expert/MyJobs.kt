@@ -253,7 +253,7 @@ fun ExpertHome(me: Me, state: JobsState, today: LocalDate, onProfile: () -> Unit
                     notices = extras.notices.filter { it.first == open.id }.map { it.second },
                     onStart = { now -> startNow = now; inspectId = open.id }, onDiscard = { discarding = open },
                     onCancelSeen = { extras.onCancelSeen(open.id) },
-                    onDiscardInspection = { extras.onDiscardInspection(open.id); say("Inspection answers discarded.") })
+                    onDiscardInspection = { extras.onDiscardInspection(open.id); say("Data discarded") })
             }
             uploads -> {
                 BackHandler { uploads = false }
@@ -269,11 +269,10 @@ fun ExpertHome(me: Me, state: JobsState, today: LocalDate, onProfile: () -> Unit
         // discarding never happens on one tap: the same question as Uploads
         discarding?.let { j ->
             androidx.compose.material3.AlertDialog(onDismissRequest = { discarding = null },
-                title = { Text("Discard ${j.bookingId}?") },
-                text = { Text("Its answers and photos on this phone are cleared. This cannot be undone.") },
-                confirmButton = { androidx.compose.material3.TextButton({ discarding = null; extras.onDiscard(j.id); say("Draft discarded.") }) {
-                    Text("Discard draft", color = Vayu.colors.bad) } },
-                dismissButton = { androidx.compose.material3.TextButton({ discarding = null }) { Text("Keep it") } })
+                title = { Text("Discard data?") },
+                confirmButton = { androidx.compose.material3.TextButton({ discarding = null; extras.onDiscard(j.id); say("Data discarded") }) {
+                    Text("Discard", color = Vayu.colors.bad) } },
+                dismissButton = { androidx.compose.material3.TextButton({ discarding = null }) { Text("Keep") } })
         }
         androidx.compose.material3.SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp))
     }
@@ -402,7 +401,7 @@ private fun JobRow(j: Job, today: LocalDate, d: Draft?, onOpen: (Job) -> Unit) {
                     d != null && !d.locked && !j.assignedToMe -> "Given to another expert"
                     label == "Checked in" -> (d?.startedAt ?: j.arrivedAt)?.let { "Arrived ${shortTime(it)} · not started" }
                     label == "In progress" -> (d?.beganAt ?: j.beganAt)?.let { "Started ${shortTime(it)}" }
-                    d != null && !d.locked && j.stage == "cancelled" -> "Your work is not sent"
+                    d != null && !d.locked && j.stage == "cancelled" -> "Not sent"
                     j.stage == "completed" -> when (j.report) { "ready" -> "Report ready"; "failed" -> "Report problem (Ops will fix)"; else -> "Report being made" }
                     else -> null
                 }?.let { Text(it, fontSize = 13.sp, color = Vayu.colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
@@ -452,8 +451,8 @@ fun JobDetailScreen(j: Job, ready: Boolean, today: LocalDate, onBack: () -> Unit
                     uri.openUri("https://www.google.com/maps/search/?api=1&query=" + URLEncoder.encode(place, "UTF-8"))
                 }
             }
-            if (j.stage == "cancelled") { Spacer(Modifier.height(12.dp)); Banner("Ops cancelled this lead.", Tone.BAD, null) }
-            if (byOps) { Spacer(Modifier.height(12.dp)); Banner("Ops completed this inspection. You can't send it any more.", Tone.OK, null) }
+            if (j.stage == "cancelled") { Spacer(Modifier.height(12.dp)); Banner("Lead cancelled", Tone.BAD, null) }
+            if (byOps) { Spacer(Modifier.height(12.dp)); Banner("Ops finished this. No need to send.", Tone.OK, null) }
             notices.forEach { Spacer(Modifier.height(12.dp)); Banner(it, Tone.WARN, {}) }
             val fresh = draft == null && j.stage == "assigned" && j.open && j.assignedToMe
             if (fresh && noCheckIn) { Spacer(Modifier.height(12.dp))
@@ -480,9 +479,9 @@ fun JobDetailScreen(j: Job, ready: Boolean, today: LocalDate, onBack: () -> Unit
             if (blocked != null) Text(blocked, color = Vayu.colors.bad, style = MaterialTheme.typography.bodyMedium)
             // a cancelled lead discards only its inspection answers, once started (owner, 2026-12-07)
             if (draft != null && !draft.locked && j.stage == "cancelled") {
-                if (draft.beganAt != null) SoftButton("Discard inspection answers…", { cancelAsk = "discard" },
+                if (draft.beganAt != null) SoftButton("Discard data", { cancelAsk = "discard" },
                     Modifier.fillMaxWidth(), color = Vayu.colors.bad)
-            } else if (draft != null && !draft.locked && !mine) SoftButton(if (byOps) "Discard from this phone…" else "Discard draft", onDiscard,
+            } else if (draft != null && !draft.locked && !mine) SoftButton("Discard data", onDiscard,
                 Modifier.fillMaxWidth(), color = Vayu.colors.bad)
             val startsHere = draft == null && j.stage == "assigned" && noCheckIn
             PrimaryButton(when {
@@ -500,12 +499,12 @@ fun JobDetailScreen(j: Job, ready: Boolean, today: LocalDate, onBack: () -> Unit
     asking?.let { at -> StartDialog(at, onNo = { asking = null }) { asking = null; onStart(true) } }
     when (cancelAsk) {
         "ask" -> androidx.compose.material3.AlertDialog(onDismissRequest = { cancelAsk = null; onCancelSeen() },
-            title = { Text("This lead was cancelled") },
-            text = { Text("Ops cancelled ${j.bookingId} while you were inspecting. If Ops asked you to finish, continue. Otherwise discard the inspection answers.") },
+            title = { Text("Lead cancelled") },
+            text = { Text("Finish only if Ops asked you.") },
             confirmButton = { androidx.compose.material3.TextButton({ cancelAsk = null; onCancelSeen() }) { Text("Continue") } },
             dismissButton = { androidx.compose.material3.TextButton({ onCancelSeen(); cancelAsk = if (draft?.beganAt != null) "discard" else null }) {
-                Text("Discard…", color = Vayu.colors.bad) } })
-        "discard", "discard2" -> if (draft != null) DiscardDialogs(draft, second = cancelAsk == "discard2", onNext = { cancelAsk = "discard2" },
+                Text("Discard data", color = Vayu.colors.bad) } })
+        "discard" -> if (draft != null) DiscardDialog(draft,
             onDiscard = { cancelAsk = null; onDiscardInspection() }, onKeep = { cancelAsk = null })
     }
 }

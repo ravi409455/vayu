@@ -228,7 +228,7 @@ class InspectionFlowTest {
         drafts.update(BOOKING) { it.copy(beganAt = "2026-11-24T15:28:00+05:30", files = listOf(sent, unsent),
             answers = mapOf("start" to mapOf("travel" to "car"), "end" to mapOf("taking_payment" to false),
                 "inspection" to mapOf("odometer" to 12.0, "door_photos" to listOf("a", "b")))) }
-        assertEquals(Triple(2, 2, 1), discardCounts(drafts.get(BOOKING)!!))
+        assertEquals(1, unsentInspectionFiles(drafts.get(BOOKING)!!))
         model.discardInspection()
         val d = drafts.get(BOOKING)!!
         assertEquals(null, d.answers["inspection"])
@@ -243,7 +243,7 @@ class InspectionFlowTest {
         compose.onNodeWithContentDescription("Page 1 of 5, open the page list").performClick()
         compose.onNodeWithText("Pages").assertIsDisplayed()
         // Discard clears the inspection pages: offered only once the inspection has started (beta #18)
-        assertEquals(0, compose.onAllNodes(androidx.compose.ui.test.hasText("Discard inspection answers…")).fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodes(androidx.compose.ui.test.hasText("Discard data")).fetchSemanticsNodes().size)
         // the sheet is its own window: capture the whole screen
         @OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
         com.github.takahirom.roborazzi.captureScreenRoboImage("src/test/screenshots/page_list.png", roborazziOptions = options)
