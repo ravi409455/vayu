@@ -44,6 +44,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -249,9 +250,7 @@ fun CameraScreen(field: Field, have: Int, code: String, expert: String, now: () 
                     Text(field.label, color = Color.White, fontWeight = FontWeight.Bold)
                     Text("$taken of ${field.maxCount} ${if (video) "recorded" else "taken"}", color = Color.White.copy(alpha = .8f), fontSize = 13.sp)
                 }
-                if (recording != null) Text("● %d:%02d / 1:00".format(seconds / 60, seconds % 60), color = Color(0xFFFF5A5A),
-                    fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 12.dp))
-                else Text("Done", color = Color.White, fontWeight = FontWeight.Bold,
+                if (recording == null) Text("Done", color = Color.White, fontWeight = FontWeight.Bold,
                     modifier = Modifier.clip(RoundedCornerShape(20.dp)).clickable(role = Role.Button, onClick = onDone).padding(12.dp))
             }
             if (video && camOk && !micOk) `in`.carcid.vayu.ui.components.SettingsNudge("No sound: the microphone isn't allowed.", "Allow",
@@ -260,7 +259,12 @@ fun CameraScreen(field: Field, have: Int, code: String, expert: String, now: () 
             Text(stampLines(code, expert, clock, verified, place).joinToString("\n"), color = Color.White, fontFamily = FontFamily.Monospace,
                 fontSize = 12.sp, modifier = Modifier.padding(12.dp).then(hideHere).background(Color.Black.copy(alpha = .45f)).padding(8.dp))
             Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                Spacer(Modifier.size(56.dp))
+                // the timer beside the button, where the eye is while recording (owner: the top corner was missed)
+                Box(Modifier.width(88.dp), contentAlignment = Alignment.Center) {
+                    if (recording != null) Text("● %d:%02d".format(seconds / 60, seconds % 60), color = Color.White,
+                        fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.clip(RoundedCornerShape(20.dp))
+                            .background(Color(0xFFE5484D)).padding(horizontal = 12.dp, vertical = 6.dp))
+                }
                 Spacer(Modifier.weight(1f))
                 // recording: the red dot becomes a smaller red square, the usual "tap to stop"
                 Box(Modifier.size(76.dp).clip(CircleShape).border(4.dp, Color.White, CircleShape)
@@ -303,7 +307,7 @@ fun CameraScreen(field: Field, have: Int, code: String, expert: String, now: () 
                         }
                     }.semantics { contentDescription = if (video) (if (recording != null) "Stop recording" else "Record") else "Take photo" })
                 Spacer(Modifier.weight(1f))
-                Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.width(88.dp), contentAlignment = Alignment.Center) {
                     if (canFlip && recording == null) androidx.compose.material3.IconButton(onClick = { back = !back },
                         modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = .18f))) {
                         Icon(Icons.Outlined.Cameraswitch, if (back) "Use the front camera" else "Use the back camera", tint = Color.White)
