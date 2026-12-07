@@ -48,12 +48,31 @@ SYSTEM_FIELDS: dict[str, list[dict]] = {
 
 # the expert's pay (owner, 2026-12-02): bonuses T-shirt ₹50, on time ₹50, Google review ₹30; the
 # base fee differs by expert, written by Admin as IF({booking.assigned_expert} = "name", …)
-PAY = ('400 + IF({review.tshirt}, 50, 0) + IF({review.on_time}, 50, 0) + '
-       'IF({review.google_review}, 30, 0) + {review.conveyance}')
+PAY_V1 = ('400 + IF({review.tshirt}, 50, 0) + IF({review.on_time}, 50, 0) + '
+          'IF({review.google_review}, 30, 0) + {review.conveyance}')
+# and by what happened (owner, 2026-12-07): cancelled on arrival ₹200, cancelled after waiting the
+# full base, both without bonuses; a completed one after a long wait adds ₹150 (per expert, by
+# Admin like the base fee)
+PAY = ('IF({review.outcome} = "cancelled_on_arrival", 200 + {review.conveyance}, '
+       'IF({review.outcome} = "cancelled_after_wait", 400 + {review.conveyance}, '
+       '400 + IF({review.tshirt}, 50, 0) + IF({review.on_time}, 50, 0) + '
+       'IF({review.google_review}, 30, 0) + IF({review.waited_hour}, 150, 0) + '
+       '{review.conveyance}))')
+OUTCOMES = [{"key": "completed", "label": "Completed"},
+            {"key": "cancelled_on_arrival", "label": "Cancelled on arrival"},
+            {"key": "cancelled_after_wait", "label": "Cancelled after waiting"}]
+# what happened at the visit: the Review opens from the check-in, also on a cancelled booking
+VISIT_FIELDS = [
+    {"section": "Visit", "key": "outcome", "label": "What happened?", "type": "single_choice",
+     "config": {"options": OUTCOMES}, "required": True},
+    {"section": "Visit", "key": "waited_hour", "label": "Expert waited about 1 hour?",
+     "type": "yes_no", "required": True},
+]
 
 # fields a new form of a type starts with, as ordinary fields the Admin may change or remove
 STARTER_FIELDS: dict[str, list[dict]] = {
     "review": [
+        *VISIT_FIELDS,
         {"section": "Expert conduct", "key": "tshirt", "label": "Wore the CarCID T-shirt?",
          "type": "yes_no", "required": True},
         # what Ops judge by, shown from the expert's own forms (Show answer)

@@ -19,7 +19,15 @@ from .models import Booking, BookingReview
 from .services import today
 from .submissions import system_version
 
-OPENS_AT = "completed"            # the stage at which a booking can be reviewed
+# the stages a checked-in booking can be reviewed at: from the check-in on, and after a cancel
+# that came after it (the expert went there: Ops decide what they are paid, owner 2026-12-07)
+OPEN_STAGES = ("in_progress", "submitted", "completed", "cancelled")
+
+
+def is_open(b: Booking) -> bool:
+    """The Review opens once the check-in reached the server (started_at; a force release
+    clears it) and stays open after; a conflict closes it until Ops choose an inspection."""
+    return b.stage in OPEN_STAGES and b.started_at is not None and not b.conflict
 
 
 # the starter question whose Yes keeps a Review on the version it was approved on
@@ -48,10 +56,18 @@ def _timing(b: Booking) -> dict[str, Any]:
             "duration_minutes": b.duration_minutes}
 
 
+def _inspection(b: Booking):
+    """The inspection the Review reads: the counted one (as the report and the API use); before
+    any is sent, the assigned expert's draft, so a cancelled or half-done booking still shows
+    its check-in."""
+    return b.counted_inspection() or b.inspections.filter(
+        expert_id=b.assigned_expert_id, status="draft").order_by("created_at").last()
+
+
 def _context(b: Booking, insp=None) -> dict:
     """Every part a Review question can read: the booking, check-in, inspection, wrap-up and the
-    booking's timing facts. [insp]: the counted inspection, when already looked up."""
-    insp = insp or b.counted_inspection()          # the one the report and the API use too
+    booking's timing facts. [insp]: the inspection, when already looked up."""
+    insp = insp or _inspection(b)
     return {"booking": b.answers, **((insp.answers or {}) if insp else {}), "timing": _timing(b)}
 
 
@@ -92,7 +108,7 @@ def read(user, b: Booking) -> dict[str, Any]:
 
     answers = review.answers if review else {}
     # a conflict: which inspection the Review reads isn't settled yet (save refuses it too)
-    return {"open": b.stage == OPENS_AT and not b.conflict, "version": version.id,
+    return {"open": is_open(b), "version": version.id,
             "answers": visible(answers),
             # only what this person may answer: a suggestion is confirmed by their next save
             "defaults": {k: v for k, v in _defaults(version, answers).items()
@@ -129,10 +145,10 @@ def save(actor, b: Booking, answers: Any, calc: Any, row_version: Any) -> Bookin
     if not isinstance(answers, dict):
         raise fail("INVALID_ANSWERS", "answers must be an object.")
     b = Booking.objects.select_for_update().get(pk=b.pk)
-    if b.stage != OPENS_AT:
-        raise fail("REVIEW_NOT_OPEN", "The Review opens once the booking is Completed.", 409)
     if b.conflict:                    # two inspections: which one the Review reads isn't settled
         raise fail("CONFLICT_OPEN", "Choose which inspection to keep before the Review.", 409)
+    if not is_open(b):
+        raise fail("REVIEW_NOT_OPEN", "The Review opens once the expert has checked in.", 409)
     version = _version(b)
     review = BookingReview.objects.select_for_update().filter(booking=b).first() \
         or BookingReview(booking=b, version=version)
@@ -181,6 +197,19 @@ def _current(version: FormVersion, answers: dict) -> dict:
     """[answers] without those to questions [version] doesn't have."""
     keys = set(Field.objects.filter(version=version).values_list("key", flat=True))
     return {k: v for k, v in answers.items() if k in keys}
+
+
+def clear(actor, b: Booking) -> None:
+    """A force release: the Review was about the expert taken off, so it is emptied and Ops start
+    again for the next one; the activity log keeps what was cleared (owner 2026-12-07)."""
+    review = BookingReview.objects.filter(booking=b).first()
+    if review is None:
+        return
+    changes = {f"review.{k}": [v, None] for k, v in sorted(review.answers.items())}
+    review.delete()
+    if changes:
+        activity.log(b, actor, "review_edited", changes)
+        events.emit("review.updated", booking=str(b.id), keys=sorted(changes))
 
 
 @transaction.atomic

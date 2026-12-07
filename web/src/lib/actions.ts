@@ -19,3 +19,8 @@ export function allowedActions(b: Pick<Booking, "stage">, can: (perm: string) =>
  *  or their files once Ops took a half-done inspection over (beta #19). */
 export const opsMayEdit = (b: Pick<Booking, "stage">, insp?: Pick<Inspection, "status" | "taken_over_at">) =>
   b.stage === "submitted" || b.stage === "completed" || (insp?.status === "draft" && !!insp.taken_over_at);
+
+/** Ops' Review is open from the check-in on, also after a cancel (server review.is_open); a
+ *  conflict still waits, which the server's reply says. */
+export const checkedIn = (b: Pick<Booking, "stage" | "started_at">) =>
+  !!b.started_at && ["in_progress", "submitted", "completed", "cancelled"].includes(b.stage);

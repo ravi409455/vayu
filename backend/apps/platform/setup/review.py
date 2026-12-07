@@ -4,12 +4,15 @@ from django.db.models import F
 
 from apps.accounts.models import User
 from apps.forms import services as form_services
-from apps.forms.models import Field, Form, Section, VersionStatus
+from apps.forms.formula import parse
+from apps.forms.models import Field, Form, Page, Section, VersionStatus
+from apps.forms.system_fields import PAY, PAY_V1, VISIT_FIELDS
 
 from . import build
 
 # the owner's payout sheet (2026-12-02): its columns that Vayu has, under the sheet's headers
 PAYOUT = "Expert payout"
+PAYOUT_STAGES = "completed,cancelled"
 PAYOUT_COLUMNS = (
     ("booking.assigned_expert", "Engineer"), ("sys.expert_username", "Expert ID"),
     ("sys.created_at", "Created At"), ("booking.booking_id", "Booking ID"),
@@ -77,17 +80,50 @@ def _late_reason(draft) -> None:
                              config={"source": f"start.{source}"})
 
 
+def visit_questions(admin: User) -> str:
+    """A Review form published before the visit questions (owner, 2026-12-07) gets them: a new
+    version with "What happened?" and "Expert waited about 1 hour?" on top, and the Total fee
+    worked out by them while it is still the starter formula (an Admin's own formula is theirs).
+    Skipped while the Admin has a draft open, or once the form has the questions."""
+    form = build.system_form("review")
+    live = form.versions.filter(status=VersionStatus.PUBLISHED).order_by("-number").first()
+    if live is None or Field.objects.filter(version=live, key="outcome").exists():
+        return "unchanged"
+    if form.versions.filter(status=VersionStatus.DRAFT).exists():
+        return "skipped: a draft is open, add the visit questions in the builder"
+    draft = form_services.create_draft(admin, form)
+    page = Page.objects.filter(version=draft).order_by("order")[0]
+    Section.objects.filter(version=draft, page=page).update(order=F("order") + 1)
+    sec = Section.objects.create(version=draft, page=page, title="Visit", order=0)
+    for n, spec in enumerate(VISIT_FIELDS):
+        spec = {k: v for k, v in spec.items() if k != "section"}
+        Field.objects.create(version=draft, section=sec, order=n, **spec)
+    fee = Field.objects.filter(version=draft, key="total_fee", type="calc").first()
+    if fee is not None and fee.config.get("formula") == PAY_V1:
+        Field.objects.filter(pk=fee.pk).update(
+            config={**fee.config, "formula": PAY, "ast": parse(PAY)})
+    draft.refresh_from_db()
+    return f"published v{form_services.publish_version(admin, draft.id, draft.row_version).number}"
+
+
 def payout_report(admin: User) -> str:
-    """The report "Expert payout": completed bookings, by engineer then creation time. A column
-    whose question is not in the forms is left out. Made once: the Admin's own edits stay."""
+    """The report "Expert payout": completed bookings and cancelled ones the expert went to (a
+    cancel after the check-in is paid too, owner 2026-12-07), by engineer then creation time. A
+    column whose question is not in the forms is left out. Made once: the Admin's own edits stay,
+    except that the first starter filter (completed only) takes in the cancelled ones."""
     from apps.exports.columns import catalog
     from apps.exports.models import ReportTemplate
 
-    if ReportTemplate.objects.filter(name=PAYOUT).exists():
+    made = ReportTemplate.objects.filter(name=PAYOUT).first()
+    if made is not None:
+        if made.filters == {"stage": "completed"}:
+            made.filters = {"stage": PAYOUT_STAGES}
+            made.save(update_fields=["filters"])
+            return "now counts cancelled bookings too"
         return "unchanged"
     have = catalog(admin)
     columns = [{"ref": ref, "header": header} for ref, header in PAYOUT_COLUMNS if ref in have]
     ReportTemplate.objects.create(
-        name=PAYOUT, columns=columns, filters={"stage": "completed"},
+        name=PAYOUT, columns=columns, filters={"stage": PAYOUT_STAGES},
         sort=["booking.assigned_expert", "sys.created_at"], created_by=admin)
     return f"made with {len(columns)} columns"

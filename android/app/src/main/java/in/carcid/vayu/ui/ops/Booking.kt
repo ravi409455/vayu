@@ -235,8 +235,8 @@ fun BookingScreen(env: OpsEnv, id: String, onBack: () -> Unit, onPart: (Part) ->
                     "$nRatings rating${if (nRatings == 1) "" else "s"}".takeIf { nRatings > 0 },
                     "$changed changed by Ops".takeIf { changed > 0 }).joinToString(" · ")) { onPart(Part.REVIEW) }
             }
-            // Ops' Review (expert pay): only with Fill review, never experts; it opens once completed
-            if (env.can("review.fill") && b.stage == "completed") {
+            // Ops' Review (expert pay): only with Fill review, never experts; open from the check-in on
+            if (env.can("review.fill") && b.t.checkedIn) {
                 Section("Review")
                 NavRow("Review", "Expert conduct, payment and pay") { onPart(Part.REVIEW_FORM) }
             }

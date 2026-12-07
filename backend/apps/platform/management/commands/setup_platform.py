@@ -100,6 +100,7 @@ class Command(BaseCommand):
                     report[f"{key} report"] = reports.apply(admin, key, force=force)
                 # after the forms: the payout report's columns are their questions
                 report["review"] = review.publish(admin)
+                report["review visit questions"] = review.visit_questions(admin)
                 report["Expert payout report"] = review.payout_report(admin)
             except build.SetupRefused as e:
                 raise CommandError(str(e)) from e

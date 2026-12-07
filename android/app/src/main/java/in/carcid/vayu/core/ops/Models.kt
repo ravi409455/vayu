@@ -80,6 +80,10 @@ data class Booking(
     val alerts: List<Alert> = emptyList(),
     val timing: Timing? = null,
 ) {
+    /** Ops' Review is open from the check-in on, also after a cancel (server review.is_open; a
+     *  conflict still waits, which the server's reply says). */
+    val checkedIn: Boolean get() = arrivedAt != null && stage in setOf("in_progress", "submitted", "completed", "cancelled")
+
     companion object {
         fun from(e: JsonElement?): Booking? = (e as? JsonObject)?.let { runCatching { opsJson.decodeFromJsonElement(serializer(), it) }.getOrNull() }
     }

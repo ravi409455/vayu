@@ -238,6 +238,9 @@ def force_release(actor: Any, b: Booking) -> Booking:
     # (a take-over ends with it: beta #19)
     Inspection.objects.filter(booking=b, expert_id=b.assigned_expert_id, status="draft").update(
         status="released", taken_over_by=None, taken_over_at=None)
+    from . import review
+
+    review.clear(actor, b)               # the Review was about this expert: start again (owner)
     audit.record(actor, "booking.force_release", "booking", b.id,
                  f"Force-released {b.booking_id} from expert {b.assigned_expert_id}")
     _changed(actor, b, {"stage": ["in_progress", "assigned"]})

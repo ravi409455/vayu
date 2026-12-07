@@ -27,7 +27,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `ADMIN_USE_WEB` | 403 | The app is for Ops and experts. Admins use the web. |
 | `ALREADY_LINKED` | 409 | This item is already linked to the library. |
 | `ALREADY_STARTED` | 409 | The expert has started; force-release the booking first. |
-| `ALREADY_SUBMITTED` | 409 | Already submitted; Ops can edit it. |
+| `ALREADY_SUBMITTED` | 409 | Ops took this inspection over. |
 | `APP_TOO_OLD` | 426 | Update the app to start new leads. |
 | `ARCHIVED` | 409 | This library item is archived. |
 | `AUTHENTICATION_FAILED` | 401 | The token or key is not valid. |
@@ -131,12 +131,12 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `NOT_FOUND` | 404 | No such object (or not one you may see). |
 | `NOT_GRANTABLE` | 400 | '…' can only be held by Admin. |
 | `NOT_IN_PROGRESS` | 409 | Only an inspection in progress can be taken over or completed. |
-| `NOT_TAKEN_OVER` | 409 | Ops change or complete a half-done inspection only after taking it over from the expert. |
 | `NOT_LINKED` | 400 | This item is not linked to the library. |
 | `NOT_LIVE` | 409 | That notice has already ended. |
 | `NOT_READY` | 409 | This file is not verified yet. |
 | `NOT_STARTED` | 409 | Only a started booking can be force-released. |
 | `NOT_SUBMITTED` | 409 | Ratings and Key Checks can be set once the expert submits. |
+| `NOT_TAKEN_OVER` | 409 | Take the inspection over from the expert first. |
 | `NOT_UPLOADING` | 409 | Start the upload again. |
 | `NO_ALERT` | 409 | This booking has no such alert. |
 | `NO_APP` | 404 | No app build has been published yet. |
@@ -162,7 +162,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `PUSH_BLOCKED` | 409 | Fix these problems first; nothing was changed. |
 | `REASON_REQUIRED` | 400 | Say why the start time is being corrected. |
 | `REQUEST_FAILED` | 400 | The request cannot be built: …. |
-| `REVIEW_NOT_OPEN` | 409 | The Review opens once the booking is Completed. |
+| `REVIEW_NOT_OPEN` | 409 | The Review opens once the expert has checked in. |
 | `REVISION_REQUIRED` | 400 | Send the revision you started from. |
 | `RULE_NOT_SELF_CONTAINED` | 400 | A rule uses '…', which is not part of this library item. Put that field in the same library section, or keep this item out of the library. |
 | `SHARED_BLOCKED` | 400 | Some templates using this would show fields their form does not have. |

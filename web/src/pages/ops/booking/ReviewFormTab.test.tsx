@@ -207,7 +207,7 @@ describe("the Review tab", () => {
 
   it("waits for the booking to be completed", async () => {
     mount({ ...REVIEW, open: false });
-    expect(await screen.findByText("The Review opens once the booking is Completed and any conflict is settled.")).toBeInTheDocument();
+    expect(await screen.findByText("The Review opens once the expert has checked in and any conflict is settled.")).toBeInTheDocument();
   });
 
   it("says when there is no Review form yet", async () => {

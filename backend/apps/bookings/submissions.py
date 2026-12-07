@@ -558,6 +558,9 @@ def _finish(actor, b: Booking, insp: Inspection, client_submitted_at=None,
 
     check_completion(b.id)       # nothing left to wait for -> Completed right away
     b.refresh_from_db()
+    from . import review
+
+    review.recalc(b)             # opened at check-in: it now reads the sent inspection
     return b, insp
 
 
@@ -586,6 +589,9 @@ def save_progress(actor, b: Booking, answers: dict) -> Inspection | None:
     insp.row_version += 1             # an Ops edit opened before this copy must reload
     insp.save(update_fields=["answers", "progress_at", "row_version"])
     log.event("inspection.progress_saved", user=actor, booking=str(b.id), inspection=str(insp.id))
+    from . import review
+
+    review.recalc(b)                  # the Review reads the draft until one is sent
     return insp
 
 

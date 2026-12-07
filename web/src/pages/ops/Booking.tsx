@@ -8,7 +8,7 @@ import { keys } from "../../api/keys";
 import { shownStage, STAGE_LABEL, STAGE_TONE, useLabels, useTypeLabels } from "../../api/labels";
 import type { Booking, Inspection, User } from "../../api/types";
 import { useAuth } from "../../auth";
-import { allowedActions } from "../../lib/actions";
+import { allowedActions, checkedIn } from "../../lib/actions";
 import type { Answers } from "../../lib/formSpec";
 import { fmtPhone, fmtSlot, fmtStamp, mapsUrl } from "../../lib/format";
 import { timingFlags } from "../../lib/timing";
@@ -133,8 +133,8 @@ function Detail({ id }: { id: string }) {
       .filter((i) => i.status === "submitted")
       .sort((a, c) => (c.submitted_at ?? "").localeCompare(a.submitted_at ?? ""))[0] ?? (insps.data ?? [])[0];
   const pinned = usePinnedTrees(insp); // the exact versions this inspection was started on
-  // the Review's questions name its activity (only for who may fill it; it opens once completed)
-  const reviewTree = useReview(id, can("review.fill") && b.data?.stage === "completed").tree;
+  // the Review's questions name its activity (only for who may fill it; open from the check-in on)
+  const reviewTree = useReview(id, can("review.fill") && !!b.data && checkedIn(b.data)).tree;
   const report = useReport(id, booking?.stage === "completed" && can("reports.view")); // for the "PDF out of date" label
   if (b.isError) return <LoadError error={b.error} what="booking" onRetry={b.refetch} />;
   if (!booking) return <p className="muted pad">Loading…</p>;

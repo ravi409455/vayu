@@ -49,7 +49,7 @@ def test_it_fills_every_flow(settings, s3):  # noqa: F811
     from apps.exports.models import ReportTemplate
 
     payout = ReportTemplate.objects.get(name="Expert payout")         # the sample report
-    assert payout.filters == {"stage": "completed"}
+    assert payout.filters == {"stage": "completed,cancelled"}
     assert [c["header"] for c in payout.columns][:2] == ["Engineer", "Expert ID"]
     assert "Total Inspection Fee" in [c["header"] for c in payout.columns]
     from apps.media.services import missing_files

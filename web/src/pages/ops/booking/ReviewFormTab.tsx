@@ -1,4 +1,4 @@
-/** The Review tab: Ops' Review of a completed booking (docs/plan-review-and-calculation.md). The
+/** The Review tab: Ops' Review of a booking from the check-in on (docs/plan-review-and-calculation.md). The
  *  form Admin built, filled here and saved as Ops go; Show answer questions read the booking and
  *  the inspection, Calculations work out live, and one line says who changed it last and when. */
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -131,7 +131,7 @@ export function ReviewFormTab({
   if (tree.isError) return <LoadError error={tree.error} what="the Review form" onRetry={tree.refetch} />;
   if (!review.data || !tree.data) return <p className="muted">Loading…</p>;
   if (!review.data.open)
-    return <Empty title="Not open yet">The Review opens once the booking is Completed and any conflict is settled.</Empty>;
+    return <Empty title="Not open yet">The Review opens once the expert has checked in and any conflict is settled.</Empty>;
   const r = review.data;
   // a suggestion says so under its question while it is still the answer shown (one typed over is
   // Ops' own); who changed the Review last is one line above it
