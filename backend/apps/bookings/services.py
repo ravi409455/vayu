@@ -235,8 +235,9 @@ def force_release(actor: Any, b: Booking) -> Booking:
     b.late_reviewed_by = b.late_reviewed_at = None     # the next start is judged afresh
     b.released_by, b.released_at, b.released_draft_expected = actor, timezone.now(), True
     # the expert's draft is closed: a new start opens a new one; the old one may still arrive
+    # (a take-over ends with it: beta #19)
     Inspection.objects.filter(booking=b, expert_id=b.assigned_expert_id, status="draft").update(
-        status="released")
+        status="released", taken_over_by=None, taken_over_at=None)
     audit.record(actor, "booking.force_release", "booking", b.id,
                  f"Force-released {b.booking_id} from expert {b.assigned_expert_id}")
     _changed(actor, b, {"stage": ["in_progress", "assigned"]})

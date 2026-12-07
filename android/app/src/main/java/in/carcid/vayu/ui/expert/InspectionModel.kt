@@ -193,9 +193,14 @@ class InspectionModel(
 /** The inspection files Discard loses for good: never sent. */
 fun unsentInspectionFiles(d: Draft): Int = d.files.count { it.part == "inspection" && !it.sent }
 
-/** Ops completed this lead from the progress copy (beta #19): the phone's draft can only be viewed or cleared. */
-fun completedByOps(stage: String?, d: Draft?): Boolean =
-    d != null && !d.locked && stage in setOf("submitted", "completed")
+/** Ops took this lead over or completed it from the progress copy (beta #19): the phone's draft can only be
+ *  viewed or cleared. */
+fun completedByOps(stage: String?, d: Draft?, takenOver: Boolean = false): Boolean =
+    d != null && !d.locked && (takenOver || stage in setOf("submitted", "completed"))
+
+/** What the expert reads on such a lead: taken over, or finished by Ops. */
+fun byOpsText(stage: String?): String =
+    if (stage in setOf("submitted", "completed")) "Ops finished this. No need to send." else "Ops took this over. No need to send."
 
 fun sha256(file: File): String {
     val md = MessageDigest.getInstance("SHA-256")

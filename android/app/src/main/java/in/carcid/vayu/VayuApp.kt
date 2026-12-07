@@ -172,7 +172,8 @@ class Graph(val api: Api, val tokens: TokenStore, private val root: File,
         fun keptAWhile(d: Draft) = d.problemCode == `in`.carcid.vayu.core.draft.ALREADY_SUBMITTED &&
             (d.problemAt ?: d.submittedAt)?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant() }.getOrNull() }
                 ?.let { java.time.Duration.between(it, now) < java.time.Duration.ofDays(7) } != false
-        // Ops completed it from the progress copy (beta #19): nothing more to send; kept 7 days to view
+        // Ops completed it (beta #19): nothing more to send; kept 7 days to view (a take-over alone is
+        // not final: Ops may give it back, and the phone then sends it again)
         // (still this expert's lead: work taken over by another expert keeps its "Submit anyway")
         drafts.all().filter { d -> !d.submitSent && jobs[d.bookingId]?.assignedToMe == true &&
             `in`.carcid.vayu.ui.expert.completedByOps(jobs[d.bookingId]?.stage, d) }.forEach { d ->

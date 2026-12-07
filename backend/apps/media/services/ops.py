@@ -37,7 +37,8 @@ LOOSE_LIMIT = 10      # Ops uploads per field not in the answers (yet)
 
 def check_ops_upload(booking: Booking, field: Field, user: Any) -> None:
     """What Ops and Admin may put on a booking: photos, videos and files, once the expert has
-    submitted, on fields the Admin has not blocked and they may see."""
+    submitted or Ops took the inspection over, on fields the Admin has not blocked and they may
+    see."""
     if field.key in hidden_fields(user, booking):
         raise fail("UNKNOWN_FIELD", f"'{field.key}' is not a field of this inspection.")
     if user.role != "admin" and levels_for(field.version, user.role, booking.stage).get(
@@ -45,7 +46,9 @@ def check_ops_upload(booking: Booking, field: Field, user: Any) -> None:
         raise fail("FIELD_ACCESS", f"You cannot change '{field.label}' at this stage.", 403)
     if field.type not in OPS_KINDS:
         raise fail("OPS_UPLOAD_NOT_ALLOWED", "Ops can add only photos, videos and files.", 403)
-    if booking.stage not in OPS_STAGES:
+    if booking.stage not in OPS_STAGES and not (       # or a half-done one Ops took over (beta #19)
+            booking.stage == "in_progress" and booking.inspections.filter(
+                status="draft", taken_over_at__isnull=False).exists()):
         raise fail("NOT_SUBMITTED", "Files can be added only after the expert submits.", 409)
     if field.config.get("ops_upload", True) is not True:
         raise fail("OPS_UPLOAD_BLOCKED", f"Admin has blocked uploads by Ops on '{field.label}'.",

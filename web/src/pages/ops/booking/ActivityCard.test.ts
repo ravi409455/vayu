@@ -17,6 +17,8 @@ describe("activity lines", () => {
     expect(line({ changes: { stage: ["submitted", "completed"] }, by: null })).toBe("Completed: every file uploaded");
     expect(line({ changes: { stage: ["in_progress", "assigned"] } })).toBe("Force-released by Priya");
     expect(line({ changes: { stage: ["assigned", "cancelled"] } })).toBe("Cancelled by Priya");
+    expect(line({ kind: "taken_over" })).toBe("Priya took the inspection over from the expert");
+    expect(line({ kind: "given_back" })).toBe("Priya gave the inspection back to the expert");
     expect(
       activityText(
         { at: "", kind: "changed", by, changes: { stage: ["assigned", "cancelled"] }, keys: [] },

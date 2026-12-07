@@ -130,7 +130,8 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `NOT_FOR_EXPERTS` | 400 | '…' is never given to experts. |
 | `NOT_FOUND` | 404 | No such object (or not one you may see). |
 | `NOT_GRANTABLE` | 400 | '…' can only be held by Admin. |
-| `NOT_IN_PROGRESS` | 409 | Only an inspection in progress can be completed. |
+| `NOT_IN_PROGRESS` | 409 | Only an inspection in progress can be taken over or completed. |
+| `NOT_TAKEN_OVER` | 409 | Ops change or complete a half-done inspection only after taking it over from the expert. |
 | `NOT_LINKED` | 400 | This item is not linked to the library. |
 | `NOT_LIVE` | 409 | That notice has already ended. |
 | `NOT_READY` | 409 | This file is not verified yet. |

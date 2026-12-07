@@ -131,6 +131,11 @@ class Inspection(models.Model):
     progress_at = models.DateTimeField(null=True, blank=True)
     # how late the phone saw the check-in, in minutes: the check-in's rules read it (beta #13)
     checkin_late_minutes = models.IntegerField(null=True, blank=True)
+    # Ops took a half-done inspection over from the expert: only then may they change or complete
+    # it, and the expert's phone may no longer send it (beta #19, owner review)
+    taken_over_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
+                                      on_delete=models.PROTECT, related_name="+")
+    taken_over_at = models.DateTimeField(null=True, blank=True)
     # the phone's clock was not checked against the server at some point (true wins, F-222)
     unverified_time = models.BooleanField(default=False)
     client_start_uuid = models.UUIDField(null=True, blank=True, unique=True)

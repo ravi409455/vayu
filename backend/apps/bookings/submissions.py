@@ -501,6 +501,8 @@ def _submit(actor, b: Booking, submission_uuid, answers: dict, form_version_id,
     # but never once they sent work here: a new request id for work already sent (a reinstalled
     # app, or a released draft after a restart that counted) is never a second inspection (H-05)
     insp = b.inspections.filter(expert=actor, status="draft").first()
+    if insp is not None and insp.taken_over_at is not None:      # the phone shows it done by Ops
+        raise fail("ALREADY_SUBMITTED", "Ops took this inspection over.", 409)
     if insp is None and b.inspections.filter(expert=actor,
                                              status__in=("submitted", "superseded")).exists():
         raise fail("ALREADY_SUBMITTED", "Already submitted; Ops can edit it.", 409)
@@ -567,8 +569,9 @@ def save_progress(actor, b: Booking, answers: dict) -> Inspection | None:
     (already sent, or completed by Ops): nothing to keep."""
     check_shape(answers)
     b = _lock(b)
-    insp = b.inspections.select_for_update().filter(expert=actor, status="draft").first()
-    if insp is None:
+    insp = b.inspections.select_for_update().filter(expert=actor, status="draft",
+                                                    taken_over_at__isnull=True).first()
+    if insp is None:                  # none open, or Ops took it over
         return None
     pinned = insp.pinned()
     sent = {"inspection": answers.get("inspection") or {}}
@@ -586,21 +589,62 @@ def save_progress(actor, b: Booking, answers: dict) -> Inspection | None:
     return insp
 
 
-@transaction.atomic
-def complete_progress(actor, b: Booking) -> Booking:
-    """Ops finish a half-done inspection from its progress copy and their own fills (beta #19):
-    every required answer must be there. The expert's phone then shows it completed by Ops."""
+def _half_done(actor, b: Booking) -> Inspection:
+    """The assigned expert's open draft, for Ops with edit rights on every inspection."""
     from apps.accounts.permissions import scope_for
 
     if scope_for(actor, "submissions.edit") != "all":       # "own": only their own inspections
-        raise fail("FORBIDDEN", "Only Ops can complete an inspection for the expert.", 403)
-    b = _lock(b)
+        raise fail("FORBIDDEN", "Only Ops can take over an inspection from the expert.", 403)
     insp = None
     if b.stage == "in_progress":
         insp = b.inspections.select_for_update().filter(expert_id=b.assigned_expert_id,
                                                         status="draft").first()
     if insp is None:
-        raise fail("NOT_IN_PROGRESS", "Only an inspection in progress can be completed.", 409)
+        raise fail("NOT_IN_PROGRESS",
+                   "Only an inspection in progress can be taken over or completed.", 409)
+    return insp
+
+
+@transaction.atomic
+def take_over(actor, b: Booking) -> Booking:
+    """Ops take a half-done inspection over (beta #19, owner review): from now on its progress
+    copies and submit from the phone are refused, and Ops may fill it in and complete it. Done
+    once: a second take-over changes nothing."""
+    b = _lock(b)
+    insp = _half_done(actor, b)
+    if insp.taken_over_at is None:
+        insp.taken_over_by, insp.taken_over_at = actor, timezone.now()
+        insp.row_version += 1
+        insp.save(update_fields=["taken_over_by", "taken_over_at", "row_version"])
+        activity.log(b, actor, "taken_over", {})
+        log.event("inspection.taken_over", user=actor, booking=str(b.id), inspection=str(insp.id))
+    return b
+
+
+@transaction.atomic
+def give_back(actor, b: Booking) -> Booking:
+    """Undo a take-over (one by mistake): the expert's phone may send the inspection again, and
+    its next copy or submit replaces what Ops changed meanwhile."""
+    b = _lock(b)
+    insp = _half_done(actor, b)
+    if insp.taken_over_at is not None:
+        insp.taken_over_by = insp.taken_over_at = None
+        insp.row_version += 1
+        insp.save(update_fields=["taken_over_by", "taken_over_at", "row_version"])
+        activity.log(b, actor, "given_back", {})
+        log.event("inspection.given_back", user=actor, booking=str(b.id), inspection=str(insp.id))
+    return b
+
+
+@transaction.atomic
+def complete_progress(actor, b: Booking) -> Booking:
+    """Ops finish a half-done inspection they took over, from its progress copy and their own
+    fills (beta #19): every required answer must be there. The expert's phone then shows it
+    completed by Ops."""
+    b = _lock(b)
+    insp = _half_done(actor, b)
+    if insp.taken_over_at is None:
+        raise fail("NOT_TAKEN_OVER", "Take the inspection over from the expert first.", 409)
     pinned = insp.pinned()
     answers = {p: stamp_auto(pinned[p], (insp.answers or {}).get(p) or {}) for p in PARTS}
     insp.answers = _clean_all(b, pinned, answers, kept=insp.answers,
@@ -697,6 +741,8 @@ def edit_inspection(actor, insp: Inspection, answers: dict, row_version: int) ->
     check_row_version(insp, row_version, "STALE_INSPECTION",
                       "Someone changed this inspection since you opened it.", who=True)
     b = insp.booking
+    if insp.status == "draft" and insp.taken_over_at is None:     # the expert may still be on it
+        raise fail("NOT_TAKEN_OVER", "Take the inspection over from the expert first.", 409)
     pinned = insp.pinned()
     locked = _locked_keys(actor.role, b.stage, pinned, answers, insp.answers)
     if locked:

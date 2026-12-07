@@ -37,6 +37,8 @@ data class Job(
     /** yyyy-MM-dd and HH:mm, as the booking form stores them ("" when missing). */
     val date: String, val time: String,
     val assignedToMe: Boolean, val myDraft: String?,
+    /** Ops took the half-done inspection over (beta #19): the phone no longer sends it. */
+    val takenOver: Boolean = false,
     /** The inspection type's key (type is its name). */
     val typeKey: String = "",
     /** The finished job's PDF: "ready", "pending", "failed", or null before it is completed. */
@@ -182,6 +184,7 @@ class JobStore(private val file: File) {
                 date = a.s("inspection_date").take(10), time = a.s("inspection_time").take(5),
                 assignedToMe = j["assigned_to_me"]?.jsonPrimitive?.booleanOrNull ?: false,
                 myDraft = j["my_draft"]?.jsonPrimitive?.contentOrNull,
+                takenOver = j["taken_over"]?.jsonPrimitive?.booleanOrNull ?: false,
                 versions = j.obj("versions").mapValues { it.value.jsonPrimitive.intOrNull },
                 typeKey = type,
                 report = j["report"]?.jsonPrimitive?.contentOrNull,

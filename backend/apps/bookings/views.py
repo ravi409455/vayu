@@ -34,7 +34,8 @@ ACTION_PERMISSIONS = {
     "begin": "submissions.fill", "start_time": "bookings.review_timing",
     "answer_fields": "submissions.view", "clear_alert": "bookings.edit",
     "count": "bookings.view", "review": "review.fill",
-    "progress": "submissions.fill", "complete": "submissions.edit",
+    "progress": "submissions.fill", "complete": "submissions.edit", "take_over": "submissions.edit",
+    "give_back": "submissions.edit",
 }
 
 
@@ -269,6 +270,17 @@ class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
         insp = submissions.save_progress(request.user, self.get_object(),
                                          request.data.get("answers") or {})
         return Response({"kept": insp is not None})
+
+    @action(detail=True, methods=["post"], url_path="take-over")
+    def take_over(self, request, pk=None):
+        """Ops take a half-done inspection over from the expert, before changing or completing it
+        (the expert's phone can no longer send it)."""
+        return self._out(submissions.take_over(request.user, self.get_object()))
+
+    @action(detail=True, methods=["post"], url_path="give-back")
+    def give_back(self, request, pk=None):
+        """Undo a take-over: the expert's phone may send the inspection again."""
+        return self._out(submissions.give_back(request.user, self.get_object()))
 
     @action(detail=True, methods=["post"])
     def complete(self, request, pk=None):

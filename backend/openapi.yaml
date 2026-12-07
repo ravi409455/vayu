@@ -2092,6 +2092,73 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/bookings/{id}/give-back:
+    post:
+      operationId: bookings_give_back_create
+      description: 'Undo a take-over: the expert''s phone may send the inspection
+        again.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this booking.
+        required: true
+      tags:
+      - bookings
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Booking'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Booking'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Booking'
+        required: true
+      security:
+      - deviceToken: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+          description: ''
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict with the current state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/v1/bookings/{id}/inspections:
     get:
       operationId: bookings_inspections_retrieve
@@ -3080,6 +3147,74 @@ paths:
   /api/v1/bookings/{id}/submit:
     post:
       operationId: bookings_submit_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this booking.
+        required: true
+      tags:
+      - bookings
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Booking'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Booking'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Booking'
+        required: true
+      security:
+      - deviceToken: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+          description: ''
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict with the current state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/bookings/{id}/take-over:
+    post:
+      operationId: bookings_take_over_create
+      description: |-
+        Ops take a half-done inspection over from the expert, before changing or completing it
+        (the expert's phone can no longer send it).
       parameters:
       - in: path
         name: id
@@ -12249,6 +12384,13 @@ components:
           maximum: 2147483647
           minimum: -2147483648
           nullable: true
+        taken_over_by:
+          type: integer
+          nullable: true
+        taken_over_at:
+          type: string
+          format: date-time
+          nullable: true
         settings:
           type: object
           additionalProperties: {}
@@ -12888,6 +13030,13 @@ components:
           type: integer
           maximum: 2147483647
           minimum: -2147483648
+          nullable: true
+        taken_over_by:
+          type: integer
+          nullable: true
+        taken_over_at:
+          type: string
+          format: date-time
           nullable: true
         settings:
           type: object

@@ -84,6 +84,15 @@ def test_ops_cannot_upload_before_the_expert_submits(job):
     assert r.status_code == 409 and r.json()["code"] == "NOT_SUBMITTED"
 
 
+def test_ops_add_a_missing_photo_once_they_took_it_over(job, settings):
+    env, b = job                     # beta #19: the phone never sent a required photo
+    assert env.ops.post(f"/api/v1/bookings/{b['id']}/take-over").status_code == 200
+    new = ops_upload(env, b, settings).json()["id"]
+    assert env.ops.post(f"/api/v1/media/{new}/attach", {}, format="json").status_code == 204
+    assert photos(b) == [new]
+    assert Inspection.objects.get(booking_id=b["id"]).status == "draft"
+
+
 def test_ops_cannot_add_files_while_a_conflict_is_open(job, settings):
     """The late inspection does not count: a file Ops add would land in the wrong one."""
     from apps.bookings.models import Booking

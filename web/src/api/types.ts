@@ -188,6 +188,9 @@ export type Inspection = {
   progress_at?: string | null;
   /** how late the phone saw the check-in, in minutes (its late question reads it, beta #13) */
   checkin_late_minutes?: number | null;
+  /** Ops took the half-done inspection over (beta #19): only then may they change or complete it */
+  taken_over_by?: number | null;
+  taken_over_at?: string | null;
   /** Settings values its forms' rules read (settings.<key>) */
   settings?: Record<string, number>;
   answers: { inspection?: Record<string, unknown>; start?: Record<string, unknown>; end?: Record<string, unknown> };

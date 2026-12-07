@@ -126,6 +126,16 @@ class MyJobsTest {
         assertEquals(listOf("42"), gone)
     }
 
+    @Test fun aLeadOpsTookOverSaysSoAndOffersNoSend() {
+        val taken = j("42", "Zoya Merchant", "20:45", stage = "in_progress").copy(takenOver = true)
+        val draft = `in`.carcid.vayu.core.draft.Draft("42", "DEMO-42", "Zoya Merchant", emptyMap(), "tour")
+        compose.setContent { VayuTheme(ThemeMode.LIGHT) {
+            JobDetailScreen(taken, ready = true, today = today, onBack = {}, onStart = {}, draft = draft)
+        } }
+        compose.onNodeWithText("Ops took this over. No need to send.").assertIsDisplayed()
+        assertEquals(0, compose.onAllNodes(hasText("Submit", substring = true)).fetchSemanticsNodes().size)
+    }
+
     @Test fun aCancelArrivingWhileTheLeadIsOpenStillAsks() {
         val lead = androidx.compose.runtime.mutableStateOf(j("42", "Zoya Merchant", "20:45"))
         val draft = `in`.carcid.vayu.core.draft.Draft("42", "DEMO-42", "Zoya Merchant", emptyMap(), "tour")

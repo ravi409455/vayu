@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api } from "../../../api/client";
-import type { Booking } from "../../../api/types";
+import type { Booking, Inspection } from "../../../api/types";
 import { useAuth } from "../../../auth";
 import { addFile, discardFile, uploaded } from "../../../lib/uploadManager";
 import { useToast } from "../../../ui/kit";
@@ -9,7 +9,7 @@ import type { MediaField } from "./parts";
 
 /** Ops' add and replace for one field: saved straight away (upload, then attach), never a delete.
  *  The server checks the same rules: after submit, photos and videos, not blocked. */
-export function useOpsFiles(booking: Booking, f: MediaField, onDone: () => void, onReplaced?: (id: string) => void) {
+export function useOpsFiles(booking: Booking, f: MediaField, onDone: () => void, onReplaced?: (id: string) => void, insp?: Inspection) {
   const { can } = useAuth();
   const { say, fail } = useToast();
   const [busy, setBusy] = useState(false);
@@ -56,7 +56,7 @@ export function useOpsFiles(booking: Booking, f: MediaField, onDone: () => void,
     }
   }
   return {
-    allowed: can("media.manage") && opsMayEdit(booking) && f.opsOk,
+    allowed: can("media.manage") && opsMayEdit(booking, insp) && f.opsOk,
     busy,
     put,
     accept: f.accept,

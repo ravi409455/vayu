@@ -1,6 +1,6 @@
 // Which booking actions the server allows in which stage (backend bookings/services.py and stages.py).
 // One rule for the booking page and the Bookings list, so neither offers what the server refuses.
-import type { Booking } from "../api/types";
+import type { Booking, Inspection } from "../api/types";
 
 export type BookingAction = "assign" | "reschedule" | "cancel" | "release" | "type";
 
@@ -15,5 +15,7 @@ export function allowedActions(b: Pick<Booking, "stage">, can: (perm: string) =>
   return out;
 }
 
-/** Ops change an expert's files and Key Checks only once the expert has submitted (uploading or done). */
-export const opsMayEdit = (b: Pick<Booking, "stage">) => b.stage === "submitted" || b.stage === "completed";
+/** Ops change an expert's files and Key Checks only once the expert has submitted (uploading or done),
+ *  or their files once Ops took a half-done inspection over (beta #19). */
+export const opsMayEdit = (b: Pick<Booking, "stage">, insp?: Pick<Inspection, "status" | "taken_over_at">) =>
+  b.stage === "submitted" || b.stage === "completed" || (insp?.status === "draft" && !!insp.taken_over_at);

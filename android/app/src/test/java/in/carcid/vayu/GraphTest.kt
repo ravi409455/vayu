@@ -76,6 +76,15 @@ class GraphTest {
         assertEquals(null, graph.drafts(3).get(BOOKING))
     }
 
+    /** Beta #19: a take-over is not final (Ops may give it back): the draft stays sendable until Ops complete it. */
+    @Test fun aDraftOpsTookOverIsKeptAsItIs() {
+        graph.jobs(3).apply(`in`.carcid.vayu.core.sync.payload(`in`.carcid.vayu.core.sync.job(BOOKING, stage = "in_progress", takenOver = true)), 0)
+        assertTrue(graph.jobs(3).jobs().single().takenOver)
+        graph.drafts(3).save(Draft(BOOKING, "DEMO-2", "Arjun", mapOf("inspection" to 7), "pdi", startedAt = "2026-11-24T15:20:00+05:30"))
+        graph.prune(3, now = java.time.Instant.parse("2026-11-24T10:00:00Z"))
+        assertTrue(!graph.drafts(3).get(BOOKING)!!.submitSent)
+    }
+
     @Test fun aDraftOfALeadGivenToAnotherExpertIsNotTakenForCompletedByOps() {
         graph.jobs(3).apply(`in`.carcid.vayu.core.sync.payload(`in`.carcid.vayu.core.sync.job(BOOKING, stage = "submitted", mine = false)), 0)
         graph.drafts(3).save(Draft(BOOKING, "DEMO-2", "Arjun", mapOf("inspection" to 7), "pdi", startedAt = "2026-11-24T15:20:00+05:30"))

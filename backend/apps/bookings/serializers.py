@@ -75,7 +75,8 @@ class InspectionSerializer(serializers.ModelSerializer):
         fields = ["id", "booking", "expert", "status", "answers", "scores", "overrides",
                   "row_version", "form_version", "start_version", "end_version", "submitted_at",
                   "last_edited_by", "last_edited_at", "created_at", "unverified_time",
-                  "progress_at", "checkin_late_minutes", "settings"]
+                  "progress_at", "checkin_late_minutes", "taken_over_by", "taken_over_at",
+                  "settings"]
 
     def get_settings(self, obj) -> dict:
         cache = self.context.setdefault("_settings", {})

@@ -101,7 +101,7 @@ fun statusOf(j: Job, d: Draft? = null): Pair<String, Tone> = when {
     d != null && d.locked && !d.submitSent -> "Sending" to Tone.WARN
     d != null && !d.locked && !j.assignedToMe -> "Reassigned" to Tone.BAD
     d != null && !d.locked && j.stage == "cancelled" -> "Cancelled" to Tone.BAD
-    completedByOps(j.stage, d) -> "Completed by Ops" to Tone.OK
+    completedByOps(j.stage, d, j.takenOver) -> (if (j.takenOver && j.stage == "in_progress") "Ops took over" else "Completed by Ops") to Tone.OK
     d != null && d.waiting -> "Checked in" to Tone.OK
     d != null && !d.locked -> "In progress" to Tone.INFO
     !j.assignedToMe -> "Reassigned" to Tone.BAD
@@ -425,7 +425,7 @@ fun JobDetailScreen(j: Job, ready: Boolean, today: LocalDate, onBack: () -> Unit
     // a lead Ops cancelled while the expert worked on it: asked once, never with the reason (beta #11);
     // keyed on the stage so a cancel that arrives while this page is open still asks
     var cancelAsk by remember(j.stage) { mutableStateOf(if (j.stage == "cancelled" && draft != null && !draft.locked && !draft.cancelSeen) "ask" else null) }
-    val byOps = completedByOps(j.stage, draft)
+    val byOps = completedByOps(j.stage, draft, j.takenOver)
     val place = listOf(j.address, j.city).filter { it.isNotBlank() }.joinToString(", ")
     Column(Modifier.fillMaxSize().background(Vayu.colors.bg).safeDrawingPadding()) {
         IconButton(onClick = onBack, modifier = Modifier.padding(start = 6.dp, top = 10.dp)) {
@@ -453,7 +453,7 @@ fun JobDetailScreen(j: Job, ready: Boolean, today: LocalDate, onBack: () -> Unit
                 }
             }
             if (j.stage == "cancelled") { Spacer(Modifier.height(12.dp)); Banner("Lead cancelled", Tone.BAD, null) }
-            if (byOps) { Spacer(Modifier.height(12.dp)); Banner("Ops finished this. No need to send.", Tone.OK, null) }
+            if (byOps) { Spacer(Modifier.height(12.dp)); Banner(byOpsText(j.stage), Tone.OK, null) }
             notices.forEach { Spacer(Modifier.height(12.dp)); Banner(it, Tone.WARN, {}) }
             val fresh = draft == null && j.stage == "assigned" && j.open && j.assignedToMe
             if (fresh && noCheckIn) { Spacer(Modifier.height(12.dp))

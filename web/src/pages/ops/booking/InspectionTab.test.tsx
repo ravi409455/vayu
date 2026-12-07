@@ -60,9 +60,28 @@ function mount(over: { insp?: object; stage?: string } = {}) {
 }
 
 describe("A half-done inspection (beta #19)", () => {
-  it("shows the expert's progress copy and Ops complete it after a confirmation", async () => {
+  it("shows the expert's progress copy read-only until Ops take it over after a confirmation", async () => {
     const fetched = mount({ insp: { status: "draft", progress_at: "2026-12-07T12:04:00+05:30" }, stage: "in_progress" });
     expect(screen.getByRole("heading", { name: /Progress copy from the expert's phone/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Complete inspection" })).toBeNull();
+    await userEvent.click(await screen.findByRole("button", { name: "Take over" }));
+    const dialog = await screen.findByRole("dialog", { name: "Take over from the expert?" });
+    expect(within(dialog).getByText(/Call the expert first/)).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Take over" }));
+    expect(fetched.mock.calls.some(([u, init]) => String(u).includes("bookings/b1/take-over") && init?.method === "POST")).toBe(true);
+  });
+
+  it("once taken over, Ops complete it after a confirmation", async () => {
+    const fetched = mount({
+      insp: { status: "draft", progress_at: "2026-12-07T12:04:00+05:30", taken_over_at: "2026-12-07T12:30:00+05:30" },
+      stage: "in_progress",
+    });
+    expect(screen.getByRole("heading", { name: "Taken over from the expert" })).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: "Give back" }));
+    await userEvent.click(
+      within(await screen.findByRole("dialog", { name: "Give back to the expert?" })).getByRole("button", { name: "Give back" }),
+    );
+    expect(fetched.mock.calls.some(([u, init]) => String(u).includes("bookings/b1/give-back") && init?.method === "POST")).toBe(true);
     await userEvent.click(await screen.findByRole("button", { name: "Complete inspection" }));
     const dialog = await screen.findByRole("dialog", { name: "Complete this inspection?" });
     await userEvent.click(within(dialog).getByRole("button", { name: "Complete" }));

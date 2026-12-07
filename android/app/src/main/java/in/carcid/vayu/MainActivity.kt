@@ -178,7 +178,8 @@ private fun expertExtras(vm: AppViewModel, me: `in`.carcid.vayu.core.api.Me): Ex
                     opsChanges = vm.jobs.notices().filter { it.first == job.id }.map { it.second },
                     typedList = store::typedList,
                     backup = vm.graph.backup, fileAccess = ::hasFileAccess, job = job,
-                    stage = { store.jobs().firstOrNull { it.id == job.id }?.stage }, refresh = vm.jobs::sync)
+                    stage = { store.jobs().firstOrNull { it.id == job.id }?.stage },
+                    takenOver = { store.jobs().firstOrNull { it.id == job.id }?.takenOver == true }, refresh = vm.jobs::sync)
             },
             onDiscard = { drafts.discard(it); vm.graph.backup?.dropBooking(it) },
             onDiscardInspection = { InspectionModel(drafts, store, it, vm.jobs::now, vm.graph.kick, backup = vm.graph.backup).discardInspection() },

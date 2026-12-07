@@ -41,6 +41,8 @@ export function InspectionTab({
   const [editing, setEditing] = useState<{ part: Part; page: FormPage; section: FormSection } | null>(null);
   const [saving, setSaving] = useState(false);
   const [completing, setCompleting] = useState(false);
+  const [taking, setTaking] = useState(false);
+  const [giving, setGiving] = useState(false);
   const rv = insp?.row_version;
   const fromServer = (i: Inspection, d: Parts): Parts => ({
     inspection: { ...(i.answers.inspection ?? {}), ...d.inspection },
@@ -113,7 +115,9 @@ export function InspectionTab({
       setSaving(false);
     }
   }
-  const canEdit = can("submissions.edit");
+  // a half-done one only once Ops took it over: the expert may still be working on it (beta #19)
+  const halfDone = insp.status === "draft";
+  const canEdit = can("submissions.edit") && (!halfDone || !!insp.taken_over_at);
   const pageCounts = parts
     .flatMap(({ part, tree }) =>
       tree.pages.map((p) => {
@@ -133,6 +137,28 @@ export function InspectionTab({
   const checkValue = (k: string) => insp.scores?.key_checks?.[k]?.value || "";
   const filledChecks = keyChecks.filter((k) => checkValue(k.key));
   const whose = expertName ? `${expertName}'s` : "the expert's";
+  const takeOver = async () => {
+    try {
+      await api(`bookings/${booking.id}/take-over`, { method: "POST" });
+      say("Taken over. You can fill the gaps and complete it.");
+      onSaved();
+    } catch (e) {
+      fail(e);
+    } finally {
+      setTaking(false);
+    }
+  };
+  const giveBack = async () => {
+    try {
+      await api(`bookings/${booking.id}/give-back`, { method: "POST" });
+      say("Given back. The expert's phone can send it again.");
+      onSaved();
+    } catch (e) {
+      fail(e);
+    } finally {
+      setGiving(false);
+    }
+  };
   const complete = async () => {
     try {
       await api(`bookings/${booking.id}/complete`, { method: "POST" });
@@ -147,20 +173,52 @@ export function InspectionTab({
   };
   return (
     <>
-      {insp.status === "draft" && insp.progress_at && (
+      {halfDone && (insp.progress_at || insp.taken_over_at) && (
         <section className="card progress-copy" aria-label="Progress copy">
           <div className="grow">
-            <h3>Progress copy from {whose} phone</h3>
+            <h3>{insp.taken_over_at ? "Taken over from the expert" : `Progress copy from ${whose} phone`}</h3>
             <p className="muted small">
-              Sent {fmtStamp(insp.progress_at)}. The expert may still be working; changes after this copy arrive only when they send it.
+              {insp.taken_over_at
+                ? `Taken over ${fmtStamp(insp.taken_over_at)}. ${expertName ?? "The expert"}'s phone can no longer send it. Fill the gaps, then complete it.`
+                : `Sent ${fmtStamp(insp.progress_at)}. Read-only: the expert may still be working. Take it over to change or complete it.`}
             </p>
           </div>
+          {booking.stage === "in_progress" && can("submissions.edit") && insp.taken_over_at && (
+            <button onClick={() => setGiving(true)}>Give back</button>
+          )}
           {booking.stage === "in_progress" && can("submissions.edit") && (
-            <button className="primary" onClick={() => setCompleting(true)}>
-              Complete inspection
+            <button className="primary" onClick={() => (insp.taken_over_at ? setCompleting(true) : setTaking(true))}>
+              {insp.taken_over_at ? "Complete inspection" : "Take over"}
             </button>
           )}
         </section>
+      )}
+      {taking && (
+        <Confirm
+          title={`Take over from ${expertName ?? "the expert"}?`}
+          confirmLabel="Take over"
+          danger
+          onConfirm={takeOver}
+          onCancel={() => setTaking(false)}
+        >
+          <p>
+            Call {expertName ?? "the expert"} first. After this, their phone can't send this inspection; whatever it has not sent yet stays
+            on the phone.
+          </p>
+        </Confirm>
+      )}
+      {giving && (
+        <Confirm
+          title={`Give back to ${expertName ?? "the expert"}?`}
+          confirmLabel="Give back"
+          onConfirm={giveBack}
+          onCancel={() => setGiving(false)}
+        >
+          <p>
+            Their phone can send it again. When it does, it replaces what you changed here. To make them start again instead, use Force
+            release.
+          </p>
+        </Confirm>
       )}
       {completing && (
         <Confirm
@@ -170,10 +228,7 @@ export function InspectionTab({
           onConfirm={complete}
           onCancel={() => setCompleting(false)}
         >
-          <p>
-            You finish it from the progress copy. {expertName ?? "The expert"}'s phone stops it and shows Completed by Ops; they can no
-            longer send it.
-          </p>
+          <p>You finish it for {expertName ?? "the expert"}. Their phone shows it Completed by Ops.</p>
           {missing > 0 && (
             <p className="warn-text">
               {missing} required answer{missing === 1 ? " is" : "s are"} missing. Fill {missing === 1 ? "it" : "them"} below first.

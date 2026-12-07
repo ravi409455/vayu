@@ -117,6 +117,8 @@ class InspectionEnv(
     val job: `in`.carcid.vayu.core.sync.Job? = null,
     /** The lead's stage as the phone last heard it, and a way to ask the server again. */
     val stage: () -> String? = { null },
+    /** Ops took it over (beta #19), as the phone last heard it. */
+    val takenOver: () -> Boolean = { false },
     val refresh: () -> Unit = {},
 )
 
@@ -181,7 +183,7 @@ fun InspectionScreen(env: InspectionEnv, onClose: () -> Unit, startNow: Boolean 
 @Composable
 private fun Wizard(env: InspectionEnv, draft: Draft, filled: Filled, onClose: () -> Unit) {
     val model = env.model
-    val byOps = completedByOps(env.stage(), draft)        // Ops completed it: view only (beta #19)
+    val byOps = completedByOps(env.stage(), draft, env.takenOver())   // Ops took it over or completed it: view only (beta #19)
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val steps = model.steps(filled)
@@ -312,7 +314,7 @@ private fun Wizard(env: InspectionEnv, draft: Draft, filled: Filled, onClose: ()
         val full by env.drafts.writeFailed.collectAsState()
         if (full) Text("The phone is full, so the last answers are not saved yet. Free up space (Uploads → Phone storage).",
             color = Vayu.colors.bad, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-        if (byOps) Banner("Ops finished this. No need to send.", Tone.OK, null, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+        if (byOps) Banner(byOpsText(env.stage()), Tone.OK, null, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         if (step.isReview) ReviewPage(draft, filled, steps, missingOn, { go(it) }, Modifier.weight(1f), canSubmit = !byOps, onSubmit = {
             val notOpened = steps.filter { !it.isReview && it.id !in draft.visited }
             if (notOpened.isNotEmpty()) confirm = "submit" else model.submit()

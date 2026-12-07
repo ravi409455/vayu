@@ -172,7 +172,7 @@ export function MediaTab({
                     <span className="grow">
                       {f.section} › {f.label}
                     </span>
-                    <OpsFileActions booking={booking} f={f} count={0} onDone={refreshed} />
+                    <OpsFileActions booking={booking} insp={insp} f={f} count={0} onDone={refreshed} />
                   </div>
                 ))}
               </div>
@@ -209,6 +209,7 @@ export function MediaTab({
             )}
             <OpsFileActions
               booking={booking}
+              insp={insp}
               f={current.f}
               count={idsOf(insp, current.f.part, current.f.key).length}
               replaceId={current.id}
