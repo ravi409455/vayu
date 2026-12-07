@@ -415,19 +415,14 @@ internal fun rotationAt(deg: Int): Int = when (deg) {
     else -> android.view.Surface.ROTATION_0
 }
 
-/** The shot just taken, full screen: Retake or Use. A video plays on a loop. */
+/** The shot just taken, full screen: Retake or Use. A video plays once, with play/pause and seeking. */
 @Composable
 private fun ShotCheck(file: File, type: String, onRetake: () -> Unit, onUse: () -> Unit) {
     val video = type.startsWith("video/")
     // takes every touch, so none reaches the shutter underneath
     Column(Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) { detectTapGestures { } }.safeDrawingPadding()) {
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            if (video) AndroidView(factory = { c ->
-                android.widget.VideoView(c).apply {
-                    setVideoPath(file.path)
-                    setOnPreparedListener { it.isLooping = true; start() }
-                }
-            }, onRelease = { it.stopPlayback() }, modifier = Modifier.fillMaxSize())
+            if (video) VideoPlayer(file.path)
             else rememberThumb(file.path, 1400)?.let { Image(it, "Photo just taken", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize()) }
         }
         Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -436,6 +431,18 @@ private fun ShotCheck(file: File, type: String, onRetake: () -> Unit, onUse: () 
         }
     }
 }
+
+/** A video with Android's own controls (play/pause, a seek bar; a tap shows them), beta #16-17. */
+@Composable
+private fun VideoPlayer(path: String) = AndroidView(factory = { c ->
+    android.widget.VideoView(c).apply {
+        val controls = android.widget.MediaController(c)
+        controls.setAnchorView(this)
+        setMediaController(controls)
+        setVideoPath(path)
+        setOnPreparedListener { start(); controls.show() }
+    }
+}, onRelease = { it.stopPlayback() }, modifier = Modifier.fillMaxSize())
 
 /** Full-screen signature pad; saved as a PNG on white. */
 @Composable
@@ -606,6 +613,7 @@ fun FileReview(field: Field, file: LocalFile, index: Int, count: Int, locked: Bo
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             val img = if (file.contentType.startsWith("image/")) rememberThumb(file.path, 1400) else null
             if (img != null) Image(img, file.label, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+            else if (file.kind == "video" && File(file.path).exists()) VideoPlayer(file.path)
             else Icon(if (file.kind == "video") Icons.Outlined.Videocam else Icons.Outlined.PhotoCamera, null, tint = Color.White, modifier = Modifier.size(64.dp))
         }
         if (!locked) Row(Modifier.fillMaxWidth().padding(20.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
