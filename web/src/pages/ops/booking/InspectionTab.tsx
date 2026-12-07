@@ -10,7 +10,8 @@ import { AnswerSheet, defectOf, readableFields, type SheetFilter } from "../../.
 import { FormRenderer } from "../../../ui/FormRenderer";
 import { type Stale, StaleDialog } from "../../../ui/StaleDialog";
 import { Confirm, Empty, Modal, useToast } from "../../../ui/kit";
-import { OpsMediaEditor } from "./OpsMediaEditor";
+import { OpsMediaEditor, type StagedFile } from "./OpsMediaEditor";
+import { discardFile } from "../../../lib/uploadManager";
 import { CalcOverwrite } from "./CalcOverwrite";
 import { SectionEditor } from "./SectionEditor";
 import { type Activity, NO_ANSWERS, onlySection, type Part, PART_ORDER, type Parts, toMediaField, type Trees } from "./parts";
@@ -43,6 +44,8 @@ export function InspectionTab({
   const [completing, setCompleting] = useState(false);
   const [taking, setTaking] = useState(false);
   const [giving, setGiving] = useState(false);
+  // photos and files picked in the section editor: uploaded, put in only on Save (owner)
+  const [staged, setStaged] = useState<StagedFile[]>([]);
   const rv = insp?.row_version;
   const fromServer = (i: Inspection, d: Parts): Parts => ({
     inspection: { ...(i.answers.inspection ?? {}), ...d.inspection },
@@ -86,7 +89,17 @@ export function InspectionTab({
     setDirty({ ...dirty, [part]: { ...dirty[part], [k]: v } });
     setErrors({ ...errors, [k]: "" });
   };
+  const dropStaged = (keep: (s: StagedFile) => boolean = () => false) => {
+    staged
+      .filter((s) => !keep(s))
+      .forEach((s) => {
+        URL.revokeObjectURL(s.preview);
+        void discardFile(s.id); // uploaded but never put in: taken back
+      });
+    setStaged(staged.filter(keep));
+  };
   const cancel = () => {
+    dropStaged();
     setDirty(NO_ANSWERS);
     setErrors({});
     setVals(fromServer(insp, NO_ANSWERS));
@@ -95,13 +108,21 @@ export function InspectionTab({
   async function save(rowVersion = insp!.row_version) {
     setSaving(true);
     try {
-      const r = await saveDirty(
-        (v, ch) => api(`inspections/${insp!.id}`, { method: "PATCH", body: { row_version: v, answers: ch } }),
-        rowVersion,
-        dirty,
-      );
-      if (!r.ok) return setStale(r.stale);
-      setDirty(NO_ANSWERS);
+      // the answers first: putting a file in changes the row version the answers are checked against
+      if (mineKeys.length) {
+        const r = await saveDirty(
+          (v, ch) => api(`inspections/${insp!.id}`, { method: "PATCH", body: { row_version: v, answers: ch } }),
+          rowVersion,
+          dirty,
+        );
+        if (!r.ok) return setStale(r.stale);
+        setDirty(NO_ANSWERS);
+      }
+      for (const s of staged) {
+        await api(`media/${s.id}/attach`, { body: s.replaces ? { replaces: s.replaces } : {} });
+        URL.revokeObjectURL(s.preview);
+        setStaged((all) => all.filter((x) => x.id !== s.id)); // put in: a retry skips it
+      }
       setStale(null);
       setEditing(null);
       say("Saved. Ratings and Key Checks were recalculated.");
@@ -381,7 +402,12 @@ export function InspectionTab({
                   ? {
                       sectionId: editing.section.id,
                       node: (
-                        <SectionEditor changed={mineKeys.length > 0} saving={saving} onSave={() => save()} onCancel={cancel}>
+                        <SectionEditor
+                          changed={mineKeys.length > 0 || staged.length > 0}
+                          saving={saving}
+                          onSave={() => save()}
+                          onCancel={cancel}
+                        >
                           <FormRenderer
                             kind={part}
                             tree={tree}
@@ -393,7 +419,15 @@ export function InspectionTab({
                             bookingId={booking.id}
                             onChange={change(part)}
                             mediaEditor={(f, ids) => (
-                              <OpsMediaEditor booking={booking} f={toMediaField(f, part, "")} ids={ids} onDone={onSaved} />
+                              <OpsMediaEditor
+                                booking={booking}
+                                insp={insp}
+                                f={toMediaField(f, part, "")}
+                                ids={ids}
+                                staged={staged.filter((s) => s.part === part && s.fieldKey === f.key)}
+                                onStage={(s) => setStaged((all) => [...all, s])}
+                                onUndo={(id) => dropStaged((s) => s.id !== id)}
+                              />
                             )}
                           />
                         </SectionEditor>

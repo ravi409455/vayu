@@ -55,7 +55,36 @@ export function useOpsFiles(booking: Booking, f: MediaField, onDone: () => void,
       onDone();
     }
   }
+  /** Upload one file without putting it into the inspection (the section editor attaches it on Save);
+   *  its asset id, or null when the upload failed (already said). */
+  async function stage(file: File, replaces?: string): Promise<string | null> {
+    setBusy(true);
+    try {
+      const id = await addFile({
+        bookingId: booking.id,
+        fieldKey: f.key,
+        kind: f.type as "photo",
+        file,
+        name: file.name,
+        source: "gallery",
+        replaces,
+      });
+      try {
+        await uploaded(id);
+      } catch (e) {
+        void discardFile(id);
+        throw e;
+      }
+      return id;
+    } catch (e) {
+      fail(e);
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  }
   return {
+    stage,
     allowed: can("media.manage") && opsMayEdit(booking, insp) && f.opsOk,
     busy,
     put,

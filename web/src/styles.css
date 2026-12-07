@@ -6317,3 +6317,92 @@ dialog .preview-media {
   margin: 0 0 2px;
   font-size: 15px;
 }
+
+/* Ops: a media field while editing a section (owner-approved): tiles with their own Replace, an Add tile, "Not saved" until Save */
+.field:has(> .ops-media) {
+  position: relative;
+}
+.field:has(> .ops-media) > .label-row {
+  padding-right: 52px; /* room for the count */
+}
+.ops-count {
+  position: absolute;
+  top: 0;
+  right: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.ops-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ops-tile {
+  position: relative;
+  width: 148px;
+}
+.ops-tile .thumb {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4/3;
+  object-fit: cover;
+  border-radius: 8px;
+  background: var(--hover);
+}
+.ops-tile.fresh .thumb {
+  outline: 2px solid var(--warn);
+  outline-offset: 2px;
+}
+.ops-on-tile {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  background: rgba(16, 22, 34, 0.66);
+  color: #fff;
+  border: 0;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+.ops-on-tile.disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.ops-new {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  background: var(--warn-tint);
+  color: var(--warn);
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 8px;
+}
+.ops-add {
+  width: 148px;
+  aspect-ratio: 4/3;
+  border: 1.5px dashed var(--line);
+  border-radius: 8px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+}
+.ops-add:hover {
+  border-color: var(--muted);
+  color: var(--ink);
+}
+.ops-add.disabled {
+  opacity: 0.6;
+  cursor: default;
+}
