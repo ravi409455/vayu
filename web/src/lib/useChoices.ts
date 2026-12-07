@@ -5,7 +5,8 @@ import { useList } from "../api/hooks";
 import type { FormSummary, FormVersion } from "../api/types";
 import { keys } from "../api/keys";
 
-export type RefChoice = { value: string; label: string; type: string };
+/** [options]: the answers of a "choose one" question */
+export type RefChoice = { value: string; label: string; type: string; options?: { key: string; label: string }[] };
 type Want = { ns: string; id: number };
 type Tree = { ns: string; v: FormVersion };
 
@@ -32,7 +33,14 @@ function useVersions(want: Want[]): Tree[] | undefined {
 function fieldsOf(trees: Tree[]): RefChoice[] {
   return trees.flatMap((t) =>
     t.v.pages.flatMap((p) =>
-      p.sections.flatMap((s) => s.fields.map((f) => ({ value: `${t.ns}.${f.key}`, label: `${t.ns}: ${f.label || f.key}`, type: f.type }))),
+      p.sections.flatMap((s) =>
+        s.fields.map((f) => ({
+          value: `${t.ns}.${f.key}`,
+          label: `${t.ns}: ${f.label || f.key}`,
+          type: f.type,
+          options: Array.isArray(f.config?.options) ? (f.config.options as { key: string; label: string }[]) : undefined,
+        })),
+      ),
     ),
   );
 }

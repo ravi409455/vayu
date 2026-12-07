@@ -13,6 +13,15 @@ const CHOICES = [
   { value: "review.tshirt", label: "review: Wore the T-shirt?", type: "yes_no" },
   { value: "review.photo", label: "review: T-shirt photo", type: "photo" },
   { value: "booking.city", label: "booking: City", type: "master_list" },
+  {
+    value: "review.outcome",
+    label: "review: What happened?",
+    type: "single_choice",
+    options: [
+      { key: "completed", label: "Completed" },
+      { key: "cancelled", label: "Cancelled on arrival" },
+    ],
+  },
 ];
 
 function Harness({ initial, onCfg }: { initial: Record<string, unknown>; onCfg: (c: Record<string, unknown>) => void }) {
@@ -49,6 +58,16 @@ describe("the Calculation editor", () => {
     expect(screen.getByText("₹550")).toBeInTheDocument();
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Example: Wore the T-shirt?" }), "No");
     expect(screen.getByText("₹500")).toBeInTheDocument();
+  });
+
+  it("tries a choose-one question by picking one of its answers", async () => {
+    render(<Harness initial={{ formula: 'IF({review.outcome} = "cancelled", 200, 400)', decimals: 0, money: true }} onCfg={() => {}} />);
+    const pick = screen.getByRole("combobox", { name: "Example: What happened?" });
+    expect(screen.getByText("— waiting for an empty answer")).toBeInTheDocument(); // nothing picked yet
+    await userEvent.selectOptions(pick, "Cancelled on arrival");
+    expect(screen.getByText("₹200")).toBeInTheDocument();
+    await userEvent.selectOptions(pick, "Completed");
+    expect(screen.getByText("₹400")).toBeInTheDocument();
   });
 
   it("says when a name or the formula is wrong", async () => {
