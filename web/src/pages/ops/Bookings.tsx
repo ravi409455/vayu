@@ -124,7 +124,7 @@ export function Bookings() {
   }));
   const [layout, setLayout] = useState<"list" | "board">(() => loadJSON(`${key}:layout`, "list"));
   const [page, setPage] = useState(1);
-  const [acting, setActing] = useState<{ kind: "assign" | "reschedule" | "cancel"; b: Booking } | null>(null);
+  const [acting, setActing] = useState<{ kind: "assign" | "reschedule" | "cancel" | "release"; b: Booking } | null>(null);
   const [deleting, setDeleting] = useState<Booking | null>(null);
   useEffect(() => saveJSON(`${key}:layout`, layout), [key, layout]);
   useEffect(() => keep(f), [f]);
@@ -262,6 +262,7 @@ export function Bookings() {
         hidden: !allowed.has("assign"),
       },
       { label: "Reschedule", onClick: () => setActing({ kind: "reschedule", b }), hidden: !allowed.has("reschedule") },
+      { label: "Force release…", onClick: () => setActing({ kind: "release", b }), hidden: !allowed.has("release") },
       { label: "Cancel booking…", danger: true, onClick: () => setActing({ kind: "cancel", b }), hidden: !allowed.has("cancel") },
       {
         label: "Delete…",
