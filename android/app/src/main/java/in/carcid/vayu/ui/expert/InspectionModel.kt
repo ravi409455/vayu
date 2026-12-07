@@ -163,7 +163,41 @@ class InspectionModel(
     }
 
     fun discard() { drafts.discard(bookingId); backup?.dropBooking(bookingId) }
+
+    /**
+     * Discard only the inspection pages (beta #18; check-in and wrap-up stay). Their answers are
+     * first queued as a progress copy for Ops, files the server has kept by its ids (they stay
+     * there); files not sent yet are gone.
+     */
+    fun discardInspection() {
+        if (draft.locked) return
+        commit { d ->
+            val mine = d.files.filter { it.part == "inspection" }
+            val server = mine.associate { it.id to it.serverId }
+            fun kept(v: Any?): Any? = when {
+                v is String && v in server -> server[v]
+                v is List<*> -> v.mapNotNull { x -> if (x is String && x in server) server[x] else x }.ifEmpty { null }
+                else -> v
+            }
+            mine.forEach { f -> f.path.takeIf { it.isNotEmpty() }?.let { File(it).delete() }; backup?.drop(f.id) }
+            val keys = d.answers["inspection"].orEmpty().keys
+            d.copy(answers = d.answers - "inspection", files = d.files - mine.toSet(), fieldErrors = d.fieldErrors - keys,
+                progressCopy = d.answers["inspection"].orEmpty().mapValues { kept(it.value) }.filterValues { it != null })
+        }
+        kick()
+    }
 }
+
+/** What Discard clears: inspection answers, their files, and the files not sent yet (lost). */
+fun discardCounts(d: Draft): Triple<Int, Int, Int> {
+    val files = d.files.filter { it.part == "inspection" }
+    val answers = d.answers["inspection"].orEmpty().values.count { it != null && it != "" && it != emptyList<Any>() }
+    return Triple(answers, files.size, files.count { !it.sent })
+}
+
+/** Ops completed this lead from the progress copy (beta #19): the phone's draft can only be viewed or cleared. */
+fun completedByOps(stage: String?, d: Draft?): Boolean =
+    d != null && !d.locked && stage in setOf("submitted", "completed")
 
 fun sha256(file: File): String {
     val md = MessageDigest.getInstance("SHA-256")

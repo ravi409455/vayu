@@ -157,6 +157,10 @@ class Api(private val baseUrl: String, private val tokens: TokenStore,
             put("client_began_at", beganAt); put("unverified_time", unverifiedTime)
         })
 
+    /** A progress copy of the inspection answers before submit (beta #19); the server keeps the last. */
+    suspend fun progress(bookingId: String, answers: JsonObject): JsonObject =
+        call("POST", "bookings/$bookingId/progress", buildJsonObject { put("answers", answers) })
+
     /** Submit the answers (idempotent by [submissionUuid]). */
     suspend fun submit(bookingId: String, submissionUuid: String, formVersion: Int?, answers: JsonObject,
                        /** The phone's clock was unreliable at some point of this inspection (the server keeps "true"). */

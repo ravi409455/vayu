@@ -34,6 +34,7 @@ ACTION_PERMISSIONS = {
     "begin": "submissions.fill", "start_time": "bookings.review_timing",
     "answer_fields": "submissions.view", "clear_alert": "bookings.edit",
     "count": "bookings.view", "review": "review.fill",
+    "progress": "submissions.fill", "complete": "submissions.edit",
 }
 
 
@@ -254,6 +255,20 @@ class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
             "booking": BookingSerializer(Booking.objects.get(pk=b.pk), context=ctx).data,
             "inspection": InspectionSerializer(insp, context=ctx).data,
             "server_time": timezone.now().isoformat()})
+
+    @action(detail=True, methods=["post"])
+    def progress(self, request, pk=None):
+        """A progress copy of the inspection answers from the expert's phone (beta #19)."""
+        insp = submissions.save_progress(request.user, self.get_object(),
+                                         request.data.get("answers") or {})
+        return Response({"kept": insp is not None})
+
+    @action(detail=True, methods=["post"])
+    def complete(self, request, pk=None):
+        """Ops complete a half-done inspection for the expert (beta #19)."""
+        if scope_for(request.user, "submissions.edit", request) != "all":
+            raise PermissionDenied("Only Ops can complete an inspection for the expert.")
+        return self._out(submissions.complete_progress(request.user, self.get_object()))
 
     @action(detail=True, methods=["get"])
     def activity(self, request, pk=None):

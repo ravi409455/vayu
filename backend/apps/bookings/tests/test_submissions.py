@@ -277,6 +277,7 @@ def test_a_cancelled_booking_still_accepts_the_experts_submission(started):
     assert r.status_code == 200
     b = Booking.objects.get(pk=booking["id"])
     assert b.stage == "cancelled" and b.inspections.filter(status="submitted").exists()
+    assert [a["code"] for a in b.alerts] == ["SUBMITTED_AFTER_CANCEL"]     # Ops decide (beta #11)
 
 
 def test_a_force_released_draft_arriving_late_is_accepted_and_flagged(started):

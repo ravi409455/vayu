@@ -125,14 +125,17 @@ class MyJobsTest {
         assertEquals(listOf("42"), gone)
     }
 
-    @Test fun aCancelledLeadSaysSoAndWhy() {
+    @Test fun aCancelledLeadSaysSoOnceButNeverWhy() {
         val gone = j("42", "Zoya Merchant", "20:45", stage = "cancelled").copy(cancelReason = "Customer cancelled")
         val draft = `in`.carcid.vayu.core.draft.Draft("42", "DEMO-42", "Zoya Merchant", emptyMap(), "tour")
         compose.setContent { VayuTheme(ThemeMode.LIGHT) {
             JobDetailScreen(gone, ready = true, today = today, onBack = {}, onStart = {}, draft = draft)
         } }
+        compose.onNodeWithText("This lead was cancelled").assertIsDisplayed()          // the pop-up, once (beta #11)
+        compose.onNodeWithText("Continue").performClick()
         compose.onNodeWithText("Cancelled").assertIsDisplayed()
-        compose.onNodeWithText("Ops cancelled this lead: Customer cancelled.").assertIsDisplayed()
+        compose.onNodeWithText("Ops cancelled this lead.").assertIsDisplayed()
+        assertEquals(0, compose.onAllNodes(hasText("Customer cancelled", substring = true)).fetchSemanticsNodes().size)
         assertEquals(0, compose.onAllNodes(hasText("Ready to work without signal")).fetchSemanticsNodes().size)
     }
 

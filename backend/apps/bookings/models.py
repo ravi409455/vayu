@@ -124,6 +124,8 @@ class Inspection(models.Model):
                                        on_delete=models.PROTECT, related_name="+")
     last_edited_at = models.DateTimeField(null=True, blank=True)
     client_started_at = models.DateTimeField(null=True, blank=True)
+    # when the expert's phone last sent its answers before submit (a progress copy, beta #19)
+    progress_at = models.DateTimeField(null=True, blank=True)
     # the phone's clock was not checked against the server at some point (true wins, F-222)
     unverified_time = models.BooleanField(default=False)
     client_start_uuid = models.UUIDField(null=True, blank=True, unique=True)

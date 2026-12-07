@@ -47,6 +47,7 @@ export function activityText(
       why ? ` · ${why}` : ""
     }${c?.note ? ` · "${String(c.note)}"` : ""}`;
   }
+  if (r.kind === "completed_by_ops") return `${by} completed the inspection for the expert`;
   if (r.kind === "late_reviewed") return `Late arrival reviewed by ${by}`;
   if (r.kind === "start_corrected") {
     const why = c?.reason as unknown as string | undefined;

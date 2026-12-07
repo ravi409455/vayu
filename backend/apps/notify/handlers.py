@@ -46,16 +46,6 @@ def _when(date, time) -> str:
     return f"{out}, {clock}" if out else clock
 
 
-def _reason(key) -> str:
-    """A cancel reason's words, as the list shows them ("" when unknown)."""
-    from apps.forms.models import MasterListItem
-
-    if not key:
-        return ""
-    return MasterListItem.objects.filter(list__key="cancel_reason", key=key).values_list(
-        "label", flat=True).first() or str(key)
-
-
 def _expert_view(b):
     """(fields of the booking form by key, keys the expert may not see at this stage)."""
     from apps.bookings.services import booking_form_version
@@ -187,8 +177,7 @@ def _updated(b, changes: dict, bid: str, who: str, by) -> None:
         to_user(expert, b, "released", f"Lead released by Ops · {bid}",
                 "Your draft there is closed. Start the lead again to carry on.")
     elif changes.get("stage", [None, None])[1] == "cancelled":
-        to_user(expert, b, "cancelled", f"Lead cancelled · {bid}",
-                " · ".join(x for x in (who, _reason(b.cancel_reason)) if x))
+        to_user(expert, b, "cancelled", f"Lead cancelled · {bid}", who)    # never the reason (beta #11)
     elif b.stage == "cancelled":
         return
     elif any(k in changes for k in WHEN):

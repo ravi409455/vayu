@@ -9,7 +9,7 @@ import { isEmpty } from "../../../rules/rules";
 import { AnswerSheet, defectOf, readableFields, type SheetFilter } from "../../../ui/AnswerSheet";
 import { FormRenderer } from "../../../ui/FormRenderer";
 import { type Stale, StaleDialog } from "../../../ui/StaleDialog";
-import { Empty, Modal, useToast } from "../../../ui/kit";
+import { Confirm, Empty, Modal, useToast } from "../../../ui/kit";
 import { OpsMediaEditor } from "./OpsMediaEditor";
 import { CalcOverwrite } from "./CalcOverwrite";
 import { SectionEditor } from "./SectionEditor";
@@ -21,12 +21,14 @@ export function InspectionTab({
   trees,
   activity,
   onSaved,
+  expertName,
 }: {
   booking: Booking;
   insp?: Inspection;
   trees: Trees;
   activity: Activity[];
   onSaved: () => void;
+  expertName?: string;
 }) {
   const { can } = useAuth();
   const { say, fail } = useToast();
@@ -38,6 +40,7 @@ export function InspectionTab({
   const [showChecks, setShowChecks] = useState(false);
   const [editing, setEditing] = useState<{ part: Part; page: FormPage; section: FormSection } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [completing, setCompleting] = useState(false);
   const rv = insp?.row_version;
   const fromServer = (i: Inspection, d: Parts): Parts => ({
     inspection: { ...(i.answers.inspection ?? {}), ...d.inspection },
@@ -126,8 +129,55 @@ export function InspectionTab({
   const keyChecks = trees.inspection?.key_checks ?? [];
   const checkValue = (k: string) => insp.scores?.key_checks?.[k]?.value || "";
   const filledChecks = keyChecks.filter((k) => checkValue(k.key));
+  const whose = expertName ? `${expertName}'s` : "the expert's";
+  const complete = async () => {
+    try {
+      await api(`bookings/${booking.id}/complete`, { method: "POST" });
+      setCompleting(false);
+      say("Completed.");
+      onSaved();
+    } catch (e) {
+      setCompleting(false);
+      if (answerErrors(e)) setErrors(answerErrors(e)!);
+      fail(e);
+    }
+  };
   return (
     <>
+      {insp.status === "draft" && insp.progress_at && (
+        <section className="card progress-copy" aria-label="Progress copy">
+          <div className="grow">
+            <h3>Progress copy from {whose} phone</h3>
+            <p className="muted small">
+              Sent {fmtStamp(insp.progress_at)}. The expert may still be working; changes after this copy arrive only when they send it.
+            </p>
+          </div>
+          {booking.stage === "in_progress" && can("submissions.edit") && (
+            <button className="primary" onClick={() => setCompleting(true)}>
+              Complete inspection
+            </button>
+          )}
+        </section>
+      )}
+      {completing && (
+        <Confirm
+          title="Complete this inspection?"
+          confirmLabel="Complete"
+          busy={missing > 0 || mineKeys.length > 0}
+          onConfirm={complete}
+          onCancel={() => setCompleting(false)}
+        >
+          <p>
+            You finish it from the progress copy. {expertName ?? "The expert"}'s phone stops it and shows Completed by Ops; they can no longer send it.
+          </p>
+          {missing > 0 && (
+            <p className="warn-text">
+              {missing} required answer{missing === 1 ? " is" : "s are"} missing. Fill {missing === 1 ? "it" : "them"} below first.
+            </p>
+          )}
+          {missing === 0 && mineKeys.length > 0 && <p className="warn-text">Save your changes first.</p>}
+        </Confirm>
+      )}
       <section className="card summary-strip" aria-label="Inspection summary">
         <div>
           <div className="muted small">Answered</div>

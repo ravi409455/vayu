@@ -184,6 +184,8 @@ export type Inspection = {
   expert: number;
   status: string;
   unverified_time?: boolean;
+  /** when the expert's phone last sent its answers before submit (beta #19); null otherwise */
+  progress_at?: string | null;
   answers: { inspection?: Record<string, unknown>; start?: Record<string, unknown>; end?: Record<string, unknown> };
   scores?: Scores;
   overrides?: Record<string, unknown>;

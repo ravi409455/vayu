@@ -99,6 +99,7 @@ fun statusOf(j: Job, d: Draft? = null): Pair<String, Tone> = when {
     d != null && d.locked && !d.submitSent -> "Sending" to Tone.WARN
     d != null && !d.locked && !j.assignedToMe -> "Reassigned" to Tone.BAD
     d != null && !d.locked && j.stage == "cancelled" -> "Cancelled" to Tone.BAD
+    completedByOps(j.stage, d) -> "Completed by Ops" to Tone.OK
     d != null && d.waiting -> "Checked in" to Tone.OK
     d != null && !d.locked -> "In progress" to Tone.INFO
     !j.assignedToMe -> "Reassigned" to Tone.BAD
@@ -152,6 +153,10 @@ class ExpertExtras(
     val sentBytes: Long = 0,
     val inspection: ((Job) -> InspectionEnv)? = null,
     val onDiscard: (String) -> Unit = {},
+    /** Clear only a lead's inspection pages (beta #18), its answers going to Ops first. */
+    val onDiscardInspection: (String) -> Unit = {},
+    /** The cancelled pop-up was shown for this lead (once per lead). */
+    val onCancelSeen: (String) -> Unit = {},
     val onClearSent: () -> Unit = {},
     /** Leads on this person's list (a draft of any other lead has left it). */
     val listed: Set<String> = emptySet(),
@@ -244,7 +249,9 @@ fun ExpertHome(me: Me, state: JobsState, today: LocalDate, onProfile: () -> Unit
                 JobDetailScreen(open, ready = open.id in state.ready, today = today, onBack = { openId = null },
                     draft = d, blocked = cannotStart(open, d, open.id in state.ready, extras),
                     notices = extras.notices.filter { it.first == open.id }.map { it.second },
-                    onStart = { now -> startNow = now; inspectId = open.id }, onDiscard = { discarding = open })
+                    onStart = { now -> startNow = now; inspectId = open.id }, onDiscard = { discarding = open },
+                    onCancelSeen = { extras.onCancelSeen(open.id) },
+                    onDiscardInspection = { extras.onDiscardInspection(open.id); say("Inspection answers discarded.") })
             }
             uploads -> {
                 BackHandler { uploads = false }
@@ -413,11 +420,15 @@ private val IN_HEADING = setOf("booking_id", "customer_name", "inspection_date",
 @Composable
 fun JobDetailScreen(j: Job, ready: Boolean, today: LocalDate, onBack: () -> Unit, onStart: (Boolean) -> Unit,
                     draft: Draft? = null, blocked: String? = null, notices: List<String> = emptyList(), onDiscard: () -> Unit = {},
-                    now: () -> java.time.Instant = java.time.Instant::now) {
+                    now: () -> java.time.Instant = java.time.Instant::now, onCancelSeen: () -> Unit = {},
+                    onDiscardInspection: () -> Unit = {}) {
     val uri = LocalUriHandler.current
     // no check-in form: one tap is the arrival and the start, asked once more like on Ready to start
     val noCheckIn = j.versions["start"] == null
     var asking by remember { mutableStateOf<String?>(null) }
+    // a lead Ops cancelled while the expert worked on it: asked once, never with the reason (beta #11)
+    var cancelAsk by remember { mutableStateOf(if (j.stage == "cancelled" && draft != null && !draft.locked && !draft.cancelSeen) "ask" else null) }
+    val byOps = completedByOps(j.stage, draft)
     val place = listOf(j.address, j.city).filter { it.isNotBlank() }.joinToString(", ")
     Column(Modifier.fillMaxSize().background(Vayu.colors.bg).safeDrawingPadding()) {
         IconButton(onClick = onBack, modifier = Modifier.padding(start = 6.dp, top = 10.dp)) {
@@ -444,8 +455,8 @@ fun JobDetailScreen(j: Job, ready: Boolean, today: LocalDate, onBack: () -> Unit
                     uri.openUri("https://www.google.com/maps/search/?api=1&query=" + URLEncoder.encode(place, "UTF-8"))
                 }
             }
-            if (j.stage == "cancelled") { Spacer(Modifier.height(12.dp))
-                Banner("Ops cancelled this lead" + (if (j.cancelReason.isNotBlank()) ": ${j.cancelReason}." else "."), Tone.BAD, null) }
+            if (j.stage == "cancelled") { Spacer(Modifier.height(12.dp)); Banner("Ops cancelled this lead.", Tone.BAD, null) }
+            if (byOps) { Spacer(Modifier.height(12.dp)); Banner("Ops completed this inspection. You can't send it any more.", Tone.OK, null) }
             notices.forEach { Spacer(Modifier.height(12.dp)); Banner(it, Tone.WARN, {}) }
             val fresh = draft == null && j.stage == "assigned" && j.open && j.assignedToMe
             if (fresh && noCheckIn) { Spacer(Modifier.height(12.dp))
@@ -470,10 +481,12 @@ fun JobDetailScreen(j: Job, ready: Boolean, today: LocalDate, onBack: () -> Unit
         if (mine || draft != null) Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 22.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (blocked != null) Text(blocked, color = Vayu.colors.bad, style = MaterialTheme.typography.bodyMedium)
-            if (draft != null && !draft.locked && !mine) SoftButton("Discard draft", onDiscard, Modifier.fillMaxWidth(), color = Vayu.colors.bad)
+            if (draft != null && !draft.locked && !mine) SoftButton(if (byOps) "Discard from this phone…" else "Discard draft", onDiscard,
+                Modifier.fillMaxWidth(), color = Vayu.colors.bad)
             val startsHere = draft == null && j.stage == "assigned" && noCheckIn
             PrimaryButton(when {
                 draft?.locked == true -> "See what was sent"
+                byOps -> "View my answers"
                 draft != null && !mine -> "Submit anyway"
                 draft?.waiting == true -> "Ready to start"
                 draft != null && draft.startedAt == null && !noCheckIn -> "Continue check-in"
@@ -484,6 +497,16 @@ fun JobDetailScreen(j: Job, ready: Boolean, today: LocalDate, onBack: () -> Unit
         }
     }
     asking?.let { at -> StartDialog(at, onNo = { asking = null }) { asking = null; onStart(true) } }
+    when (cancelAsk) {
+        "ask" -> androidx.compose.material3.AlertDialog(onDismissRequest = { cancelAsk = null; onCancelSeen() },
+            title = { Text("This lead was cancelled") },
+            text = { Text("Ops cancelled ${j.bookingId} while you were inspecting. If Ops asked you to finish, continue. Otherwise discard the inspection answers.") },
+            confirmButton = { androidx.compose.material3.TextButton({ cancelAsk = null; onCancelSeen() }) { Text("Continue") } },
+            dismissButton = { androidx.compose.material3.TextButton({ onCancelSeen(); cancelAsk = if (draft?.beganAt != null) "discard" else null }) {
+                Text("Discard…", color = Vayu.colors.bad) } })
+        "discard", "discard2" -> if (draft != null) DiscardDialogs(draft, second = cancelAsk == "discard2", onNext = { cancelAsk = "discard2" },
+            onDiscard = { cancelAsk = null; onDiscardInspection() }, onKeep = { cancelAsk = null })
+    }
 }
 
 @Composable

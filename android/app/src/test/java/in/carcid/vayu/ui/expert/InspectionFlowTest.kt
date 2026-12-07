@@ -225,7 +225,8 @@ class InspectionFlowTest {
         model.set("start", "travel", "car")
         compose.onNodeWithContentDescription("Page 1 of 5, open the page list").performClick()
         compose.onNodeWithText("Pages").assertIsDisplayed()
-        compose.onNodeWithText("Discard draft…").assertIsDisplayed()
+        // Discard clears the inspection pages: offered only once the inspection has started (beta #18)
+        assertEquals(0, compose.onAllNodes(androidx.compose.ui.test.hasText("Discard inspection answers…")).fetchSemanticsNodes().size)
         // the sheet is its own window: capture the whole screen
         @OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
         com.github.takahirom.roborazzi.captureScreenRoboImage("src/test/screenshots/page_list.png", roborazziOptions = options)

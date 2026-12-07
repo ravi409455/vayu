@@ -26,6 +26,15 @@ const val ALREADY_SUBMITTED = "ALREADY_SUBMITTED"
 const val CLOSED_TEXT = "This lead is closed on the server, so this work can't be sent. Discard the draft."
 
 /** Try again later: no signal, the server is down, the sign-in has to be renewed, or this phone was signed out. */
+/** Minutes after check-in when a progress copy goes (owner, 2026-12-07: three times only). */
+val PROGRESS_MINUTES = listOf(60L, 90L, 120L)
+
+/** How many progress copies are due [at] for a check-in at [startedAt]. */
+fun progressDue(startedAt: String?, at: java.time.Instant): Int {
+    val start = startedAt?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant() }.getOrNull() } ?: return 0
+    return PROGRESS_MINUTES.count { !at.isBefore(start.plusSeconds(it * 60)) }
+}
+
 fun transient(e: ApiError) = e.code == ApiError.NETWORK || e.status >= 500 || e.status == 401 || e.code == "DEVICE_REVOKED"
 
 /**
@@ -39,6 +48,10 @@ class Outbox(
     private val api: Api,
     private val drafts: DraftStore,
     private val appVersion: Int,
+    /** The phone's time (progress copies are due by it). */
+    private val now: () -> java.time.Instant = java.time.Instant::now,
+    /** The check-in reached the server at [startedAt]: wake the outbox when each progress copy is due. */
+    private val progressTimers: (bookingId: String, startedAt: String) -> Unit = { _, _ -> },
     /** The forms and booking answers of a draft (null when the phone no longer has its forms). */
     private val filledOf: (Draft) -> Filled?,
 ) {
@@ -97,6 +110,7 @@ class Outbox(
         if (draft(id).problemCode == JOB_CLOSED) return true
         sendBegin(id)
         if (draft(id).problemCode == JOB_CLOSED) return true
+        sendProgress(id)
         sendSubmit(id)
         upload(id)
         return checked(id)
@@ -223,6 +237,7 @@ class Outbox(
         try {
             api.start(id, d.startUuid, d.startedAt, d.inspectionType, start, appVersion, d.versions, d.unverifiedTime)
             drafts.update(id) { it.copy(startSent = true, problem = null, problemCode = null) }
+            progressTimers(id, d.startedAt)
         } catch (e: ApiError) {
             if (transient(e)) throw e
             if (closed(e)) { note(id, e); return }
@@ -247,6 +262,27 @@ class Outbox(
             note(id, e)
             drafts.update(id) { it.copy(beginSent = true) }
         }
+    }
+
+    /**
+     * A progress copy of the inspection answers (beta #19): the one Discard queued, else a timed one
+     * once 1 h, 1.5 h or 2 h have passed since check-in (three at most). Not a submit; the server
+     * keeps the last. A refusal drops the copy: the answers are still on the phone and go at submit.
+     */
+    private suspend fun sendProgress(id: String) {
+        val d = draft(id)
+        if (!d.startSent || d.submitSent) return
+        val due = progressDue(d.startedAt, now())
+        val answers: JsonObject = d.progressCopy?.let { JsonLogic.toJson(it) as JsonObject }
+            ?: if (!d.locked && due > d.progressSent) filledOf(d)?.let { outgoing(d, it, "inspection") } ?: return else return
+        try {
+            api.progress(id, JsonObject(mapOf("inspection" to answers)))
+        } catch (e: ApiError) {
+            if (transient(e)) throw e
+        }
+        // a Discard's copy is cleared only once sent (one queued meanwhile stays); a timed one counts
+        val timed = d.progressCopy == null
+        drafts.update(id) { if (timed) it.copy(progressSent = maxOf(it.progressSent, due)) else it.copy(progressCopy = null) }
     }
 
     private suspend fun sendSubmit(id: String) {

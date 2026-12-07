@@ -359,7 +359,7 @@ def _has_calcs(pinned: dict) -> bool:
 
 
 def _clean_all(b: Booking, pinned: dict, answers: dict, kept: dict | None = None,
-               calc_overrides: dict | None = None):
+               calc_overrides: dict | None = None, allow_missing: bool = False):
     """Validate each part against the version it was started on. A part with no version (its
     form is not used) holds no answers. [kept]: the answers stored before an Ops edit (see
     validate_answers). [calc_overrides]: Ops' Calculation overwrites by part. With
@@ -378,6 +378,8 @@ def _clean_all(b: Booking, pinned: dict, answers: dict, kept: dict | None = None
 
     errors = {**errors, **reference_errors(
         b, [(pinned[p], cleaned[p]) for p in PARTS if pinned[p] is not None])}
+    if allow_missing:          # a half-done inspection: gaps are fine, wrong values are not
+        errors = {k: v for k, v in errors.items() if v != "required"}
     if errors:
         raise fail("INVALID_ANSWERS", "Some answers are invalid.", errors=errors,
                    messages={k: messages.get(k, v) for k, v in errors.items()})
@@ -529,8 +531,16 @@ def _submit(actor, b: Booking, submission_uuid, answers: dict, form_version_id,
     answers = {p: stamp_auto(pinned[p], answers.get(p) or {}) for p in PARTS}
     insp.answers = _clean_all(b, pinned, answers,
                               calc_overrides=(insp.overrides or {}).get("calc"))
-    insp.status, insp.submitted_at = "submitted", timezone.now()
     insp.client_submission_uuid = submission_uuid
+    return _finish(actor, b, insp, client_submitted_at, unverified_time)
+
+
+def _finish(actor, b: Booking, insp: Inspection, client_submitted_at=None,
+            unverified_time: bool = False):
+    """The end of every submit: the expert's, or Ops completing it for them ([actor] is then the
+    expert, whose work it is)."""
+    insp.status, insp.submitted_at = "submitted", timezone.now()
+    insp.progress_at = None
     insp.save()
     scoring.recompute(insp)
     _advance(actor, b, insp, client_submitted_at, unverified_time)
@@ -542,11 +552,56 @@ def _submit(actor, b: Booking, submission_uuid, answers: dict, form_version_id,
     return b, insp
 
 
+@transaction.atomic
+def save_progress(actor, b: Booking, answers: dict) -> Inspection | None:
+    """The expert's inspection answers before submit (a progress copy: timed, or sent by
+    Discard), so Ops can see a half-done inspection (beta #19). Replaces the copy before; a
+    submit replaces it. Only the inspection pages; gaps allowed. None when there is no open draft
+    (already sent, or completed by Ops): nothing to keep."""
+    check_shape(answers)
+    b = _lock(b)
+    insp = b.inspections.select_for_update().filter(expert=actor, status="draft").first()
+    if insp is None:
+        return None
+    pinned = insp.pinned()
+    sent = {"inspection": answers.get("inspection") or {}}
+    locked = _locked_keys(actor.role, "in_progress", pinned, sent, {})
+    if locked:
+        raise fail("FIELD_ACCESS", "You cannot change these fields.", 403, keys=locked)
+    merged = {**(insp.answers or {}), "inspection": stamp_auto(pinned["inspection"], sent["inspection"])}
+    insp.answers = _clean_all(b, pinned, merged, calc_overrides=(insp.overrides or {}).get("calc"),
+                              allow_missing=True)
+    insp.progress_at = timezone.now()
+    insp.row_version += 1             # an Ops edit opened before this copy must reload
+    insp.save(update_fields=["answers", "progress_at", "row_version"])
+    return insp
+
+
+@transaction.atomic
+def complete_progress(actor, b: Booking) -> Booking:
+    """Ops finish a half-done inspection from its progress copy and their own fills (beta #19):
+    every required answer must be there. The expert's phone then shows it completed by Ops."""
+    b = _lock(b)
+    insp = b.inspections.select_for_update().filter(
+        expert_id=b.assigned_expert_id, status="draft").first() if b.stage == "in_progress" else None
+    if insp is None:
+        raise fail("NOT_IN_PROGRESS", "Only an inspection in progress can be completed.", 409)
+    pinned = insp.pinned()
+    answers = {p: stamp_auto(pinned[p], (insp.answers or {}).get(p) or {}) for p in PARTS}
+    insp.answers = _clean_all(b, pinned, answers, kept=insp.answers,
+                              calc_overrides=(insp.overrides or {}).get("calc"))
+    activity.log(b, actor, "completed_by_ops", {})
+    # the expert's work, ended when their last copy arrived
+    b, _ = _finish(insp.expert, b, insp, insp.progress_at)
+    return b
+
+
 def _advance(actor, b: Booking, insp: Inspection, client_submitted_at=None,
              unverified_time: bool = False) -> None:
     changes: dict = {}
-    if b.stage == "cancelled":
-        pass                                          # kept on the cancelled booking
+    if b.stage == "cancelled":                        # kept on the cancelled booking; Ops decide (beta #11)
+        _alert(b, "SUBMITTED_AFTER_CANCEL", "The expert sent the inspection after this booking was "
+                                            "cancelled.")
     elif b.assigned_expert_id != actor.pk:            # reassigned while the expert worked offline
         other = b.assigned_expert_id
         other_started = b.inspections.filter(expert_id=other,
@@ -632,7 +687,8 @@ def edit_inspection(actor, insp: Inspection, answers: dict, row_version: int) ->
                    403, keys=locked)
     merged = {k: {**(insp.answers.get(k) or {}), **(answers.get(k) or {})} for k in PARTS}
     new = _clean_all(b, pinned, merged, kept=insp.answers,
-                     calc_overrides=(insp.overrides or {}).get("calc"))
+                     calc_overrides=(insp.overrides or {}).get("calc"),
+                     allow_missing=insp.status == "draft")   # filling a half-done one (beta #19)
     changed = [(part, k) for part in PARTS
                for k in sorted(set(new[part]) | set(insp.answers.get(part) or {}))
                if new[part].get(k) != (insp.answers.get(part) or {}).get(k)]

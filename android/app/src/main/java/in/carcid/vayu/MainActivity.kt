@@ -181,6 +181,8 @@ private fun expertExtras(vm: AppViewModel, me: `in`.carcid.vayu.core.api.Me): Ex
                     stage = { store.jobs().firstOrNull { it.id == job.id }?.stage }, refresh = vm.jobs::sync)
             },
             onDiscard = { drafts.discard(it); vm.graph.backup?.dropBooking(it) },
+            onDiscardInspection = { InspectionModel(drafts, store, it, vm.jobs::now, vm.graph.kick, backup = vm.graph.backup).discardInspection() },
+            onCancelSeen = { id -> drafts.update(id) { it.copy(cancelSeen = true) } },
             onClearSent = { drafts.clearSentCopies() },
             listed = jobs.jobs.map { it.id }.toSet(),
             onSend = { id -> InspectionModel(drafts, store, id, vm.jobs::now, vm.graph.kick).submit() },

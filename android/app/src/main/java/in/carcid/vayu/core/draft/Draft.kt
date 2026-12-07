@@ -75,12 +75,18 @@ data class Draft(
     val bookingAnswers: Map<String, Any?> = emptyMap(),
     /** When the server said it already had this work (the 7-day keep counts from then, N-10). */
     val problemAt: String? = null,
+    /** Timed progress copies sent so far (1 h, 1.5 h, 2 h after check-in; beta #19). */
+    val progressSent: Int = 0,
+    /** Inspection answers Discard took off the phone, server ids in place, waiting to go as a copy. */
+    val progressCopy: Map<String, Any?>? = null,
+    /** The expert saw the "lead was cancelled" pop-up (shown once per lead, beta #11). */
+    val cancelSeen: Boolean = false,
 ) {
     val locked: Boolean get() = submittedAt != null
     /** Check-in sent, Start inspection not tapped yet: the inspection pages stay shut. */
     val waiting: Boolean get() = startedAt != null && beganAt == null && !locked
     /** Something still has to reach the server (a file it refused for good never will). */
-    val unsent: Boolean get() = !submitSent || files.any { !it.verified && !it.refused } || discards.isNotEmpty() || reconcile
+    val unsent: Boolean get() = !submitSent || files.any { !it.verified && !it.refused } || discards.isNotEmpty() || reconcile || progressCopy != null
     /** All of it is on the server; only the server's check of some files is still to come (F-5). */
     val onlyChecking: Boolean get() = submitSent && discards.isEmpty() && !reconcile &&
         files.all { it.verified || it.refused || (it.sent && it.error == null) }
@@ -97,7 +103,7 @@ data class Draft(
         "submit_uuid" to submitUuid, "submitted_at" to submittedAt, "submit_sent" to submitSent,
         "problem" to problem, "problem_code" to problemCode, "unverified_time" to unverifiedTime,
         "field_errors" to fieldErrors, "discards" to discards, "reconcile" to reconcile, "booking_answers" to bookingAnswers,
-        "problem_at" to problemAt,
+        "problem_at" to problemAt, "progress_sent" to progressSent, "progress_copy" to progressCopy, "cancel_seen" to cancelSeen,
         "files" to files.map { f -> mapOf("id" to f.id, "part" to f.part, "field" to f.field, "kind" to f.kind,
             "path" to f.path, "content_type" to f.contentType, "source" to f.source, "size" to f.size,
             "sha256" to f.sha256, "label" to f.label, "server_id" to f.serverId, "sent" to f.sent,
@@ -127,6 +133,9 @@ data class Draft(
                 reconcile = b("reconcile"),
                 bookingAnswers = (JsonLogic.fromJson(o["booking_answers"]) as? Map<String, Any?>).orEmpty(),
                 problemAt = s("problem_at"),
+                progressSent = (o["progress_sent"] as? JsonPrimitive)?.intOrNull ?: 0,
+                progressCopy = JsonLogic.fromJson(o["progress_copy"]) as? Map<String, Any?>,
+                cancelSeen = b("cancel_seen"),
                 files = (o["files"] as? JsonArray).orEmpty().map { it.jsonObject }.map { f ->
                     fun fs(k: String) = (f[k] as? JsonPrimitive)?.contentOrNull
                     LocalFile(fs("id")!!, fs("part")!!, fs("field")!!, fs("kind")!!, fs("path")!!, fs("content_type")!!,

@@ -38,7 +38,9 @@ class Graph(val api: Api, val tokens: TokenStore, private val root: File,
             /** Send this phone's push token (WorkManager in the app, so it is retried). */
             val sendPushToken: () -> Unit = {},
             /** Expert files' copies outside the app (docs/plan-media-backup.md); null: none (tests). */
-            val backup: `in`.carcid.vayu.core.backup.BackupCopies? = null) {
+            val backup: `in`.carcid.vayu.core.backup.BackupCopies? = null,
+            /** Wake the outbox when each progress copy of a checked-in lead is due (WorkManager in the app). */
+            private val progressTimers: (bookingId: String, startedAt: String) -> Unit = { _, _ -> }) {
     /** One person's own phone notices (reminders, photos not sending), shown in their bell. */
     fun localNotes(userId: Int) = `in`.carcid.vayu.core.alerts.LocalNotes(File(root, "notes-$userId.json"))
 
@@ -144,7 +146,7 @@ class Graph(val api: Api, val tokens: TokenStore, private val root: File,
         jobStores.remove(userId)?.clear(keep) ?: JobStore(File(root, "jobs-$userId.json")).clear(keep)
     }
 
-    fun outbox(userId: Int): Outbox = Outbox(api, drafts(userId), BuildConfig.VERSION_CODE) { d ->
+    fun outbox(userId: Int): Outbox = Outbox(api, drafts(userId), BuildConfig.VERSION_CODE, progressTimers = progressTimers) { d ->
         jobs(userId).filled(d.bookingId, d.versions, d.answers, LocalDate.now().toString(), d.bookingAnswers)
     }
 
@@ -224,9 +226,27 @@ class VayuApp : Application() {
             // only that it happened and where in the code (beforeSend drops the text)
             onDamaged = { _, e -> io.sentry.Sentry.captureException(e) },
             sendPushToken = { PushTokenWorker.enqueue(this) },
+            progressTimers = { id, at -> ProgressTimer.schedule(this, id, at) },
             backup = `in`.carcid.vayu.core.backup.BackupCopies(
                 android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOCUMENTS).resolve("Vayu"),
                 filesDir.resolve("backup-index.json"), System::currentTimeMillis, ::hasFileAccess))
+    }
+}
+
+/** Wakes the outbox when a progress copy is due (1 h, 1.5 h, 2 h after check-in; beta #19). */
+class ProgressTimer(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result { OutboxWorker.enqueue(applicationContext); return Result.success() }
+
+    companion object {
+        fun schedule(context: Context, bookingId: String, startedAt: String) {
+            val start = runCatching { java.time.OffsetDateTime.parse(startedAt).toInstant() }.getOrNull() ?: return
+            val wm = WorkManager.getInstance(context)
+            `in`.carcid.vayu.core.draft.PROGRESS_MINUTES.forEach { m ->
+                val wait = java.time.Duration.between(java.time.Instant.now(), start.plusSeconds(m * 60)).seconds.coerceAtLeast(0)
+                wm.enqueueUniqueWork("progress-$bookingId-$m", ExistingWorkPolicy.KEEP,
+                    OneTimeWorkRequestBuilder<ProgressTimer>().setInitialDelay(wait, TimeUnit.SECONDS).build())
+            }
+        }
     }
 }
 

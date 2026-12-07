@@ -300,7 +300,14 @@ function Detail({ id }: { id: string }) {
           {insps.isError
             ? null
             : current === "inspection" && (
-                <InspectionTab booking={booking} insp={insp} trees={pinned} activity={activity.data ?? []} onSaved={reload} />
+                <InspectionTab
+                  booking={booking}
+                  insp={insp}
+                  trees={pinned}
+                  activity={activity.data ?? []}
+                  onSaved={reload}
+                  expertName={experts.data?.find((u) => u.id === insp?.expert)?.name}
+                />
               )}
           {!insps.isError && current === "media" && <MediaTab booking={booking} insp={insp} trees={pinned} onChanged={reload} />}
           {!insps.isError && current === "ratings" && <ReviewTab booking={booking} insp={insp} trees={pinned} onSaved={reload} />}

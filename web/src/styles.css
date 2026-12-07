@@ -6250,3 +6250,14 @@ dialog .preview-media {
   max-height: 80vh;
   object-fit: contain;
 }
+/* a half-done inspection's progress copy from the expert's phone (beta #19) */
+.progress-copy {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.progress-copy h3 {
+  margin: 0 0 2px;
+  font-size: 15px;
+}
