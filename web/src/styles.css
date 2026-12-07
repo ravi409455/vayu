@@ -397,25 +397,53 @@ dialog.modal-dlg:focus {
   border: 0;
   overflow: visible;
 }
-.toast.bad {
-  background: var(--bad);
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-}
-/* an error comes from the top, in the middle, just under the top bar (owner); good news stays bottom right */
+/* an error (owner, design B): soft red, under the top bar in the middle, until closed; good news
+   stays small at the bottom right */
 .toast.bad,
 .toast.bad[popover] {
   inset: 60px auto auto 50%;
   transform: translateX(-50%);
   width: max-content;
-  max-width: min(480px, calc(100vw - 32px));
-  animation: toast-drop 0.18s ease-out;
+  max-width: min(460px, calc(100vw - 32px));
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  background: var(--bad-tint);
+  color: var(--ink);
+  border: 1px solid var(--bad-line);
+  border-radius: 12px;
+  padding: 12px 14px;
+  line-height: 1.45;
+  box-shadow:
+    0 10px 30px rgba(16, 24, 40, 0.14),
+    0 2px 6px rgba(16, 24, 40, 0.08);
+  animation: toast-drop 0.2s ease-out;
+}
+.toast-icon {
+  flex: none;
+  color: var(--bad);
+  margin-top: 1px;
+}
+.toast-msg {
+  min-width: 0;
+}
+.toast-act {
+  display: block;
+  background: none;
+  border: 0;
+  padding: 0;
+  margin-top: 4px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--bad);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
 }
 @keyframes toast-drop {
   from {
     opacity: 0;
-    transform: translate(-50%, -12px);
+    transform: translate(-50%, -10px);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -424,9 +452,9 @@ dialog.modal-dlg:focus {
   }
 }
 .toast .toast-x {
-  color: inherit;
+  color: var(--muted);
   flex: none;
-  margin: -4px -8px -4px 0;
+  margin: -2px -6px 0 2px;
 }
 .tabs {
   display: flex;
@@ -1409,7 +1437,9 @@ table.access-grid.vertical {
   --ok-line: #2a6b49;
 }
 :root[data-theme="dark"] .toast.bad {
-  background: #b42318; /* dark mode's --bad is light: white text needs a deep red */
+  box-shadow:
+    0 10px 30px rgba(0, 0, 0, 0.5),
+    0 2px 6px rgba(0, 0, 0, 0.4);
 }
 :root[data-theme="dark"] .toast:not(.bad),
 :root[data-theme="dark"] .tip-pop {
