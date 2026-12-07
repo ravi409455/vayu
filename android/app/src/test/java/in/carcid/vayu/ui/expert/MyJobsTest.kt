@@ -319,6 +319,12 @@ class MyJobsTest {
         assertEquals("3:30\u00A0pm", time12("15:30")); assertEquals("12:05\u00A0pm", time12("12:05")); assertEquals("12:00\u00A0am", time12("00:00"))
         assertEquals("Tomorrow", dayLabel("2026-11-25", today)); assertEquals("Mon 30 Nov", dayLabel("2026-11-30", today))
         assertEquals(JobTab.TODAY, tabOf(j("1", "x", "09:00", date = "2026-11-20"), today))     // overdue
+        // cancelled while the expert holds unsent work: stays with today's until sent or discarded
+        val gone = j("2", "x", "09:00", stage = "cancelled")
+        val work = `in`.carcid.vayu.core.draft.Draft("2", "DEMO-2", "x", emptyMap(), "pdi")
+        assertEquals(JobTab.TODAY, tabOf(gone, today, work))
+        assertEquals(JobTab.DONE, tabOf(gone, today, work.copy(submitSent = true)))
+        assertEquals(JobTab.DONE, tabOf(gone, today))
         assertEquals("Reassigned" to Tone.BAD, statusOf(j("1", "x", "09:00").copy(assignedToMe = false)))
     }
 

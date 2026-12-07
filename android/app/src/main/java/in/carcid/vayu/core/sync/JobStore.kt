@@ -138,8 +138,13 @@ class JobStore(private val file: File) {
         cache = JsonObject(emptyMap())
     }
 
+    /**
+     * [kept]: booking answers this phone's drafts copied at start, by booking id. Once a lead is
+     * cancelled the server hides its details from the expert; a lead they still hold work for shows
+     * what they already saw (never more).
+     */
     @Suppress("UNCHECKED_CAST")
-    fun jobs(): List<Job> {
+    fun jobs(kept: Map<String, Map<String, Any?>> = emptyMap()): List<Job> {
         val d = data()
         val lists = d.obj("lists")
         fun label(list: String, key: String) = (lists[list] as? JsonArray)?.firstOrNull {
@@ -165,8 +170,9 @@ class JobStore(private val file: File) {
             else -> v.toString()
         }
         return (d["jobs"] as? JsonArray ?: JsonArray(emptyList())).map { it.jsonObject }.map { j ->
-            val a = j.obj("answers")
-            val type = j.s("inspection_type")
+            val a = j.obj("answers").takeIf { it.isNotEmpty() }
+                ?: kept[j.s("id")]?.let { JsonLogic.toJson(it) as? JsonObject } ?: JsonObject(emptyMap())
+            val type = j.s("inspection_type").ifEmpty { a.s("inspection_type") }
             Job(
                 id = j.s("id"), bookingId = j.s("booking_id"), stage = j.s("stage"),
                 customer = a.s("customer_name"), phone = a.s("customer_phone"),

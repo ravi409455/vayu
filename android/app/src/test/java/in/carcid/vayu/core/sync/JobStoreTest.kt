@@ -28,6 +28,16 @@ fun job(id: String, stage: String = "assigned", date: String = "2026-11-24", tim
 class JobStoreTest {
     private val file = File(Files.createTempDirectory("vayu").toFile(), "jobs.json")
 
+    @Test fun aCancelledLeadKeepsTheDetailsTheDraftCopied() {
+        // the server hides a cancelled booking's details from the expert: answers come empty
+        val store = JobStore(file).apply { apply(payload(job("42", stage = "cancelled").replace(
+            Regex("\"answers\":\\{[^}]*\\}"), "\"answers\":{}")), 0) }
+        assertEquals("", store.jobs().single().customer)
+        val kept = mapOf("42" to mapOf<String, Any?>("customer_name" to "Arjun Mehta", "inspection_date" to "2026-11-24", "inspection_time" to "15:30"))
+        val j = store.jobs(kept).single()
+        assertEquals("Arjun Mehta", j.customer); assertEquals("2026-11-24", j.date); assertEquals("15:30", j.time)
+    }
+
     @Test fun lateMinutesCountFromTheBookedTimeInIndia() {
         val b = mapOf("inspection_date" to "2026-12-07", "inspection_time" to "10:00")
         fun at(s: String) = java.time.OffsetDateTime.parse(s).toInstant()

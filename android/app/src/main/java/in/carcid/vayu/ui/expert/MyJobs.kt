@@ -88,8 +88,10 @@ data class JobsState(
 
 enum class JobTab { TODAY, UPCOMING, DONE }
 
-fun tabOf(j: Job, today: LocalDate): JobTab = when {
-    !j.open -> JobTab.DONE
+/** A lead closed (cancelled, taken over) while this phone still holds unsent work for it stays with
+ *  the open ones: the expert still has to send or discard it. */
+fun tabOf(j: Job, today: LocalDate, d: Draft? = null): JobTab = when {
+    !j.open && (d == null || d.submitSent) -> JobTab.DONE
     j.date.isEmpty() || j.date <= today.toString() -> JobTab.TODAY     // overdue stays on top, with today's
     else -> JobTab.UPCOMING
 }
@@ -312,10 +314,10 @@ fun MyJobsScreen(me: Me, state: JobsState, today: LocalDate, onProfile: () -> Un
     val needle = query.trim().lowercase()
     // a job moved to someone else shows only while this phone holds work for it (submit or discard)
     val mine = state.jobs.filter { it.assignedToMe || it.myDraft != null || extras.drafts[it.id] != null }
-    val shown = mine.filter { tabOf(it, today) == tab }
+    val shown = mine.filter { tabOf(it, today, extras.drafts[it.id]) == tab }
         .filter { needle.isEmpty() || it.bookingId.lowercase().contains(needle) || it.customer.lowercase().contains(needle) }
         .let { if (tab == JobTab.DONE) it.reversed() else it }
-    val todayCount = mine.count { tabOf(it, today) == JobTab.TODAY }
+    val todayCount = mine.count { tabOf(it, today, extras.drafts[it.id]) == JobTab.TODAY }
     Column(Modifier.fillMaxSize().background(Vayu.colors.bg).safeDrawingPadding()) {
         VayuTopBar("My leads", me.initials, bellCount = extras.bell.unread, onBell = onBell, onProfile = onProfile)
         // a thin bar while jobs download (Refresh, reopening); fixed height so nothing jumps
@@ -379,7 +381,7 @@ fun MyJobsScreen(me: Me, state: JobsState, today: LocalDate, onProfile: () -> Un
 @Composable
 private fun JobRow(j: Job, today: LocalDate, d: Draft?, onOpen: (Job) -> Unit) {
     val overdue = j.open && j.date.isNotEmpty() && j.date < today.toString()
-    val tab = tabOf(j, today)
+    val tab = tabOf(j, today, d)
     val lead = when {
         overdue || tab != JobTab.TODAY -> runCatching { LocalDate.parse(j.date).format(SHORT_DAY) }.getOrDefault("")
         else -> j.time
@@ -405,7 +407,7 @@ private fun JobRow(j: Job, today: LocalDate, d: Draft?, onOpen: (Job) -> Unit) {
                     d != null && !d.locked && !j.assignedToMe -> "Given to another expert"
                     label == "Checked in" -> (d?.startedAt ?: j.arrivedAt)?.let { "Arrived ${shortTime(it)} · not started" }
                     label == "In progress" -> (d?.beganAt ?: j.beganAt)?.let { "Started ${shortTime(it)}" }
-                    d != null && !d.locked && j.stage == "cancelled" -> "Cancelled; your draft is still sent"
+                    d != null && !d.locked && j.stage == "cancelled" -> "Your work is not sent"
                     j.stage == "completed" -> when (j.report) { "ready" -> "Report ready"; "failed" -> "Report problem (Ops will fix)"; else -> "Report being made" }
                     else -> null
                 }?.let { Text(it, fontSize = 13.sp, color = Vayu.colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
