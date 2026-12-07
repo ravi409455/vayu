@@ -2,6 +2,7 @@ package `in`.carcid.vayu.ui.ops
 
 import `in`.carcid.vayu.core.ops.MediaLinks
 import `in`.carcid.vayu.core.ops.MediaItem
+import `in`.carcid.vayu.ui.expert.pinchZoom
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import `in`.carcid.vayu.core.ARRIVED
@@ -10,8 +11,6 @@ import `in`.carcid.vayu.core.ARRIVED
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.automirrored.outlined.List
 import android.content.Intent
@@ -304,8 +303,6 @@ internal fun MediaViewer(env: OpsEnv, m: MediaItem, fieldLabel: String, onClose:
         if (m.kind in setOf("photo", "signature")) value = mediaBytes(env, ctx.cacheDir, m.id)?.let { decoded(it, 2000) } ?: false
     }
     var videoUrl by remember { mutableStateOf<String?>(null) }
-    var scale by remember { mutableStateOf(1f) }
-    var pan by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             `in`.carcid.vayu.ui.expert.CloseButton("Back", onClose, tint = Color.White)
@@ -318,9 +315,7 @@ internal fun MediaViewer(env: OpsEnv, m: MediaItem, fieldLabel: String, onClose:
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             when {
                 // pinch to zoom, drag to look around
-                img is ImageBitmap -> Image(img as ImageBitmap, fieldLabel, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize()
-                    .pointerInput(Unit) { detectTransformGestures { _, p, z, _ -> scale = (scale * z).coerceIn(1f, 5f); pan = if (scale == 1f) androidx.compose.ui.geometry.Offset.Zero else pan + p } }
-                    .graphicsLayer(scaleX = scale, scaleY = scale, translationX = pan.x, translationY = pan.y))
+                img is ImageBitmap -> Image(img as ImageBitmap, fieldLabel, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().pinchZoom())
                 img == false -> Text("Couldn't load this photo. Check the signal and try again.", color = Color.White, modifier = Modifier.padding(24.dp))
                 m.kind in setOf("photo", "signature") -> Text("Loading…", color = Color.White)
                 videoUrl != null -> AndroidView(factory = { c -> android.widget.VideoView(c).apply {

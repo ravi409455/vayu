@@ -29,6 +29,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -69,8 +70,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -423,13 +426,25 @@ private fun ShotCheck(file: File, type: String, onRetake: () -> Unit, onUse: () 
     Column(Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) { detectTapGestures { } }.safeDrawingPadding()) {
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             if (video) VideoPlayer(file.path)
-            else rememberThumb(file.path, 1400)?.let { Image(it, "Photo just taken", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize()) }
+            else rememberThumb(file.path, 1400)?.let { Image(it, "Photo just taken", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().pinchZoom()) }
         }
         Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             SoftButton("Retake", onRetake, Modifier.weight(1f))
             PrimaryButton(if (video) "Use video" else "Use photo", onUse, Modifier.weight(1f))
         }
     }
+}
+
+/** Pinch to zoom (up to 5×), drag to look around once zoomed in; back to whole at 1× (owner). */
+fun Modifier.pinchZoom(): Modifier = composed {
+    var scale by remember { mutableStateOf(1f) }
+    var pan by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    pointerInput(Unit) {
+        detectTransformGestures { _, p, z, _ ->
+            scale = (scale * z).coerceIn(1f, 5f)
+            pan = if (scale == 1f) androidx.compose.ui.geometry.Offset.Zero else pan + p
+        }
+    }.then(Modifier.graphicsLayer(scaleX = scale, scaleY = scale, translationX = pan.x, translationY = pan.y))
 }
 
 /** A video with Android's own controls (play/pause, a seek bar; a tap shows them), beta #16-17. */
@@ -612,7 +627,7 @@ fun FileReview(field: Field, file: LocalFile, index: Int, count: Int, locked: Bo
         }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             val img = if (file.contentType.startsWith("image/")) rememberThumb(file.path, 1400) else null
-            if (img != null) Image(img, file.label, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+            if (img != null) Image(img, file.label, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().pinchZoom())
             else if (file.kind == "video" && File(file.path).exists()) VideoPlayer(file.path)
             else Icon(if (file.kind == "video") Icons.Outlined.Videocam else Icons.Outlined.PhotoCamera, null, tint = Color.White, modifier = Modifier.size(64.dp))
         }
