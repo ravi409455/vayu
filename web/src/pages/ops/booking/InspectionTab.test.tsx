@@ -88,6 +88,12 @@ describe("A half-done inspection (beta #19)", () => {
     expect(fetched.mock.calls.some(([u, init]) => String(u).includes("bookings/b1/complete") && init?.method === "POST")).toBe(true);
   });
 
+  it("an inspection in progress with no copy yet can still be taken over (a lost phone)", async () => {
+    mount({ insp: { status: "draft", progress_at: null }, stage: "in_progress" });
+    expect(screen.getByText(/Nothing sent yet/)).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Take over" })).toBeInTheDocument();
+  });
+
   it("a submitted inspection has no progress card", () => {
     mount({ insp: { progress_at: null } });
     expect(screen.queryByRole("region", { name: "Progress copy" })).toBeNull();

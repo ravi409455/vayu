@@ -173,14 +173,14 @@ export function InspectionTab({
   };
   return (
     <>
-      {halfDone && (insp.progress_at || insp.taken_over_at) && (
+      {halfDone && booking.stage === "in_progress" && (
         <section className="card progress-copy" aria-label="Progress copy">
           <div className="grow">
             <h3>{insp.taken_over_at ? "Taken over from the expert" : `Progress copy from ${whose} phone`}</h3>
             <p className="muted small">
               {insp.taken_over_at
                 ? `Taken over ${fmtStamp(insp.taken_over_at)}. ${expertName ?? "The expert"}'s phone can no longer send it. Fill the gaps, then complete it.`
-                : `Sent ${fmtStamp(insp.progress_at)}. Read-only: the expert may still be working. Take it over to change or complete it.`}
+                : `${insp.progress_at ? `Sent ${fmtStamp(insp.progress_at)}` : "Nothing sent yet"}. Read-only: the expert may still be working. Take it over to change or complete it.`}
             </p>
           </div>
           {booking.stage === "in_progress" && can("submissions.edit") && insp.taken_over_at && (
