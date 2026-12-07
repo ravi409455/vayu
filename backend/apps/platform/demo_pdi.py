@@ -973,7 +973,7 @@ def build_pdi(admin):
     made: dict[str, list[str]] = {}
     for n, (title, sections) in enumerate(pdi_pages()):
         page = first if n == 0 else Page.objects.create(version=v, title=title, order=n)
-        page.title, page.gate = title, n == 0
+        page.title, page.gate = title, False   # every page opens freely (owner, 2026-12-07)
         page.save()
         for m, (stitle, items) in enumerate(sections):
             if n == 0 and m == 0:

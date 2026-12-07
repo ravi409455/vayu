@@ -222,7 +222,7 @@ def build_inspection(admin, *, key, name, itype, pages):
     for n, (title, sections) in enumerate(pages):
         page = first if n == 0 else Page.objects.create(version=v, title=title, order=n)
         page.title = title
-        page.gate = n == 0
+        page.gate = False                  # every page opens freely (owner, 2026-12-07)
         page.save()
         for m, (stitle, items) in enumerate(sections):
             if isinstance(items, str):                            # linked from the library

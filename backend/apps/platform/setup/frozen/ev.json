@@ -633,8 +633,7 @@
       ],
       "parent": "Car Details"
      }
-    ],
-    "gate": true
+    ]
    },
    {
     "title": "Car Documents",

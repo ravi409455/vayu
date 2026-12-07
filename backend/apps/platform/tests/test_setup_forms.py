@@ -140,7 +140,7 @@ def test_ops_own_page_comes_first_and_experts_never_see_it(admin):
         pages = list(Page.objects.filter(version=v).order_by("order"))
         assert pages[0].title == "Additional Checks" and not pages[0].gate
         first = next(p for p in pages if p.title == "Car Details")
-        assert first.gate                        # the car's details open the rest of the form
+        assert not first.gate                    # every page opens freely (owner, 2026-12-07)
         assert [s.title for s in pages[0].sections.order_by("order")] == [
             "Expert Comments", "Additional Details", "Key Checks"]
         mine = ["expert_comments", "manufacturing_date", "price_estimate"] + [

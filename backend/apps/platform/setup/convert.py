@@ -189,7 +189,6 @@ def inspection(form_key: str) -> tuple[dict, dict]:
         spec["pages"] = [q for p in spec["pages"] for q in (
             [{"title": s["title"], "sections": [s]} for s in p["sections"]]
             if p["title"] in clappia.PHASE_PAGES.values() else [p])]
-    spec["pages"][0]["gate"] = True             # the car's details come first
     titles = {s["title"] for p in spec["pages"] for s in p["sections"]}
     cats = [{"key": k, "label": lb, "sections": [t for t in secs if t in titles]}
             for k, lb, secs in CATEGORIES[form_key]]
