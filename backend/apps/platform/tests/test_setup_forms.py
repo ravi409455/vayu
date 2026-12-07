@@ -302,7 +302,7 @@ def test_a_late_start_is_a_library_page_of_every_inspection_form_after_ops_pages
 
     put_all(admin)
     start = live_fields("start")                  # all of it required (owner, 2026-11-29)
-    assert set(start) == {"selfie", "checkin_gps", "checkin_time"}
+    assert set(start) == {"selfie", "checkin_gps", "checkin_time", "late_reason", "late_known"}
     assert all(f.required for f in start.values())
     paying = ("delay_amount", "delay_payment_mode", "delay_pay_qr", "delay_payment_screenshot")
     for key in ("pdi", "used_car", "ev"):

@@ -327,7 +327,7 @@ def test_booking_details_are_locked_while_the_inspection_is_in_progress(env, boo
     for who in (env.ops, env.admin):
         r = who.patch(url, {"answers": {"customer_name": "X"}, "row_version": booking["row_version"]},
                       format="json")
-        assert r.status_code == 409 and r.json()["code"] == "INVALID_STAGE"
+        assert r.status_code == 409 and r.json()["code"] == "BOOKING_LOCKED"
     Booking.objects.filter(pk=booking["id"]).update(stage="submitted")
     r = env.admin.patch(url, {"answers": {"customer_name": "X"}, "row_version": booking["row_version"]},
                         format="json")

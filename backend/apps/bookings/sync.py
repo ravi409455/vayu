@@ -11,6 +11,7 @@ from apps.core.errors import CodedError
 from apps.forms.access import levels_by_stage
 from apps.forms.fieldtypes import NOT_VALUES
 from apps.forms.models import Field, Form, FormType, FormVersion, MasterList, VersionStatus
+from apps.forms.rules import settings_facts
 
 from . import activity
 from .models import Booking, Inspection
@@ -125,4 +126,5 @@ def payload(user, have: set[int], since, context, drafts: set[int] | None = None
             "booking_fields": fields, "people": _people(fields, jobs),
             "forms": {str(i): form_for_role(v, user.role, "in_progress")
                       for i, v in versions.items()},
-            "lists": lists, "typed_lists": typed_lists, "changes": changes}
+            "lists": lists, "typed_lists": typed_lists, "changes": changes,
+            "settings": settings_facts()}          # what form rules may read (settings.<key>)

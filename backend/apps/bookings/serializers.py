@@ -42,7 +42,7 @@ class BookingSerializer(serializers.ModelSerializer):
         if request is not None:
             cache = self.context.setdefault("_levels", {})
             role = request.user.role
-            if role == "expert":                    # why Ops cancelled: Ops and Admin only (beta #11)
+            if role == "expert":           # why Ops cancelled: Ops and Admin only (beta #11)
                 data.pop("cancel_reason", None)
             if "version" not in cache:
                 from .services import booking_form_version
@@ -71,7 +71,8 @@ class InspectionSerializer(serializers.ModelSerializer):
         model = Inspection
         fields = ["id", "booking", "expert", "status", "answers", "scores", "overrides",
                   "row_version", "form_version", "start_version", "end_version", "submitted_at",
-                  "last_edited_by", "last_edited_at", "created_at", "unverified_time", "progress_at"]
+                  "last_edited_by", "last_edited_at", "created_at", "unverified_time",
+                  "progress_at", "checkin_late_minutes"]
 
     def to_representation(self, instance):
         data = super().to_representation(instance)

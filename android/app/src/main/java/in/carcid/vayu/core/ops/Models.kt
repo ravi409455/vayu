@@ -101,6 +101,10 @@ data class Inspection(
     @SerialName("form_version") val formVersion: Int? = null,
     @SerialName("start_version") val startVersion: Int? = null,
     @SerialName("end_version") val endVersion: Int? = null,
+    /** When the expert's phone last sent a progress copy (a half-done inspection, beta #19). */
+    @SerialName("progress_at") val progressAt: String? = null,
+    /** How late the phone saw the check-in: the check-in's rules read it (beta #13). */
+    @SerialName("checkin_late_minutes") val checkinLateMinutes: Int? = null,
     val answers: JsonObject = JsonObject(emptyMap()),
     val scores: JsonObject = JsonObject(emptyMap()),
     val overrides: JsonObject = JsonObject(emptyMap()),

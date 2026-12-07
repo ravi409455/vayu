@@ -12244,6 +12244,11 @@ components:
           type: string
           format: date-time
           nullable: true
+        checkin_late_minutes:
+          type: integer
+          maximum: 2147483647
+          minimum: -2147483648
+          nullable: true
       required:
       - booking
       - end_version
@@ -12873,6 +12878,11 @@ components:
         progress_at:
           type: string
           format: date-time
+          nullable: true
+        checkin_late_minutes:
+          type: integer
+          maximum: 2147483647
+          minimum: -2147483648
           nullable: true
     PatchedLibraryItem:
       type: object

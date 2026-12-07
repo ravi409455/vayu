@@ -3,7 +3,7 @@
 import jsonLogic from "json-logic-js";
 import { Choice, evaluate as evaluateFormula, refs as formulaRefs, type Outcome, type Tree, type Value } from "./formula";
 
-export const FORMS = ["booking", "start", "end", "inspection", "review", "timing"] as const;
+export const FORMS = ["booking", "start", "end", "inspection", "review", "timing", "settings"] as const;
 type Values = Record<string, unknown>;
 
 export type Container = {

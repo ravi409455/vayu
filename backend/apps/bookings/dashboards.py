@@ -176,7 +176,8 @@ def summary(start: date, end: date, owner: int | None = None) -> dict:
     prev_start = start - timedelta(days=days)
     cfg = timing.config()
     agg = _aggregates(cfg)
-    now = _owned(Booking.objects.filter(inspection_date__gte=start, inspection_date__lte=end), owner)
+    now = _owned(Booking.objects.filter(inspection_date__gte=start, inspection_date__lte=end),
+                 owner)
     before = _owned(Booking.objects.filter(inspection_date__gte=prev_start,
                                            inspection_date__lt=start), owner)
     rows = (now.exclude(stage="cancelled").filter(assigned_expert__isnull=False)

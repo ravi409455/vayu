@@ -56,6 +56,12 @@ def _when(raw, name="client_started_at"):
     return at if timezone.is_aware(at) else timezone.make_aware(at)
 
 
+def _minutes(raw) -> int | None:
+    """How late the phone saw the check-in (beta #13): whole minutes, else unknown (None)."""
+    ok = isinstance(raw, int) and not isinstance(raw, bool) and 0 <= raw <= 100_000
+    return raw if ok else None
+
+
 class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.CreateModelMixin,
                      mixins.UpdateModelMixin, mixins.DestroyModelMixin, viewsets.GenericViewSet):
     serializer_class = BookingSerializer
@@ -205,7 +211,8 @@ class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
             {part: request.data.get(key) for part, key in (
                 ("inspection", "form_version"), ("start", "start_version"),
                 ("end", "end_version"))},
-            unverified_time=request.data.get("unverified_time") is True)
+            unverified_time=request.data.get("unverified_time") is True,
+            late=_minutes(request.data.get("late_minutes")))
         ctx = self.get_serializer_context()
         return Response({
             "booking": BookingSerializer(Booking.objects.get(pk=b.pk), context=ctx).data,

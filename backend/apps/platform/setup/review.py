@@ -29,6 +29,7 @@ def publish(admin: User) -> str:
         return "unchanged"
     draft = versions.get(status=VersionStatus.DRAFT)
     _google_review(draft)
+    _late_reason(draft)
     draft.refresh_from_db()
     return f"published v{form_services.publish_version(admin, draft.id, draft.row_version).number}"
 
@@ -54,6 +55,26 @@ def _google_review(draft) -> None:
         Field.objects.create(version=draft, section=sec, order=n, key=key, label=label,
                              type="show_answer", config={"source": f"end.{source}"})
     Field.objects.filter(pk=answer.pk).update(section=sec, order=len(shown))
+
+
+def _late_reason(draft) -> None:
+    """The expert's own word on a late check-in, under "Reached on time?", to judge the on-time
+    bonus by (beta #13). Only where the check-in asks it (the seeded one does)."""
+    shown = (("late_reason", "late_reason_shown", "Check-in: why late?"),
+             ("late_known", "late_known_shown", "Check-in: customer and Ops knew?"))
+    start = Form.objects.get(type="start").versions.filter(status=VersionStatus.PUBLISHED) \
+        .order_by("-number").first()
+    have = set(Field.objects.filter(version=start, key__in=[k for k, _, _ in shown])
+               .values_list("key", flat=True))
+    on_time = Field.objects.filter(version=draft, key="on_time").first()
+    if on_time is None or len(have) < len(shown):
+        return
+    Field.objects.filter(section=on_time.section, order__gt=on_time.order) \
+        .update(order=F("order") + len(shown))
+    for n, (source, key, label) in enumerate(shown, start=1):
+        Field.objects.create(version=draft, section=on_time.section, order=on_time.order + n,
+                             key=key, label=label, type="show_answer",
+                             config={"source": f"start.{source}"})
 
 
 def payout_report(admin: User) -> str:

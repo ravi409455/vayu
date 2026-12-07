@@ -70,7 +70,8 @@ class InspectionModel(
             reconcile = job.stage != "assigned"))
     }
 
-    fun filled(d: Draft = draft): Filled? = jobs.filled(bookingId, d.versions, d.answers, now().atZone(ZoneId.systemDefault()).toLocalDate().toString(), d.bookingAnswers)
+    fun filled(d: Draft = draft): Filled? = jobs.filled(bookingId, d.versions, d.answers, now().atZone(ZoneId.systemDefault()).toLocalDate().toString(),
+        d.bookingAnswers, d.startedAt)
 
     fun steps(f: Filled): List<Step> = PARTS.flatMap { part ->
         f.visiblePages(part).map { Step("${part[0]}${it.id}", it.title, part, it) }

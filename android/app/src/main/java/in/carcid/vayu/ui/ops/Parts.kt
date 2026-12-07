@@ -23,7 +23,12 @@ class Loaded3(val b: Bk, val insp: Inspection?, val trees: Map<String, FormTree?
     @Suppress("UNCHECKED_CAST")
     val answers: Map<String, Map<String, Any?>> get() = PARTS.associateWith { p ->
         (insp?.answers?.get(p)?.let { JsonLogic.fromJson(it) } as? Map<String, Any?>).orEmpty() }
-    fun filled(today: String) = trees["inspection"]?.let { Filled(trees, answers, JsonLogic.fromJson(b.answers) as Map<String, Any?>, today) }
+    fun filled(today: String) = trees["inspection"]?.let {
+        // the check-in's late question reads these, as it did on the expert's phone (beta #13)
+        val facts = mapOf("timing" to mapOf("late_minutes" to insp?.checkinLateMinutes),
+            "settings" to mapOf("late_grace_minutes" to b.t.timing?.graceMinutes))
+        Filled(trees, answers + facts, JsonLogic.fromJson(b.answers) as Map<String, Any?>, today)
+    }
 }
 
 /** The three forms an inspection was made with (check-in, inspection, wrap-up), raw and parsed. */

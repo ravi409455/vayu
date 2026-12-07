@@ -115,6 +115,7 @@ class JobStore(private val file: File) {
             put("lists", payload.obj("lists"))
             payload["typed_lists"]?.let { put("typed_lists", it) }
             put("types", payload.obj("types"))
+            payload["settings"]?.let { put("settings", it) }
             payload["booking_fields"]?.let { put("booking_fields", it) }
             put("people", payload.obj("people"))
             put("changes", payload["changes"] ?: JsonArray(emptyList()))
@@ -203,12 +204,23 @@ class JobStore(private val file: File) {
     }
 
     /** The forms and answers of an inspection, ready for the rules; null if a form is missing. */
+    /** Settings values form rules may read (settings.<key>, from the last sync). */
+    @Suppress("UNCHECKED_CAST")
+    fun settings(): Map<String, Any?> = (JsonLogic.fromJson(data()["settings"]) as? Map<String, Any?>).orEmpty()
+
+    /**
+     * [checkedInAt]: when the expert checked in (null: not yet, so now). The check-in's rules read
+     * timing.late_minutes, how late that was by the booked time (beta #13), and settings.*.
+     */
     fun filled(bookingId: String, versions: Map<String, Int?>, answers: Map<String, Map<String, Any?>>,
-               today: String, kept: Map<String, Any?> = emptyMap()): Filled? {
+               today: String, kept: Map<String, Any?> = emptyMap(), checkedInAt: String? = null): Filled? {
         val trees = PARTS.associateWith { p -> versions[p]?.let { tree(it) ?: return null } }
         if (trees["inspection"] == null) return null
         // off the list (taken away, closed): the copy the draft kept
-        return Filled(trees, answers, bookingAnswers(bookingId).ifEmpty { kept }, today)
+        val booking = bookingAnswers(bookingId).ifEmpty { kept }
+        val at = checkedInAt?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant() }.getOrNull() } ?: java.time.Instant.now()
+        val facts = mapOf("timing" to mapOf("late_minutes" to lateMinutes(booking, at)), "settings" to settings())
+        return Filled(trees, answers + facts, booking, today)
     }
 
     /** Every form this job needs is on the phone, so it can be done without signal. */
@@ -216,6 +228,14 @@ class JobStore(private val file: File) {
         job.versions["inspection"] != null && job.versions.values.filterNotNull().all { form(it) != null }
 
     private fun write(o: JsonObject) = writeAtomically(file, o.toString().toByteArray())
+}
+
+/** Minutes from the booked time to [at] (0 when early; null without a booked time), as the server counts. */
+fun lateMinutes(booking: Map<String, Any?>, at: java.time.Instant): Int? {
+    val day = booking["inspection_date"] as? String ?: return null
+    val time = booking["inspection_time"] as? String ?: return null
+    val booked = runCatching { java.time.LocalDateTime.parse("${day}T$time").atZone(java.time.ZoneId.of("Asia/Kolkata")).toInstant() }.getOrNull() ?: return null
+    return java.time.Duration.between(booked, at).toMinutes().coerceAtLeast(0).toInt()
 }
 
 private fun JsonObject.obj(k: String): JsonObject = this[k] as? JsonObject ?: JsonObject(emptyMap())

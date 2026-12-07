@@ -126,6 +126,8 @@ class Inspection(models.Model):
     client_started_at = models.DateTimeField(null=True, blank=True)
     # when the expert's phone last sent its answers before submit (a progress copy, beta #19)
     progress_at = models.DateTimeField(null=True, blank=True)
+    # how late the phone saw the check-in, in minutes: the check-in's rules read it (beta #13)
+    checkin_late_minutes = models.IntegerField(null=True, blank=True)
     # the phone's clock was not checked against the server at some point (true wins, F-222)
     unverified_time = models.BooleanField(default=False)
     client_start_uuid = models.UUIDField(null=True, blank=True, unique=True)

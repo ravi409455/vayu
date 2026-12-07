@@ -186,6 +186,11 @@ fun BookingScreen(env: OpsEnv, id: String, onBack: () -> Unit, onPart: (Part) ->
                 Attention("Two experts inspected this car", subs.joinToString(". ") { "${env.labels.person(it.expert)} submitted ${whenStamp(it.submittedAt, env.today()).replaceFirstChar { c -> c.lowercase() }}" } +
                     ". Choose which one counts.", "Compare and choose", online && env.can("bookings.edit")) { compare = true }
             }
+            // a half-done inspection's copy from the expert's phone; Ops complete it on the web (beta #19)
+            insp?.progressAt?.takeIf { insp.status == "draft" }?.let { at ->
+                Attention("Progress copy from ${env.labels.person(insp.expert)}'s phone, sent ${whenStamp(at, t).replaceFirstChar { c -> c.lowercase() }}",
+                    "To complete the inspection for the expert, use the web.", null, false, tone = Tone.NEUTRAL) {}
+            }
             // the expert's files: Ops upload what never arrived, or finish without it (with a reason)
             if (b.stage == "submitted" && env.can("media.manage"))
                 MissingFilesCard(env, id, data, env.labels.person(b.expert), online) { total, need -> action = "finish:$total:$need" }

@@ -33,6 +33,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `AUTHENTICATION_FAILED` | 401 | The token or key is not valid. |
 | `BAD_ORIGIN` | 403 | Sign in from the Vayu page itself. |
 | `BOOKING_CLOSED` | 409 | A … … takes no new files. |
+| `BOOKING_LOCKED` | 409 | Booking details can't be changed while the inspection is in progress. |
 | `BUNDLE_TOO_NEW` | 400 | This bundle comes from a newer version of Vayu; upgrade this server first. |
 | `CANNOT_REGENERATE` | 409 | … |
 | `CONFIRM_REQUIRED` | 400 | Publishing cannot be undone: confirm it. |
@@ -129,6 +130,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `NOT_FOR_EXPERTS` | 400 | '…' is never given to experts. |
 | `NOT_FOUND` | 404 | No such object (or not one you may see). |
 | `NOT_GRANTABLE` | 400 | '…' can only be held by Admin. |
+| `NOT_IN_PROGRESS` | 409 | Only an inspection in progress can be completed. |
 | `NOT_LINKED` | 400 | This item is not linked to the library. |
 | `NOT_LIVE` | 409 | That notice has already ended. |
 | `NOT_READY` | 409 | This file is not verified yet. |

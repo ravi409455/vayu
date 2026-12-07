@@ -235,7 +235,8 @@ class Outbox(
         val filled = filledOf(d) ?: return
         val start = outgoing(d, filled, "start") ?: return          // a check-in file not registered yet
         try {
-            api.start(id, d.startUuid, d.startedAt, d.inspectionType, start, appVersion, d.versions, d.unverifiedTime)
+            api.start(id, d.startUuid, d.startedAt, d.inspectionType, start, appVersion, d.versions, d.unverifiedTime,
+                (filled.answers["timing"]?.get("late_minutes") as? Number)?.toInt())
             drafts.update(id) { it.copy(startSent = true, problem = null, problemCode = null) }
             progressTimers(id, d.startedAt)
         } catch (e: ApiError) {

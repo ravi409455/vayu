@@ -79,3 +79,10 @@ def test_a_submitted_inspection_is_still_fully_checked_on_edit(started):
     r = ienv.ops.patch(f"/api/v1/inspections/{insp.id}",
                        {"answers": {"inspection": {"door": None}}, "row_version": 0}, format="json")
     assert r.status_code == 400 and r.json()["errors"] == {"door": "required"}
+
+
+def test_completing_needs_edit_rights_on_every_inspection(started):
+    from unittest import mock
+    ienv, booking, _ = started
+    with mock.patch("apps.bookings.views.scope_for", return_value="own"):
+        assert ienv.ops.post(f"/api/v1/bookings/{booking['id']}/complete").status_code == 403

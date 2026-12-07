@@ -65,6 +65,9 @@ export function InspectionTab({
   if (!insp) return <Empty title="No inspection yet">It shows here once the expert submits it.</Empty>;
   const ctxFor = (part: Part) => ({
     booking: booking.answers,
+    // the check-in's late question shows to Ops as it did to the expert (beta #13)
+    timing: { late_minutes: insp.checkin_late_minutes ?? null },
+    settings: { late_grace_minutes: booking.timing?.grace_minutes ?? null },
     ...Object.fromEntries(PART_ORDER.filter((p) => p !== part).map((p) => [p, vals[p]])),
   });
   const parts = PART_ORDER.filter((p) => trees[p]).map((p) => ({ part: p, tree: trees[p]! }));
@@ -168,7 +171,8 @@ export function InspectionTab({
           onCancel={() => setCompleting(false)}
         >
           <p>
-            You finish it from the progress copy. {expertName ?? "The expert"}'s phone stops it and shows Completed by Ops; they can no longer send it.
+            You finish it from the progress copy. {expertName ?? "The expert"}'s phone stops it and shows Completed by Ops; they can no
+            longer send it.
           </p>
           {missing > 0 && (
             <p className="warn-text">

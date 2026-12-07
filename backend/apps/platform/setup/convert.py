@@ -86,6 +86,22 @@ def booking() -> dict:
 LATE = ("inspection_45_minutes_delayed", "amount", "payment_mode", "payment_screenshot")
 
 
+# asked only when the phone saw a late check-in (beta #13, owner 2026-12-07)
+LATE_REASON = [
+    {"key": "late_reason", "label": "Why late?", "type": "single_choice",
+     "config": {"options": [{"key": "time_changed", "label": "Original booking time changed"},
+                            {"key": "traffic", "label": "Traffic"},
+                            {"key": "previous_inspection", "label": "Previous inspection ran over"},
+                            {"key": "customer_not_ready", "label": "Customer or car not ready"}],
+                "allow_typed": True},
+     "required": True, "helper_text": "",
+     "show_if": {">": [{"var": "timing.late_minutes"}, {"var": "settings.late_grace_minutes"}]}},
+    {"key": "late_known", "label": "Do the customer and Ops know?", "type": "yes_no",
+     "config": {}, "required": True, "helper_text": "",
+     "show_if": {"==": [{"var": "start.late_reason"}, "time_changed"]}},
+]
+
+
 def start() -> dict:
     """The check-in: selfie, place, time. Clappia's late-start question and its payment are a
     page of the inspection forms (delay(), owner 2026-11-26)."""
@@ -96,7 +112,8 @@ def start() -> dict:
         for s in p["sections"]:
             s["title"] = "Check-in"
             # no T-shirt question: Ops judge it from the selfie in the Review (beta, 2026-12-07)
-            s["fields"] = [f for f in s["fields"] if f["key"] not in LATE]
+            s["fields"] = [f for f in s["fields"] if f["key"] not in LATE] + LATE_REASON
+
     return spec
 
 

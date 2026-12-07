@@ -116,7 +116,7 @@ def edit(actor: Any, b: Booking, new_answers: dict[str, Any], row_version: int) 
     check_row_version(b, row_version, "STALE_BOOKING",
                       "Someone changed this booking since you opened it.", who=True)
     if b.stage == "in_progress":       # owner, 2026-12-07: before check-in or after the inspection
-        raise fail("INVALID_STAGE", "Booking details can't be changed while the inspection is in "
+        raise fail("BOOKING_LOCKED", "Booking details can't be changed while the inspection is in "
                    "progress.", 409)
     forbidden = [k for k in new_answers if k in ACTION_ONLY]
     if forbidden:

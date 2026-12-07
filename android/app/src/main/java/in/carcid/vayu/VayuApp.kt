@@ -147,7 +147,7 @@ class Graph(val api: Api, val tokens: TokenStore, private val root: File,
     }
 
     fun outbox(userId: Int): Outbox = Outbox(api, drafts(userId), BuildConfig.VERSION_CODE, progressTimers = progressTimers) { d ->
-        jobs(userId).filled(d.bookingId, d.versions, d.answers, LocalDate.now().toString(), d.bookingAnswers)
+        jobs(userId).filled(d.bookingId, d.versions, d.answers, LocalDate.now().toString(), d.bookingAnswers, d.startedAt)
     }
 
     /**

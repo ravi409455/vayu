@@ -177,7 +177,8 @@ def _updated(b, changes: dict, bid: str, who: str, by) -> None:
         to_user(expert, b, "released", f"Lead released by Ops · {bid}",
                 "Your draft there is closed. Start the lead again to carry on.")
     elif changes.get("stage", [None, None])[1] == "cancelled":
-        to_user(expert, b, "cancelled", f"Lead cancelled · {bid}", who)    # never the reason (beta #11)
+        # never the reason (beta #11)
+        to_user(expert, b, "cancelled", f"Lead cancelled · {bid}", who)
     elif b.stage == "cancelled":
         return
     elif any(k in changes for k in WHEN):

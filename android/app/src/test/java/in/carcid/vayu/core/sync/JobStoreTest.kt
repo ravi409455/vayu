@@ -28,6 +28,14 @@ fun job(id: String, stage: String = "assigned", date: String = "2026-11-24", tim
 class JobStoreTest {
     private val file = File(Files.createTempDirectory("vayu").toFile(), "jobs.json")
 
+    @Test fun lateMinutesCountFromTheBookedTimeInIndia() {
+        val b = mapOf("inspection_date" to "2026-12-07", "inspection_time" to "10:00")
+        fun at(s: String) = java.time.OffsetDateTime.parse(s).toInstant()
+        assertEquals(40, lateMinutes(b, at("2026-12-07T10:40:30+05:30")))     // the check-in's rules read this (beta #13)
+        assertEquals(0, lateMinutes(b, at("2026-12-07T09:30:00+05:30")))      // early is not late
+        assertNull(lateMinutes(emptyMap(), at("2026-12-07T10:40:00+05:30")))
+    }
+
     @Test fun jobsAreReadWithLabelsAndSurviveARestart() {
         JobStore(file).apply(payload(job("2"), forms = """{"7":{"pages":[]}}"""), phoneNow = 0)
         val j = JobStore(file).jobs().single()                       // a fresh store reads the file

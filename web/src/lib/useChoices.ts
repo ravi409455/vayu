@@ -76,6 +76,15 @@ const TIMING: RefChoice[] = [
   { value: "timing.duration_minutes", label: "timing: Inspection minutes", type: "number" },
 ];
 
+/** What a check-in knows of its timing (the server's CHECKIN_FACTS): how late the phone saw it. */
+const CHECKIN_TIMING: RefChoice[] = [{ value: "timing.late_minutes", label: "timing: Minutes late", type: "number" }];
+
+/** Settings values every form's rules may read (the server's SETTINGS_FACTS, owner 2026-12-07). */
+const SETTINGS: RefChoice[] = [
+  { value: "settings.late_grace_minutes", label: "Settings: Late after (minutes)", type: "number" },
+  { value: "settings.min_minutes_default", label: "Settings: Minimum inspection minutes", type: "number" },
+];
+
 /** For the form builder: fields a condition can point at: the version being edited plus the other
  *  forms' published ones (booking, start, end; never another custom form). */
 export function useFieldChoices(f: FormSummary | undefined, v: FormVersion | undefined): RefChoice[] {
@@ -99,7 +108,8 @@ export function useFieldChoices(f: FormSummary | undefined, v: FormVersion | und
       [
         ...(v ? fieldsOf([{ ns: f ? nsOf(f.type) : "inspection", v }]) : []),
         ...fieldsOf((trees ?? []).filter((t) => nsList.split(",").includes(t.ns))),
-        ...(f?.type === "review" ? TIMING : []),
+        ...(f?.type === "review" ? TIMING : f?.type === "start" ? CHECKIN_TIMING : []),
+        ...SETTINGS,
       ].filter((c, i, all) => all.findIndex((x) => x.value === c.value) === i), // one per question: forms can share keys
 
     [f, v, trees, nsList],

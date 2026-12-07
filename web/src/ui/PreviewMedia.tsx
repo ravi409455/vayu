@@ -47,7 +47,13 @@ export function OpenThumbs({ ids, video, label, size }: { ids: string[]; video: 
   return (
     <>
       {ids.map((id, i) => (
-        <button key={id} type="button" className="thumb-open" aria-label={`Open ${label} ${i + 1} of ${ids.length}`} onClick={() => setOpen(id)}>
+        <button
+          key={id}
+          type="button"
+          className="thumb-open"
+          aria-label={`Open ${label} ${i + 1} of ${ids.length}`}
+          onClick={() => setOpen(id)}
+        >
           <Thumb id={id} video={video} size={size} />
         </button>
       ))}
