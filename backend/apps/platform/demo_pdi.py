@@ -969,7 +969,9 @@ def build_pdi(admin):
     form = form_services.create_form(admin, key="pdi", name="PDI", inspection_type="pdi")
     v = form.versions.get(status="draft")
     first = Page.objects.get(version=v)
-    chassis = Field.objects.get(version=v, key="chassis_no")
+    from .demo_forms import ask_chassis
+
+    chassis = ask_chassis(v)
     made: dict[str, list[str]] = {}
     for n, (title, sections) in enumerate(pdi_pages()):
         page = first if n == 0 else Page.objects.create(version=v, title=title, order=n)

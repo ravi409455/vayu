@@ -78,7 +78,7 @@ describe("library definitions in the editor", () => {
   it("offers rules only the item's own fields and the system fields", () => {
     const own = ruleChoices("section", tyres, SYSTEM_RULE_FIELDS).map((c) => c.value);
     expect(own.slice(0, 2)).toEqual(["inspection.fl", "inspection.fr"]);
-    expect(own).toContain("inspection.chassis_no");
+    expect(own).not.toContain("inspection.chassis_no"); // an ordinary question, not in every form
     expect(own).toContain("booking.city");
     expect(own).not.toContain("inspection.door");
     expect(ruleChoices("field", newFieldDef("solo", "Solo", "short_text"), []).map((c) => c.value)).toEqual(["inspection.solo"]);

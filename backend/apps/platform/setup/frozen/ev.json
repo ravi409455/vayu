@@ -624,7 +624,9 @@
        {
         "key": "chassis_no",
         "label": "Chassis Number",
-        "config": {},
+        "config": {
+         "scan": true
+        },
         "required": true,
         "helper_text": "",
         "clappia": "chassis_nu",

@@ -11,7 +11,7 @@ from apps.core import events, log
 from apps.core import tasks as core_tasks
 from apps.core.concurrency import check_row_version
 from apps.core.errors import CodedError, fail
-from apps.forms.access import STAGES, levels_by_stage, levels_for, role_may_see_submissions
+from apps.forms.access import STAGES, levels_by_stage, levels_for
 from apps.forms.models import PARTS, Field, Form, FormType, FormVersion, VersionStatus
 from apps.forms.rules import calc_values, settings_facts, validate_answers
 from apps.forms.serializers import VersionTreeSerializer
@@ -698,7 +698,6 @@ def _advance(actor, b: Booking, insp: Inspection, client_submitted_at=None,
         b.ended_at = timing.moment(client_submitted_at, insp.submitted_at or timezone.now(),
                                    unverified_time or insp.unverified_time, after=b.began_at)
         timing.stamp_duration(b)
-    b.chassis_no = (insp.answers.get("inspection") or {}).get("chassis_no", "")
     _changed(actor, b, changes or {"inspection": [None, str(insp.id)]})
 
 
@@ -770,9 +769,6 @@ def edit_inspection(actor, insp: Inspection, answers: dict, row_version: int) ->
         stamp(insp, actor, keys)
         insp.save()
         scoring.recompute(insp)
-        chassis = new["inspection"].get("chassis_no")
-        if chassis is not None and b.chassis_no != chassis:
-            Booking.objects.filter(pk=b.pk).update(chassis_no=chassis)
         activity.log(b, actor, "inspection_edited",
                      {f"{p}.{k}": [(before.get(p) or {}).get(k), new[p].get(k)]
                       for p, k in changed}, inspection=insp)
@@ -794,32 +790,18 @@ BOOKING_SEARCH = {"booking_id": "booking_id", "customer_name": "customer_name",
 
 
 def searchable_stages(role: str) -> dict[str, list[str]]:
-    """{column: stages} where the role may see that field. A search only matches a column on
-    bookings at those stages, so it can never confirm a value the role may not see."""
-    columns = [*BOOKING_SEARCH, "chassis_no"]
+    """{column: stages} where the role may see that booking field. A search only matches a column
+    on bookings at those stages, so it can never confirm a value the role may not see. Only the
+    booking's own fields: no inspection answer is searched (owner, 2026-12-08)."""
     if role == "admin":
-        return {c: list(STAGES) for c in columns}
+        return {c: list(STAGES) for c in BOOKING_SEARCH}
     try:
         booking_version = booking_form_version()
     except CodedError:                  # no booking form yet means no bookings either
         return {}
     by_stage = levels_by_stage(booking_version, role)
-    out = {c: [s for s in STAGES if by_stage[s].get(key, "hidden") != "hidden"]  # fail closed
-           for c, key in BOOKING_SEARCH.items()}
-    forms = list(Form.objects.filter(type=FormType.CUSTOM))
-    if any(not role_may_see_submissions(role, f) for f in forms):
-        out["chassis_no"] = []                  # a hidden submission must not be searchable
-        return out
-    latest: dict[int, FormVersion] = {}         # each active form's newest published version
-    for v in FormVersion.objects.filter(
-            form__in=[f for f in forms if f.is_active], status=VersionStatus.PUBLISHED
-    ).select_related("form").order_by("form_id", "-number"):
-        latest.setdefault(v.form_id, v)
-    levels = [levels_by_stage(v, role) for v in latest.values()]
-    chassis = {s: [lv[s].get("chassis_no", "hidden") for lv in levels]
-               or ["hidden"] for s in STAGES}                    # no form to say: closed
-    out["chassis_no"] = [s for s in STAGES if "hidden" not in chassis[s]]
-    return out
+    return {c: [s for s in STAGES if by_stage[s].get(key, "hidden") != "hidden"]  # fail closed
+            for c, key in BOOKING_SEARCH.items()}
 
 
 def _calc_overrides(actor, insp: Inspection, sent: Any) -> dict:
@@ -935,7 +917,6 @@ def resolve_conflict(actor, b: Booking, inspection_id) -> Booking:
     if b.stage in ("assigned", "in_progress"):
         changes["stage"] = [b.stage, "submitted"]
         b.stage = "submitted"
-    b.chassis_no = (keep.answers.get("inspection") or {}).get("chassis_no", "")
     _changed(actor, b, changes)
     scoring.recompute(keep)
     events.emit("inspection.updated", booking=str(b.id), inspection=str(keep.id),

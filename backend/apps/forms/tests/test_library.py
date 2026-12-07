@@ -2,6 +2,7 @@
 import pytest
 
 from apps.accounts.models import AuditLog, Role
+from apps.forms.models import Field
 
 from .conftest import publish
 
@@ -193,7 +194,7 @@ def test_linked_content_is_locked_but_per_form_settings_are_not(admin, draft, tr
         assert r.status_code == 409 and r.json()["code"] == "LINKED_LOCKED"
     ok = admin.patch(f"/api/v1/fields/{f['id']}", {
         "required": True, "visible": False, "order": 7,
-        "show_if": {"==": [{"var": "inspection.chassis_no"}, "x"]}}, format="json")
+        "show_if": {"==": [{"var": "booking.city"}, "x"]}}, format="json")
     assert ok.status_code == 200
     g = find(tree(v), "tyre_depth")
     assert g["required"] is True and g["visible"] is False and g["order"] == 7
@@ -463,7 +464,8 @@ def test_save_section_to_library_links_it(admin, draft, tree, add_field):
 
 
 def test_save_section_with_system_fields_is_rejected(admin, draft):
-    _, _, s = draft  # holds the system field chassis_no
+    _, _, s = draft
+    Field.objects.filter(section_id=s, key="chassis_no").update(is_system=True)   # as one would be
     r = admin.post(f"/api/v1/sections/{s}/save-to-library", {"key": "sys"}, format="json")
     assert r.status_code == 400 and r.json()["code"] == "SYSTEM_FIELD"
 
@@ -574,13 +576,14 @@ def test_unlink_requires_a_link_and_system_fields_cannot_be_saved(admin, draft, 
     assert r.status_code == 400 and r.json()["code"] == "NOT_LINKED"
     system = [f for f in tree(draft[0])["pages"][0]["sections"][0]["fields"]
               if f["key"] == "chassis_no"][0]
+    Field.objects.filter(pk=system["id"]).update(is_system=True)   # as a system field would be
     r = admin.post(f"/api/v1/fields/{system['id']}/save-to-library", {}, format="json")
     assert r.status_code == 400 and r.json()["code"] == "SYSTEM_FIELD"
 
 
 def test_section_with_a_valid_show_if_is_accepted(admin, draft, tree):
     v, page, _ = draft
-    rule = {"==": [{"var": "inspection.chassis_no"}, "x"]}
+    rule = {"==": [{"var": "booking.city"}, "x"]}
     item = lib_section(admin, key="conditional", definition={**TYRES, "show_if": rule})
     add_linked_section(admin, page, item)
     assert section_of(tree(v), "Tyres")["show_if"] == rule

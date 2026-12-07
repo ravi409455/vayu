@@ -34,7 +34,10 @@ END_SYSTEM = {"taking_pay": {"key": "taking_payment", "type": "yes_no"},
               "payment_am": {"key": "payment_amount", "type": "currency"},
               "payment_mo": {"key": "payment_mode", "type": "single_choice"},
               "payment_sc": {"key": "payment_screenshot", "type": "photo"}}
-INSPECTION_SYSTEM = {"chassis_nu": {"key": "chassis_no", "type": "short_text"}}
+# Clappia questions that take one of our own keys; the chassis number is an ordinary question with
+# the scan button (the phone reads it off the plate), not a system field (owner, 2026-12-08)
+INSPECTION_SYSTEM = {"chassis_nu": {"key": "chassis_no", "type": "short_text",
+                                    "config": {"scan": True}}}
 
 # Ops-typed ratings on Clappia's "Report First Page" → our rating categories (the sections whose
 # defects lower each one, from that app's own sections)

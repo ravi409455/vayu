@@ -68,7 +68,7 @@ function Crumbs() {
   );
 }
 
-/** Find a booking from anywhere: ID, customer, phone, chassis. Enter opens the full list. */
+/** Find a booking from anywhere: ID, customer, phone, car. Enter opens the full list. */
 function GlobalSearch() {
   const nav = useNavigate();
   const box = useRef<HTMLInputElement>(null);
@@ -123,7 +123,7 @@ function GlobalSearch() {
         <input
           ref={box}
           aria-label="Search bookings"
-          placeholder="Search booking ID, customer, phone, chassis"
+          placeholder="Search booking ID, customer, phone, car"
           value={term}
           onChange={(e) => {
             setTerm(e.target.value);

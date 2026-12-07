@@ -132,11 +132,11 @@ def _dates(qs, p):
 
 
 def _search(qs, user, term: str):
-    """A booking ID, customer, car or chassis; a phone by 4+ digits. Only in the columns this
-    role may see at each stage."""
+    """A booking ID, customer or car; a phone by 4+ digits. Only in the columns this role may see
+    at each stage."""
     stages = submissions.searchable_stages(getattr(user, "role", ""))
     q = Q(pk__in=[])
-    for column in ("booking_id", "customer_name", "car_make_model", "chassis_no"):
+    for column in ("booking_id", "customer_name", "car_make_model"):
         q |= Q(**{f"{column}__icontains": term}, stage__in=stages.get(column, []))
     digits = re.sub(r"\D", "", term)
     if len(digits) >= 4:

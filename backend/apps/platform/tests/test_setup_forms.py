@@ -509,3 +509,30 @@ def test_the_visit_questions_leave_an_admins_formula_and_open_draft_alone(admin)
 def live_fields_of_review():
     v = Form.objects.get(type="review").versions.filter(status="published").order_by("-number")[0]
     return {f.key: f for f in Field.objects.filter(version=v)}
+
+
+def test_the_chassis_row_of_a_report_shows_even_when_empty(admin, s3):  # noqa: F811
+    """Owner, 2026-12-08: a report has the chassis number only because its form asks it, and an
+    empty answer prints as an empty value instead of dropping the row; other details still drop."""
+    from apps.platform.setup import reports
+    from apps.reports.models import PdfTemplate
+
+    put_all(admin)
+    reports.apply(admin, "pdi")
+    d = PdfTemplate.objects.get(form__key="pdi").versions.filter(status="published") \
+        .order_by("-number").first().definition
+    rows: list = []
+
+    def walk(x):                         # every grid row, however deep the layout puts it
+        if isinstance(x, dict):
+            if x.get("source", {}).get("kind") == "grid":
+                rows.extend(x["source"]["rows"])
+            for v in x.values():
+                walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+    walk(d)
+    by_field = {r["cells"][0].get("field"): r for r in rows if r.get("cells")}
+    assert "show_if" not in by_field["inspection.chassis_no"]
+    assert any("show_if" in r for f, r in by_field.items() if f and f != "inspection.chassis_no")

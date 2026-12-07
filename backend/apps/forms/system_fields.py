@@ -23,11 +23,9 @@ SYSTEM_FIELDS: dict[str, list[dict]] = {
         {"key": "assigned_expert", "label": "Assigned expert", "type": "user_picker",
          "config": {"role": "expert"}},
     ],
-    "custom": [
-        # scan: the phone reads it off the chassis plate with the camera; the expert can correct it
-        {"key": "chassis_no", "label": "Chassis number", "type": "short_text", "required": True,
-         "config": {"scan": True}},
-    ],
+    # an inspection form has none: the chassis number is an ordinary question like any other,
+    # added by whoever builds the form (owner, 2026-12-08)
+    "custom": [],
     # the check-in the expert does before the inspection
     "start": [
         {"section": "Check-in",

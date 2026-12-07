@@ -21,7 +21,7 @@ from . import clappia
 FORMS = ("pdi", "used_car", "ev")
 FUEL = ("pdi", "used_car")
 SEPARATE = ("Car Documents", "Engine")     # a title or its start: never in the library
-ALWAYS_OWN = {"chassis_no": "Chassis Number"}              # built into every form, not library
+ALWAYS_OWN = {"chassis_no": "Chassis Number"}    # each form's own question, never a library one
 
 # the same question under two names
 ALIAS = {"driver orvm controls": "driver orvm control",

@@ -84,7 +84,7 @@ def test_a_rule_may_use_the_items_own_fields_and_system_fields(admin):
         {"key": "pads_note", "label": "Note", "type": "short_text",
          "show_if": {"==": [{"var": "inspection.pads"}, False]}},
         {"key": "chassis_seen", "label": "Seen", "type": "yes_no",
-         "required_if": {"!!": [{"var": "inspection.chassis_no"}]}}]}
+         "required_if": {"!!": [{"var": "booking.booking_id"}]}}]}
     assert admin.post("/api/v1/library", {"kind": "section", "key": "brakes", "definition": ok},
                       format="json").status_code == 201
 

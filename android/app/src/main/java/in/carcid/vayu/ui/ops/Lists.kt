@@ -234,7 +234,7 @@ fun BookingsScreen(env: OpsEnv, needs: Int, onBell: () -> Unit, onProfile: () ->
             item {
                 OfflineNote(first)
                 Spacer(Modifier.height(12.dp))
-                SoftField(search, { search = it }, "Name, phone, ID, chassis", icon = Icons.Outlined.Search)
+                SoftField(search, { search = it }, "Name, phone, ID, car", icon = Icons.Outlined.Search)
                 QuickFilters(filters, env.labels, onFilters) { sheet = true }
                 // what the list shows, always (today is the default), with a way back to it
                 Row(Modifier.padding(top = 4.dp).fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {

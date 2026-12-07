@@ -313,7 +313,7 @@ export function Bookings() {
         <input
           aria-label="Filter bookings"
           className={`filter-search${f.search ? " set" : ""}`}
-          placeholder="Filter: booking ID, customer, phone, chassis"
+          placeholder="Filter: booking ID, customer, phone, car"
           value={f.search}
           onChange={(e) => {
             // a search looks for one booking: any day, any status

@@ -45,8 +45,8 @@ Reference report: `SA37926PDI.pdf` (PDI, 35 pp). Clappia (garuda) was reviewed r
 - **Inspection type** can change **only before Start**. If the expert started offline and Ops changed the type meanwhile, the **expert's started type wins** on sync and Ops get a "type change rejected" alert.
 - **Locked system fields** (admin can relabel, never remove):
   - Customer name, customer phone, city, lead owner, car make/model, address, inspection date/time: in the Booking form.
-  - Chassis no.: in the Inspection form.
   - Search, tap-to-call, filters and dashboards use these.
+  - The **chassis number is not one** (owner, 2026-12-08): an ordinary inspection question like any other, which a form may have or not. The seeded forms ask it (with the scan button); a report shows it only where its form asks it, empty when not answered; search never looks at it.
 - **Master lists (admin-managed):** City, Car make/model, Cancel/reschedule reasons, Ops status, plus any custom list. Lead owner = **user picker** (Ops users).
 - **Address:** text only. No geocoding or distance check.
 - **Payout, conveyance, bonuses, distance:** plain fields filled by Ops or by external systems through the API.
@@ -216,8 +216,8 @@ forms at the end of the day; the app keeps its generic nature").
   - Today / date-range views with stage + Ops status.
   - Filters for city, expert, type and stage.
   - **Problem queue:** stuck uploads (checked every hour; files on finished or cancelled jobs, failed or replaced ones drop out; bell, push and webhook once per booking, the bell at most daily), conflicts, rejected type changes (Ops clear each alert once looked at), failed renders and completed bookings with no PDF, edited but not regenerated, unverified times (listed for the week, not counted in the badge: there is nothing to do), late starts and too-quick jobs not yet reviewed.
-  - **Global search:** Booking ID, customer name/phone, chassis no., car.
-- **Dashboards:** volume by day/week/month × type, city, expert, lead owner; **CSV export**. **Mine / All** (web and Ops phone): Mine = bookings whose Lead owner is me (Ops start on Mine, Admin on All); the lists behind its numbers carry the same filter. The Ops phone offers the web's periods: Today, 7 days, 30 days, This month (from the 1st), Custom.
+  - **Global search:** Booking ID, customer name/phone, car (never an inspection answer such as the chassis number).
+- **Dashboards:** volume by day/week/month × type, city, expert, lead owner; **CSV export**. **Mine / All** (web and Ops phone, Ops only; Admin always sees all): Mine = bookings whose Lead owner is me (Ops start on Mine); the lists behind its numbers carry the same filter. The Ops phone offers the web's periods: Today, 7 days, 30 days, This month (from the 1st), Custom.
 - **Inspection timing (Admin and Ops only, never Experts; see `docs/plan-timing.md`):**
   - **Settings page** (`/settings`): Admin sets the late-arrival grace (one number, default 15 min) and the minimum inspection time per inspection type (PDI 30, Used car 45, EV 40, others the default 30). Ops can see the page but not change it. Every change is in the audit log.
   - **Three times** (owner, 2026-11-29): **arrived** = check-in sent, **began** = the expert tapped **Start inspection** (the inspection pages stay locked until then; it asks "Customer and car ready?" and cannot be undone by the expert), **ended** = wrap-up sent. Each is the phone's own time, or the server's when the phone's clock was not checked (then "Time not verified"); never later than the server got it, never before the step before. A type with no check-in: the Start tap is both arrival and start.

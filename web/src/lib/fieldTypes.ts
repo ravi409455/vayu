@@ -93,7 +93,7 @@ export const TYPES: Record<string, TypeDef> = {
     label: "Key Check (old, Yes/No)",
     group: "Old",
     icon: Sparkles,
-    config: () => ({ rule: { "!!": [{ var: "inspection.chassis_no" }] }, true_label: "Yes", false_label: "No" }),
+    config: () => ({ rule: { "!!": [{ var: "booking.booking_id" }] }, true_label: "Yes", false_label: "No" }),
   },
   show_answer: { label: "Show answer", group: "Display", icon: Eye, config: () => ({ source: "" }) },
   calc: {

@@ -49,12 +49,15 @@ def test_search_by_car(many):
     assert len(ids(many.ops, "search=victoris")) == 4
 
 
-def test_search_by_chassis_number_after_submission(ienv, booking):  # noqa: F811
+def test_search_never_looks_at_the_chassis_number(ienv, booking):  # noqa: F811
+    """Owner, 2026-12-08: the chassis number is an ordinary inspection question; the search box
+    finds bookings by their own fields only (ID, customer, phone, car)."""
     assign(ienv, booking)
     start(ienv.expert, booking)
     submit(ienv.expert, booking)
-    assert ids(ienv.ops, "search=273129") == ["SA37926"]
-    assert ids(ienv.ops, "search=MA3YPK") == ["SA37926"]
+    assert ids(ienv.admin, "search=273129") == []
+    assert ids(ienv.ops, "search=MA3YPK") == []
+    assert ids(ienv.ops, "search=SA379") == ["SA37926"]
 
 
 def test_no_match_and_blank_search(many):
@@ -232,22 +235,6 @@ def test_a_role_cannot_search_a_column_at_stages_where_it_may_not_see_it(many):
     assert ids(many.ops, "search=VI200") == ["VI20002"]         # other columns unaffected
 
 
-def test_chassis_search_follows_the_same_rule(ienv, booking):  # noqa: F811
-    assign(ienv, booking)
-    start(ienv.expert, booking)
-    submit(ienv.expert, booking)                      # no media: booking goes straight to 'completed'
-    assert ids(ienv.ops, "search=273129") == ["SA37926"]
-    from apps.forms import access
-    from apps.forms.models import Field
-
-    # a published version never changes in the app; this test changes one behind its back, so
-    # the cached levels (Q5.1) are dropped too
-    Field.objects.filter(key="chassis_no").update(access={"ops": {"completed": "hidden"}})
-    access._published_levels.cache_clear()
-    assert ids(ienv.ops, "search=273129") == []
-    assert ids(ienv.admin, "search=273129") == ["SA37926"]
-
-
 def test_search_with_no_booking_form_finds_nothing_for_non_admins(db, api_as):
     from apps.accounts.models import Role
 
@@ -261,16 +248,6 @@ def test_csv_cells_that_look_like_formulas_are_neutralised():
     assert csv_safe("=SUM(A1)") == "'=SUM(A1)" and csv_safe("+1") == "'+1"
     assert csv_safe("-2") == "'-2" and csv_safe("@x") == "'@x" and csv_safe("\tx") == "'\tx"
     assert csv_safe("delhi") == "delhi" and csv_safe("") == ""
-
-
-def test_chassis_is_unsearchable_for_non_admins_when_no_inspection_form_describes_it(many):
-    from apps.bookings.models import Booking
-    from apps.forms.models import Form
-
-    Form.objects.filter(type="custom").update(is_active=False)     # nothing describes the chassis
-    Booking.objects.filter(booking_id="SA10001").update(chassis_no="MA3SECRETCHASSIS1")
-    assert ids(many.admin, "search=SECRETCHASSIS") == ["SA10001"]
-    assert ids(many.ops, "search=SECRETCHASSIS") == []       # no active inspection form here
 
 
 # ---------------------------------------------------------------- summary (headline numbers)
