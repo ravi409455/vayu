@@ -103,22 +103,23 @@ class MyJobsTest {
         assertEquals(0, compose.onAllNodes(hasText("Zoya Merchant")).fetchSemanticsNodes().size)
         held.value = true
         compose.onNodeWithText("Zoya Merchant").assertIsDisplayed()
-        compose.onNodeWithText("Submit anyway").assertIsDisplayed()
-        compose.onNodeWithText("Discard draft").assertIsDisplayed()
+        // no buttons on the list (owner, 2026-12-07): sent or discarded from the lead's own page
+        assertEquals(0, compose.onAllNodes(hasText("Submit anyway")).fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodes(hasText("Discard draft")).fetchSemanticsNodes().size)
     }
 
-    @Test fun discardingADraftFromTheListOrTheLeadAsksFirst() {
+    @Test fun discardingADraftFromTheLeadAsksFirst() {
         val moved = j("42", "Zoya Merchant", "20:45").copy(assignedToMe = false)
         val draft = `in`.carcid.vayu.core.draft.Draft("42", "DEMO-42", "Zoya Merchant", emptyMap(), "tour")
         val gone = mutableListOf<String>()
         compose.setContent { VayuTheme(ThemeMode.LIGHT) {
             ExpertHome(me, JobsState(jobs + moved), today, {}, {}, ExpertExtras(drafts = mapOf("42" to draft), onDiscard = { gone += it }))
         } }
+        compose.onNodeWithText("Zoya Merchant").performClick()
         compose.onNodeWithText("Discard draft").performClick()
         compose.onNodeWithText("Discard DEMO-42?").assertIsDisplayed()
         compose.onNodeWithText("Keep it").performClick()
         assertEquals(emptyList<String>(), gone)
-        compose.onNodeWithText("Zoya Merchant").performClick()              // the lead page asks too
         compose.onNodeWithText("Discard draft").performClick()
         assertEquals(emptyList<String>(), gone)
         compose.onAllNodes(hasText("Discard draft")).onLast().performClick()  // the dialog's button

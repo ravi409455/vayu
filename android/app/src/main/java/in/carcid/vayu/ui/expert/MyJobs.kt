@@ -264,10 +264,9 @@ fun ExpertHome(me: Me, state: JobsState, today: LocalDate, onProfile: () -> Unit
                 val d = extras.drafts[j.id]
                 // submitted, or checked in and waiting to start: straight to that screen
                 if (d != null && (d.locked || d.waiting)) inspectId = j.id else openId = j.id
-            }, onUploads = { uploads = true }, onDiscard = { id -> discarding = state.jobs.firstOrNull { it.id == id } },
-                onSubmitAnyway = { inspectId = it.id }, onBell = { bell = true })
+            }, onUploads = { uploads = true }, onBell = { bell = true })
         }
-        // a mis-tap beside "Submit anyway" must not destroy work: same question as Uploads
+        // discarding never happens on one tap: the same question as Uploads
         discarding?.let { j ->
             androidx.compose.material3.AlertDialog(onDismissRequest = { discarding = null },
                 title = { Text("Discard ${j.bookingId}?") },
@@ -307,7 +306,7 @@ fun NotificationsScreen(bell: `in`.carcid.vayu.ui.BellState, today: LocalDate, o
 @Composable
 fun MyJobsScreen(me: Me, state: JobsState, today: LocalDate, onProfile: () -> Unit, onRefresh: () -> Unit,
                  extras: ExpertExtras = ExpertExtras(), onOpen: (Job) -> Unit, onUploads: () -> Unit = {},
-                 onDiscard: (String) -> Unit = {}, onSubmitAnyway: (Job) -> Unit = {}, onBell: () -> Unit = {}) {
+                 onBell: () -> Unit = {}) {
     var closed by rememberSaveable { mutableStateOf(setOf<String>()) }
     var tab by rememberSaveable { mutableStateOf(JobTab.TODAY) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -355,13 +354,9 @@ fun MyJobsScreen(me: Me, state: JobsState, today: LocalDate, onProfile: () -> Un
             }
             items(shown, key = { it.id }) { j ->
                 val d = extras.drafts[j.id]
+                // no buttons on the list (owner, 2026-12-07): a lead taken away or cancelled is sent or
+                // discarded from its own page
                 JobRow(j, today, d, onOpen)
-                // a draft for a job taken away or cancelled: the expert decides what happens to it
-                if (d != null && !d.locked && (!j.assignedToMe || j.stage == "cancelled")) Row(Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SoftButton("Discard draft", { onDiscard(j.id) }, Modifier.weight(1f), color = Vayu.colors.bad)
-                    SoftButton("Submit anyway", { onSubmitAnyway(j) }, Modifier.weight(1f))
-                }
             }
             if (shown.isEmpty()) item {
                 Text(when {
