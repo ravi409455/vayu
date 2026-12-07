@@ -188,6 +188,8 @@ export type Inspection = {
   progress_at?: string | null;
   /** how late the phone saw the check-in, in minutes (its late question reads it, beta #13) */
   checkin_late_minutes?: number | null;
+  /** Settings values its forms' rules read (settings.<key>) */
+  settings?: Record<string, number>;
   answers: { inspection?: Record<string, unknown>; start?: Record<string, unknown>; end?: Record<string, unknown> };
   scores?: Scores;
   overrides?: Record<string, unknown>;

@@ -4,6 +4,7 @@ from rest_framework import serializers
 
 from apps.accounts.permissions import scope_for
 from apps.forms.access import hidden_inspection_forms, levels_by_stage, visible_answers
+from apps.forms.rules import settings_facts
 
 from . import timing
 from .models import Booking, Inspection, RescheduleLog
@@ -66,13 +67,21 @@ class InspectionSerializer(serializers.ModelSerializer):
     start_version = serializers.IntegerField(source="start_version_id", allow_null=True)
     end_version = serializers.IntegerField(source="end_version_id", allow_null=True)
     booking = serializers.UUIDField(source="booking_id")
+    # what its forms' rules read as settings.<key> (beta #13): the check-in shows as on the phone
+    settings = serializers.SerializerMethodField()
 
     class Meta:
         model = Inspection
         fields = ["id", "booking", "expert", "status", "answers", "scores", "overrides",
                   "row_version", "form_version", "start_version", "end_version", "submitted_at",
                   "last_edited_by", "last_edited_at", "created_at", "unverified_time",
-                  "progress_at", "checkin_late_minutes"]
+                  "progress_at", "checkin_late_minutes", "settings"]
+
+    def get_settings(self, obj) -> dict:
+        cache = self.context.setdefault("_settings", {})
+        if "facts" not in cache:
+            cache["facts"] = settings_facts()
+        return cache["facts"]
 
     def to_representation(self, instance):
         data = super().to_representation(instance)

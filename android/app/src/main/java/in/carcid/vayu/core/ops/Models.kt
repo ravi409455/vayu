@@ -105,6 +105,8 @@ data class Inspection(
     @SerialName("progress_at") val progressAt: String? = null,
     /** How late the phone saw the check-in: the check-in's rules read it (beta #13). */
     @SerialName("checkin_late_minutes") val checkinLateMinutes: Int? = null,
+    /** Settings values its forms' rules read (settings.<key>). */
+    val settings: Map<String, Int> = emptyMap(),
     val answers: JsonObject = JsonObject(emptyMap()),
     val scores: JsonObject = JsonObject(emptyMap()),
     val overrides: JsonObject = JsonObject(emptyMap()),

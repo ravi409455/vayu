@@ -26,7 +26,7 @@ class Loaded3(val b: Bk, val insp: Inspection?, val trees: Map<String, FormTree?
     fun filled(today: String) = trees["inspection"]?.let {
         // the check-in's late question reads these, as it did on the expert's phone (beta #13)
         val facts = mapOf("timing" to mapOf("late_minutes" to insp?.checkinLateMinutes),
-            "settings" to mapOf("late_grace_minutes" to b.t.timing?.graceMinutes))
+            "settings" to insp?.settings.orEmpty())
         Filled(trees, answers + facts, JsonLogic.fromJson(b.answers) as Map<String, Any?>, today)
     }
 }

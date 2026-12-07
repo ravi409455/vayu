@@ -67,7 +67,7 @@ export function InspectionTab({
     booking: booking.answers,
     // the check-in's late question shows to Ops as it did to the expert (beta #13)
     timing: { late_minutes: insp.checkin_late_minutes ?? null },
-    settings: { late_grace_minutes: booking.timing?.grace_minutes ?? null },
+    settings: insp.settings ?? {},
     ...Object.fromEntries(PART_ORDER.filter((p) => p !== part).map((p) => [p, vals[p]])),
   });
   const parts = PART_ORDER.filter((p) => trees[p]).map((p) => ({ part: p, tree: trees[p]! }));

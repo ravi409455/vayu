@@ -73,7 +73,7 @@ function ViewTab({ v, on, onPick, own }: { v: (typeof VIEWS)[number]; on: boolea
  *  left out. It needs exactly one Type: each type has its own questions. */
 
 // filters a link may carry (a number on Today, a dashboard flag, the top search)
-const LINKED = ["search", "when", "date_from", "date_to", "stage"];
+const LINKED = ["search", "when", "date_from", "date_to", "stage", "mine"];
 // Filters live for the browser session only (sessionStorage): a refresh keeps them, a new session starts clean.
 const KEPT = "vayu:bookings:filters";
 function kept(): Partial<Filters> {
@@ -120,6 +120,7 @@ export function Bookings() {
             : (kept().when ?? "any"),
     ...(linked ? { date_from: sp.get("date_from") ?? "", date_to: sp.get("date_to") ?? "" } : {}),
     ...(sp.get("stage") ? { stage: sp.get("stage")! } : {}),
+    ...(sp.get("mine") === "1" ? { mine: "1" } : {}),
   }));
   const [layout, setLayout] = useState<"list" | "board">(() => loadJSON(`${key}:layout`, "list"));
   const [page, setPage] = useState(1);
@@ -233,6 +234,7 @@ export function Bookings() {
       }),
       clear: () => set({ expert: "" }),
     },
+    f.mine && { key: "mine", label: "Lead owner: me", clear: () => set({ mine: "" }) },
     !fixedStage && f.stage && { key: "stage", label: words(f.stage, (x) => STAGE_LABEL[x]), clear: () => set({ stage: "" }) },
     when !== "any" && {
       key: "date",

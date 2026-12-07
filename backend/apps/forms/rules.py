@@ -539,8 +539,9 @@ def _known_fields(version) -> dict[str, dict[str, str]]:
     from .models import Field, Form, FormVersion
 
     own = version.form
-    known = {own.ns: dict(Field.objects.filter(version=version).values_list("key", "type")),
-             "settings": dict(SETTINGS_FACTS)}
+    known = {own.ns: dict(Field.objects.filter(version=version).values_list("key", "type"))}
+    if own.type in ("start", "end", "custom"):   # where checks get them (bookings.submissions)
+        known["settings"] = dict(SETTINGS_FACTS)
     if own.type == "start":
         known["timing"] = dict(CHECKIN_FACTS)
     wanted = ["booking"]

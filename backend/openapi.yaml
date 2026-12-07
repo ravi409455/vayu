@@ -12249,12 +12249,17 @@ components:
           maximum: 2147483647
           minimum: -2147483648
           nullable: true
+        settings:
+          type: object
+          additionalProperties: {}
+          readOnly: true
       required:
       - booking
       - end_version
       - expert
       - form_version
       - id
+      - settings
       - start_version
     InspectionStatusEnum:
       enum:
@@ -12884,6 +12889,10 @@ components:
           maximum: 2147483647
           minimum: -2147483648
           nullable: true
+        settings:
+          type: object
+          additionalProperties: {}
+          readOnly: true
     PatchedLibraryItem:
       type: object
       properties:

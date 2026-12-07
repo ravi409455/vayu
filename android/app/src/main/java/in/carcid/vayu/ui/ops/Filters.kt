@@ -289,6 +289,7 @@ fun FilterSheet(f: Map<String, String>, env: OpsEnv, onDismiss: () -> Unit, onAp
                         Modifier.weight(1f)) { open = "to" }
                 }
             }
+            if (draft["mine"] != null) FilterBox("Lead owner", "Me", "Anyone", onClear = { draft = draft - "mine" }) {}
             FilterBox("Status", BookingFilters.stages(draft).mapNotNull { STAGE_WORDS[it] }.joinToString(", ").ifEmpty { null }, "Any status", onClear = { draft = draft - "stage" }) { open = "stage" }
             val experts = BookingFilters.experts(draft)
             FilterBox("Experts", expertOptions(labels).filter { it.first in experts }.joinToString(", ") { it.second }.ifEmpty { null }, "Any expert",

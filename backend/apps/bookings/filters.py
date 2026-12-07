@@ -15,10 +15,12 @@ from .stages import Stage
 
 
 def filtered(qs, user, p, request=None):
-    """The bookings list's filters (stage, type, city, expert, problem, upcoming, timing,
+    """The bookings list's filters (stage, type, city, expert, mine, problem, upcoming, timing,
     answers, dates, search, order) on [qs] for [user]; [p]: the query parameters. Also the saved
     filters of a Reports template (apps.exports)."""
     qs = _columns(qs, p)
+    if p.get("mine") == "1":             # Lead owner is me: a dashboard's Mine (beta #9)
+        qs = qs.filter(answers__lead_owner=user.pk)
     qs = _problem(qs, p.get("problem"))
     if p.get("upcoming"):
         qs = _upcoming(qs, p["upcoming"])

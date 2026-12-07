@@ -375,3 +375,5 @@ def test_mine_counts_only_bookings_i_own(many):
     assert many.ops.get(f"/api/v1/dashboards/summary?{q}&mine=1").json()["period"]["bookings"] == 3
     assert many.admin.get(f"/api/v1/dashboards/summary?{q}&mine=1").json()["period"]["bookings"] == 1
     assert many.admin.get(f"/api/v1/dashboards/summary?{q}").json()["period"]["bookings"] == 4
+    assert ids(many.admin, "mine=1") == ["CH40004"]          # a tile's list: the same bookings
+    assert len(ids(many.ops, "mine=1")) == 3

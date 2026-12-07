@@ -109,7 +109,7 @@ export function useFieldChoices(f: FormSummary | undefined, v: FormVersion | und
         ...(v ? fieldsOf([{ ns: f ? nsOf(f.type) : "inspection", v }]) : []),
         ...fieldsOf((trees ?? []).filter((t) => nsList.split(",").includes(t.ns))),
         ...(f?.type === "review" ? TIMING : f?.type === "start" ? CHECKIN_TIMING : []),
-        ...SETTINGS,
+        ...(f && ["start", "end", "custom"].includes(f.type) ? SETTINGS : []), // where the server gives them
       ].filter((c, i, all) => all.findIndex((x) => x.value === c.value) === i), // one per question: forms can share keys
 
     [f, v, trees, nsList],

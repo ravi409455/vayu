@@ -25,7 +25,6 @@ const val JOB_CLOSED = "JOB_CLOSED"
 const val ALREADY_SUBMITTED = "ALREADY_SUBMITTED"
 const val CLOSED_TEXT = "This lead is closed on the server, so this work can't be sent. Discard the draft."
 
-/** Try again later: no signal, the server is down, the sign-in has to be renewed, or this phone was signed out. */
 /** Minutes after check-in when a progress copy goes (owner, 2026-12-07: three times only). */
 val PROGRESS_MINUTES = listOf(60L, 90L, 120L)
 
@@ -35,6 +34,7 @@ fun progressDue(startedAt: String?, at: java.time.Instant): Int {
     return PROGRESS_MINUTES.count { !at.isBefore(start.plusSeconds(it * 60)) }
 }
 
+/** Try again later: no signal, the server is down, the sign-in has to be renewed, or this phone was signed out. */
 fun transient(e: ApiError) = e.code == ApiError.NETWORK || e.status >= 500 || e.status == 401 || e.code == "DEVICE_REVOKED"
 
 /**
@@ -272,6 +272,8 @@ class Outbox(
      */
     private suspend fun sendProgress(id: String) {
         val d = draft(id)
+        // the submit replaced any copy (even one that never got its turn): nothing left to send
+        if (d.submitSent && d.progressCopy != null) drafts.update(id) { it.copy(progressCopy = null) }
         if (!d.startSent || d.submitSent) return
         val due = progressDue(d.startedAt, now())
         val answers: JsonObject = d.progressCopy?.let { JsonLogic.toJson(it) as JsonObject }
@@ -283,7 +285,11 @@ class Outbox(
         }
         // a Discard's copy is cleared only once sent (one queued meanwhile stays); a timed one counts
         val timed = d.progressCopy == null
-        drafts.update(id) { if (timed) it.copy(progressSent = maxOf(it.progressSent, due)) else it.copy(progressCopy = null) }
+        drafts.update(id) { when {
+            timed -> it.copy(progressSent = maxOf(it.progressSent, due))
+            it.progressCopy == d.progressCopy -> it.copy(progressCopy = null)
+            else -> it
+        } }
     }
 
     private suspend fun sendSubmit(id: String) {

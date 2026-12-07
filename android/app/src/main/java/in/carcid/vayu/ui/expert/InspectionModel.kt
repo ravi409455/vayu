@@ -174,7 +174,8 @@ class InspectionModel(
         if (draft.locked) return
         commit { d ->
             val mine = d.files.filter { it.part == "inspection" }
-            val server = mine.associate { it.id to it.serverId }
+            // only files the server has in full; one still uploading is lost, as the dialog says
+            val server = mine.associate { it.id to it.serverId?.takeIf { _ -> it.sent } }
             fun kept(v: Any?): Any? = when {
                 v is String && v in server -> server[v]
                 v is List<*> -> v.mapNotNull { x -> if (x is String && x in server) server[x] else x }.ifEmpty { null }
