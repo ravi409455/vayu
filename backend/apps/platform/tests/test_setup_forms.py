@@ -109,7 +109,9 @@ def test_shared_questions_are_one_library_item_and_own_ones_stay_per_form(admin)
         assert labels(f["stepney_tyre_shape"]) == ["Ok", "Damaged", "Not Applicable",
                                                    "Not Able to Check"]
         assert f["axle_rotating_video"].section.title == "Axle"     # was Used Car only
-        assert f["chassis_no"].section.library_item_id is None      # built in, not library
+        # an ordinary question in the shared Car Details section (owner, 2026-12-08)
+        assert f["chassis_no"].section.title == "Car Details" and not f["chassis_no"].is_system
+        assert f["chassis_no"].section.library_item_id is not None
     # fuel-car questions are shared by PDI and Used Car; EV has its own
     fuel = LibraryItem.objects.get(kind="section", key="fuel_filler_flap")
     assert sorted(Section.objects.filter(library_item=fuel, version__status="published")

@@ -605,6 +605,16 @@
         "type": "number"
        },
        {
+        "key": "chassis_no",
+        "label": "Chassis Number",
+        "config": {
+         "scan": true
+        },
+        "required": true,
+        "helper_text": "",
+        "type": "short_text"
+       },
+       {
         "key": "chassis_no_plate",
         "label": "Chassis No Plate",
         "config": {
@@ -703,23 +713,6 @@
        }
       ],
       "library": "engine_and_fuel_details",
-      "parent": "Car Details"
-     },
-     {
-      "title": "Chassis Number",
-      "fields": [
-       {
-        "key": "chassis_no",
-        "label": "Chassis Number",
-        "config": {
-         "scan": true
-        },
-        "required": true,
-        "helper_text": "",
-        "clappia": "chassis_nu",
-        "type": "short_text"
-       }
-      ],
       "parent": "Car Details"
      }
     ]

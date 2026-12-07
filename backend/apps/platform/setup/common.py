@@ -21,7 +21,9 @@ from . import clappia
 FORMS = ("pdi", "used_car", "ev")
 FUEL = ("pdi", "used_car")
 SEPARATE = ("Car Documents", "Engine")     # a title or its start: never in the library
-ALWAYS_OWN = {"chassis_no": "Chassis Number"}    # each form's own question, never a library one
+# the chassis number in a section of its own, as this read-out made it; the frozen files have it in
+# the shared Car Details section since it became an ordinary question (owner, 2026-12-08)
+ALWAYS_OWN = {"chassis_no": "Chassis Number"}
 
 # the same question under two names
 ALIAS = {"driver orvm controls": "driver orvm control",

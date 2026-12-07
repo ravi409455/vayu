@@ -657,6 +657,16 @@
       "type": "number"
      },
      {
+      "key": "chassis_no",
+      "label": "Chassis Number",
+      "config": {
+       "scan": true
+      },
+      "required": true,
+      "helper_text": "",
+      "type": "short_text"
+     },
+     {
       "key": "chassis_no_plate",
       "label": "Chassis No Plate",
       "config": {
