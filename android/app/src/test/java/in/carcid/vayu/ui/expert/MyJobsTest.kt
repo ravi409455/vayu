@@ -136,6 +136,9 @@ class MyJobsTest {
         compose.onNodeWithText("Continue").performClick()
         compose.onNodeWithText("Cancelled").assertIsDisplayed()
         compose.onNodeWithText("Ops cancelled this lead.").assertIsDisplayed()
+        // only the inspection-only Discard on a cancelled lead, and only once the inspection started
+        assertEquals(0, compose.onAllNodes(hasText("Discard draft")).fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodes(hasText("Discard inspection answers…")).fetchSemanticsNodes().size)
         assertEquals(0, compose.onAllNodes(hasText("Customer cancelled", substring = true)).fetchSemanticsNodes().size)
         assertEquals(0, compose.onAllNodes(hasText("Ready to work without signal")).fetchSemanticsNodes().size)
     }

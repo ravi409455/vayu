@@ -478,7 +478,11 @@ fun JobDetailScreen(j: Job, ready: Boolean, today: LocalDate, onBack: () -> Unit
         if (mine || draft != null) Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 22.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (blocked != null) Text(blocked, color = Vayu.colors.bad, style = MaterialTheme.typography.bodyMedium)
-            if (draft != null && !draft.locked && !mine) SoftButton(if (byOps) "Discard from this phone…" else "Discard draft", onDiscard,
+            // a cancelled lead discards only its inspection answers, once started (owner, 2026-12-07)
+            if (draft != null && !draft.locked && j.stage == "cancelled") {
+                if (draft.beganAt != null) SoftButton("Discard inspection answers…", { cancelAsk = "discard" },
+                    Modifier.fillMaxWidth(), color = Vayu.colors.bad)
+            } else if (draft != null && !draft.locked && !mine) SoftButton(if (byOps) "Discard from this phone…" else "Discard draft", onDiscard,
                 Modifier.fillMaxWidth(), color = Vayu.colors.bad)
             val startsHere = draft == null && j.stage == "assigned" && noCheckIn
             PrimaryButton(when {
