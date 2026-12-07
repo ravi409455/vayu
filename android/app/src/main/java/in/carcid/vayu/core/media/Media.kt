@@ -120,8 +120,11 @@ fun copyIn(ctx: Context, uri: Uri, dest: File): String? {
     return type
 }
 
-/** A small picture of the image at [path], decoded at about [size] px (whole-power-of-two sampling); null if it can't be read. */
+/** A small picture of the image at [path], decoded at about [size] px (whole-power-of-two sampling); for a
+ *  video, a frame from it; null if it can't be read. */
 fun thumb(path: String, size: Int): androidx.compose.ui.graphics.ImageBitmap? = runCatching {
+    if (path.endsWith(".mp4")) return@runCatching android.media.ThumbnailUtils
+        .createVideoThumbnail(java.io.File(path), android.util.Size(size, size), null).asImageBitmap()
     val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(path, o)
     var s = 1

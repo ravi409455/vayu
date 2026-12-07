@@ -262,7 +262,9 @@ fun CameraScreen(field: Field, have: Int, code: String, expert: String, now: () 
             Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.size(56.dp))
                 Spacer(Modifier.weight(1f))
-                Box(Modifier.size(76.dp).clip(CircleShape).border(4.dp, Color.White, CircleShape).padding(8.dp).clip(CircleShape)
+                // recording: the red dot becomes a smaller red square, the usual "tap to stop"
+                Box(Modifier.size(76.dp).clip(CircleShape).border(4.dp, Color.White, CircleShape)
+                    .padding(if (recording != null) 22.dp else 8.dp).clip(if (recording != null) RoundedCornerShape(6.dp) else CircleShape)
                     .background(when { !camOk || busy || (full && recording == null) -> Color.Gray; video -> Color(0xFFE5484D); else -> Color.White })
                     .clickable(enabled = camOk && !busy && pending == null && (!full || recording != null), role = Role.Button) {
                         if (video) {

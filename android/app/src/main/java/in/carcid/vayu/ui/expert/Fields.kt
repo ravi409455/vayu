@@ -35,6 +35,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccessTime
 import androidx.compose.material.icons.outlined.AttachFile
+import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
@@ -585,13 +586,15 @@ fun rememberThumb(path: String, size: Int = 160): ImageBitmap? = produceState<Im
 
 @Composable
 private fun Tile(f: Field, file: LocalFile, env: FieldEnv) {
-    val thumb = if (file.contentType.startsWith("image/")) rememberThumb(file.path) else null
+    val thumb = if (file.contentType.startsWith("image/") || file.kind == "video") rememberThumb(file.path) else null
     val status = when { file.sent -> "sent"; file.error != null -> "not sent"; file.progress > 0f -> "sending"; else -> "waiting to send" }
     Box(Modifier.size(76.dp).clip(RoundedCornerShape(12.dp)).background(Vayu.colors.illo)
         .clickable(role = Role.Button) { env.onOpenFile(f, file) }.semantics { contentDescription = "${file.label}, $status" },
         contentAlignment = Alignment.Center) {
         if (thumb != null) Image(thumb, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        else Icon(when { file.kind == "video" -> Icons.Outlined.Videocam; file.contentType == "application/pdf" -> Icons.Outlined.PictureAsPdf; else -> Icons.Outlined.Image },
+        if (thumb != null && file.kind == "video") Icon(Icons.Outlined.PlayCircle, null, tint = androidx.compose.ui.graphics.Color.White,
+            modifier = Modifier.size(30.dp))
+        if (thumb == null) Icon(when { file.kind == "video" -> Icons.Outlined.Videocam; file.contentType == "application/pdf" -> Icons.Outlined.PictureAsPdf; else -> Icons.Outlined.Image },
             contentDescription = null, tint = Vayu.colors.muted)
         when {
             file.sent -> Box(Modifier.align(Alignment.BottomEnd).padding(5.dp).size(18.dp).clip(CircleShape).background(Vayu.colors.ok),
