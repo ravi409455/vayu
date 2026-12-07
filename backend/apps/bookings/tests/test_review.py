@@ -489,3 +489,33 @@ def test_a_force_release_with_an_empty_review_logs_nothing(renv):
     assert renv.ops.post(f"/api/v1/bookings/{b['id']}/force-release").status_code == 200
     assert not BookingReview.objects.filter(booking_id=b["id"]).exists()
     assert not BookingActivity.objects.filter(booking_id=b["id"], kind="review_edited").exists()
+
+
+def test_its_field_rules_are_the_completed_ones_at_every_open_stage(renv):
+    """Admin set them when the Review opened only at Completed: a question hidden there stays
+    hidden on a cancelled or in-progress booking too."""
+    from apps.forms import access
+
+    save(renv.ops, renv.b, ANSWERS)
+    version = BookingReview.objects.get().version
+    Field.objects.filter(version=version, key="conveyance").update(
+        access={"ops": {"completed": "hidden"}})
+    access._published_levels.cache_clear()
+    for stage in ("in_progress", "cancelled"):
+        Booking.objects.filter(pk=renv.b["id"]).update(stage=stage)
+        assert "conveyance" not in renv.ops.get(url(renv.b)).json()["answers"], stage
+        assert save(renv.ops, renv.b, {"conveyance": 1}).status_code == 403, stage
+
+
+def test_an_approved_review_keeps_its_fee_when_the_expert_sends_more(renv):
+    """An expert's progress copy works the Review out again, but never an approved one."""
+    from .test_progress import progress
+
+    b = create(renv.ops, booking_id="RVAP").json()
+    assign(renv, b)
+    assert start(renv.expert, b).status_code == 200
+    assert save(renv.ops, b, {**ANSWERS, "approved": True}).json()["answers"]["total_fee"] == 620
+    review = BookingReview.objects.get(booking_id=b["id"])
+    BookingReview.objects.filter(pk=review.pk).update(answers={**review.answers, "conveyance": 500})
+    assert progress(renv.expert, b, {"chassis_no": "MA3YPKCSKTJ273129"}).status_code == 200
+    assert BookingReview.objects.get(pk=review.pk).answers["total_fee"] == 620     # as approved

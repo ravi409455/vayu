@@ -24,6 +24,11 @@ from .submissions import system_version
 OPEN_STAGES = ("in_progress", "submitted", "completed", "cancelled")
 
 
+# whose answers people see and change on the Review: its field rules as set for Completed, at every
+# stage it is open at (Admin set them when it opened only then; one Review, one set of rules)
+RULES_STAGE = "completed"
+
+
 def is_open(b: Booking) -> bool:
     """The Review opens once the check-in reached the server (started_at; a force release
     clears it) and stays open after; a conflict closes it until Ops choose an inspection."""
@@ -101,7 +106,7 @@ def read(user, b: Booking) -> dict[str, Any]:
     role are left out."""
     version = _version(b)
     review = BookingReview.objects.filter(booking=b).select_related("last_edited_by").first()
-    shown = levels_for(version, user.role, b.stage)
+    shown = levels_for(version, user.role, RULES_STAGE)
 
     def visible(values: dict) -> dict:
         return {k: v for k, v in values.items() if shown.get(k, "hidden") != "hidden"}
@@ -157,7 +162,7 @@ def save(actor, b: Booking, answers: Any, calc: Any, row_version: Any) -> Bookin
                       "Someone changed this Review since you opened it.", who=True)
     # answers to questions the newer form dropped are left behind, not refused
     review.answers = _current(version, review.answers)
-    levels = levels_for(version, actor.role, b.stage)
+    levels = levels_for(version, actor.role, RULES_STAGE)
     # unknown keys are left to validation
     locked = sorted(k for k, v in answers.items() if k in levels and (
         levels[k] == "hidden" or (levels[k] != "edit" and v != review.answers.get(k))))
@@ -217,9 +222,10 @@ def recalc(b: Booking) -> None:
     """Something the Review reads changed (the booking, the inspection Ops keep, its
     answers): work its Calculations out again so the stored fee is never stale."""
     review = BookingReview.objects.select_for_update().filter(booking=b).first()
-    if review is None:
+    # approved: its fee stays as approved, whatever the expert or Ops send later (as a new form)
+    if review is None or review.answers.get(APPROVED) is True:
         return
-    version = _version(b)                     # the newest form until approved, as the tab shows
+    version = _version(b)                     # the newest form until Approved, as the tab shows
     typed = (review.overrides or {}).get("calc") or {}
     new = _current(version, review.answers)
     values = calc_values(version, {**_context(b), "review": new}, today(), typed)
