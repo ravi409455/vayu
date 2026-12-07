@@ -6250,6 +6250,57 @@ dialog .preview-media {
   max-height: 80vh;
   object-fit: contain;
 }
+/* the photo pop-up's zoom: − / 100% / + in the corner, drag when zoomed in (owner) */
+.zoom-box {
+  position: relative;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #000;
+  touch-action: none;
+}
+.zoom-box .preview-media {
+  border-radius: 0;
+  transition: transform 0.15s ease-out;
+  user-select: none;
+}
+.zoom-box.zoomed {
+  cursor: grab;
+}
+.zoom-box.zoomed:active {
+  cursor: grabbing;
+}
+.zoom-box.zoomed:active .preview-media {
+  transition: none;
+}
+.zoom-bar {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: flex;
+  align-items: center;
+  background: rgba(0, 0, 0, 0.6);
+  border-radius: 8px;
+  overflow: hidden;
+  cursor: default;
+}
+.zoom-bar button {
+  color: #fff;
+  background: none;
+  border: 0;
+  height: 30px;
+  min-width: 30px;
+  padding: 0 6px;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.zoom-bar button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.15);
+}
+.zoom-bar button:disabled {
+  opacity: 0.4;
+}
 /* a half-done inspection's progress copy from the expert's phone (beta #19) */
 .progress-copy {
   display: flex;
