@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { FileText, ImageOff } from "lucide-react";
+import { FileText, ImageOff, PlayCircle, VideoOff } from "lucide-react";
+import { useState } from "react";
 import { api, ApiError } from "../api/client";
 import { keys } from "../api/keys";
 
@@ -47,8 +48,39 @@ export function Thumb({ id, video, size }: { id: string; video?: boolean; size?:
       </span>
     );
   return video ? (
-    <video className="thumb" style={style} src={links.url} preload="metadata" muted />
+    <VideoThumb url={links.url} style={style} small={!!size} />
   ) : (
     <img className="thumb" style={style} src={links.preview_url ?? links.url} alt="" loading="lazy" />
+  );
+}
+
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+/** A video's tile: a frame from 1 s in (the first is often dark while the camera starts), a play mark
+ *  and its length, so it reads as a video even before the frame arrives; one that can't play says so. */
+function VideoThumb({ url, style, small }: { url: string; style?: React.CSSProperties; small: boolean }) {
+  const [secs, setSecs] = useState<number | null>(null);
+  const [bad, setBad] = useState(false);
+  if (bad)
+    return (
+      <span className="thumb doc" style={style} role="img" aria-label="Video can't play">
+        <VideoOff size={small ? 16 : 24} aria-hidden />
+        {!small && "Can't play"}
+      </span>
+    );
+  return (
+    <span className="thumb-video" style={style}>
+      <video
+        className="thumb"
+        src={`${url}#t=1`}
+        preload="metadata"
+        muted
+        playsInline
+        onLoadedMetadata={(e) => setSecs(e.currentTarget.duration)}
+        onError={() => setBad(true)}
+      />
+      <PlayCircle className="thumb-play" size={small ? 16 : 28} aria-hidden />
+      {!small && secs !== null && Number.isFinite(secs) && <span className="thumb-len">{clock(secs)}</span>}
+    </span>
   );
 }
