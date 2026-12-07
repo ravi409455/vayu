@@ -125,6 +125,7 @@ function Detail({ id }: { id: string }) {
   const car = useLabels("car_make_model");
   const city = useLabels("city");
   const typeLabel = useTypeLabels();
+  const cancelLabel = useLabels("cancel_reason");
   // this booking and its parts, every booking list, and the "Needs you" problems (not the old "board")
   const reload = () => refresh(keys.booking(id), keys.bookings(), keys.problems());
   const insp =
@@ -288,6 +289,7 @@ function Detail({ id }: { id: string }) {
                 return f ? labelOf(pinned[p as Part], f) : labelOf(trees.booking, k);
               }}
               typeLabel={typeLabel}
+              cancelReason={booking.stage === "cancelled" ? cancelLabel(booking.cancel_reason) : undefined}
             />
           </aside>
         )}

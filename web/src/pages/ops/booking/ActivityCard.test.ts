@@ -16,6 +16,16 @@ describe("activity lines", () => {
     expect(line({ changes: { assigned_expert: [4, 5] } })).toBe("Reassigned to Ravi by Priya");
     expect(line({ changes: { stage: ["submitted", "completed"] }, by: null })).toBe("Completed: every file uploaded");
     expect(line({ changes: { stage: ["in_progress", "assigned"] } })).toBe("Force-released by Priya");
+    expect(line({ changes: { stage: ["assigned", "cancelled"] } })).toBe("Cancelled by Priya");
+    expect(
+      activityText(
+        { at: "", kind: "changed", by, changes: { stage: ["assigned", "cancelled"] }, keys: [] },
+        String,
+        String,
+        String,
+        "Customer cancelled",
+      ),
+    ).toBe("Cancelled by Priya · Reason: Customer cancelled");
     expect(line({ kind: "edited", keys: ["customer_name"] })).toBe("Priya changed Customer name");
     expect(line({ kind: "inspection_edited", keys: ["inspection.a", "inspection.b"] })).toBe("Priya changed 2 answers");
     expect(line({ changes: { inspection_type: ["pdi", "ev"] } })).toBe("Type changed to EV by Priya");

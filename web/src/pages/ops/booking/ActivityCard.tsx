@@ -21,6 +21,7 @@ export function activityText(
   expertName: (id: unknown) => string,
   label: (k: string) => string,
   typeLabel: (k: unknown) => string,
+  cancelReason?: string,
 ): string {
   const by = r.by?.name ?? "The system";
   const c = r.changes;
@@ -59,7 +60,7 @@ export function activityText(
   if (stage === "submitted") return `Submitted by ${by}`;
   if (stage === "in_progress") return `Checked in by ${by}`;
   if (c.began_at && !c.began_at[0]) return `Inspection started ${fmtClock(c.began_at[1])}`;
-  if (stage === "cancelled") return `Cancelled by ${by}`;
+  if (stage === "cancelled") return `Cancelled by ${by}${cancelReason ? ` · Reason: ${cancelReason}` : ""}`;
   if (stage === "assigned" && c.stage?.[0] === "in_progress") return `Force-released by ${by}`;
   if (c.assigned_expert) return `${c.assigned_expert[0] ? "Reassigned" : "Assigned"} to ${expertName(c.assigned_expert[1])} by ${by}`;
   if (c.inspection_date || c.inspection_time) return `Rescheduled to ${fmtSlot(c.inspection_date?.[1], c.inspection_time?.[1])} by ${by}`;
@@ -111,11 +112,14 @@ export function ActivityCard({
   experts,
   labels,
   typeLabel,
+  cancelReason,
 }: {
   rows: Activity[];
   experts: User[];
   labels: (k: string) => string;
   typeLabel: (k: unknown) => string;
+  /** The booking's cancel reason, as its label (a booking is cancelled once, so it is that row's). */
+  cancelReason?: string;
 }) {
   const [all, setAll] = useState(false);
   const name = (id: unknown) => {
@@ -130,7 +134,10 @@ export function ActivityCard({
       <ol className="timeline">
         {shown.map((r, i) => (
           <li key={i} className={r.kind === "inspection_edited" || r.kind === "edited" ? "edit" : r.changes.stage ? "stage" : ""}>
-            <ActivityLine text={activityText(r, name, labels, typeLabel)} details={activityDetails(r, name, labels, typeLabel)} />
+            <ActivityLine
+              text={activityText(r, name, labels, typeLabel, cancelReason)}
+              details={activityDetails(r, name, labels, typeLabel)}
+            />
             {typeof r.changes.media?.[0] === "string" && (
               <button className="link small" onClick={() => openOld(String(r.changes.media![0]))}>
                 Open the old file
