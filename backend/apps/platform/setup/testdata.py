@@ -3,6 +3,7 @@ names, and bookings for the last 3 days, today and tomorrow. Booking IDs look li
 ones: two letters of the customer's name and the last 5 digits of their phone. Answers are
 filled from each form's own questions and rules: mostly fine, with a few problems, like a real
 day."""
+import functools
 import hashlib
 import io
 import math
@@ -176,6 +177,14 @@ def _send(key: str, data: bytes, ctype: str) -> None:
     _again(storage.put, key, data, ctype)
 
 
+@functools.cache
+def _video() -> bytes:
+    """A real 4-second clip (a moving test picture with a tone, H.264 + AAC, 186 KB) so test videos
+    play and show a frame; a few empty bytes when the file is missing."""
+    f = PHOTOS / "test-video.mp4"
+    return f.read_bytes() if f.exists() else b"\x00\x00\x00\x18ftypmp42"
+
+
 class Pictures:
     def __init__(self):
         self.pool = ThreadPoolExecutor(SENDERS)
@@ -188,8 +197,7 @@ class Pictures:
         """A verified file on the booking, as if the phone had sent it."""
         self.n += 1
         nth = self.nth[booking.id, field_key] = self.nth.get((booking.id, field_key), 0) + 1
-        data = (_picture(caption, self.n, field_key, nth) if kind == "photo"
-                else b"\x00\x00\x00\x18ftypmp42")
+        data = _picture(caption, self.n, field_key, nth) if kind == "photo" else _video()
         ctype = "image/jpeg" if kind == "photo" else "video/mp4"
         a = MediaAsset(client_uuid=uuid.uuid4(), booking=booking, uploaded_by=who,
                        field_key=field_key, kind=kind, content_type=ctype, size=len(data),
