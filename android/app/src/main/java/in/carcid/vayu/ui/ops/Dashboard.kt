@@ -30,6 +30,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -43,7 +45,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.selection.selectable
-import `in`.carcid.vayu.ui.components.ChipRow
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -253,9 +254,24 @@ fun DashboardScreen(env: OpsEnv, needs: Int, onBell: () -> Unit, onProfile: () -
     }
 }
 
-/** The periods in one row that scrolls sideways (approved prototype); Custom shows the range it holds. */
+/**
+ * The periods in one row that scrolls sideways (approved prototype); the right edge fades while more
+ * chips are past it. Custom shows the range it holds.
+ */
 @Composable
-private fun PeriodChips(choice: Int, customLabel: String?, onPick: (Int) -> Unit) = ChipRow {
+private fun PeriodChips(choice: Int, customLabel: String?, onPick: (Int) -> Unit) {
+    val scroll = rememberScrollState()
+    Box {
+        Row(Modifier.horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(8.dp)) { PeriodChipList(choice, customLabel, onPick) }
+        if (scroll.canScrollForward) Box(Modifier.matchParentSize()) {
+            Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(40.dp)
+                .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(androidx.compose.ui.graphics.Color.Transparent, Vayu.colors.bg))))
+        }
+    }
+}
+
+@Composable
+private fun PeriodChipList(choice: Int, customLabel: String?, onPick: (Int) -> Unit) {
     PERIODS.forEachIndexed { i, label ->
         val on = i == choice
         Text(if (i == 4 && on && customLabel != null) customLabel else label, fontSize = 14.sp, maxLines = 1,

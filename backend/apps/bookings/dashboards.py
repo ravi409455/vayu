@@ -109,7 +109,7 @@ class DashboardVolume(APIView):
                 bounds.append(date.fromisoformat(q[name]) if q.get(name) else None)
             except ValueError as e:
                 raise ValidationError({name: "Use YYYY-MM-DD."}) from e
-        rows = volume_rows(q["group"], q["by"], *bounds, owner=mine(request))
+        rows = volume_rows(q["group"], q["by"], bounds[0], bounds[1], owner=mine(request))
         if q.get("export") == "csv":
             if scope_for(request.user, "dashboards.export", request) is None:
                 raise PermissionDenied("You may not export dashboard data.")

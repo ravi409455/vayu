@@ -84,5 +84,5 @@ def test_a_submitted_inspection_is_still_fully_checked_on_edit(started):
 def test_completing_needs_edit_rights_on_every_inspection(started):
     from unittest import mock
     ienv, booking, _ = started
-    with mock.patch("apps.bookings.views.scope_for", return_value="own"):
+    with mock.patch("apps.accounts.permissions.scope_for", return_value="own"):
         assert ienv.ops.post(f"/api/v1/bookings/{booking['id']}/complete").status_code == 403

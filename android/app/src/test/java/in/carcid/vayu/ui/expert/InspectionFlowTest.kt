@@ -220,6 +220,23 @@ class InspectionFlowTest {
         assertEquals(before, compose.onNodeWithContentDescription("Take a photo").fetchSemanticsNode().boundsInRoot.top)
     }
 
+    /** Beta #18: Discard clears the inspection pages only; their answers go to Ops first, with the uploaded files only. */
+    @Test fun discardClearsOnlyTheInspectionAndQueuesItsAnswersForOps() {
+        InspectionModel.begin(drafts, jobs.jobs().single(), verified = true)
+        val sent = `in`.carcid.vayu.core.draft.LocalFile("a", "inspection", "door_photos", "photo", "", "image/jpeg", "camera", 1, "", "", serverId = "srv-a", sent = true)
+        val unsent = `in`.carcid.vayu.core.draft.LocalFile("b", "inspection", "door_photos", "photo", "", "image/jpeg", "camera", 1, "", "", serverId = "srv-b")
+        drafts.update(BOOKING) { it.copy(beganAt = "2026-11-24T15:28:00+05:30", files = listOf(sent, unsent),
+            answers = mapOf("start" to mapOf("travel" to "car"), "end" to mapOf("taking_payment" to false),
+                "inspection" to mapOf("odometer" to 12.0, "door_photos" to listOf("a", "b")))) }
+        assertEquals(Triple(2, 2, 1), discardCounts(drafts.get(BOOKING)!!))
+        model.discardInspection()
+        val d = drafts.get(BOOKING)!!
+        assertEquals(null, d.answers["inspection"])
+        assertEquals(mapOf("travel" to "car"), d.answers["start"]); assertEquals(mapOf("taking_payment" to false), d.answers["end"])
+        assertTrue(d.files.isEmpty())
+        assertEquals(mapOf("odometer" to 12.0, "door_photos" to listOf("srv-a")), d.progressCopy)   // the unsent photo is gone
+    }
+
     @Test fun thePageListShowsTicksAndWhatIsNeeded() {
         show()
         model.set("start", "travel", "car")

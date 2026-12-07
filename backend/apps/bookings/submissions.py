@@ -582,6 +582,7 @@ def save_progress(actor, b: Booking, answers: dict) -> Inspection | None:
     insp.progress_at = timezone.now()
     insp.row_version += 1             # an Ops edit opened before this copy must reload
     insp.save(update_fields=["answers", "progress_at", "row_version"])
+    log.event("inspection.progress_saved", user=actor, booking=str(b.id), inspection=str(insp.id))
     return insp
 
 
@@ -589,6 +590,10 @@ def save_progress(actor, b: Booking, answers: dict) -> Inspection | None:
 def complete_progress(actor, b: Booking) -> Booking:
     """Ops finish a half-done inspection from its progress copy and their own fills (beta #19):
     every required answer must be there. The expert's phone then shows it completed by Ops."""
+    from apps.accounts.permissions import scope_for
+
+    if scope_for(actor, "submissions.edit") != "all":       # "own": only their own inspections
+        raise fail("FORBIDDEN", "Only Ops can complete an inspection for the expert.", 403)
     b = _lock(b)
     insp = None
     if b.stage == "in_progress":
@@ -602,6 +607,7 @@ def complete_progress(actor, b: Booking) -> Booking:
                               calc_overrides=(insp.overrides or {}).get("calc"),
                               late=insp.checkin_late_minutes)
     activity.log(b, actor, "completed_by_ops", {})
+    log.event("inspection.completed_by_ops", user=actor, booking=str(b.id), inspection=str(insp.id))
     # the expert's work, ended when their last copy arrived
     b, _ = _finish(insp.expert, b, insp, insp.progress_at)
     return b

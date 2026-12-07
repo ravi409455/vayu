@@ -276,8 +276,10 @@ class Outbox(
         if (d.submitSent && d.progressCopy != null) drafts.update(id) { it.copy(progressCopy = null) }
         if (!d.startSent || d.submitSent) return
         val due = progressDue(d.startedAt, now())
-        val answers: JsonObject = d.progressCopy?.let { JsonLogic.toJson(it) as JsonObject }
-            ?: if (!d.locked && due > d.progressSent) filledOf(d)?.let { outgoing(d, it, "inspection") } ?: return else return
+        val queued = d.progressCopy?.let { JsonLogic.toJson(it) as JsonObject }
+        if (queued == null && (d.locked || due <= d.progressSent)) return            // nothing due
+        // a timed copy waits while one of its files is not registered yet
+        val answers = queued ?: filledOf(d)?.let { outgoing(d, it, "inspection") } ?: return
         try {
             api.progress(id, JsonObject(mapOf("inspection" to answers)))
         } catch (e: ApiError) {

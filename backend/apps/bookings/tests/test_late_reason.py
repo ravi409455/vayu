@@ -13,7 +13,7 @@ pytestmark = pytest.mark.django_db
 LATE = {">": [{"var": "timing.late_minutes"}, {"var": "settings.late_grace_minutes"}]}
 
 
-def _publish_start_with(admin, rule) -> int:
+def _publish_start_with(admin, rule):
     form = Form.objects.get(type="start")
     v = form.versions.get(status="draft").id
     sec = admin.get(f"/api/v1/form-versions/{v}").json()["pages"][0]["sections"][0]["id"]

@@ -234,7 +234,7 @@ class JobStore(private val file: File) {
 fun lateMinutes(booking: Map<String, Any?>, at: java.time.Instant): Int? {
     val day = booking["inspection_date"] as? String ?: return null
     val time = booking["inspection_time"] as? String ?: return null
-    val booked = runCatching { java.time.LocalDateTime.parse("${day}T$time").atZone(java.time.ZoneId.of("Asia/Kolkata")).toInstant() }.getOrNull() ?: return null
+    val booked = runCatching { java.time.LocalDateTime.parse("${day}T$time").atZone(IST).toInstant() }.getOrNull() ?: return null
     return java.time.Duration.between(booked, at).toMinutes().coerceAtLeast(0).toInt()
 }
 

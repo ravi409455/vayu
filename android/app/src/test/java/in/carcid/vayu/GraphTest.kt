@@ -63,6 +63,26 @@ class GraphTest {
         assertTrue(graph.drafts(3).get(BOOKING) != null)
     }
 
+    /** Beta #19: Ops completed the lead from the progress copy; the phone's draft stops counting as unsent, kept 7 days to view. */
+    @Test fun aDraftOpsCompletedStopsBeingUnsentAndIsKeptAWeek() {
+        val now = java.time.Instant.parse("2026-11-24T10:00:00Z")
+        graph.jobs(3).apply(`in`.carcid.vayu.core.sync.payload(`in`.carcid.vayu.core.sync.job(BOOKING, stage = "completed")), 0)
+        graph.drafts(3).save(Draft(BOOKING, "DEMO-2", "Arjun", mapOf("inspection" to 7), "pdi", startedAt = "2026-11-24T15:20:00+05:30"))
+        graph.prune(3, now = now)
+        val d = graph.drafts(3).get(BOOKING)!!
+        assertTrue(d.submitSent && !d.locked)                            // nothing to send; still shown as completed by Ops
+        assertEquals(0 to 0, graph.drafts(3).unsentCounts())
+        graph.prune(3, now = now.plus(java.time.Duration.ofDays(8)))
+        assertEquals(null, graph.drafts(3).get(BOOKING))
+    }
+
+    @Test fun aDraftOfALeadGivenToAnotherExpertIsNotTakenForCompletedByOps() {
+        graph.jobs(3).apply(`in`.carcid.vayu.core.sync.payload(`in`.carcid.vayu.core.sync.job(BOOKING, stage = "submitted", mine = false)), 0)
+        graph.drafts(3).save(Draft(BOOKING, "DEMO-2", "Arjun", mapOf("inspection" to 7), "pdi", startedAt = "2026-11-24T15:20:00+05:30"))
+        graph.prune(3)
+        assertTrue(!graph.drafts(3).get(BOOKING)!!.submitSent)           // keeps its "Submit anyway"
+    }
+
     @Test fun formsOfDraftsAreKeptWhenTheServerSignsThePersonOut() {
         graph.jobs(3).apply(`in`.carcid.vayu.core.sync.payload(`in`.carcid.vayu.core.sync.job(BOOKING),
             forms = """{"7":{"pages":[]}}"""), 0)

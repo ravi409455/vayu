@@ -3,6 +3,7 @@ import uuid
 
 from django.conf import settings
 from django.db import models
+from django.db.models.fields.json import KeyTransform
 from django.db.models.functions import Lower
 from django.utils import timezone
 
@@ -70,7 +71,9 @@ class Booking(models.Model):
                    models.Index(fields=["city"], name="booking_city"),
                    models.Index(fields=["inspection_type"], name="booking_type"),
                    models.Index(fields=["assigned_expert", "inspection_date"],
-                                name="booking_expert_date")]
+                                name="booking_expert_date"),
+                   # "Mine": the Lead owner answer (dashboards, Bookings list; beta #9)
+                   models.Index(KeyTransform("lead_owner", "answers"), name="booking_lead_owner")]
 
     def counted_inspection(self) -> "Inspection | None":
         """The inspection that counts: what the report, its ZIPs, webhooks and the external API

@@ -273,8 +273,6 @@ class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
     @action(detail=True, methods=["post"])
     def complete(self, request, pk=None):
         """Ops complete a half-done inspection for the expert (beta #19)."""
-        if scope_for(request.user, "submissions.edit", request) != "all":
-            raise PermissionDenied("Only Ops can complete an inspection for the expert.")
         return self._out(submissions.complete_progress(request.user, self.get_object()))
 
     @action(detail=True, methods=["get"])
