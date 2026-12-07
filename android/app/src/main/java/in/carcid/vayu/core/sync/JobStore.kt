@@ -219,7 +219,8 @@ class JobStore(private val file: File) {
         // off the list (taken away, closed): the copy the draft kept
         val booking = bookingAnswers(bookingId).ifEmpty { kept }
         val at = checkedInAt?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant() }.getOrNull() } ?: java.time.Instant.now()
-        val facts = mapOf("timing" to mapOf("late_minutes" to lateMinutes(booking, at)), "settings" to settings())
+        // numbers as the rule engine holds them (Double), like every value read from JSON
+        val facts = mapOf("timing" to mapOf("late_minutes" to lateMinutes(booking, at)?.toDouble()), "settings" to settings())
         return Filled(trees, answers + facts, booking, today)
     }
 

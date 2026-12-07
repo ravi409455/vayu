@@ -34,6 +34,11 @@ class JobStoreTest {
         assertEquals(40, lateMinutes(b, at("2026-12-07T10:40:30+05:30")))     // the check-in's rules read this (beta #13)
         assertEquals(0, lateMinutes(b, at("2026-12-07T09:30:00+05:30")))      // early is not late
         assertNull(lateMinutes(emptyMap(), at("2026-12-07T10:40:00+05:30")))
+        // as the rule engine compares them: a whole number would never match "> settings.late_grace_minutes"
+        val rule = mapOf(">" to listOf(mapOf("var" to "timing.late_minutes"), mapOf("var" to "settings.late_grace_minutes")))
+        val data = mapOf("timing" to mapOf("late_minutes" to lateMinutes(b, at("2026-12-07T10:40:30+05:30"))?.toDouble()),
+            "settings" to mapOf("late_grace_minutes" to 15.0))
+        assertEquals(true, `in`.carcid.vayu.core.rules.JsonLogic.evaluate(rule, data))
     }
 
     @Test fun jobsAreReadWithLabelsAndSurviveARestart() {

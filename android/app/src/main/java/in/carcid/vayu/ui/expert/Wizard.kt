@@ -479,7 +479,7 @@ fun DiscardDialogs(draft: Draft, second: Boolean, onNext: () -> Unit, onDiscard:
         dismissButton = { TextButton(onKeep) { Text("Keep") } })
     else AlertDialog(onDismissRequest = onKeep,
         title = { Text("Clear $answers answer${if (answers == 1) "" else "s"}, $photos photo${if (photos == 1) "" else "s"}?") },
-        text = { if (unsent > 0) Text("$unsent unsent photo${if (unsent == 1) "" else "s"} will be lost.", color = Vayu.colors.bad) },
+        text = if (unsent == 0) null else { { Text("$unsent unsent photo${if (unsent == 1) "" else "s"} will be lost.", color = Vayu.colors.bad) } },
         confirmButton = { TextButton(onDiscard) { Text("Discard", color = Vayu.colors.bad) } },
         dismissButton = { TextButton(onKeep) { Text("Keep") } })
 }
