@@ -52,10 +52,7 @@ export function Actions({
         onCancel={onClose}
         onConfirm={() => go("force-release", {})}
       >
-        <p>
-          The expert is taken off the booking. If they still have a draft on their phone and submit it later, Ops will see a conflict to
-          resolve.
-        </p>
+        <p>The booking goes back to Assigned so you can give it to another expert. The expert&apos;s unsent answers are lost.</p>
       </Confirm>
     );
   const title = { assign: "Assign an expert", reschedule: "Reschedule", cancel: "Cancel this booking", type: "Change inspection type" }[
