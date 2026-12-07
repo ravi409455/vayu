@@ -134,11 +134,17 @@ fun BookingScreen(env: OpsEnv, id: String, onBack: () -> Unit, onPart: (Part) ->
     val raw = rememberForms(env, insp)
     val data = Loaded3(b, insp, raw.mapValues { it.value?.let(FormTree::parse) }, raw, !online, insps)
     val filled = data.filled(t.toString())
+    val halfDone = insp?.takeIf { it.status == "draft" && b.stage == "in_progress" && env.can("submissions.edit") }
+    val expertName = env.labels.person(insp?.expert)
     val actions = listOfNotNull(
         ("Edit booking" to "edit").takeIf { env.can("bookings.edit") && b.live },
         ((if (b.expert == null) "Assign an expert" else "Reassign") to "assign").takeIf { env.can("bookings.assign") && b.stage in setOf("draft", "assigned") },
         ("Reschedule" to "reschedule").takeIf { env.can("bookings.reschedule") && b.live },
         ("Change type" to "type").takeIf { env.can("bookings.edit") && b.stage in setOf("draft", "assigned") },
+        // a half-done inspection (beta #19): take it over before changing or completing it
+        ("Take over" to "take").takeIf { halfDone != null && halfDone.takenOverAt == null },
+        ("Give back" to "giveback").takeIf { halfDone?.takenOverAt != null },
+        ("Complete inspection" to "complete").takeIf { halfDone?.takenOverAt != null },
         ("Force release" to "release").takeIf { env.can("bookings.force_release") && b.stage == "in_progress" },
         ("Sign out the expert's phone" to "signout").takeIf { env.can("users.sign_out_devices") && b.expert != null },
         ("Cancel booking" to "cancel").takeIf { env.can("bookings.cancel") && b.live },
@@ -168,6 +174,7 @@ fun BookingScreen(env: OpsEnv, id: String, onBack: () -> Unit, onPart: (Part) ->
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 val (st, tone) = opsStatus(b)
                 Chip(listOf(st, why).filter { it.isNotBlank() }.joinToString(" · "), tone)
+                if (insp?.status == "draft" && insp.takenOverAt != null && b.stage == "in_progress") Chip("Taken over", Tone.WARN)   // beta #19
                 env.labels.type(b.type).takeIf { it.isNotBlank() }?.let { Chip(it) }
                 slot(b, t).takeIf { it.isNotBlank() }?.let { Chip(it) }
                 b.flags.filter { it.reviewedAt.isBlank() }.forEach { Chip(it.short, Tone.BAD) }
@@ -185,11 +192,6 @@ fun BookingScreen(env: OpsEnv, id: String, onBack: () -> Unit, onPart: (Part) ->
                 val subs = insps.filter { it.status == "submitted" }
                 Attention("Two experts inspected this car", subs.joinToString(". ") { "${env.labels.person(it.expert)} submitted ${whenStamp(it.submittedAt, env.today()).replaceFirstChar { c -> c.lowercase() }}" } +
                     ". Choose which one counts.", "Compare and choose", online && env.can("bookings.edit")) { compare = true }
-            }
-            // a half-done inspection's copy from the expert's phone; Ops complete it on the web (beta #19)
-            insp?.progressAt?.takeIf { insp.status == "draft" }?.let { at ->
-                Attention("Progress copy from ${env.labels.person(insp.expert)}'s phone, sent ${whenStamp(at, t).replaceFirstChar { c -> c.lowercase() }}",
-                    "To complete the inspection for the expert, use the web.", null, false, tone = Tone.NEUTRAL) {}
             }
             // the expert's files: Ops upload what never arrived, or finish without it (with a reason)
             if (b.stage == "submitted" && env.can("media.manage"))
@@ -267,6 +269,19 @@ fun BookingScreen(env: OpsEnv, id: String, onBack: () -> Unit, onPart: (Part) ->
             run("POST", "bookings/$id/cancel", buildJsonObject { put("reason", reason) }, "Booking cancelled.")
         }
         "type" -> TypeDialog(env, b, onClose = { action = null }) { run("POST", "bookings/$id/change-type", buildJsonObject { put("inspection_type", it) }, "Type changed to ${env.labels.type(it)}.") }
+        "take" -> Confirm("Take over inspection?", (halfDone?.progressAt?.let { "Last copy from $expertName's phone: ${whenStamp(it, t).replaceFirstChar { c -> c.lowercase() }}." }
+                ?: "Nothing has come from $expertName's phone yet.") + " Call $expertName first. After this, their phone can't send it.",
+            "Take over", { action = null }) { run("POST", "bookings/$id/take-over", JsonObject(emptyMap()), "Taken over. You can fill the gaps and complete it.") }
+        "giveback" -> Confirm("Give back inspection?", "Their phone can send it again. When it does, it replaces what you changed here.",
+            "Give back", { action = null }) { run("POST", "bookings/$id/give-back", JsonObject(emptyMap()), "Given back.") }
+        "complete" -> {
+            val missing = filled?.allGaps()?.size ?: 0
+            if (missing > 0) Confirm("Complete this inspection?", "$missing required answer${if (missing == 1) " is" else "s are"} missing. Fill ${if (missing == 1) "it" else "them"} first.",
+                null, { action = null }) {}
+            else Confirm("Complete this inspection?", "You finish it for $expertName. Their phone shows it Completed by Ops.", "Complete", { action = null }) {
+                run("POST", "bookings/$id/complete", JsonObject(emptyMap()), "Completed.")
+            }
+        }
         "release" -> Confirm("Force release this booking?", "The booking goes back to Assigned so you can give it to another expert. The expert's unsent answers are lost.",
             "Force release", { action = null }) { run("POST", "bookings/$id/force-release", JsonObject(emptyMap()), "Released. The booking can be assigned again.") }
         "signout" -> Confirm("Sign out ${env.labels.person(b.expert)}'s phone?", "Their phone signs out at once. Work not yet sent from it is refused by the server until they sign in again.",
@@ -399,9 +414,9 @@ private fun RowScope.Tile(icon: androidx.compose.ui.graphics.vector.ImageVector,
 }
 
 @Composable
-fun Confirm(title: String, text: String, yes: String, onClose: () -> Unit, onYes: () -> Unit) = AlertDialog(onDismissRequest = onClose,
+fun Confirm(title: String, text: String, yes: String?, onClose: () -> Unit, onYes: () -> Unit) = AlertDialog(onDismissRequest = onClose,
     title = { Text(title) }, text = { Text(text) },
-    confirmButton = { TextButton(onYes) { Text(yes, color = Vayu.colors.bad) } },
+    confirmButton = { if (yes != null) TextButton(onYes) { Text(yes, color = Vayu.colors.bad) } },   // null: nothing to confirm yet
     dismissButton = { TextButton(onClose) { Text("Back") } })
 
 /** Assign or reassign: every expert with today's load and whether they're free at the booking's time. */

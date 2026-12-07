@@ -141,8 +141,9 @@ fun rememberOpsUploader(env: OpsEnv, id: String, data: Loaded3?, online: Boolean
     val scope = rememberCoroutineScope()
     var target by remember { mutableStateOf<Triple<String, Field, String?>?>(null) }
     var hand by remember { mutableStateOf<((String) -> Unit)?>(null) }
-    // only once the expert has submitted, and never on a cancelled booking
-    val may = env.can("media.manage") && online && data?.insp?.status == "submitted" && data.b.stage != "cancelled"
+    // only once the expert has submitted or Ops took it over (beta #19), and never on a cancelled booking
+    val may = env.can("media.manage") && online && data?.insp?.let { it.status == "submitted" || (it.status == "draft" && it.takenOverAt != null) } == true &&
+        data.b.stage != "cancelled"
     suspend fun upload(f: Field, file: File, type: String, replaces: String?, quiet: Boolean = false, hand: ((String) -> Unit)? = null): Boolean {
         var loose: String? = null
         try {

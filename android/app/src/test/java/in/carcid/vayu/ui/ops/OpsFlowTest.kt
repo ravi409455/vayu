@@ -209,6 +209,34 @@ class OpsFlowTest {
         compose.onNodeWithText("Sign out the expert's phone").assertExists()
     }
 
+    /** Beta #19: a half-done inspection is read-only until Ops take it over from the ⋮ menu; then Give back and Complete. */
+    @Test fun aHalfDoneInspectionIsTakenOverFromTheMenu() {
+        fun draft(takenOver: Boolean) = """[{"id":"aaaaaaaa-0000-0000-0000-000000000008","expert":3,"status":"draft","submitted_at":null,"created_at":"2026-11-24T09:00:00Z",
+            "row_version":2,"form_version":7,"start_version":null,"end_version":null,"overrides":{},"scores":{},"progress_at":"2026-11-24T10:30:00+05:30",
+            "taken_over_at":${if (takenOver) "\"2026-11-24T10:40:00+05:30\"" else "null"},"answers":{"inspection":{"chassis_no":"MA3","odometer":12400},"start":{},"end":{}}}]"""
+        server.on("GET bookings/$B8", day[1])
+        server.on("GET bookings/$B8/inspections", draft(false))
+        server.on("GET bookings/$B8/media", "[]")
+        server.on("GET bookings/$B8/report", """{"code":"NO_REPORT","detail":"No report has been generated yet."}""", 404)
+        server.on("POST bookings/$B8/take-over", day[1])
+        show()
+        compose.onNodeWithText("Bookings").performClick()
+        waitFor("Farhan Ali"); compose.onNodeWithText("Farhan Ali").performClick()
+        waitFor("Farhan Ali")
+        compose.onNodeWithContentDescription("More actions").performClick()
+        compose.onNodeWithText("Complete inspection").assertDoesNotExist()
+        compose.onNodeWithText("Take over").performClick()
+        compose.onNodeWithText("Last copy from Ravi Expert's phone", substring = true).assertExists()
+        server.on("GET bookings/$B8/inspections", draft(true))
+        compose.onAllNodes(hasText("Take over")).onLast().performClick()
+        compose.waitUntil(5_000) { server.requests.any { it.first.startsWith("POST") && it.first.contains("bookings/$B8/take-over") } }
+        waitFor("Taken over")
+        compose.onNodeWithContentDescription("More actions").performClick()
+        compose.onNodeWithText("Give back").assertExists()
+        compose.onNodeWithText("Complete inspection").assertExists()
+        compose.onNodeWithText("Take over").assertDoesNotExist()
+    }
+
     private val B6 = "00000000-0000-0000-0000-000000000006"
     private fun report(outOfDate: Boolean, allowed: Boolean, reason: String? = null) =
         """{"revision":2,"status":"ready","updating":false,"out_of_date":$outOfDate,

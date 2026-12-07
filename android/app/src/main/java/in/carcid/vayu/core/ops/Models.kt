@@ -105,6 +105,8 @@ data class Inspection(
     @SerialName("progress_at") val progressAt: String? = null,
     /** How late the phone saw the check-in: the check-in's rules read it (beta #13). */
     @SerialName("checkin_late_minutes") val checkinLateMinutes: Int? = null,
+    /** Ops took the half-done inspection over (beta #19): only then may Ops change or complete it. */
+    @SerialName("taken_over_at") val takenOverAt: String? = null,
     /** Settings values its forms' rules read (settings.<key>). */
     val settings: Map<String, Int> = emptyMap(),
     val answers: JsonObject = JsonObject(emptyMap()),
@@ -229,3 +231,6 @@ data class MediaLinks(val url: String = "", @SerialName("preview_url") val previ
         fun from(e: JsonElement?): MediaLinks? = (e as? JsonObject)?.let { runCatching { opsJson.decodeFromJsonElement(serializer(), it) }.getOrNull() }
     }
 }
+
+/** A half-done inspection the expert may still be working on: Ops change it only after a take-over (beta #19). */
+val Inspection.waitsForTakeOver: Boolean get() = status == "draft" && takenOverAt == null
