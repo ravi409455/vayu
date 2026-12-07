@@ -6101,7 +6101,9 @@ textarea.formula {
   padding: 0;
   background: none;
 }
-.shown-file {
+.shown-file,
+.thumb-open,
+.preview-open {
   padding: 0;
   border: 0;
   background: none;
@@ -6238,4 +6240,13 @@ textarea.formula {
   line-height: 1.4;
   padding: 4px 10px;
   border-radius: 10px;
+}
+.preview-open {
+  display: block;
+  width: 100%;
+}
+/* the photo in the pop-up viewer: whole, never taller than the screen */
+dialog .preview-media {
+  max-height: 80vh;
+  object-fit: contain;
 }

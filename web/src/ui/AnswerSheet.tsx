@@ -5,7 +5,7 @@ import { useListItems, useTypeLabels } from "../api/labels";
 import type { FormField, FormPage, FormSection, FormVersion, Option, User } from "../api/types";
 import { evaluateTree, type Answers, type Ctx, type Kind } from "../lib/formSpec";
 import { fmtDay, fmtPhone, fmtStamp, fmtTime, mapsUrl } from "../lib/format";
-import { Thumb } from "./MediaThumb";
+import { OpenThumbs } from "./PreviewMedia";
 import { NOT_ASKED_TYPES, WORKED_OUT_TYPES } from "../lib/fieldTypes";
 import { fmtCalc } from "./Calc";
 import { isEmpty } from "../rules/rules";
@@ -82,9 +82,7 @@ const files = ({ f, v }: ReadArgs) => {
   const ids = Array.isArray(v) ? (v as string[]) : [String(v)];
   return (
     <span className="sheet-thumbs">
-      {ids.slice(0, 4).map((id) => (
-        <Thumb key={id} id={id} video={f.type === "video"} size={48} />
-      ))}
+      <OpenThumbs ids={ids.slice(0, 4)} video={f.type === "video"} label={f.label || f.key} size={48} />
       {ids.length > 4 && <span className="muted small">+{ids.length - 4}</span>}
       {f.type !== "photo" && f.type !== "video" && (
         <span className="muted small">

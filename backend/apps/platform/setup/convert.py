@@ -95,11 +95,8 @@ def start() -> dict:
         p["title"], p["gate"] = "Check-in", True
         for s in p["sections"]:
             s["title"] = "Check-in"
+            # no T-shirt question: Ops judge it from the selfie in the Review (beta, 2026-12-07)
             s["fields"] = [f for f in s["fields"] if f["key"] not in LATE]
-            at = next(n for n, f in enumerate(s["fields"]) if f["key"] == "selfie") + 1
-            s["fields"].insert(at, {"key": "wearing_carcid_tshirt", "type": "yes_no",   # ours
-                                    "label": "Wearing CarCID T-shirt?", "config": {},
-                                    "required": True, "helper_text": ""})
     return spec
 
 

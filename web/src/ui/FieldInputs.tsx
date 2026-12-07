@@ -6,7 +6,7 @@ import { fetchAll } from "../api/hooks";
 import { ist } from "../lib/format";
 import { useInspectionTypes, useListItems } from "../api/labels";
 import type { FormField, MasterList, Option, User } from "../api/types";
-import { Field, Modal } from "./kit";
+import { Field } from "./kit";
 import { keys } from "../api/keys";
 import type { RenderProps } from "./FormRenderer";
 import { MediaField } from "./MediaField";
@@ -14,7 +14,7 @@ import { sourcesOf } from "../lib/formSpec";
 import { CalcOutcome } from "./Calc";
 import { AnswerValue } from "./AnswerSheet";
 import { Thumb } from "./MediaThumb";
-import { PreviewMedia } from "./PreviewMedia";
+import { MediaViewer } from "./PreviewMedia";
 import { MEDIA_TYPES } from "../lib/fieldTypes";
 import type { Outcome } from "../rules/formula";
 
@@ -56,11 +56,7 @@ function ShownFiles({ label, ids, video }: { label: string; ids: string[]; video
           <Thumb id={id} video={video} size={160} />
         </button>
       ))}
-      {open && (
-        <Modal title={label} wide onClose={() => setOpen(null)}>
-          <PreviewMedia id={open} video={video} />
-        </Modal>
-      )}
+      {open && <MediaViewer id={open} video={video} title={label} onClose={() => setOpen(null)} />}
     </div>
   );
 }

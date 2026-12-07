@@ -350,7 +350,8 @@
       "label": "Your photo with car's number plate",
       "config": {
        "max_count": 1,
-       "capture": "camera"
+       "capture": "camera",
+       "camera": "front"
       },
       "required": true,
       "helper_text": "",

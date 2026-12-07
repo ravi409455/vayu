@@ -236,7 +236,7 @@ export function Dashboards() {
   const { can, me } = useAuth();
   // Mine = bookings whose Lead owner is me (beta #9); Ops start on their own, Admin on all
   const [mine, setMine] = useState(me?.role === "ops");
-  const own = mine ? { mine: "1" } : {};
+  const own: Record<string, string> = mine ? { mine: "1" } : {};
   const seesTiming = can("bookings.review_timing");
   const [preset, setPreset] = useState<Preset>("30");
   const [custom, setCustom] = useState<[string, string]>(presetRange("30"));
