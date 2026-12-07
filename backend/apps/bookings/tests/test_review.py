@@ -133,7 +133,7 @@ def test_a_force_release_clears_the_review_and_logs_what_it_held(renv):
     assert not BookingReview.objects.filter(booking_id=b["id"]).exists()
     assert renv.ops.get(url(b)).json()["open"] is False                   # no check-in now
     row = BookingActivity.objects.filter(booking_id=b["id"], kind="review_edited").order_by("id").last()
-    assert row.changes["review.conveyance"] == [120, None]
+    assert row is not None and row.changes["review.conveyance"] == [120, None]
 
 
 def test_a_stale_save_is_refused(renv):
@@ -485,6 +485,7 @@ def test_a_force_release_with_an_empty_review_logs_nothing(renv):
     assign(renv, b)
     assert start(renv.expert, b).status_code == 200
     version = FormVersion.objects.filter(form__type="review", status="published").last()
+    assert version is not None
     BookingReview.objects.create(booking_id=b["id"], version=version, answers={})
     assert renv.ops.post(f"/api/v1/bookings/{b['id']}/force-release").status_code == 200
     assert not BookingReview.objects.filter(booking_id=b["id"]).exists()
