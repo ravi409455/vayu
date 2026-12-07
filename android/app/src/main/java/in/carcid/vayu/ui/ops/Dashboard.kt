@@ -125,7 +125,7 @@ fun DashboardScreen(env: OpsEnv, needs: Int, onBell: () -> Unit, onProfile: () -
     var choice by rememberSaveable { mutableStateOf(1) }
     var custom by rememberSaveable { mutableStateOf<String?>(null) }      // "from/to", ISO dates
     var picking by remember { mutableStateOf(false) }
-    // Mine = bookings whose Lead owner is me (beta #9); Ops start on their own, Admin on all
+    // Mine = bookings whose Lead owner is me (beta #9): Ops only, starting on their own; Admin always sees all
     var mine by rememberSaveable { mutableStateOf(env.me.role == "ops") }
     var split by rememberSaveable { mutableStateOf("type") }
     var allExperts by rememberSaveable { mutableStateOf(false) }
@@ -166,8 +166,10 @@ fun DashboardScreen(env: OpsEnv, needs: Int, onBell: () -> Unit, onProfile: () -
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
             OfflineNote(load.value)
             Spacer(Modifier.height(12.dp))
-            Segmented(listOf("Mine", "All"), if (mine) 0 else 1, { mine = it == 0; allExperts = false })
-            Spacer(Modifier.height(10.dp))
+            if (env.me.role == "ops") {
+                Segmented(listOf("Mine", "All"), if (mine) 0 else 1, { mine = it == 0; allExperts = false })
+                Spacer(Modifier.height(10.dp))
+            }
             PeriodChips(choice, custom?.let { c -> c.split("/").let { rangeLabel(LocalDate.parse(it[0]), LocalDate.parse(it[1])) } }) {
                 if (it == 4) picking = true else { choice = it; allExperts = false }
             }

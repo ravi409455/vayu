@@ -234,7 +234,7 @@ const Dash = () => (
 
 export function Dashboards() {
   const { can, me } = useAuth();
-  // Mine = bookings whose Lead owner is me (beta #9); Ops start on their own, Admin on all
+  // Mine = bookings whose Lead owner is me (beta #9): Ops only, starting on their own; Admin always sees all
   const [mine, setMine] = useState(me?.role === "ops");
   const own: Record<string, string> = mine ? { mine: "1" } : {};
   const seesTiming = can("bookings.review_timing");
@@ -290,14 +290,16 @@ export function Dashboards() {
           </>
         }
       >
-        <div className="seg" role="group" aria-label="Whose bookings">
-          <button aria-pressed={mine} onClick={() => setMine(true)} title="Bookings where you are the Lead owner">
-            Mine
-          </button>
-          <button aria-pressed={!mine} onClick={() => setMine(false)}>
-            All
-          </button>
-        </div>
+        {me?.role === "ops" && (
+          <div className="seg" role="group" aria-label="Whose bookings">
+            <button aria-pressed={mine} onClick={() => setMine(true)} title="Bookings where you are the Lead owner">
+              Mine
+            </button>
+            <button aria-pressed={!mine} onClick={() => setMine(false)}>
+              All
+            </button>
+          </div>
+        )}
         <div className="seg" role="group" aria-label="Period">
           {(
             [
