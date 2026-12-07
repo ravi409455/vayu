@@ -6308,6 +6308,11 @@ dialog .preview-media {
   align-items: center;
   flex-wrap: wrap;
 }
+.progress-acts {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
 .progress-copy h3 {
   margin: 0 0 2px;
   font-size: 15px;

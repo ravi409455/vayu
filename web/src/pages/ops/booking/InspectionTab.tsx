@@ -183,13 +183,13 @@ export function InspectionTab({
                 : `${insp.progress_at ? `Sent ${fmtStamp(insp.progress_at)}` : "Nothing sent yet"}. Read-only: the expert may still be working. Take it over to change or complete it.`}
             </p>
           </div>
-          {booking.stage === "in_progress" && can("submissions.edit") && insp.taken_over_at && (
-            <button onClick={() => setGiving(true)}>Give back</button>
-          )}
-          {booking.stage === "in_progress" && can("submissions.edit") && (
-            <button className="primary" onClick={() => (insp.taken_over_at ? setCompleting(true) : setTaking(true))}>
-              {insp.taken_over_at ? "Complete inspection" : "Take over"}
-            </button>
+          {can("submissions.edit") && (
+            <div className="progress-acts">
+              {insp.taken_over_at && <button onClick={() => setGiving(true)}>Give back</button>}
+              <button className="primary" onClick={() => (insp.taken_over_at ? setCompleting(true) : setTaking(true))}>
+                {insp.taken_over_at ? "Complete inspection" : "Take over"}
+              </button>
+            </div>
           )}
         </section>
       )}
