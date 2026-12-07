@@ -403,6 +403,26 @@ dialog.modal-dlg:focus {
   gap: 10px;
   align-items: flex-start;
 }
+/* an error comes from the top, in the middle, just under the top bar (owner); good news stays bottom right */
+.toast.bad,
+.toast.bad[popover] {
+  inset: 60px auto auto 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(480px, calc(100vw - 32px));
+  animation: toast-drop 0.18s ease-out;
+}
+@keyframes toast-drop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -12px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast.bad {
+    animation: none;
+  }
+}
 .toast .toast-x {
   color: inherit;
   flex: none;
@@ -1388,7 +1408,10 @@ table.access-grid.vertical {
   --info-line: #2d4f9a;
   --ok-line: #2a6b49;
 }
-:root[data-theme="dark"] .toast,
+:root[data-theme="dark"] .toast.bad {
+  background: #b42318; /* dark mode's --bad is light: white text needs a deep red */
+}
+:root[data-theme="dark"] .toast:not(.bad),
 :root[data-theme="dark"] .tip-pop {
   background: #2a3550;
 }
