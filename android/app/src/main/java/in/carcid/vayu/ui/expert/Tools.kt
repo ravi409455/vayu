@@ -261,9 +261,12 @@ fun CameraScreen(field: Field, have: Int, code: String, expert: String, now: () 
             Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                 // the timer beside the button, where the eye is while recording (owner: the top corner was missed)
                 Box(Modifier.width(88.dp), contentAlignment = Alignment.Center) {
-                    if (recording != null) Text("● %d:%02d".format(seconds / 60, seconds % 60), color = Color.White,
-                        fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.clip(RoundedCornerShape(20.dp))
-                            .background(Color(0xFFE5484D)).padding(horizontal = 12.dp, vertical = 6.dp))
+                    if (recording != null) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("● %d:%02d".format(seconds / 60, seconds % 60), color = Color.White,
+                            fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.clip(RoundedCornerShape(20.dp))
+                                .background(Color(0xFFE5484D)).padding(horizontal = 12.dp, vertical = 6.dp))
+                        Text("max 1:00", color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+                    }
                 }
                 Spacer(Modifier.weight(1f))
                 // recording: the red dot becomes a smaller red square, the usual "tap to stop"
