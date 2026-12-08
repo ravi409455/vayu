@@ -1,12 +1,13 @@
 """The booking timeline: one row per thing that happened (see BookingActivity)."""
 import json
 import uuid
+from typing import Any
 
 from apps.forms.access import levels_for
 
 from .models import BookingActivity
 
-# kept as they are (the screens read them); every other changed value is kept short by _short and,
+# kept as they are (the screens read them); every other changed value is kept short by short() and,
 # like these, shown only to people who may see that field
 SAFE_KEYS = {"alert", "stage", "assigned_expert", "inspection_date", "inspection_time",
              "inspection_type", "conflict", "media", "revision", "how", "missing", "began_at",
@@ -32,7 +33,7 @@ def _is_file_id(v) -> bool:
         return False
 
 
-def _short(v):
+def short(v: Any) -> Any:
     """A changed value as the timeline keeps it: files counted (not their ids), long text cut."""
     if _is_file_id(v):
         return "1 file"
@@ -50,8 +51,8 @@ def _kept(k: str, v):
     if _plain(k):
         return v
     if isinstance(v, (list, tuple)) and len(v) == 2:
-        return [_short(v[0]), _short(v[1])]
-    return _short(v)
+        return [short(v[0]), short(v[1])]
+    return short(v)
 
 
 def log(b, actor, kind: str, changes: dict | None = None, keys: list[str] | None = None,

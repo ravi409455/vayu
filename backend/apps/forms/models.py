@@ -51,18 +51,33 @@ class FormType(models.TextChoices):
     END = "end"              # the wrap-up (payment...) after it
     REVIEW = "review"        # Ops' review of a completed booking (expert pay...): never experts
     CUSTOM = "custom"        # PDI, PPI, EV...: what Admins build
+    ENTRY = "entry"          # filled on its own, no booking (Service history...): Admin + Ops
 
 
 SYSTEM_TYPES = (FormType.BOOKING, FormType.START, FormType.END, FormType.REVIEW)
 # the name each form's answers go by in rules, PDF templates and stored data
 NAMESPACE = {"booking": "booking", "start": "start", "end": "end", "review": "review",
-             "custom": "inspection"}
+             "custom": "inspection", "entry": "entry"}
 # the parts of one inspection's answers (the booking's own answers live on the booking)
 PARTS = ("inspection", "start", "end")
 
 
 def default_submission_roles() -> list[str]:
     return ["expert", "ops"]            # Admin can always see submissions
+
+
+class EntryAction(models.TextChoices):
+    """What a person may do with an entry form's entries; Admin may do all of them."""
+    FILL = "fill"
+    SEE = "see"           # everyone's entries (or only their own, see Form.ops_see)
+    EDIT = "edit"
+    ARCHIVE = "archive"   # and restore
+    DELETE = "delete"
+
+
+class OpsSee(models.TextChoices):
+    ALL = "all"
+    OWN = "own"
 
 
 class Form(models.Model):
@@ -74,6 +89,13 @@ class Form(models.Model):
     inspection_type = models.CharField(max_length=64, blank=True)
     # custom forms: which roles may see this form's submissions at all (Admin always can)
     submission_roles = models.JSONField(default=default_submission_roles)
+    # entry forms: entry IDs are the prefix + a number given at submit (SH0001); the columns of
+    # the entries list; what Ops may do ({"ops": ["fill", "see"...]}); whose entries Ops see
+    entry_prefix = models.CharField(max_length=4, blank=True)
+    entry_last = models.PositiveIntegerField(default=0)
+    entry_columns = models.JSONField(default=list, blank=True)
+    entry_access = models.JSONField(default=dict, blank=True)
+    ops_see = models.CharField(max_length=4, choices=OpsSee.choices, default=OpsSee.ALL)
     created_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
@@ -85,6 +107,9 @@ class Form(models.Model):
                 fields=["inspection_type"],
                 condition=Q(is_active=True, type="custom") & ~Q(inspection_type=""),
                 name="one_active_form_per_inspection_type"),
+            models.UniqueConstraint(
+                fields=["entry_prefix"], condition=Q(type="entry") & ~Q(entry_prefix=""),
+                name="one_entry_form_per_prefix"),
         ]
 
     @property

@@ -23,7 +23,7 @@ from .formula import Choice, Outcome
 from .formula import evaluate as evaluate_formula
 from .formula import refs as formula_refs
 
-FORMS = ("booking", "start", "end", "inspection", "review", "timing", "settings")
+FORMS = ("booking", "start", "end", "inspection", "review", "timing", "settings", "entry")
 # what Vayu itself knows about a booking's timing (bookings/timing.py), for the Review's formulas
 TIMING_FACTS = {"late": "yes_no", "late_minutes": "number", "quick": "yes_no",
                 "duration_minutes": "number"}
@@ -544,6 +544,8 @@ def _known_fields(version) -> dict[str, dict[str, str]]:
         known["settings"] = dict(SETTINGS_FACTS)
     if own.type == "start":
         known["timing"] = dict(CHECKIN_FACTS)
+    if own.type == "entry":             # filled on its own: it reads only its own answers
+        return known
     wanted = ["booking"]
     if own.type == "review":           # the review reads every part; inspection: any custom form
         wanted += ["start", "end"]

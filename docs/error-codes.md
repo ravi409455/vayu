@@ -31,6 +31,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `APP_TOO_OLD` | 426 | Update the app to start new leads. |
 | `ARCHIVED` | 409 | This library item is archived. |
 | `AUTHENTICATION_FAILED` | 401 | The token or key is not valid. |
+| `BAD_FILTER` | 400 | status is one of submitted, draft, archived. |
 | `BAD_ORIGIN` | 403 | Sign in from the Vayu page itself. |
 | `BOOKING_CLOSED` | 409 | A … … takes no new files. |
 | `BOOKING_LOCKED` | 409 | Booking details can't be changed while the inspection is in progress. |
@@ -44,6 +45,11 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `DRAFT_EXISTS` | 409 | This form already has a draft; publish or discard it first. |
 | `DUPLICATE_BOOKING_ID` | 400 | Booking ID '…' is already used. |
 | `DUPLICATE_KEY` | 400 | A library … with key '…' already exists. |
+| `ENTRY_ARCHIVED` | 409 | Restore this entry before changing it. |
+| `ENTRY_FORM_NOT_PUBLISHED` | 409 | This form has no published version yet. |
+| `ENTRY_FORM_OFF` | 409 | This form is switched off: its entries are read-only. |
+| `ENTRY_NOT_ALLOWED` | 403 | You can't do this with this form's entries. |
+| `ENTRY_NOT_ARCHIVABLE` | 409 | Only a submitted entry can be archived, and only an archived one restored. |
 | `FIELD_ACCESS` | 403 | You cannot change these fields. |
 | `FIELD_NOT_EDITABLE` | 400 | Only an Admin can change that. You can change your theme here. |
 | `FILE_REMOVAL_NOT_ALLOWED` | 403 | Files cannot be removed. Replace them on the Media tab instead. |
@@ -169,6 +175,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `SHARED_IN_USE` | 409 | Still used by …. Remove it from those reports first. |
 | `STALE_BOOKING` | 409 | Someone changed this booking since you opened it. |
 | `STALE_DRAFT` | 409 | The draft changed since you opened it; reload. |
+| `STALE_ENTRY` | 409 | Someone changed this entry since you opened it. |
 | `STALE_INSPECTION` | 409 | Someone changed this inspection since you opened it. |
 | `STALE_LIBRARY_ITEM` | 409 | Someone saved this item after you opened it; reload to see their changes. |
 | `STALE_REVIEW` | 409 | Someone changed this Review since you opened it. |
@@ -194,4 +201,3 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `VIA_SECTION` | 400 | This field is part of a linked section; unlink the section. |
 | `WRONG_KIND` | 400 | Expected a … item. |
 | `WRONG_VERSION` | 400 | Section belongs to another form version. |
-<!-- /table -->
