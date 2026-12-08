@@ -983,7 +983,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "rusted",
@@ -1083,7 +1084,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "rusted",
@@ -1209,7 +1211,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "rusted",
@@ -1335,7 +1338,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "rusted",
@@ -1453,7 +1457,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "rusted",
@@ -1571,7 +1576,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "scratches",
@@ -1705,7 +1711,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "scratches",
@@ -1839,7 +1846,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "scratches",
@@ -1973,7 +1981,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "scratches",
@@ -2107,7 +2116,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "scratches",
@@ -2140,7 +2150,8 @@
           {
            "key": "not_applicable",
            "label": "Not Applicable",
-           "tone": "muted"
+           "tone": "muted",
+           "alone": true
           }
          ]
         },
@@ -2290,7 +2301,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "scratches",
@@ -2380,7 +2392,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "scratches",
@@ -2514,7 +2527,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "scratches",
@@ -2694,7 +2708,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "scratches",
@@ -2782,7 +2797,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "scratches",
@@ -2815,7 +2831,8 @@
           {
            "key": "not_applicable",
            "label": "Not Applicable",
-           "tone": "muted"
+           "tone": "muted",
+           "alone": true
           }
          ]
         },
@@ -2921,7 +2938,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "scratches",
@@ -3055,7 +3073,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "scratches",
@@ -3189,7 +3208,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "scratches",
@@ -3323,7 +3343,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "scratches",
@@ -3532,7 +3553,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "repainted",
@@ -3660,7 +3682,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "repainted",
@@ -3772,7 +3795,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "scratches",
@@ -3840,7 +3864,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "scratches",
@@ -3908,7 +3933,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "scratches",
@@ -3976,7 +4002,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "scratches",
@@ -4036,7 +4063,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "damaged",
@@ -4146,7 +4174,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "scratches",
@@ -4165,7 +4194,8 @@
           {
            "key": "not_applicable",
            "label": "Not Applicable",
-           "tone": "muted"
+           "tone": "muted",
+           "alone": true
           }
          ]
         },
@@ -4261,7 +4291,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "repainted",
@@ -4354,7 +4385,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "repainted",
@@ -4482,7 +4514,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "scratches",
@@ -4550,7 +4583,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "scratches",
@@ -4569,7 +4603,8 @@
           {
            "key": "not_applicable",
            "label": "Not Applicable",
-           "tone": "muted"
+           "tone": "muted",
+           "alone": true
           }
          ]
         },
@@ -4615,7 +4650,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "damaged",
@@ -4725,7 +4761,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "repainted",
@@ -4837,7 +4874,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "scratches",
@@ -4897,7 +4935,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "scratches",
@@ -4957,7 +4996,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "scratches",
@@ -5025,7 +5065,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "scratches",
@@ -5051,7 +5092,8 @@
           {
            "key": "not_applicable",
            "label": "Not Applicable",
-           "tone": "muted"
+           "tone": "muted",
+           "alone": true
           }
          ]
         },
@@ -5098,7 +5140,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "scratches",
@@ -5166,7 +5209,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "scratches",
@@ -5234,7 +5278,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "damaged",
@@ -5246,7 +5291,8 @@
           {
            "key": "not_available",
            "label": "Not Available",
-           "tone": "warn"
+           "tone": "warn",
+           "alone": true
           }
          ]
         },
@@ -5275,7 +5321,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "repainted",
@@ -5384,7 +5431,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "repainted",
@@ -5504,7 +5552,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "repainted",
@@ -5632,7 +5681,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "scratches",
@@ -5700,7 +5750,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "repainted",
@@ -5793,7 +5844,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "repainted",
@@ -5905,7 +5957,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "damaged",
@@ -5965,7 +6018,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "scratches",
@@ -5984,7 +6038,8 @@
           {
            "key": "not_applicable",
            "label": "Not Applicable",
-           "tone": "muted"
+           "tone": "muted",
+           "alone": true
           }
          ]
         },
@@ -6130,7 +6185,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "repainted",
@@ -6258,7 +6314,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "scratches",
@@ -6326,7 +6383,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "scratches",
@@ -6394,7 +6452,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "scratches",
@@ -6462,7 +6521,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "scratches",
@@ -6522,7 +6582,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "repainted",
@@ -6684,7 +6745,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "damaged",
@@ -6744,7 +6806,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "scratches",
@@ -6763,7 +6826,8 @@
           {
            "key": "not_applicable",
            "label": "Not Applicable",
-           "tone": "muted"
+           "tone": "muted",
+           "alone": true
           }
          ]
         },
@@ -6809,7 +6873,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "scratches",
@@ -6924,7 +6989,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "repainted",
@@ -7044,7 +7110,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "repainted",
@@ -7153,7 +7220,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "repainted",
@@ -7312,7 +7380,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "scratches",
@@ -7380,7 +7449,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "scratches",
@@ -7489,7 +7559,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "repainted",
@@ -7637,7 +7708,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "scratches",
@@ -8105,7 +8177,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "damaged",
@@ -12394,7 +12467,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "not_ok",
@@ -12420,7 +12494,8 @@
           {
            "key": "not_able_to_check",
            "label": "Not Able to Check",
-           "tone": "warn"
+           "tone": "warn",
+           "alone": true
           }
          ]
         },
@@ -12436,7 +12511,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "not_ok",
@@ -12462,7 +12538,8 @@
           {
            "key": "not_able_to_check",
            "label": "Not Able to Check",
-           "tone": "warn"
+           "tone": "warn",
+           "alone": true
           }
          ]
         },
@@ -12478,7 +12555,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "not_ok",
@@ -12504,7 +12582,8 @@
           {
            "key": "not_able_to_check",
            "label": "Not Able to Check",
-           "tone": "warn"
+           "tone": "warn",
+           "alone": true
           }
          ]
         },
@@ -12664,7 +12743,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "not_ok",
@@ -12690,7 +12770,8 @@
           {
            "key": "not_able_to_check",
            "label": "Not Able to Check",
-           "tone": "warn"
+           "tone": "warn",
+           "alone": true
           }
          ]
         },
@@ -12739,7 +12820,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "not_ok",
@@ -12758,7 +12840,8 @@
           {
            "key": "not_able_to_check",
            "label": "Not Able to Check",
-           "tone": "warn"
+           "tone": "warn",
+           "alone": true
           }
          ]
         },
@@ -12774,7 +12857,8 @@
           {
            "key": "ok",
            "label": "Ok",
-           "tone": "ok"
+           "tone": "ok",
+           "alone": true
           },
           {
            "key": "not_ok",
@@ -12793,7 +12877,8 @@
           {
            "key": "not_able_to_check",
            "label": "Not Able to Check",
-           "tone": "warn"
+           "tone": "warn",
+           "alone": true
           }
          ]
         },

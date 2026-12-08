@@ -429,7 +429,9 @@ def test_the_bookings_list_filters_by_a_review_answer(three):
     assert codes("__none__") == {three.waiting["booking_id"]}
 
 
-def test_the_report_can_show_a_review_answer_and_goes_out_of_date_with_it(three):
+def test_the_report_can_show_a_review_answer_but_a_review_change_never_dates_it(three):
+    """Owner 2026-12-08: every booking gets a Review after the visit, so its changes would date
+    every report; a report goes out of date only with the inspection and booking data."""
     from apps.bookings.models import Inspection
     from apps.reports.context import Source
     from apps.reports.models import Report
@@ -444,7 +446,7 @@ def test_the_report_can_show_a_review_answer_and_goes_out_of_date_with_it(three)
     report = Report.objects.create(booking=b)
     assert save(three.ops, three.approved, {"google_review": True}).status_code == 200
     report.refresh_from_db()
-    assert report.stale is True
+    assert report.stale is False
 
 
 def _new_version(env, *fields):

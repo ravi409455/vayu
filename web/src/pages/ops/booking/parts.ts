@@ -11,8 +11,22 @@ export type Activity = {
   changes: Record<string, [unknown, unknown]>;
   keys: string[];
 };
-export const labelOf = (tree: FormVersion | null | undefined, key: string) =>
-  tree?.pages.flatMap((p) => p.sections.flatMap((s) => s.fields)).find((f) => f.key === key)?.label || key;
+export const fieldOf = (tree: FormVersion | null | undefined, key: string) =>
+  tree?.pages.flatMap((p) => p.sections.flatMap((s) => s.fields)).find((f) => f.key === key);
+export const labelOf = (tree: FormVersion | null | undefined, key: string) => fieldOf(tree, key)?.label || key;
+/** An answer as people read it: a choice's label instead of its key ("cancelled_after_wait"), and a
+ *  master list item's label (city, car) where [lists] knows that list. */
+export const optionText = (
+  tree: FormVersion | null | undefined,
+  key: string,
+  v: unknown,
+  lists: Record<string, (k: unknown) => string> = {},
+): string | undefined => {
+  const f = fieldOf(tree, key);
+  if (typeof v !== "string" || !f) return undefined;
+  if (f.type === "master_list") return lists[String(f.config.list)]?.(v);
+  return (f.config.options as { key: string; label: string }[] | undefined)?.find((o) => o.key === v)?.label;
+};
 
 export const onlySection = (page: FormPage, s: FormSection): FormPage[] => [{ ...page, sections: [s] }];
 

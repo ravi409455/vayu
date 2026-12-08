@@ -320,6 +320,10 @@ class Builder:
     def __init__(self, users: dict[str, User], seed: int = 7):
         self.u = users
         self.ops = users["ops"]
+        # Lead owners: half the bookings are the first Ops person's, the rest the others', so a
+        # dashboard's Mine and All differ (owner 2026-12-08: with one owner they looked broken)
+        others = [users[k] for k in ("ops2", "ops3") if k in users]
+        self.owners = [x for o in others for x in (self.ops, o)] or [self.ops]
         self.rng = random.Random(seed)  # noqa: S311 - seeded test data, not security
         self.pics = Pictures()
         self.n = 0
@@ -341,7 +345,8 @@ class Builder:
             "address": f"{12 + self.n * 3}, {STREETS[self.n % len(STREETS)]}",
             "city": city, "car_make_model": self.cars[self.n % len(self.cars)],
             "inspection_type": itype, "inspection_date": day.isoformat(),
-            "inspection_time": at, "lead_owner": self.ops.id, **extra})
+            "inspection_time": at,
+            "lead_owner": self.owners[self.n % len(self.owners)].id, **extra})
         return services.create(self.ops, answers)
 
     def _start_answers(self, b, expert):

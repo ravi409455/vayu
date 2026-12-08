@@ -221,9 +221,10 @@ export const INPUTS: Record<string, (a: InputArgs) => ReactNode> = {
       />
     );
   },
-  multi_choice: ({ f, value, readOnly, onChange }) => {
+  multi_choice: ({ f, value, readOnly, onChange: set }) => {
     const opts = (f.config.options as Option[]) ?? [];
     const chosen = Array.isArray(value) ? (value as string[]) : [];
+    const onChange = (next: unknown) => set(pickMulti(opts, chosen, next as string[]));
     return (
       <div role="group" aria-label={f.label}>
         {opts.map((o) => (
@@ -725,4 +726,13 @@ function TypedMore({
       )}
     </>
   );
+}
+
+/** A multi-choice answer after a tap: an answer that "Clears the other answers" ("OK") stands
+ *  alone; picking it drops the rest, and picking another (or typing one) drops it. */
+export function pickMulti(opts: Option[], before: string[], after: string[]): string[] {
+  const alone = new Set(opts.filter((o) => o.alone).map((o) => o.key));
+  const added = after.filter((k) => !before.includes(k));
+  if (added.some((k) => alone.has(k))) return added.filter((k) => alone.has(k)).slice(-1);
+  return added.length ? after.filter((k) => !alone.has(k)) : after;
 }

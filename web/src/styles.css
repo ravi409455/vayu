@@ -3647,6 +3647,32 @@ fieldset.plain legend {
 .opt-tone.tone-muted {
   background: var(--faint) !important;
 }
+/* "Clears the other answers" (multi choice): the same small toggle on every row, lit when on */
+.opt-main .opt-alone {
+  flex: none;
+  height: 30px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  white-space: nowrap;
+  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+  background: var(--panel);
+  color: var(--muted);
+  cursor: pointer;
+}
+.opt-main .opt-alone:hover {
+  border-color: var(--info-line);
+  color: var(--info);
+}
+.opt-main .opt-alone[aria-pressed="true"] {
+  background: var(--info-tint);
+  border-color: var(--info-line);
+  color: var(--info);
+  font-weight: 600;
+}
 .opt-sub {
   display: flex;
   align-items: center;

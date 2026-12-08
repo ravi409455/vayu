@@ -193,6 +193,8 @@ def test_today_looks_like_a_real_day_whenever_it_is_seeded(settings, s3, clock):
         call_command("seed_test_data", confirm="staging-1", password=PW)
         now, today = timezone.now(), timezone.localdate()
         assert not Booking.objects.filter(stage="in_progress").exists()
+        # Mine and All differ: more than one Lead owner
+        assert len({b.answers.get("lead_owner") for b in Booking.objects.all()}) > 1
         assert not Booking.objects.filter(started_at__gt=now).exists()
         assert not Inspection.objects.filter(submitted_at__gt=now).exists()
         day: dict[str, list] = {}

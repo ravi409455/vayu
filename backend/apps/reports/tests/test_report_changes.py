@@ -83,17 +83,12 @@ def test_only_what_came_after_the_pdf_and_at_most_fifty(renv, settings, monkeypa
     assert changes.since_report(booking, renv.ops_user, empty) == []
 
 
-def test_a_review_answer_is_named_by_its_question(renv, settings, monkeypatch):  # noqa: F811
-    from apps.bookings.models import Booking, BookingReview
-    from apps.bookings.tests.test_scoring import publish_form
-    from apps.forms.models import Form
+def test_a_review_change_is_not_listed(renv, settings, monkeypatch):  # noqa: F811
+    """Owner 2026-12-08: the Review is Ops' own work, never a change to the report."""
+    from apps.bookings.models import Booking
 
-    publish_form(renv.admin, Form.objects.get(type="review").id)
     set_template(renv)
     b = complete_job(renv, settings=settings)
-    booking = Booking.objects.get(pk=b["id"])
-    version = Form.objects.get(type="review").versions.get(status="published")
-    BookingReview.objects.create(booking=booking, version=version, answers={})
     r = Report.objects.get(booking_id=b["id"])
     r.stale = True
     assert r.generated_at is not None
@@ -101,10 +96,7 @@ def test_a_review_answer_is_named_by_its_question(renv, settings, monkeypatch): 
     monkeypatch.setattr(changes.activity, "for_user", lambda *_: [
         {"kind": "review_edited", "by": None, "at": at, "keys": [],
          "changes": {"review.conveyance": [None, 120]}}])
-    got = changes.since_report(Booking.objects.get(pk=b["id"]), renv.ops_user, r)
-    assert [(g["part"], g["new"]) for g in got] == [("Review", "₹120")]
-    monkeypatch.setattr("apps.bookings.review._inspection", lambda _b: None)
-    assert changes.since_report(booking, renv.ops_user, r)[0]["part"] == "Review"
+    assert changes.since_report(Booking.objects.get(pk=b["id"]), renv.ops_user, r) == []
 
 
 def test_the_list_needs_leave_to_see_the_bookings_history(renv, settings, monkeypatch):  # noqa: F811
