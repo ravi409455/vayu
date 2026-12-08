@@ -725,6 +725,7 @@ class OpsFlowTest {
     @Test fun withoutSignalTheLastCopyShowsAndActionsLock() {
         show()
         waitFor("Rohit Sharma")
+        settled()                    // every list loaded first: the bell's count is the same each run
         server.stop()
         compose.onNode(androidx.compose.ui.test.hasContentDescription("Refresh", substring = true)).performClick()
         waitFor("Offline · as of")
