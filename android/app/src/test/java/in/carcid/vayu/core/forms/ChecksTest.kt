@@ -46,6 +46,7 @@ class ChecksTest {
 
     @Test fun refusalsReadAsWords() {
         assertEquals("Enter a 10-digit Indian mobile number.", refusalText("INVALID_PHONE"))
+        assertEquals("One of these answers can't be picked with the others.", refusalText("ONLY_ALONE"))
         assertEquals("Check this answer.", refusalText("SOMETHING_NEW"))
     }
 }

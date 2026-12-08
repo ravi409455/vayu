@@ -693,7 +693,7 @@ function OptionsEditor({
                     type="button"
                     className="opt-alone"
                     aria-pressed={!!o.alone}
-                    aria-label={`${o.label || "This choice"}: clears the other answers`}
+                    aria-label={`Only this: ${o.label || "this choice"}`}
                     title="Clears the other answers: picking it un-ticks the rest, and picking another un-ticks it"
                     onClick={() => set(i, { alone: o.alone ? undefined : true })}
                   >

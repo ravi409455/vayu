@@ -104,8 +104,8 @@ def _check_choices(type: str, config: dict) -> None:
         if set(o) - {"key", "label", "is_defect", "severity", "tone", "alone"}:
             raise ConfigError(f"Option '{o['key']}' has unknown properties.")
         if "alone" in o and (type != "multi_choice" or o["alone"] is not True):
-            raise ConfigError(f"Option '{o['key']}': 'Clears the other answers' is for "
-                              "multi-choice questions only.")
+            raise ConfigError(f"Option '{o['key']}': 'Only this' is for multi-choice "
+                              "questions only.")
         if o.get("tone", "ok") not in TONES:
             raise ConfigError(f"Option '{o['key']}': tone must be one of {', '.join(TONES)}.")
         defect, severity = o.get("is_defect", False), o.get("severity")

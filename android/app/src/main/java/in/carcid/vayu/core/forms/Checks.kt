@@ -93,5 +93,6 @@ fun refusalText(code: String): String = when (code) {
     "TOO_FEW" -> "Add more files."
     "TOO_MANY" -> "Too many files."
     "INVALID_OPTION", "ARCHIVED_OPTION" -> "That choice isn't available any more; pick again."
+    "ONLY_ALONE" -> "One of these answers can't be picked with the others."
     else -> if (code.contains(' ')) code else "Check this answer."
 }
