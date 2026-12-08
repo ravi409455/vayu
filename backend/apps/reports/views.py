@@ -189,7 +189,9 @@ class BookingReport(APIView):
                          # something it shows changed since: Ops press Regenerate
                          "out_of_date": r.stale,
                          # what changed since, for the "Out of date" pop-up (beta round 2)
-                         "changes": changes.since_report(b, request.user, r),
+                         # only for who may see the booking's history (the same rows)
+                         "changes": changes.since_report(b, request.user, r)
+                         if scope_for(request.user, "bookings.view", request) else [],
                          "regenerate": {"allowed": blocked is None, "reason": blocked},
                          "generated_at": r.generated_at, "filename": r.filename, "error": r.error,
                          "verify_url": f"{settings.VERIFY_BASE_URL}/{r.token}",

@@ -680,3 +680,26 @@ def test_a_shown_answer_whose_form_needs_more_names_what(env, monkeypatch):
     monkeypatch.setattr(submissions, "edit_inspection", locked)
     got = save(env.ops, b, {}, sources={"inspection.mode": ["cash", "card"]})
     assert got.status_code == 409 and got.json()["code"] == "BOOKING_LOCKED"
+
+
+def test_who_may_edit_only_their_own_bookings_changes_only_theirs_here(env, monkeypatch):
+    """Security review: "own" Edit bookings reaches the Review only for bookings of theirs."""
+    from apps.accounts import permissions
+
+    v = _review_draft()
+    _field(env.admin, v, "name_shown", "show_answer", source="booking.customer_name",
+           editable=True)
+    publish_form(env.admin, Form.objects.get(type="review").id)
+    b = completed(env)
+    real = permissions.scope_for
+
+    def own_edit(user, key, *a):
+        return "own" if key == "bookings.edit" else real(user, key, *a)
+
+    monkeypatch.setattr(permissions, "scope_for", own_edit)
+    assert env.ops.get(url(b)).json()["editable_sources"] == []
+    r = save(env.ops, b, {}, sources={"booking.customer_name": [b["answers"]["customer_name"],
+                                                                 "X"]})
+    assert r.status_code == 403
+    Booking.objects.filter(pk=b["id"]).update(assigned_expert=env.ops_user)   # now theirs
+    assert env.ops.get(url(b)).json()["editable_sources"] == ["booking.customer_name"]
