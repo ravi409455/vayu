@@ -15,7 +15,7 @@ from apps.core.errors import fail
 from apps.core.pagination import Pages
 from apps.forms.models import EntryAction, Form, FormType
 
-from . import services
+from . import filters, services
 from .models import Entry, EntryStatus
 
 ACTIONS = [a.value for a in EntryAction]
@@ -70,7 +70,8 @@ class EntryForms(APIView):
 
 
 class FormEntries(APIView):
-    """GET: one form's entries (?status=submitted|draft|archived, ?q=, ?from=, ?to=, ?by=).
+    """GET: one form's entries (?status=submitted|draft|archived, ?q=, ?from=, ?to=, ?by=1,2,
+    ?answers=[[question, "answer,answer"]]&match=all|any, as on the bookings list).
     POST {answers, submit}: a new entry (a draft unless submit)."""
 
     def get(self, request: Any, pk: Any) -> Response:
@@ -92,8 +93,11 @@ class FormEntries(APIView):
                 except ValueError:
                     raise fail("BAD_FILTER", f"{key} must be a date (YYYY-MM-DD).") from None
                 qs = qs.filter(**{f"{when}__date__{op}": day})
-        if p.get("by", "").isdigit():
-            qs = qs.filter(created_by_id=int(p["by"]))
+        if by := [int(x) for x in p.get("by", "").split(",") if x.isdigit()]:
+            qs = qs.filter(created_by_id__in=by)
+        if p.get("answers"):
+            qs = filters.by_answers(qs, services.live_version(form), p["answers"],
+                                    p.get("match", "all"))
         pages = Pages()
         page = pages.paginate_queryset(qs, request, view=self)
         return pages.get_paginated_response([_entry_body(request.user, e) for e in page or []])
@@ -138,3 +142,18 @@ class EntryRestore(EntryArchive):
 class EntryLog(APIView):
     def get(self, request: Any, pk: Any) -> Response:
         return Response(services.activity(request.user, services.readable(request.user, pk)))
+
+
+class FormFilters(APIView):
+    """What the entries list can be filtered by: the questions with set answers, and the people
+    who filled entries this person may see."""
+
+    def get(self, request: Any, pk: Any) -> Response:
+        form = _form(pk)
+        seen = services.visible(request.user, form).exclude(status=EntryStatus.DRAFT)
+        people = seen.values_list("created_by_id", "created_by__name",
+                                  "created_by__username").distinct()
+        return Response({
+            "answers": filters.answer_fields(services.live_version(form)),
+            "people": sorted(({"id": i, "name": n or u} for i, n, u in people),
+                             key=lambda x: x["name"].lower())})

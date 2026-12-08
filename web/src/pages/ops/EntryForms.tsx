@@ -7,6 +7,8 @@ import { keys } from "../../api/keys";
 import type { Entry, EntryForm, FormVersion } from "../../api/types";
 import { fmtStamp } from "../../lib/format";
 import { useDebounced } from "../../lib/useDebounced";
+import { AddAnswer, type AnswerField, AnswerRow, EMPTY, type Filters } from "../../ui/BookingFilters";
+import { MultiPick } from "../../ui/MultiPick";
 import { AnswerValue } from "../../ui/AnswerSheet";
 import { Empty, LoadError, PageHeader, Pill, Tabs } from "../../ui/kit";
 
@@ -62,12 +64,31 @@ export function EntryList() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [page, setPage] = useState(1);
+  const [by, setBy] = useState<string[]>([]);
+  // the answer chips and their format are the bookings list's own (BookingFilters)
+  const [picked, setPicked] = useState<Pick<Filters, "answers" | "match">>({ answers: [], match: "all" });
+  const filtersOf = useQuery({
+    queryKey: keys.entries("filters", formId),
+    queryFn: ({ signal }) =>
+      api<{ answers: AnswerField[]; people: { id: number; name: string }[] }>(`entry-forms/${formId}/filters`, { signal }),
+  });
+  // one form, so one "type": the bookings editor asks for a type only to know whose questions
+  const f: Filters = { ...EMPTY, ...picked, type: "entry" };
+  const set = (p: Partial<Filters>) => setPicked((x) => ({ answers: p.answers ?? x.answers, match: p.match ?? x.match }));
   const typed = useDebounced(q.trim(), 300); // one request when typing stops, not per key
   const forms = useList<EntryForm>(keys.entries("forms"), "entry-forms");
   const form = forms.data?.find((f) => String(f.id) === formId);
-  const query = { status, page: String(page), ...(typed ? { q: typed } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}) };
+  const query = {
+    status,
+    page: String(page),
+    ...(typed ? { q: typed } : {}),
+    ...(from ? { from } : {}),
+    ...(to ? { to } : {}),
+    ...(by.length ? { by: by.join(",") } : {}),
+    ...(picked.answers.length ? { answers: JSON.stringify(picked.answers), match: picked.match } : {}),
+  };
   // a new search or filter starts again at page 1
-  useEffect(() => setPage(1), [status, typed, from, to]);
+  useEffect(() => setPage(1), [status, typed, from, to, by, picked]);
   const rows = useQuery({
     queryKey: keys.entries("list", formId, query),
     queryFn: ({ signal }) => api<Page>(`entry-forms/${formId}/entries?${new URLSearchParams(query)}`, { signal }),
@@ -97,7 +118,16 @@ export function EntryList() {
         <label className="small">
           To <input type="date" aria-label="To" value={to} onChange={(e) => setTo(e.target.value)} />
         </label>
+        <MultiPick
+          label="Filled by"
+          all="Anyone"
+          options={(filtersOf.data?.people ?? []).map((u) => ({ value: String(u.id), label: u.name }))}
+          value={by}
+          onChange={setBy}
+        />
+        <AddAnswer f={f} fields={filtersOf.data?.answers} onChange={(a) => set({ answers: a })} />
       </div>
+      <AnswerRow f={f} rules={picked.answers} fields={filtersOf.data?.answers} set={set} />
       {rows.isError && <LoadError error={rows.error} what="entries" onRetry={rows.refetch} />}
       <section className="table-card">
         <table className="rows" aria-label="Entries">
@@ -132,11 +162,10 @@ export function EntryList() {
         </table>
         {rows.isSuccess && rows.data.results.length === 0 && <Empty title="Nothing here">No entries match.</Empty>}
       </section>
-      {rows.isSuccess && (
+      {rows.isSuccess && rows.data.count > 0 && (
         <div className="table-foot">
           <span className="muted grow">
-            {rows.data.count === 0 ? 0 : (page - 1) * PAGE + 1}–{(page - 1) * PAGE + rows.data.results.length} of {rows.data.count} · newest
-            first
+            {(page - 1) * PAGE + 1}–{(page - 1) * PAGE + rows.data.results.length} of {rows.data.count} · newest first
           </span>
           {(rows.data.next || rows.data.previous) && (
             <>

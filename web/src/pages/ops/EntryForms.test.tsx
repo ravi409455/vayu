@@ -1,9 +1,10 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "../../ui/kit";
-import { EntryForms } from "./EntryForms";
+import { EntryForms, EntryList } from "./EntryForms";
 
 afterEach(() => vi.restoreAllMocks());
 const json = (x: unknown) => new Response(JSON.stringify(x), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -48,5 +49,32 @@ describe("Work → Forms", () => {
     show([form({ is_active: false })]);
     expect(await screen.findByText("Switched off")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "New entry" })).not.toBeInTheDocument();
+  });
+});
+
+describe("Entries list filters", () => {
+  it("asks the server for one person's entries", async () => {
+    const urls: string[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      const u = String(url);
+      urls.push(u);
+      if (u.includes("/filters")) return json({ answers: [], people: [{ id: 5, name: "Vikrant" }] });
+      if (u.includes("/entries?")) return json({ count: 0, next: null, previous: null, results: [] });
+      return json([form({})]);
+    });
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <ToastProvider>
+          <MemoryRouter initialEntries={["/entry-forms/1"]}>
+            <Routes>
+              <Route path="/entry-forms/:formId" element={<EntryList />} />
+            </Routes>
+          </MemoryRouter>
+        </ToastProvider>
+      </QueryClientProvider>,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: /Filled by|Anyone/ }));
+    await userEvent.click(await screen.findByLabelText("Vikrant"));
+    await vi.waitFor(() => expect(urls.some((u) => u.includes("by=5"))).toBe(true));
   });
 });

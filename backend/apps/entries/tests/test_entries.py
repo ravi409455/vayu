@@ -241,3 +241,30 @@ def test_the_entries_list_costs_the_same_queries_for_1_or_5_entries(ev):
     with CaptureQueriesContext(connection) as five:
         assert len(c.get(url).json()["results"]) == 5
     assert len(five) == len(one)
+
+
+def test_filters_by_answer_and_by_who_filled_it(ev):
+    import json
+
+    v = _version(ev.form, 2, FIELDS)                  # a new version with one choice question
+    FormVersion.objects.filter(pk=v.pk).update(status="draft")
+    Field.objects.create(version=v, section=Section.objects.get(version=v), key="status",
+                         label="Status", type="single_choice", order=9,
+                         config={"options": [{"key": "ordered", "label": "Ordered"},
+                                             {"key": "delivered", "label": "Delivered"}]})
+    FormVersion.objects.filter(pk=v.pk).update(status="published")
+    a = new(ev, answers={**FULL, "status": "ordered"}).json()
+    b = new(ev, who="ops2", answers={**FULL, "status": "delivered"}).json()
+    c = new(ev, answers=FULL).json()
+    url = f"/api/v1/entry-forms/{ev.form.pk}/entries"
+    ids = lambda q: {e["id"] for e in ev.client("admin").get(url + q).json()["results"]}  # noqa: E731
+    pick = lambda pairs: "?answers=" + json.dumps(pairs)  # noqa: E731
+    assert ids(pick([["status", "ordered"]])) == {a["id"]}
+    assert ids(pick([["status", "ordered,delivered"]])) == {a["id"], b["id"]}
+    assert ids(pick([["status", "__none__"]])) == {c["id"]}
+    assert ids(f"?by={ev.users['ops2'].pk}") == {b["id"]}
+    bad = ev.client("admin").get(url + pick([["status", "lost"]]))
+    assert bad.status_code == 400 and bad.json()["code"] == "BAD_FILTER"
+    f = ev.client("admin").get(f"/api/v1/entry-forms/{ev.form.pk}/filters").json()
+    assert [q["field"] for q in f["answers"]] == ["status"]
+    assert {p["id"] for p in f["people"]} == {ev.users["ops"].pk, ev.users["ops2"].pk}
