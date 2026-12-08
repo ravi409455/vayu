@@ -172,3 +172,17 @@ export function typeSummary(f: { type: string; config: Record<string, unknown> }
   const detail = TYPES[f.type]?.detail?.(f.config ?? {});
   return detail ? `${name} · ${detail}` : name;
 }
+
+/** The colour of a chosen answer wherever it shows (form buttons, the builder, the PDF): the one
+ *  Admin set; else amber for a minor problem, red for a worse one; else none, the plain button
+ *  colour. Green only when Admin marks it (owner, 2026-12-08: Door "OK" green, Fuel "Petrol" plain).
+ *  The server's apps.forms.fieldtypes.option_tone is the same rule. */
+export function optionTone(o: {
+  tone?: string | null;
+  is_defect?: boolean;
+  severity?: string | null;
+}): "ok" | "warn" | "bad" | "muted" | null {
+  if (o.tone === "ok" || o.tone === "warn" || o.tone === "bad" || o.tone === "muted") return o.tone;
+  if (!o.is_defect) return null;
+  return (o.severity ?? "minor") === "minor" ? "warn" : "bad";
+}

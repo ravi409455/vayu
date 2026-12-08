@@ -7,7 +7,7 @@ import type { FormSummary, FormType } from "../../api/types";
 import { useAuth } from "../../auth";
 import { Empty, Field, LoadError, Modal, PageHeader, Pill, useToast } from "../../ui/kit";
 import { slugKey } from "../../lib/fieldTypes";
-import { ImportDialog } from "./builder/ImportForm";
+import { ImportDialog, PrefixField } from "./builder/ImportForm";
 import { keys } from "../../api/keys";
 
 const TYPE_LABEL: Record<FormType, string> = {
@@ -230,17 +230,7 @@ export function Forms() {
               }}
             />
           </Field>
-          {f.type === "entry" && (
-            <Field label="Entry ID prefix" help="2 to 4 capital letters. Entries are numbered SH0001, SH0002… when submitted.">
-              <input
-                aria-label="Entry ID prefix"
-                className="mono"
-                maxLength={4}
-                value={f.entry_prefix}
-                onChange={(e) => setF({ ...f, entry_prefix: e.target.value.toUpperCase().replace(/[^A-Z]/g, "") })}
-              />
-            </Field>
-          )}
+          {f.type === "entry" && <PrefixField value={f.entry_prefix} onChange={(v) => setF({ ...f, entry_prefix: v })} />}
         </Modal>
       )}
     </>

@@ -137,7 +137,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `NOT_A_DRAFT` | 409 | Only a draft can be discarded. |
 | `NOT_CHECKED_IN` | 409 | Check in first, then start the inspection. |
 | `NOT_COMPLETED` | 409 | The report is available once the booking is Completed. |
-| `NOT_DUPLICABLE` | 400 | Only custom forms can be copied; the booking, start and end forms are the only ones of their kind. |
+| `NOT_DUPLICABLE` | 400 | The booking, check-in and wrap-up forms are the only ones of their kind, so they can't be copied. |
 | `NOT_FOR_EXPERTS` | 400 | '…' is never given to experts. |
 | `NOT_FOUND` | 404 | No such object (or not one you may see). |
 | `NOT_GRANTABLE` | 400 | '…' can only be held by Admin. |

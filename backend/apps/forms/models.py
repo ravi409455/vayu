@@ -11,6 +11,8 @@ from django.utils import timezone
 from apps.core.errors import CodedError
 
 KEY_RE = re.compile(r"[a-z][a-z0-9_]{1,62}")       # field keys: 2-63 chars
+# a form filled on its own numbers its entries with this: SH0001
+ENTRY_PREFIX = re.compile(r"[A-Z]{2,4}")
 LIST_KEY_RE = re.compile(r"[a-z][a-z0-9_]{0,63}")  # master list / item keys: 1-64 chars
 
 

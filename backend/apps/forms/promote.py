@@ -14,8 +14,10 @@ from .access import validate_access
 from .fieldtypes import validate_config as validate_field_config
 from .legacy import OldBundleError, upgrade_v1
 from .models import (
+    ENTRY_PREFIX,
     KEY_RE,
     SYSTEM_TYPES,
+    EntryAction,
     Field,
     FieldKey,
     FieldType,
@@ -26,6 +28,7 @@ from .models import (
     LibraryItem,
     MasterList,
     MasterListItem,
+    OpsSee,
     Page,
     Section,
     VersionCheck,
@@ -97,7 +100,11 @@ def export_bundle(version: FormVersion) -> dict:
         "schema": SCHEMA,
         "form": {"key": version.form.key, "type": version.form.type, "name": version.form.name,
                  "inspection_type": version.form.inspection_type,
-                 "submission_roles": version.form.submission_roles},
+                 "submission_roles": version.form.submission_roles,
+                 # a form filled on its own: its entry ID prefix and who may do what
+                 **({"entry_prefix": version.form.entry_prefix,
+                     "entry_access": version.form.entry_access, "ops_see": version.form.ops_see}
+                    if version.form.type == FormType.ENTRY else {})},
         "version": {"rating_config": version.rating_config, "key_checks": version.key_checks,
                     "pages": pages,
                     "use_start": version.use_start, "use_end": version.use_end,
@@ -150,7 +157,8 @@ def _import_assets(actor, b: dict) -> dict[str, str]:
     payload = b.get("assets") or {}
     if not isinstance(payload, dict):
         raise fail("INVALID_BUNDLE", "The bundle's pictures are not valid.")
-    return {old: str(assets.import_from_bundle(actor, p).id) for old, p in payload.items()}
+    return {old: str(assets.import_from_bundle(actor, p, same_as=old).id)
+            for old, p in payload.items()}
 
 
 # ------------------------------------------------------------------ import
@@ -256,6 +264,16 @@ def _conflicts(b: dict, existing: Form | None) -> list[str]:
         if other is not None:
             out.append(f"The inspection type '{form['inspection_type']}' is already handled by "
                        f"form '{other.key}'.")
+    if form["type"] == FormType.ENTRY and existing is None:
+        prefix = form.get("entry_prefix")
+        other = Form.objects.filter(type=FormType.ENTRY, entry_prefix=prefix).first() \
+            if isinstance(prefix, str) and ENTRY_PREFIX.fullmatch(prefix) else None
+        if not isinstance(prefix, str) or not ENTRY_PREFIX.fullmatch(prefix):
+            out.append("A form filled on its own needs an entry ID prefix of 2 to 4 capital "
+                       "letters.")
+        elif other is not None:
+            out.append(f"The entry ID prefix '{prefix}' is used by form '{other.key}' here; "
+                       "import it as a copy with another prefix.")
     if existing:
         reserved = dict(FieldKey.objects.filter(form=existing).values_list("key", "type"))
         for p in b["version"]["pages"]:
@@ -324,17 +342,38 @@ def _build_field(version, section, f: dict, items: dict) -> None:
 
 
 def _as_new(b: dict, as_new: dict) -> dict:
-    """The bundle as a brand-new custom form with this key and name (a copy, never an overwrite)."""
+    """The bundle as a brand-new form with this key and name (a copy, never an overwrite); a
+    form filled on its own also takes a new entry ID prefix."""
     key, name = as_new.get("key"), as_new.get("name")
-    if b["form"]["type"] != FormType.CUSTOM:
-        raise fail("NOT_DUPLICABLE", "Only custom forms can be copied; the booking, start and "
-                   "end forms are the only ones of their kind.")
+    if b["form"]["type"] not in (FormType.CUSTOM, FormType.ENTRY):
+        raise fail("NOT_DUPLICABLE", "The booking, check-in and wrap-up forms are the only ones "
+                   "of their kind, so they can't be copied.")
+    key = _new_key(key, name)
+    name = str(name).strip()
+    if b["form"]["type"] == FormType.ENTRY:
+        return {**b, "form": {**b["form"], "key": key, "name": name,
+                              "entry_prefix": as_new.get("prefix")}}
+    return {**b, "form": {**b["form"], "key": key, "name": name, "inspection_type": key}}
+
+
+def _new_key(key: Any, name: Any) -> str:
     if not isinstance(key, str) or not KEY_RE.fullmatch(key) \
             or not isinstance(name, str) or not name.strip():
         raise fail("INVALID_BUNDLE", "A new form needs a name and a key (a-z, 0-9, _).")
     if Form.objects.filter(key=key).exists():
         raise fail("KEY_TAKEN", f"A form with the key '{key}' already exists.", 409)
-    return {**b, "form": {**b["form"], "key": key, "name": name.strip(), "inspection_type": key}}
+    return key
+
+
+def _entry_settings(form: dict) -> dict:
+    """A new form filled on its own: the file's prefix (checked in _conflicts) and its access;
+    anything odd there falls back to Admin only, which Admin then opens up."""
+    access = form.get("entry_access")
+    ops = access.get("ops") if isinstance(access, dict) else None
+    ops = ops if isinstance(ops, list) and set(ops) <= set(EntryAction.values) else None
+    return {"entry_prefix": form["entry_prefix"],
+            "entry_access": {"ops": sorted(set(ops))} if ops is not None else {},
+            "ops_see": form.get("ops_see") if form.get("ops_see") in OpsSee.values else OpsSee.ALL}
 
 
 def import_bundle(actor, b: Any, as_new: dict | None = None) -> dict:
@@ -380,7 +419,8 @@ def _import_bundle(actor, b: Any, as_new: dict | None) -> dict:
         form = existing or Form.objects.create(
             key=form_data["key"], type=form_data["type"], name=form_data["name"],
             inspection_type=form_data["inspection_type"],
-            submission_roles=form_data.get("submission_roles", ["expert", "ops"]))
+            submission_roles=form_data.get("submission_roles", ["expert", "ops"]),
+            **(_entry_settings(form_data) if form_data["type"] == FormType.ENTRY else {}))
         number = (form.versions.aggregate(n=Max("number"))["n"] or 0) + 1
         version = FormVersion.objects.create(
             form=form, number=number, rating_config=b["version"].get("rating_config", {}),
@@ -405,7 +445,7 @@ def _import_bundle(actor, b: Any, as_new: dict | None) -> dict:
         for c in b["version"].get("checks", []):
             VersionCheck.objects.create(version=version, rule=c["rule"], message=c["message"],
                                         fields=c["fields"], order=c["order"])
-        if b.get("pdf_template") and form.type == FormType.CUSTOM:
+        if b.get("pdf_template") and form.type in (FormType.CUSTOM, FormType.ENTRY):
             from apps.reports import transfer
 
             try:

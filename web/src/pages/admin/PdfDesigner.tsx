@@ -277,7 +277,15 @@ function Designer({
       .catch(() => {});
   }, [shown, v?.id]); // eslint-disable-line react-hooks/exhaustive-deps -- checks again only for a new definition or version
   // an edit to one page draws that page alone; the whole report follows once the editing stops
-  const { whole: preview, patches, drawing, wholePdf } = usePreview(v?.id, chosen, shown, fail, isEntry ? "entry" : "booking");
+  // a value being typed ({{ … not closed yet) or a template mistake: said under the preview in
+  // plain words, the last good preview stays; anything else is a pop-up as before
+  const [previewProblem, setPreviewProblem] = useState<string | null>(null);
+  const onPreviewError = (e: unknown) => {
+    if (e instanceof ApiError && e.code === "INVALID_TEMPLATE") setPreviewProblem(previewWords(e.message));
+    else fail(e);
+  };
+  const { whole: preview, patches, drawing, wholePdf } = usePreview(v?.id, chosen, shown, onPreviewError, isEntry ? "entry" : "booking");
+  useEffect(() => setPreviewProblem(null), [preview, patches]);
   const rendering = drawing === "full" || drawing === "page";
 
   async function publish() {
@@ -613,11 +621,13 @@ function Designer({
               ? "" // the bar below says it
               : drawing === "page"
                 ? "Updating this page…"
-                : chosen
-                  ? "This is the real PDF. Click a part to change it."
-                  : isEntry
-                    ? "Fill one entry of this form to see its PDF with real answers."
-                    : "Complete one booking inspected with this form to see the report with real answers."}
+                : previewProblem
+                  ? previewProblem
+                  : chosen
+                    ? "This is the real PDF. Click a part to change it."
+                    : isEntry
+                      ? "Fill one entry of this form to see its PDF with real answers."
+                      : "Complete one booking inspected with this form to see the report with real answers."}
           </div>
           {drawing === "full" && <PdfProgress label={preview ? "Updating the preview…" : "Making the preview…"} />}
           {preview ? (
@@ -721,4 +731,14 @@ function CopyDialog({ targets, onCancel, onCopy }: { targets: FormSummary[]; onC
       </label>
     </Confirm>
   );
+}
+
+/** A template mistake from the server ("pages[0].parts[1].html: unexpected '<' (line 1)"), in
+ *  words a designer can act on. Most often a value is still being typed. */
+export function previewWords(message: string): string {
+  const at = /pages\[(\d+)\]\.parts\[(\d+)\]/.exec(message);
+  const where = at ? ` (page ${Number(at[1]) + 1}, part ${Number(at[2]) + 1})` : "";
+  if (/unexpected|expected|unclosed|end of/i.test(message))
+    return `The preview waits for a value to be finished${where}: close it with }} or pick one from the list that opens after {{.`;
+  return `The preview can't be drawn${where}: ${message.replace(/^[^:]*: /, "")}`;
 }

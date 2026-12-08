@@ -1700,22 +1700,33 @@ table.access-grid.vertical {
     flex-wrap: nowrap;
   } /* the 64px rail at every narrow width: logo on top */
 }
-/* ---------- answer choices: green when fine, red only for a defect ---------- */
+/* ---------- answer choices: light blue when chosen; green only when marked good, amber for a
+   minor problem, red for a worse one, grey when marked grey (lib/fieldTypes optionTone) ---------- */
 button.choice[aria-checked="true"] {
+  background: var(--info-tint);
+  color: var(--info);
+  border-color: var(--info-line);
+  font-weight: 600;
+}
+button.choice.ok[aria-checked="true"] {
   background: var(--ok-tint);
   color: var(--ok);
   border-color: var(--ok-line);
-  font-weight: 600;
 }
-button.choice.defect[aria-checked="true"] {
+button.choice.warn[aria-checked="true"] {
+  background: var(--warn-tint);
+  color: var(--warn);
+  border-color: var(--warn);
+}
+button.choice.bad[aria-checked="true"] {
   background: var(--bad-tint);
   color: var(--bad);
   border-color: var(--bad-line);
 }
-button.choice.plain[aria-checked="true"] {
-  background: var(--primary);
-  color: var(--primary-ink);
-  border-color: var(--primary);
+button.choice.muted[aria-checked="true"] {
+  background: var(--hover);
+  color: var(--ink-2);
+  border-color: var(--line-strong);
 }
 .sr-only {
   position: absolute;
@@ -3618,7 +3629,10 @@ fieldset.plain legend {
   cursor: pointer;
   border: 3px solid var(--panel);
   box-shadow: 0 0 0 1px var(--line-strong);
-  background: var(--ok);
+  background: var(--info); /* automatic, not a problem: light blue when chosen */
+}
+.opt-tone.tone-ok {
+  background: var(--ok) !important;
 }
 .opt-main select.opt-tone option {
   color: var(--ink);
@@ -4915,9 +4929,42 @@ button.link.danger-link,
   min-width: 90px;
 }
 .rd-rich {
+  position: relative; /* the {{ value list opens at the cursor, over what is below */
   border: 1px solid var(--line-strong);
   border-radius: 8px;
+}
+.rd-rich-bar {
+  border-radius: 8px 8px 0 0;
+}
+.rd-suggest {
+  position: absolute;
+  z-index: 20;
+  width: 260px;
+  max-width: 100%;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--raised);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(16, 24, 40, 0.14);
+}
+.rd-suggest li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.rd-suggest li span:last-child {
   overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rd-suggest li[aria-selected="true"],
+.rd-suggest li:hover {
+  background: var(--hover);
 }
 .rd-rich-bar {
   display: flex;

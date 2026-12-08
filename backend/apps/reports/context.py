@@ -9,7 +9,8 @@ from django.utils import timezone
 
 from apps.bookings.models import Booking, BookingReview, Inspection
 from apps.bookings.services import booking_form_version
-from apps.forms.fieldtypes import NOT_VALUES
+from apps.forms import fieldtypes
+from apps.forms.fieldtypes import NOT_VALUES, is_check, option_tone
 from apps.forms.models import PARTS, Field, MasterListItem, Page, Section
 from apps.forms.rules import evaluate_form, spec_from_version, truthy
 
@@ -19,7 +20,7 @@ from .definition import field_ref
 MEDIA = NOT_VALUES                          # the field-type registry
 # the option keys that mean "Not able to check": the demo option sets' and the real (Clappia)
 # forms', where the answer "Not Able to Check" becomes not_able_to_check (C-02)
-NOT_CHECKED = {"not_checked", "not_able_to_check"}
+NOT_CHECKED = set(fieldtypes.NOT_CHECKED)
 
 
 NOT_POINTS = ("derived", "image", "form_choice")    # never something the expert records
@@ -44,14 +45,6 @@ def _label(list_key: str, item_key: str) -> str:
             .values_list("label", flat=True).first() or str(item_key))
 
 
-def _tone(option: dict) -> str:
-    if option.get("tone"):
-        return option["tone"]
-    if not option.get("is_defect"):
-        return "ok"
-    return "warn" if option.get("severity", "minor") == "minor" else "bad"
-
-
 RANK = {"ok": 0, "muted": 1, "warn": 2, "bad": 3}
 
 
@@ -64,9 +57,9 @@ def display(f: Field | None, value: Any) -> tuple[str, str | None, bool]:
         options = {o["key"]: o for o in c.get("options", [])}
         chosen = [options.get(k, {"key": k, "label": k}) for k in
                   (value if isinstance(value, list) else [value])]
-        # a check (its answers carry colours or mark problems) is coloured; a plain fact is not
-        is_check = any("tone" in o or o.get("is_defect") for o in options.values())
-        tone = max((_tone(o) for o in chosen), key=RANK.__getitem__) if is_check else None
+        # the strongest colour of the chosen answers; none of them coloured: plain
+        tones = [t for t in (option_tone(o) for o in chosen) if t]   # Admin's, or by problem
+        tone = max(tones, key=RANK.__getitem__) if tones else None
         return ", ".join(o["label"] for o in chosen), tone, any(o.get("is_defect") for o in chosen)
     if t == "yes_no":
         return ("Yes" if value else "No"), None, False
@@ -224,7 +217,8 @@ class Source:
         checks = [(f, self.cell(f"inspection.{f.key}")) for f in self.form_fields()
                   if f.type in ("single_choice", "multi_choice")]
         answered = self.answers["inspection"]
-        checks = [(f, c) for f, c in checks if c.text and c.tone]      # answered checks only
+        # answered checks only: questions whose answers mark problems or carry colours
+        checks = [(f, c) for f, c in checks if c.text and is_check(f.config.get("options", []))]
         unsure = [f.label for f, _ in checks  # a multi-choice answer is a list
                   if NOT_CHECKED & set(_as_list(answered.get(f.key)))]
         out["sys"].update(checks=str(len(checks)), not_checked=str(len(unsure)),

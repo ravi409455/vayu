@@ -8,18 +8,38 @@ import { slugKey } from "../../../lib/fieldTypes";
 import { Field, Modal, useToast } from "../../../ui/kit";
 import { keys } from "../../../api/keys";
 
-type Bundle = { schema?: number; form?: { key?: string; name?: string; type?: string; kind?: string } };
+type Bundle = { schema?: number; form?: { key?: string; name?: string; type?: string; kind?: string; entry_prefix?: string } };
+
+const PREFIX = /^[A-Z]{2,4}$/;
+
+/** The entry ID prefix of a form filled on its own (a new one, or a copy). */
+export function PrefixField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <Field label="Entry ID prefix" help="2 to 4 capital letters. Entries are numbered SH0001, SH0002… when submitted.">
+      <input
+        aria-label="Entry ID prefix"
+        className="mono"
+        maxLength={4}
+        value={value}
+        onChange={(e) => onChange(e.target.value.toUpperCase().replace(/[^A-Z]/g, ""))}
+      />
+    </Field>
+  );
+}
 type Result = { form: number; draft_version: number; created: { form: boolean; library_items: number }; notes: string[] };
 
-/** Where a bundle can go: into the form it came from (as a new draft), or, for a custom form, as a
- *  brand-new form. Library items that already exist here are never overwritten. */
+/** Where a bundle can go: into the form it came from (as a new draft), or, for an inspection form
+ *  or one filled on its own, as a brand-new form. Library items that already exist here are never
+ *  overwritten. */
 export function ImportDialog({ bundle, forms, onClose }: { bundle: Bundle; forms: FormSummary[]; onClose: () => void }) {
   const { fail } = useToast();
   const nav = useNavigate();
   const refresh = useRefresh();
   const type = bundle.form?.type ?? (bundle.form?.kind === "inspection" ? "custom" : bundle.form?.kind);
   const system = type === "booking" || type === "start" || type === "end";
-  const existing = forms.find((f) => (system ? f.type === type : f.type === "custom" && f.key === bundle.form?.key));
+  const existing = forms.find((f) => (system ? f.type === type : f.type === type && f.key === bundle.form?.key));
+  const entry = type === "entry";
+  const [prefix, setPrefix] = useState("");
   const [mode, setMode] = useState<"draft" | "new">(existing || system ? "draft" : "draft");
   const [name, setName] = useState(bundle.form?.name ? `${bundle.form.name} (copy)` : "");
   const [key, setKey] = useState(slugKey(`${bundle.form?.key ?? "form"} copy`));
@@ -28,7 +48,11 @@ export function ImportDialog({ bundle, forms, onClose }: { bundle: Bundle; forms
   const [done, setDone] = useState<Result | null>(null);
   const asNew = mode === "new" && !system;
   const go = useMutation({
-    mutationFn: () => api<Result>("promote/import", { body: bundle, query: asNew ? { as_new_key: key, as_new_name: name } : undefined }),
+    mutationFn: () =>
+      api<Result>("promote/import", {
+        body: bundle,
+        query: asNew ? { as_new_key: key, as_new_name: name, ...(entry ? { as_new_prefix: prefix } : {}) } : undefined,
+      }),
     onSuccess: (r) => {
       setDone(r);
       void refresh(keys.forms());
@@ -80,7 +104,7 @@ export function ImportDialog({ bundle, forms, onClose }: { bundle: Bundle; forms
           <button onClick={onClose}>Cancel</button>
           <button
             className="primary"
-            disabled={go.isPending || (asNew && (!name.trim() || !/^[a-z][a-z0-9_]{1,62}$/.test(key)))}
+            disabled={go.isPending || (asNew && (!name.trim() || !/^[a-z][a-z0-9_]{1,62}$/.test(key) || (entry && !PREFIX.test(prefix))))}
             onClick={() => go.mutate()}
           >
             Import as a draft
@@ -103,7 +127,12 @@ export function ImportDialog({ bundle, forms, onClose }: { bundle: Bundle; forms
         </div>
       )}
       {system && <p>This file replaces the content of the {type} form as a new draft.</p>}
-      {!system && !existing && <p>No form with the key “{bundle.form?.key}” exists here, so a new form is created.</p>}
+      {!system && !existing && (
+        <p>
+          No form with the key “{bundle.form?.key}” exists here, so a new form is created
+          {entry && bundle.form?.entry_prefix ? `, numbering its entries ${bundle.form.entry_prefix}0001…` : ""}.
+        </p>
+      )}
       {asNew && (
         <>
           <Field label="Name of the new form">
@@ -126,6 +155,7 @@ export function ImportDialog({ bundle, forms, onClose }: { bundle: Bundle; forms
               }}
             />
           </Field>
+          {entry && <PrefixField value={prefix} onChange={setPrefix} />}
         </>
       )}
       {conflicts.length > 0 && (
@@ -142,7 +172,8 @@ export function ImportDialog({ bundle, forms, onClose }: { bundle: Bundle; forms
   );
 }
 
-/** Copy a custom form under a new name and key (library links, ratings, Key Checks and the PDF template come along). */
+/** Copy a form under a new name and key, and a form filled on its own under a new entry ID prefix
+ *  (library links, ratings, Key Checks and the PDF template come along). */
 export function DuplicateDialog({ form, onClose }: { form: FormSummary; onClose: () => void }) {
   const { fail } = useToast();
   const nav = useNavigate();
@@ -150,8 +181,10 @@ export function DuplicateDialog({ form, onClose }: { form: FormSummary; onClose:
   const [name, setName] = useState(`${form.name} (copy)`);
   const [key, setKey] = useState(slugKey(`${form.key} copy`));
   const [keyEdited, setKeyEdited] = useState(false);
+  const entry = form.type === "entry";
+  const [prefix, setPrefix] = useState("");
   const dup = useMutation({
-    mutationFn: () => api<Result>(`forms/${form.id}/duplicate`, { body: { key, name } }),
+    mutationFn: () => api<Result>(`forms/${form.id}/duplicate`, { body: { key, name, ...(entry ? { entry_prefix: prefix } : {}) } }),
     onSuccess: (r) => {
       void refresh(keys.forms());
       nav(`/forms/${r.form}`);
@@ -167,7 +200,7 @@ export function DuplicateDialog({ form, onClose }: { form: FormSummary; onClose:
           <button onClick={onClose}>Cancel</button>
           <button
             className="primary"
-            disabled={dup.isPending || !name.trim() || !/^[a-z][a-z0-9_]{1,62}$/.test(key)}
+            disabled={dup.isPending || !name.trim() || !/^[a-z][a-z0-9_]{1,62}$/.test(key) || (entry && !PREFIX.test(prefix))}
             onClick={() => dup.mutate()}
           >
             Duplicate
@@ -199,6 +232,7 @@ export function DuplicateDialog({ form, onClose }: { form: FormSummary; onClose:
           }}
         />
       </Field>
+      {entry && <PrefixField value={prefix} onChange={setPrefix} />}
     </Modal>
   );
 }

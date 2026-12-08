@@ -3,6 +3,7 @@ import base64
 import binascii
 import hashlib
 import io
+import uuid
 
 from PIL import Image, UnidentifiedImageError
 
@@ -61,11 +62,22 @@ def export(asset: FormAsset) -> dict:
             "data": base64.b64encode(storage.read(asset.key)).decode()}
 
 
-def import_from_bundle(actor, payload, library: bool = False) -> FormAsset:
-    """library: a report template's picture, kept in the picture library (once)."""
+def import_from_bundle(actor, payload, library: bool = False,
+                       same_as: str | None = None) -> FormAsset:
+    """library: a report template's picture, kept in the picture library (once). [same_as]: the
+    picture's id where the file came from; when that very picture is here (a file imported back
+    into the server it came from), it is used again instead of a second copy."""
     try:
         data = base64.b64decode(payload["data"], validate=True)
         name = str(payload.get("name") or "Imported picture")[:100] if library else ""
     except (KeyError, TypeError, AttributeError, binascii.Error) as e:
         raise CodedError("INVALID_BUNDLE", "A picture in the bundle is damaged.", 400) from e
+    if same_as:
+        try:
+            same = FormAsset.objects.filter(pk=uuid.UUID(str(same_as)),
+                                            sha256=hashlib.sha256(data).hexdigest()).first()
+        except ValueError:
+            same = None
+        if same is not None:
+            return same
     return create_asset(actor, data, name)

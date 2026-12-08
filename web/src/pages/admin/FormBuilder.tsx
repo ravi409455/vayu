@@ -208,7 +208,11 @@ export function FormBuilder() {
               },
               hidden: !(f.published_version && can("forms.promote")),
             },
-            { label: "Duplicate as new form", onClick: () => setDuplicating(true), hidden: !(f.type === "custom" && can("forms.edit")) },
+            {
+              label: "Duplicate as new form",
+              onClick: () => setDuplicating(true),
+              hidden: !((f.type === "custom" || f.type === "entry") && can("forms.edit")),
+            },
             { label: "Discard draft", danger: true, onClick: () => setDiscard(true), hidden: !(draft && can("forms.edit")) },
           ]}
         />

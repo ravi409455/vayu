@@ -6943,8 +6943,9 @@ paths:
     post:
       operationId: forms_duplicate_create
       description: |-
-        A copy of this custom form (newest version) as a new form with its own key and name:
-        library links, ratings, Key Checks and PDF template come along; it starts as a draft.
+        A copy of this form (newest version) as a new form with its own key and name (a form
+        filled on its own: {entry_prefix} too); library links, ratings, Key Checks and PDF
+        template come along; it starts as a draft.
       parameters:
       - in: path
         name: id

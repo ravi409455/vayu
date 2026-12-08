@@ -158,10 +158,12 @@ class FormViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Creat
 
     @action(detail=True, methods=["post"], permission_classes=[perm("forms.edit")])
     def duplicate(self, request, pk=None):
-        """A copy of this custom form (newest version) as a new form with its own key and name:
-        library links, ratings, Key Checks and PDF template come along; it starts as a draft."""
+        """A copy of this form (newest version) as a new form with its own key and name (a form
+        filled on its own: {entry_prefix} too); library links, ratings, Key Checks and PDF
+        template come along; it starts as a draft."""
         d = request.data if isinstance(request.data, dict) else {}
-        out = services.duplicate_form(request.user, self.get_object(), d.get("key"), d.get("name"))
+        out = services.duplicate_form(request.user, self.get_object(), d.get("key"), d.get("name"),
+                                      d.get("entry_prefix"))
         return Response(out, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=["post"])
@@ -498,8 +500,11 @@ class PromoteImport(generics.GenericAPIView):
     permission_classes = [perm("forms.promote")]
 
     def post(self, request):
-        key, name = request.query_params.get("as_new_key"), request.query_params.get("as_new_name")
-        as_new = {"key": key, "name": name} if key is not None or name is not None else None
+        q = request.query_params
+        key, name = q.get("as_new_key"), q.get("as_new_name")
+        # a copy of a form filled on its own also takes a new entry ID prefix
+        as_new = {"key": key, "name": name, "prefix": q.get("as_new_prefix")} \
+            if key is not None or name is not None else None
         return Response(promote.import_bundle(request.user, request.data, as_new=as_new),
                         status=status.HTTP_201_CREATED)
 

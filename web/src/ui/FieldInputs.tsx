@@ -15,7 +15,7 @@ import { CalcOutcome } from "./Calc";
 import { AnswerValue } from "./AnswerSheet";
 import { Thumb } from "./MediaThumb";
 import { MediaViewer } from "./PreviewMedia";
-import { MEDIA_TYPES } from "../lib/fieldTypes";
+import { MEDIA_TYPES, optionTone } from "../lib/fieldTypes";
 import type { Outcome } from "../rules/formula";
 
 /** Another form's answer, read-only: the source question's own reader (photos, text, …). */
@@ -357,7 +357,7 @@ function Choices({
   plain,
 }: {
   name: string;
-  options: { key: string; label: string; is_defect?: boolean }[];
+  options: { key: string; label: string; is_defect?: boolean; severity?: string | null; tone?: string | null }[];
   value: string;
   onChange: (k: string) => void;
   disabled: boolean;
@@ -374,7 +374,7 @@ function Choices({
           aria-checked={value === o.key}
           disabled={disabled}
           name={name}
-          className={`choice${plain ? " plain" : o.is_defect ? " defect" : ""}`}
+          className={`choice${plain ? "" : ` ${optionTone(o) ?? ""}`}`.trimEnd()}
           onClick={() => onChange(o.key)}
         >
           {o.label}

@@ -1,6 +1,5 @@
 """Form rules: create a form, drafts, publish, reorder, draft settings (switches, ratings, Key
 Checks) and duplicate."""
-import re
 from typing import Any
 
 from django.db import transaction
@@ -16,6 +15,7 @@ from apps.core.errors import CodedError, fail
 from . import promote
 from .formula import parse
 from .models import (
+    ENTRY_PREFIX,
     EntryAction,
     Field,
     Form,
@@ -70,9 +70,6 @@ def create_form(actor: Any, *, key: str, name: str, inspection_type: str = "",
     _build_first_version(form)
     audit.record(actor, "form.create", "form", form.id, f"Created form {key}")
     return form
-
-
-ENTRY_PREFIX = re.compile(r"[A-Z]{2,4}")
 
 
 def _entry_prefix(value: Any, form: Form | None = None) -> str:
@@ -381,12 +378,14 @@ def publish_warnings(version: FormVersion) -> list[Any]:
     return list(pdf_warnings(version)) + list(integration_warnings(version, published=True))
 
 
-def duplicate_form(actor: Any, form: Form, key: Any, name: Any) -> dict[str, Any]:
-    """A copy of [form] (newest version) as a new form with its own key and name: library
-    links, ratings, Key Checks and PDF template come along; it starts as a draft."""
+def duplicate_form(actor: Any, form: Form, key: Any, name: Any,
+                   prefix: Any = None) -> dict[str, Any]:
+    """A copy of [form] (newest version) as a new form with its own key and name (and, for a form
+    filled on its own, entry ID prefix): library links, ratings, Key Checks and PDF template
+    come along; it starts as a draft."""
     latest = form.versions.order_by("-number").first()
     assert latest is not None  # noqa: S101 - a form always has its first version
     out = promote.import_bundle(actor, promote.export_bundle(latest),
-                                as_new={"key": key, "name": name})
+                                as_new={"key": key, "name": name, "prefix": prefix})
     audit.record(actor, "form.duplicate", "form", out["form"], f"Copied {form.key} as {key}")
     return out

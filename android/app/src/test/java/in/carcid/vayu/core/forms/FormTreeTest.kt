@@ -86,4 +86,14 @@ class FormTreeTest {
         assertEquals(ChoiceLayout.STACK, choiceLayout(listOf("Original paint", "Repainted")))          // long labels
         assertEquals(ChoiceLayout.LIST, choiceLayout((1..9).map { "Brand $it" }))
     }
+
+    @Test fun aChosenAnswerIsGreenOnlyWhenMarkedGood() {             // owner, 2026-12-08
+        assertEquals(null, Option("petrol", "Petrol", false, null).chosenTone)            // light blue
+        assertEquals("ok", Option("ok", "OK", false, null, tone = "ok").chosenTone)
+        assertEquals("warn", Option("s", "Scratch", true, "minor").chosenTone)
+        assertEquals("warn", Option("s", "Scratch", true, null).chosenTone)
+        assertEquals("bad", Option("b", "Bent", true, "major").chosenTone)
+        assertEquals("muted", Option("na", "N/A", false, null, tone = "muted").chosenTone)
+        assertEquals(null, Option("x", "X", false, null, tone = "pink").chosenTone)       // not a colour
+    }
 }
