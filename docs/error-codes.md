@@ -97,6 +97,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `INVALID_SETTINGS` | 400 | Send use_start and/or use_end as true/false. |
 | `INVALID_SHARED` | 400 | A shared item needs a kind and a key (a-z, 0-9, _). |
 | `INVALID_SORT` | 400 | Sort by up to two of the report's columns. |
+| `INVALID_SOURCES` | 400 | sources must be {ref: [seen, new]}. |
 | `INVALID_STAGE` | 409 | A … booking cannot be assigned. |
 | `INVALID_TEMPLATE` | 400 | Send the template as an object. |
 | `INVALID_TEMPLATE_FILE` | 400 | This is not a Vayu report template file. |
@@ -167,6 +168,9 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `RULE_NOT_SELF_CONTAINED` | 400 | A rule uses '…', which is not part of this library item. Put that field in the same library section, or keep this item out of the library. |
 | `SHARED_BLOCKED` | 400 | Some templates using this would show fields their form does not have. |
 | `SHARED_IN_USE` | 409 | Still used by …. Remove it from those reports first. |
+| `SOURCE_NEEDS_MORE` | 400 | Also needed: …. |
+| `SOURCE_NOT_ASKED` | 409 | Not saved: its own form doesn't ask this now (another answer there hides it). |
+| `STALE_ANSWER` | 409 | Someone changed this answer since you opened it. Reload to see it. |
 | `STALE_BOOKING` | 409 | Someone changed this booking since you opened it. |
 | `STALE_DRAFT` | 409 | The draft changed since you opened it; reload. |
 | `STALE_INSPECTION` | 409 | Someone changed this inspection since you opened it. |

@@ -300,11 +300,12 @@ class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
         return Response(activity.for_user(self.get_object(), request.user, values=not phone))
 
     @extend_schema(request=obj("ReviewSave", answers=s_.DictField(), calc=s_.DictField(),
-                               row_version=s_.IntegerField()),
+                               row_version=s_.IntegerField(), sources=s_.DictField()),
                    responses=obj("Review", open=s_.BooleanField(), version=s_.IntegerField(),
                                  answers=s_.DictField(), defaults=s_.DictField(),
                                  overrides=s_.DictField(),
-                                 row_version=s_.IntegerField(), who=s_.DictField()))
+                                 row_version=s_.IntegerField(), who=s_.DictField(),
+                                 editable_sources=s_.ListField(child=s_.CharField())))
     @action(detail=True, methods=["get", "patch"])
     def review(self, request, pk=None):
         """Ops' Review of a completed booking (never experts: review.fill is not theirs)."""
@@ -317,7 +318,8 @@ class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
             if "row_version" not in request.data:
                 raise ValidationError({"row_version": "This field is required."})
             review.save(request.user, b, request.data.get("answers") or {},
-                        request.data.get("calc"), request.data["row_version"])
+                        request.data.get("calc"), request.data["row_version"],
+                        request.data.get("sources"))
         return Response(review.read(request.user, b))
 
     @action(detail=True, methods=["get"])

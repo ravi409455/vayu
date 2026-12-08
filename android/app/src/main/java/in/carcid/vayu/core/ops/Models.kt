@@ -32,12 +32,21 @@ data class Report(
     val error: String = "",
     /** The PDF through the server (logged); null until ready. */
     val url: String? = null,
+    /** What changed since, newest first: the "Out of date" sheet (beta round 2). */
+    val changes: List<ReportChange> = emptyList(),
 ) {
     companion object {
         /** The reply as a Report; null when it isn't one. */
         fun from(e: JsonElement?): Report? = (e as? JsonObject)?.let { runCatching { opsJson.decodeFromJsonElement(serializer(), it) }.getOrNull() }
     }
 }
+
+/** One change since the PDF was made, ready to show: old → new, or a note ("file added"). */
+@Serializable
+data class ReportChange(
+    val part: String = "", val label: String = "", val old: String? = null, val new: String? = null,
+    val note: String? = null, val by: String = "", val at: String = "",
+)
 
 /** A note the server keeps on a booking (TYPE_CHANGE_REJECTED, LATE_WORK, …). */
 @Serializable

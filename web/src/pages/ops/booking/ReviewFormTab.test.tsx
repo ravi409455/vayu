@@ -102,6 +102,63 @@ describe("the Review tab", () => {
     await waitFor(() => expect(sent).toEqual([{ answers: { tshirt: true, conveyance: 120 }, row_version: 1 }]));
   });
 
+  it("a shown answer set editable is changed here and sent to the original question", async () => {
+    const sent = mount({ ...REVIEW, defaults: {}, editable_sources: ["start.note"] });
+    const box = await screen.findByRole("textbox", { name: "Note" });
+    expect(box).toHaveValue("Looks fine");
+    expect(screen.getByText("From Check-in · changing it changes the check-in answer")).toBeInTheDocument();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await userEvent.clear(box);
+    await userEvent.type(box, "Dent");
+    await act(async () => {
+      vi.advanceTimersByTime(SAVE_AFTER_MS + 50);
+    });
+    await waitFor(() => expect(sent).toEqual([{ answers: {}, sources: { "start.note": ["Looks fine", "Dent"] }, row_version: 1 }]));
+  });
+
+  async function refusedWith(code: string, detail: string, status: number) {
+    const sent = mount({ ...REVIEW, defaults: {}, editable_sources: ["start.note"] });
+    const box = await screen.findByRole("textbox", { name: "Note" });
+    const before = (
+      globalThis.fetch as unknown as { getMockImplementation: () => (u: unknown, i?: RequestInit) => Promise<Response> }
+    ).getMockImplementation();
+    vi.mocked(globalThis.fetch).mockImplementation(async (url, init) =>
+      init?.method === "PATCH" ? (sent.push(JSON.parse(String(init.body))), json({ code, detail }, status)) : before(url, init),
+    );
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await userEvent.type(box, "!");
+    await act(async () => {
+      vi.advanceTimersByTime(SAVE_AFTER_MS + 50);
+    });
+    return sent;
+  }
+
+  it("a change its form needs more for waits with the reason, goes along with the next one, and can be undone", async () => {
+    const sent = await refusedWith("SOURCE_NEEDS_MORE", "Its own form also needs: Photo. Fill it in on the Inspection tab.", 400);
+    expect(await screen.findByText(/Not saved yet · Its own form also needs: Photo/)).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Note" })).toHaveValue("Looks fine!"); // kept, not thrown away
+    await userEvent.type(screen.getByRole("textbox", { name: "Note" }), "?");
+    await act(async () => {
+      vi.advanceTimersByTime(SAVE_AFTER_MS + 50);
+    });
+    await waitFor(() => expect(sent.at(-1)).toMatchObject({ sources: { "start.note": ["Looks fine", "Looks fine!?"] } }));
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(screen.getByRole("textbox", { name: "Note" })).toHaveValue("Looks fine");
+    expect(screen.queryByText(/Not saved yet/)).toBeNull();
+  });
+
+  it("a change refused for good goes back at once", async () => {
+    await refusedWith("STALE_ANSWER", "Someone changed this answer since you opened it.", 409);
+    expect(await screen.findByText(/Someone changed this answer/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Note" })).toHaveValue("Looks fine"));
+  });
+
+  it("a shown answer not editable for this person stays read-only", async () => {
+    mount({ ...REVIEW, editable_sources: [] });
+    expect(await screen.findByText("Looks fine")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Note" })).toBeNull();
+  });
+
   it("a suggestion Ops changed is no longer called a suggestion", async () => {
     mount(REVIEW);
     expect(await screen.findByText("Suggested · saved with your next change")).toBeInTheDocument();

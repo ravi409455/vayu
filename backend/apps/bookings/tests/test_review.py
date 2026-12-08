@@ -533,3 +533,150 @@ def test_an_approved_review_keeps_its_fee_when_the_expert_sends_more(renv):
     BookingReview.objects.filter(pk=review.pk).update(answers={**review.answers, "conveyance": 500})
     assert progress(renv.expert, b, {"chassis_no": "MA3YPKCSKTJ273129"}).status_code == 200
     assert BookingReview.objects.get(pk=review.pk).answers["total_fee"] == 620     # as approved
+
+
+def test_a_shown_answer_set_editable_is_changed_where_it_was_asked(env):
+    """Beta round 2, point 2: a "Show answer" question set to "Can be edited here" lets whoever
+    may change the original answer change it from the Review; it is saved as an edit there."""
+    from apps.bookings.models import Inspection
+
+    from .conftest import custom_form
+
+    pdi = custom_form(env.admin, "pdi", "PDI")
+    _field(env.admin, pdi["draft_version"]["id"], "km", "number")
+    publish_form(env.admin, pdi["id"])
+    v = _review_draft()
+    _field(env.admin, v, "km_shown", "show_answer", source="inspection.km", editable=True)
+    _field(env.admin, v, "km_seen", "show_answer", source="inspection.chassis_no")
+    _field(env.admin, v, "name_shown", "show_answer", source="booking.customer_name",
+           editable=True)
+    _field(env.admin, v, "km_twice", "calc", formula="{inspection.km} * 2")
+    publish_form(env.admin, Form.objects.get(type="review").id)
+    b = completed(env, km=10)
+    got = env.ops.get(url(b)).json()
+    assert got["editable_sources"] == ["booking.customer_name", "inspection.km"]
+    r = save(env.ops, b, {}, sources={"inspection.km": [10, 12],
+                                      "booking.customer_name": [b["answers"]["customer_name"], "Asha"]})
+    assert r.status_code == 200, r.json()
+    assert r.json()["answers"]["km_twice"] == 24          # the Review reads the new answer
+    insp = Inspection.objects.get(booking_id=b["id"])
+    assert insp.answers["inspection"]["km"] == 12
+    assert Booking.objects.get(pk=b["id"]).customer_name == "Asha"
+    edit = BookingActivity.objects.get(kind="inspection_edited")
+    assert edit.changes == {"inspection.km": [10, 12]} and edit.actor == env.ops_user
+    # someone changed it meanwhile: refused, nothing written
+    r = save(env.ops, b, {}, sources={"inspection.km": [10, 13]})
+    assert r.status_code == 409 and r.json()["code"] == "STALE_ANSWER"
+    # not set editable, or not a shown answer of this Review: refused
+    for ref in ("inspection.chassis_no", "end.nope"):
+        r = save(env.ops, b, {}, sources={ref: [None, "x"]})
+        assert r.status_code == 403 and r.json()["keys"] == [ref]
+    assert save(env.ops, b, {}, sources={"inspection.km": 5}).status_code == 400
+    assert Inspection.objects.get(booking_id=b["id"]).answers["inspection"]["km"] == 12
+    # a booking answer alone
+    assert save(env.ops, b, {}, sources={"booking.customer_name": ["Asha", "Bina"]}
+                ).status_code == 200
+    assert Booking.objects.get(pk=b["id"]).customer_name == "Bina"
+    # while it is being inspected, booking details are locked: not offered here either
+    Booking.objects.filter(pk=b["id"]).update(stage="in_progress")
+    assert env.ops.get(url(b)).json()["editable_sources"] == ["inspection.km"]
+
+
+def test_a_shown_answer_is_editable_only_for_who_may_change_the_original(env, monkeypatch):
+    from apps.bookings import review
+
+    from .conftest import custom_form
+
+    pdi = custom_form(env.admin, "pdi", "PDI")
+    _field(env.admin, pdi["draft_version"]["id"], "km", "number")
+    publish_form(env.admin, pdi["id"])
+    v = _review_draft()
+    _field(env.admin, v, "km_shown", "show_answer", source="inspection.km", editable=True)
+    publish_form(env.admin, Form.objects.get(type="review").id)
+    b = completed(env, km=10)
+    real = review.levels_for
+
+    def ops_view_only(version, role, stage):      # Ops may only see the original answer
+        got = real(version, role, stage)
+        return {**got, "km": "view"} if version.form.type != "review" and role == "ops" else got
+
+    monkeypatch.setattr(review, "levels_for", ops_view_only)
+    assert env.ops.get(url(b)).json()["editable_sources"] == []
+    assert save(env.ops, b, {}, sources={"inspection.km": [10, 11]}).status_code == 403
+    assert env.admin.get(url(b)).json()["editable_sources"] == ["inspection.km"]
+    # nobody may change booking details while it is being inspected; a draft not taken over
+    Booking.objects.filter(pk=b["id"]).update(stage="in_progress")
+    from apps.bookings.models import Inspection
+
+    Inspection.objects.filter(booking_id=b["id"]).update(status="draft")
+    assert env.admin.get(url(b)).json()["editable_sources"] == []
+
+
+def test_editable_must_be_true_or_false(env):
+    v = _review_draft()
+    sec = env.admin.get(f"/api/v1/form-versions/{v}").json()["pages"][0]["sections"][0]["id"]
+    r = env.admin.post(f"/api/v1/sections/{sec}/fields", {
+        "key": "x", "label": "x", "type": "show_answer",
+        "config": {"source": "start.selfie", "editable": "yes"}}, format="json")
+    assert r.status_code == 400 and r.json()["code"] == "INVALID_CONFIG"
+
+
+def test_a_shown_answer_its_own_form_does_not_ask_now_is_refused_not_dropped(env):
+    """The wrap-up asks the payment mode only when payment was taken: changing the mode from the
+    Review while it says No would be dropped there, so it is refused with the reason."""
+    from apps.bookings.models import Inspection
+
+    from .conftest import custom_form
+
+    pdi = custom_form(env.admin, "pdi", "PDI")
+    v = pdi["draft_version"]["id"]
+    _field(env.admin, v, "paid", "yes_no")
+    sec = env.admin.get(f"/api/v1/form-versions/{v}").json()["pages"][0]["sections"][0]["id"]
+    assert env.admin.post(f"/api/v1/sections/{sec}/fields", {
+        "key": "mode", "label": "Mode", "type": "short_text",
+        "show_if": {"==": [{"var": "inspection.paid"}, True]}}, format="json").status_code == 201
+    publish_form(env.admin, pdi["id"])
+    r = _review_draft()
+    _field(env.admin, r, "mode_shown", "show_answer", source="inspection.mode", editable=True)
+    publish_form(env.admin, Form.objects.get(type="review").id)
+    b = completed(env, paid=False)
+    got = save(env.ops, b, {}, sources={"inspection.mode": [None, "UPI"]})
+    assert got.status_code == 409 and got.json()["code"] == "SOURCE_NOT_ASKED"
+    assert got.json()["keys"] == ["inspection.mode"]
+    assert "mode" not in Inspection.objects.get(booking_id=b["id"]).answers["inspection"]
+    assert not BookingActivity.objects.filter(kind="inspection_edited").exists()
+
+
+def test_a_shown_answer_whose_form_needs_more_names_what(env, monkeypatch):
+    """UPI needs a payment screenshot in the wrap-up: changing the mode from the Review says
+    which question is missing and where to give it; nothing is saved."""
+    from apps.core.errors import fail
+
+    from .conftest import custom_form
+
+    pdi = custom_form(env.admin, "pdi", "PDI")
+    v = pdi["draft_version"]["id"]
+    _field(env.admin, v, "mode", "short_text")
+    sec = env.admin.get(f"/api/v1/form-versions/{v}").json()["pages"][0]["sections"][0]["id"]
+    assert env.admin.post(f"/api/v1/sections/{sec}/fields", {
+        "key": "proof", "label": "Payment proof", "type": "short_text",
+        "required_if": {"==": [{"var": "inspection.mode"}, "upi"]}}, format="json").status_code == 201
+    publish_form(env.admin, pdi["id"])
+    r = _review_draft()
+    _field(env.admin, r, "mode_shown", "show_answer", source="inspection.mode", editable=True)
+    publish_form(env.admin, Form.objects.get(type="review").id)
+    b = completed(env, mode="cash")
+    got = save(env.ops, b, {}, sources={"inspection.mode": ["cash", "upi"]})
+    assert got.status_code == 400 and got.json()["code"] == "SOURCE_NEEDS_MORE"
+    assert "Payment proof" in got.json()["detail"] and got.json()["keys"] == ["inspection.mode"]
+    assert got.json()["detail"] == "Also needed: Payment proof."
+    assert not BookingActivity.objects.filter(kind="inspection_edited").exists()
+    # any other refusal of the original form reaches the person as it is
+    from apps.bookings import submissions
+
+    def locked(*_a, **_k):
+        raise fail("BOOKING_LOCKED", "Locked.", 409)
+
+    monkeypatch.setattr(submissions, "edit_inspection", locked)
+    got = save(env.ops, b, {}, sources={"inspection.mode": ["cash", "card"]})
+    assert got.status_code == 409 and got.json()["code"] == "BOOKING_LOCKED"

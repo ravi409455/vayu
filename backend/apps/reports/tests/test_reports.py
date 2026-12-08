@@ -625,6 +625,29 @@ def test_a_completed_booking_gets_a_pdf_automatically(renv, settings):
         assert "SA37926" in page.extract_text()
 
 
+def test_the_out_of_date_pop_up_lists_what_changed_since_the_pdf(renv, settings):
+    """Beta round 2, point 1: the report says what changed since it was made (from the
+    activity, newest first), and nothing once it is made again."""
+    set_template(renv)
+    b = complete_job(renv, settings=settings)
+    from apps.bookings.models import Inspection
+
+    info = renv.ops.get(f"/api/v1/bookings/{b['id']}/report").json()
+    assert info["changes"] == []                                    # up to date: nothing
+    insp = Inspection.objects.get(booking_id=b["id"])
+    old = insp.answers["inspection"].get("odometer")
+    assert renv.ops.patch(f"/api/v1/inspections/{insp.id}", {
+        "answers": {"inspection": {"odometer": 99}}, "row_version": 0},
+        format="json").status_code == 200
+    got = renv.ops.get(f"/api/v1/bookings/{b['id']}/report").json()["changes"]
+    assert [(c["part"], c["label"], c["new"]) for c in got] == [("Inspection", "odometer",
+                                                                  "99 km")]
+    assert got[0]["old"] == (f"{old} km" if old is not None else None)
+    assert got[0]["by"] and got[0]["at"]
+    assert renv.ops.post(f"/api/v1/bookings/{b['id']}/report/regenerate").status_code == 202
+    assert renv.ops.get(f"/api/v1/bookings/{b['id']}/report").json()["changes"] == []
+
+
 def test_no_template_means_no_report_but_the_booking_still_completes(env, settings):
     f = custom_form(env.admin, "pdi", "PDI")
     publish_form(env.admin, f["id"])
