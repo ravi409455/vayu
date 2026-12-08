@@ -140,6 +140,8 @@ def test_it_fills_every_flow(settings, s3):  # noqa: F811
     from apps.forms.models import Field          # the car from the shared list (owner, 2026-12-08)
     car = Field.objects.get(version__form__key="service_history", key="car_make_model")
     assert (car.type, car.config["list"]) == ("master_list", "car_make_model")
+    from apps.forms.models import MasterList        # a car not in the list is typed in
+    assert MasterList.objects.get(key="car_make_model").allow_typed is True
     assert Entry.objects.get(entry_id="SH0001").answers["car_make_model"] == "hyundai_creta"
 
 
