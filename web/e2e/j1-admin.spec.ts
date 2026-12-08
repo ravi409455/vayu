@@ -35,7 +35,7 @@ test("J1: admin builds, publishes and maps a form, then previews its PDF", async
   await page.getByLabel("Operator", { exact: true }).last().selectOption("==");
   await page.getByLabel("Value", { exact: true }).last().fill("true");
   await page.getByRole("button", { name: "Save field" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Saved" }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save field" })).toBeDisabled(); // this save done, not an earlier one's "Saved"
 
   // the first page must be finished before moving on: odometer required
   await page
@@ -45,11 +45,11 @@ test("J1: admin builds, publishes and maps a form, then previews its PDF", async
   await page.getByRole("tab", { name: "Settings" }).click();
   await page.getByRole("switch", { name: "Required", exact: true }).check();
   await page.getByRole("button", { name: "Save field" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Saved" }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save field" })).toBeDisabled(); // this save done, not an earlier one's "Saved"
   await page.locator(".rail-item", { hasText: "Page 1" }).click();
   await page.getByRole("checkbox", { name: /Must be finished before moving on/ }).check();
   await page.getByRole("button", { name: "Save page" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Saved" }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save page" })).toBeDisabled(); // this save done
 
   // page 2
   await page.getByRole("button", { name: "Add page" }).click();

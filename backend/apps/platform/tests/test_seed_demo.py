@@ -27,6 +27,10 @@ def test_the_demo_seed_builds_users_forms_and_bookings_in_every_state():
         assert Report.objects.get(booking__booking_id=ref).status == "ready", ref
     assert Booking.objects.filter(stage="completed").values_list("inspection_type", flat=True) \
         .distinct().count() == 3
+    from apps.entries.models import Entry  # the form filled on its own, as on every server
+    assert dict(Entry.objects.values_list("entry_id", "status")) == {
+        "SH0001": "submitted", "SH0002": "submitted", "SH0003": "archived", "": "draft"}
+    assert Entry.objects.get(status="draft").created_by.username == "ops"
     with pytest.raises(CommandError, match="already exists"):
         call_command("seed_demo", "--no-today")
 
