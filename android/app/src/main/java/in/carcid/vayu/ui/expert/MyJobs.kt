@@ -1,5 +1,6 @@
 package `in`.carcid.vayu.ui.expert
 
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.foundation.text.TextAutoSize
 import `in`.carcid.vayu.ui.noteRows
 import `in`.carcid.vayu.ui.noticeRows
@@ -26,7 +27,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Directions
@@ -445,7 +445,7 @@ fun JobDetailScreen(j: Job, ready: Boolean, today: LocalDate, onBack: () -> Unit
                 Action(Icons.Outlined.Call, "Call", Modifier.weight(1f), enabled = digits.isNotEmpty()) {
                     uri.openUri("tel:" + (if (j.phone.trimStart().startsWith("+")) "+" else "") + digits)
                 }
-                Action(Icons.AutoMirrored.Outlined.Chat, "WhatsApp", Modifier.weight(1f), enabled = digits.isNotEmpty()) {
+                Action(androidx.compose.ui.graphics.vector.ImageVector.vectorResource(`in`.carcid.vayu.R.drawable.ic_whatsapp), "WhatsApp", Modifier.weight(1f), enabled = digits.isNotEmpty()) {
                     uri.openUri("https://wa.me/$digits")
                 }
                 Action(Icons.Outlined.Directions, "Directions", Modifier.weight(1f), enabled = place.isNotEmpty()) {

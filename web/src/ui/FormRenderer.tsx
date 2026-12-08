@@ -27,6 +27,16 @@ export type RenderProps = {
   sources?: Record<string, FormField>;
   /** something to do with one answer, shown after it (Ops typing over a Calculation) */
   action?: (field: FormField) => React.ReactNode;
+  /** "form.key" of Show answer questions this person may change here (the Review, beta round 2) */
+  editableSources?: string[];
+  /** a change to such an answer: it is saved to the original question */
+  onSourceChange?: (ref: string, value: unknown) => void;
+  /** such an answer's photos / files, with Add (the Review gives Ops' own file editor) */
+  sourceMedia?: (source: FormField, ref: string) => React.ReactNode;
+  /** why a change to such an answer waits (its form needs more first), by "form.key" */
+  sourceErrors?: Record<string, string>;
+  /** give up a waiting change: the saved answer shows again */
+  onSourceUndo?: (ref: string) => void;
   /** a new fill (a new booking, the expert's form): questions never answered get their default */
   onDefaults?: (values: Answers) => void;
 };

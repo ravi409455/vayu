@@ -63,7 +63,9 @@ import kotlinx.serialization.json.put
 data class ReviewData(val open: Boolean, val version: Int?, val answers: Map<String, Any?>,
                       val defaults: Map<String, Any?>, val rowVersion: Int, val last: Pair<String, String>?,
                       /** the Calculations Ops typed over (their number is in [answers]) */
-                      val typedOver: Set<String> = emptySet()) {
+                      val typedOver: Set<String> = emptySet(),
+                      /** Show answer questions this person may change here ("form.key"; beta round 2) */
+                      val editableSources: Set<String> = emptySet()) {
     /** What a question shows: its answer, else its suggestion. */
     val values: Map<String, Any?> get() = defaults + answers
 
@@ -76,9 +78,15 @@ data class ReviewData(val open: Boolean, val version: Int?, val answers: Map<Str
             defaults = (JsonLogic.fromJson(o["defaults"]) as? Map<String, Any?>).orEmpty(),
             rowVersion = o.int("row_version") ?: 0,
             last = (o["last"] as? JsonObject)?.let { it.s("by") to it.s("at") },
-            typedOver = o.o("overrides").o("calc").keys)
+            typedOver = o.o("overrides").o("calc").keys,
+            editableSources = (o["editable_sources"] as? kotlinx.serialization.json.JsonArray).orEmpty()
+                .map { it.toString().trim('"') }.toSet())
     }
 }
+
+/** A change to a shown answer, kept apart from the Review's own: "src:form.key". */
+private const val SRC = "src:"
+private val PART_NAME = mapOf("booking" to "Booking", "start" to "Check-in", "inspection" to "Inspection", "end" to "Wrap-up")
 
 /** "form.key" -> question, for every form a Review can show an answer of. */
 fun questionsOf(trees: Map<String, FormTree?>): Map<String, Field> =
@@ -103,6 +111,8 @@ fun ReviewFormScreen(env: OpsEnv, id: String, onBack: () -> Unit) {
     val bookingVersion = forms.firstOrNull { it.s("type") == "booking" }?.o("published_version")?.int("id")
     val bookingTree = rememberLoad(env, bookingVersion?.let { "form-versions/$it" }).value?.data?.let { FormTree.parse(it as JsonObject) }
     val media = MediaItem.list(rememberLoad(env, "bookings/$id/media").value?.data?.rows().orEmpty()).filter { it.status in ARRIVED }
+    // files added to a shown answer set "Can be edited here" go in with that change (beta round 2)
+    val uploader = rememberOpsUploader(env, id, data, load.value?.offline == false)
     var editing by remember { mutableStateOf<Field?>(null) }
     var viewing by remember { mutableStateOf<Pair<MediaItem, String>?>(null) }
     // kept up here: opening a photo replaces the list, and coming back must not jump to the top
@@ -124,22 +134,31 @@ fun ReviewFormScreen(env: OpsEnv, id: String, onBack: () -> Unit) {
             Text(message.orEmpty(), color = Vayu.colors.muted, modifier = Modifier.padding(20.dp)); return
         }
         OfflineNote(load.value)
-        // save as you go (owner, 2026-12-03); the suggestions shown are confirmed with the first save, as on the web
+        val booking = (JsonLogic.fromJson(data.b.answers) as? Map<String, Any?>).orEmpty()
+        // a shown answer's value as the server has it now: what a change to it was made over
+        val latest = remember { arrayOf<(String) -> Any?>({ null }) }
+        latest[0] = { ref -> ref.substringAfter(".").let { k -> if (ref.startsWith("booking.")) booking[k] else data.answers[ref.substringBefore(".")]?.get(k) } }
+        // save as you go (owner, 2026-12-03); the suggestions shown are confirmed with the first save, as on the web.
+        // A change to a shown answer ("src:form.key") goes to the original question (beta round 2).
         val auto = androidx.compose.runtime.remember(id) {
             env.actions.autoSave(review.rowVersion, "bookings/$id/review", { changes, rv -> buildJsonObject {
                 put("row_version", rv)
-                put("answers", JsonLogic.toJson(review.defaults.filterKeys { it !in review.answers } + changes))
-            } }, kept = { (it["answers"] as? JsonObject)?.keys }) { e, _ -> reviewRefusal(e, env) }
+                val (src, own) = changes.entries.partition { it.key.startsWith(SRC) }
+                put("answers", JsonLogic.toJson(review.defaults.filterKeys { it !in review.answers } + own.associate { it.key to it.value }))
+                if (src.isNotEmpty()) put("sources", buildJsonObject {
+                    src.forEach { (k, v) -> val ref = k.removePrefix(SRC); put(ref, JsonLogic.toJson(listOf(latest[0](ref), v))) }
+                })
+            } }, kept = { r -> (r["answers"] as? JsonObject)?.keys?.let { it + ReviewData.parse(r).editableSources.map { s -> SRC + s } } }) { e, _ -> reviewRefusal(e, env) }
         }
         auto.seen(review.rowVersion)
         flush[0] = auto::leave
         val canFill = env.can("review.fill") && load.value?.offline == false
-        if (canFill) SaveBar(auto) { k -> tree.fields.firstOrNull { it.key == k }?.label ?: k }
+        // a shown answer's change is named by the Review question that shows it
+        if (canFill) SaveBar(auto) { k -> tree.fields.firstOrNull { if (k.startsWith(SRC)) it.config["source"] == k.removePrefix(SRC) else it.key == k }?.label ?: k }
         review.last?.let { (by, at) ->
             Text("Last changed by $by · ${whenStamp(at, env.today())}", fontSize = 12.sp, color = Vayu.colors.muted,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
         }
-        val booking = (JsonLogic.fromJson(data.b.answers) as? Map<String, Any?>).orEmpty()
         val tm = data.b.t.timing
         // what Vayu knows of the timing (the server's TIMING_FACTS); unknown stays empty
         val timing = mapOf("late" to tm?.lateMinutes?.let { tm.late }, "late_minutes" to tm?.lateMinutes,
@@ -160,6 +179,38 @@ fun ReviewFormScreen(env: OpsEnv, id: String, onBack: () -> Unit) {
                         modifier = Modifier.padding(top = 12.dp).fillMaxWidth().background(Vayu.colors.soft).padding(horizontal = 20.dp, vertical = 8.dp))
                     fields.forEach { f ->
                         val calc = f.fieldType.kind == Kind.CALC
+                        // a shown answer set "Can be edited here" that this person may change: the original question's input
+                        val ref = (f.config["source"] as? String).orEmpty()
+                        val source = sources[ref]
+                        if (canFill && f.fieldType.kind == Kind.SHOW && ref in review.editableSources && source != null && source.isMedia) {
+                            val k = SRC + ref
+                            val have = ((if (auto.has(k)) auto.value(k) else latest[0](ref)) as? List<*>).orEmpty().map { it.toString() }
+                            val fresh = have.size - (latest[0](ref) as? List<*>).orEmpty().size
+                            val where = PART_NAME[ref.substringBefore(".")] ?: ref.substringBefore(".")
+                            Column(Modifier.padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(f.label, fontWeight = FontWeight.SemiBold, color = Vayu.colors.ink)
+                                ShownAnswer(env, f, sources, parts, booking, media) { viewing = it to f.label }
+                                if (fresh > 0) Text("$fresh new file${if (fresh == 1) "" else "s"} · goes in with the save", fontSize = 12.sp, color = Vayu.colors.muted)
+                                auto.wrong(k)?.let { Text(it, fontSize = 12.sp, color = Vayu.colors.bad) }
+                                if (uploader.canAdd(ref.substringBefore("."), source, have.size)) SoftButton(if (source.type == "video") "Add video" else if (source.type == "file") "Add file" else "Add photo",
+                                    { uploader.send(source) { newId -> auto.change(k, have + newId) } })
+                                Text("From $where · changing it changes the ${where.lowercase()} answer", fontSize = 12.sp, color = Vayu.colors.muted)
+                            }
+                            HorizontalDivider(color = Vayu.colors.line, modifier = Modifier.padding(horizontal = 20.dp))
+                            return@forEach
+                        }
+                        if (canFill && f.fieldType.kind == Kind.SHOW && ref in review.editableSources && source != null && !source.isMedia) {
+                            val k = SRC + ref
+                            val v = if (auto.has(k)) auto.value(k) else latest[0](ref)
+                            val where = PART_NAME[ref.substringBefore(".")] ?: ref.substringBefore(".")
+                            Column(Modifier.padding(horizontal = 20.dp)) {
+                                Question(source.copy(label = f.label), v, false, false, auto.wrong(k) ?: answerProblem(source, v), false, opsFieldEnv(env),
+                                    note = { Text("From $where · changing it changes the ${where.lowercase()} answer", fontSize = 12.sp, color = Vayu.colors.muted) }) {
+                                    auto.change(k, it, source.isTyped)
+                                }
+                            }
+                            return@forEach
+                        }
                         // answered right here, saved as you go; a Calculation set to "Ops can type over" opens a box, as on the web
                         if (canFill && f.editable && !calc && f.fieldType.kind != Kind.SHOW) {
                             Column(Modifier.padding(horizontal = 20.dp)) {
@@ -263,6 +314,9 @@ private fun ShownAnswer(env: OpsEnv, f: Field, sources: Map<String, Field>, part
 internal fun reviewRefusal(e: ApiError, env: OpsEnv): Refusal = when (e.code) {
     "STALE_REVIEW" -> Refusal("Someone else saved this Review meanwhile; their version is loaded. Check and change again.").also { env.refresh() }
     "INVALID_ANSWERS" -> Refusal(e.message, e.answerErrors().mapValues { (_, v) -> v.ifBlank { null }?.let { refusalText(it) } ?: e.message })
-    "FIELD_ACCESS" -> Refusal("You can't change this.", e.lockedKeys().associateWith { "You can't change this." })
+    "FIELD_ACCESS" -> Refusal("You can't change this.", e.lockedKeys().associate { k -> (if ("." in k) SRC + k else k) to "You can't change this." })
+    // a shown answer its own form won't take as it is (beta round 2): held with the reason, never retried
+    "SOURCE_NEEDS_MORE", "SOURCE_NOT_ASKED", "STALE_ANSWER" ->
+        Refusal(e.message, e.lockedKeys().associate { SRC + it to e.message }).also { if (e.code == "STALE_ANSWER") env.refresh() }
     else -> Refusal(e.message)
 }

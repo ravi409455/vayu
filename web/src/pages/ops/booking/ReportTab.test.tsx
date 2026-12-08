@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
@@ -69,7 +69,7 @@ describe("a PDF is passed on only once the booking is Completed", () => {
 describe("reports are made again only by Regenerate (F-219)", () => {
   it("an out-of-date PDF says so, and a double click sends one regenerate", async () => {
     const m = mount(report({}));
-    expect(await screen.findByText(/Out of date: changes since this PDF/)).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /Out of date/ })).toBeInTheDocument();
     const button = await screen.findByRole("button", { name: "Regenerate" });
     await userEvent.setup().dblClick(button);
     await waitFor(() => expect(m.posts).toEqual(["POST"]));
@@ -91,8 +91,26 @@ describe("reports are made again only by Regenerate (F-219)", () => {
   });
   it("no Regenerate for someone who may not change submissions", async () => {
     mount(report({}), { "reports.view": "all" });
-    expect(await screen.findByText(/Out of date: changes since this PDF/)).toBeInTheDocument();
+    await userEvent.setup().click(await screen.findByRole("button", { name: /Out of date/ }));
+    expect(await screen.findByText(/Something it shows changed/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Regenerate" })).toBeNull();
+  });
+  it("the Out of date tag opens what changed since the PDF; Regenerate there makes a new one", async () => {
+    const changes = [
+      { part: "Wrap-up", label: "Payment taken", old: "No", new: "Yes", note: null, by: "Vikrant", at: "2026-11-25T11:10:00Z" },
+      { part: "Inspection", label: "Front bumper", old: null, new: null, note: "file added", by: "Vikrant", at: "2026-11-25T11:00:00Z" },
+    ];
+    const m = mount(report({ changes }));
+    const u = userEvent.setup();
+    await u.click(await screen.findByRole("button", { name: /Out of date/ }));
+    const dlg = await screen.findByRole("dialog", { name: "2 changes since this PDF" });
+    expect(dlg).toHaveTextContent("Payment taken");
+    expect(dlg).toHaveTextContent("No → Yes");
+    expect(dlg).toHaveTextContent("file added");
+    expect(dlg).toHaveTextContent("Wrap-up · Vikrant");
+    await u.click(within(dlg).getByRole("button", { name: "Regenerate" }));
+    await waitFor(() => expect(m.posts).toEqual(["POST"]));
+    m.release();
   });
   it("Needs you lists out-of-date reports apart from failed and stuck ones", () => {
     const row = (problem: "failed" | "stuck" | "out_of_date", since: string | null = null) => ({

@@ -343,3 +343,31 @@ def test_an_answer_and_the_photo_it_needs_are_saved_together(job, settings):
     assert save(ops_says=True, photo_a=[new]).status_code == 200
     assert photos(b) == [new]
     assert not MediaZip.objects.exists()                          # it no longer matches
+
+
+@pytest.mark.django_db(transaction=True, serialized_rollback=True)   # real commits, as above
+def test_a_file_added_on_the_review_goes_into_the_answer_it_shows(job, settings):
+    """Beta round 2: a shown photo set "Can be edited here" takes Ops' upload on the Review; it
+    is put into the original answer with the other changes, as an inspection edit would."""
+    from apps.bookings.tests.test_scoring import publish_form
+    from apps.forms.models import Form
+
+    env, b = job
+    [a] = submitted(env, b, settings)
+    review = Form.objects.get(type="review")
+    v = review.versions.get(status="draft").id
+    sec = env.admin.get(f"/api/v1/form-versions/{v}").json()["pages"][0]["sections"][0]["id"]
+    assert env.admin.post(f"/api/v1/sections/{sec}/fields", {
+        "key": "photo_shown", "label": "Photo", "type": "show_answer",
+        "config": {"source": "inspection.photo_a", "editable": True}}, format="json").status_code == 201
+    publish_form(env.admin, review.id)
+    Booking.objects.filter(pk=b["id"]).update(stage="completed")
+    new = ops_upload(env, b, settings).json()["id"]
+    got = env.ops.get(f"/api/v1/bookings/{b['id']}/review").json()
+    assert "inspection.photo_a" in got["editable_sources"]
+    r = env.ops.patch(f"/api/v1/bookings/{b['id']}/review", {
+        "answers": {}, "row_version": got["row_version"],
+        "sources": {"inspection.photo_a": [[a], [a, new]]}}, format="json")
+    assert r.status_code == 200, r.json()
+    assert photos(b) == [a, new]
+    assert BookingActivity.objects.filter(kind="inspection_edited").exists()

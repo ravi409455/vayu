@@ -13145,6 +13145,9 @@ components:
           additionalProperties: {}
         row_version:
           type: integer
+        sources:
+          type: object
+          additionalProperties: {}
     PatchedSection:
       type: object
       properties:
@@ -13305,9 +13308,14 @@ components:
         who:
           type: object
           additionalProperties: {}
+        editable_sources:
+          type: array
+          items:
+            type: string
       required:
       - answers
       - defaults
+      - editable_sources
       - open
       - overrides
       - row_version
