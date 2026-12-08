@@ -940,10 +940,12 @@ class OpsFlowTest {
         compose.onNodeWithText("Forms").performClick()
         waitFor("Service history")
         compose.onNodeWithText("1 entry").assertIsDisplayed()
+        shot("ops_forms")
         compose.onNodeWithText("Service history").performClick()
         waitFor("SH0001")
         compose.onNodeWithText("Karan Sethi · ₹999").assertIsDisplayed()       // the form's first two answers
         compose.onNodeWithText("+ New entry").assertIsDisplayed()
+        shot("ops_entries")
         compose.onNodeWithText("SH0001").performClick()
         waitFor("page 1 of 1")
         compose.onNodeWithText("Order").assertIsDisplayed()
@@ -1026,5 +1028,34 @@ class OpsFlowTest {
         compose.onNodeWithContentDescription("Customer name").performTextReplacement("Asha Rao")   // the saved draft, still open
         afterPause()
         compose.waitUntil(5_000) { afterPause(); data.typed(1, e2)?.second?.get("customer_name") == "Asha Rao" }
+    }
+
+    @Test fun theFormsScreensInTheDark() {
+        val e1 = "eeeeeeee-0000-0000-0000-000000000001"
+        server.on("GET entry-forms", """[{"id":1,"key":"service_history","name":"Service history","is_active":true,"entry_prefix":"SH",
+            "can":{"fill":true,"see":true,"edit":true,"archive":true,"delete":false},"entries":1,"my_drafts":1,"last_at":null,"version":9}]""")
+        server.on("GET form-versions/9", """{"id":9,"checks":[],"pages":[{"id":1,"title":"Order","visible":true,"gate":false,
+            "sections":[{"id":1,"title":"Order details","visible":true,"fields":[
+              {"key":"customer_name","label":"Customer name","type":"short_text","config":{},"visible":true,"level":"edit"},
+              {"key":"car_photo","label":"Car photo","type":"photo","config":{"max_count":3},"visible":true,"level":"edit"}]}]}]}""")
+        val entry = """{"id":"$e1","form":1,"version":9,"version_number":1,"entry_id":"SH0001","status":"submitted",
+            "answers":{"customer_name":"Karan Sethi"},"row_version":2,"created_by":{"id":5,"name":"Priya Ops"},
+            "created_at":"2026-11-24T05:30:00Z","submitted_at":"2026-11-24T05:31:00Z","last_change":{},
+            "can":{"fill":true,"see":true,"edit":true,"archive":true,"delete":false}}"""
+        server.on("GET entry-forms/1/entries", """{"count":1,"next":null,"previous":null,"results":[$entry]}""")
+        server.on("GET entries/$e1", entry)
+        server.on("GET entries/$e1/activity", "[]")
+        show(ThemeMode.DARK)
+        waitFor("of 5 completed")
+        compose.onNodeWithText("Forms").performClick()
+        waitFor("1 entry"); shot("ops_forms_dark")
+        compose.onNodeWithText("Service history").performClick()
+        waitFor("SH0001"); shot("ops_entries_dark")
+        compose.onNodeWithText("SH0001").performClick()
+        waitFor("page 1 of 1"); shot("ops_entry_dark")
+        compose.onNodeWithContentDescription("More").performClick()
+        compose.onNodeWithText("Edit").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Take a photo")).fetchSemanticsNodes().isNotEmpty() }
+        shot("ops_entry_fill_dark")
     }
 }
