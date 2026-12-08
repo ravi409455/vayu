@@ -154,7 +154,7 @@
   },
   "ref": {
    "type": "string",
-   "pattern": "^(booking|start|inspection|end|check|rating)\\.[a-z][a-z0-9_]{0,62}$"
+   "pattern": "^(booking|start|inspection|end|check|rating|entry)\\.[a-z][a-z0-9_]{0,62}$"
   },
   "mm": {
    "type": "number",
@@ -492,7 +492,7 @@
         },
         "section": {
          "type": "string",
-         "pattern": "^inspection\\.[a-z][a-z0-9_]{0,62}$"
+         "pattern": "^(inspection|entry)\\.[a-z][a-z0-9_]{0,62}$"
         },
         "exclude": {
          "type": "array",
@@ -706,7 +706,7 @@
         },
         "section": {
          "type": "string",
-         "pattern": "^inspection\\.[a-z][a-z0-9_]{0,62}$"
+         "pattern": "^(inspection|entry)\\.[a-z][a-z0-9_]{0,62}$"
         }
        }
       },

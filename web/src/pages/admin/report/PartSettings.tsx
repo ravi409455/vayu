@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, Copy, Trash2 } from "lucide-react";
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode, useContext } from "react";
 import { ConditionBuilder } from "../../../ui/ConditionBuilder";
 import { Field, Modal } from "../../../ui/kit";
 import {
@@ -15,7 +15,7 @@ import {
   type Source,
   type StyleRule,
 } from "./model";
-import { RichText, SYS, ValuePicker } from "./RichText";
+import { RichText, SysValues, ValuePicker } from "./RichText";
 import { ShareForm, snippetContent, type SharedItem } from "./sharing";
 import { NO_TEXT_TYPES } from "../../../lib/fieldTypes";
 
@@ -793,11 +793,12 @@ function GridBox({
 
 /** A cell's own value when the lists below lack it: typed text, or a field the form no longer has. */
 function CellOther({ cell, fields }: { cell: Cell | undefined; fields: Ctx["fields"] }) {
+  const sys = useContext(SysValues);
   if (!cell) return null;
   if ("field" in cell)
     return fields.some((f) => f.value === cell.field) ? null : <option value={cell.field}>{cell.field} (not in the form)</option>;
   const text = cell.text;
-  if (!text.trim() || SYS.some(([v]) => `{{ ${v} }}` === text)) return null;
+  if (!text.trim() || sys.some(([v]) => `{{ ${v} }}` === text)) return null;
   return <option value={`text:${text}`}>Text: {text.length > 40 ? `${text.slice(0, 40)}…` : text}</option>;
 }
 
@@ -810,6 +811,7 @@ function GridEditor({
   onChange: (s: Source) => void;
   fields: Ctx["fields"];
 }) {
+  const sysValues = useContext(SysValues);
   const known = new Set(fields.filter((f) => f.value.startsWith("inspection.")).map((f) => f.value.slice(11)));
   // a cell holds a field, or text: a report value ({{ sys.points }}) or anything else typed in
   const cellValue = (c: Cell | undefined) => (!c ? "" : "field" in c ? c.field : c.text.trim() ? `text:${c.text}` : "");
@@ -883,7 +885,7 @@ function GridEditor({
                       <option value="">—</option>
                       <CellOther cell={r.cells[c]} fields={fields} />
                       <optgroup label="Report">
-                        {SYS.map(([v, l]) => (
+                        {sysValues.map(([v, l]) => (
                           <option key={v} value={`text:{{ ${v} }}`}>
                             {l}
                           </option>

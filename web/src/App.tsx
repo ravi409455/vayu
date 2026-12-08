@@ -29,6 +29,10 @@ const Today = lazyPage(() => import("./pages/ops/Today").then((m) => ({ default:
 const BookingPage = lazyPage(() => import("./pages/ops/Booking").then((m) => ({ default: m.BookingPage })));
 const Problems = lazyPage(() => import("./pages/ops/Problems").then((m) => ({ default: m.Problems })));
 const Bookings = lazyPage(() => import("./pages/ops/Bookings").then((m) => ({ default: m.Bookings })));
+const EntryForms = lazyPage(() => import("./pages/ops/EntryForms").then((m) => ({ default: m.EntryForms })));
+const EntryList = lazyPage(() => import("./pages/ops/EntryForms").then((m) => ({ default: m.EntryList })));
+const EntryFill = lazyPage(() => import("./pages/ops/Entry").then((m) => ({ default: m.EntryFill })));
+const EntryView = lazyPage(() => import("./pages/ops/Entry").then((m) => ({ default: m.EntryView })));
 const Reports = lazyPage(() => import("./pages/admin/Reports").then((m) => ({ default: m.Reports })));
 const ReportEditor = lazyPage(() => import("./pages/admin/ReportEditor").then((m) => ({ default: m.ReportEditor })));
 const Dashboards = lazyPage(() => import("./pages/ops/Dashboards").then((m) => ({ default: m.Dashboards })));
@@ -119,6 +123,17 @@ export function App() {
                 </RequireAuth>
               }
             />
+            {(
+              [
+                ["/entry-forms", <EntryForms />],
+                ["/entry-forms/:formId", <EntryList />],
+                ["/entry-forms/:formId/new", <EntryFill />],
+                ["/entries/:id", <EntryView />],
+                ["/entries/:id/edit", <EntryFill />],
+              ] as const
+            ).map(([path, page]) => (
+              <Route key={path} path={path} element={<RequireAuth not="expert">{page}</RequireAuth>} />
+            ))}
             <Route
               path="/reports"
               element={

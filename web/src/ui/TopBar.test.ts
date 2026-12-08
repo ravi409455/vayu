@@ -17,8 +17,8 @@ describe("shell v3", () => {
     const { crumbsFor } = await import("./TopBar");
     expect(crumbsFor("/bookings", "")).toEqual([{ label: "Bookings" }]);
     expect(crumbsFor("/booking/abc", "BK-1044")).toEqual([{ label: "Bookings", to: "/bookings" }, { label: "BK-1044" }]);
-    expect(crumbsFor("/forms/7", "Used car")).toEqual([{ label: "Forms", to: "/forms" }, { label: "Used car" }]);
-    expect(crumbsFor("/forms/7", "")).toEqual([{ label: "Forms", to: "/forms" }]);
+    expect(crumbsFor("/forms/7", "Used car")).toEqual([{ label: "Form builder", to: "/forms" }, { label: "Used car" }]);
+    expect(crumbsFor("/forms/7", "")).toEqual([{ label: "Form builder", to: "/forms" }]);
     expect(crumbsFor("/nowhere", "x")).toEqual([]);
   });
 });

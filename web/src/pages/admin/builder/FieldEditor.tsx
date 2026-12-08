@@ -18,6 +18,7 @@ import {
   NOT_ASKED_TYPES,
   slugKey,
   typeLabel,
+  optionTone,
   UPLOAD_TYPES,
   WORKED_OUT_TYPES,
 } from "../../../lib/fieldTypes";
@@ -593,14 +594,14 @@ const OUTCOMES = [
 export const followsLabel = (o: Option, saved: Set<string>) => !saved.has(o.key) && (!o.key || o.key === slugKey(o.label));
 const outcomeOf = (o: Option) => (o.is_defect ? (o.severity ?? "minor") : "fine");
 const TONES = [
-  { id: "", label: "Report colour: automatic" },
+  { id: "", label: "Colour: automatic (plain; amber or red for a problem)" },
   { id: "ok", label: "Green" },
   { id: "warn", label: "Amber" },
   { id: "bad", label: "Red" },
   { id: "muted", label: "Grey" },
 ] as const;
 /** The colour an answer prints in: the one chosen, else from its meaning (fine green, minor amber, worse red). */
-export const toneOf = (o: Option) => o.tone ?? (!o.is_defect ? "ok" : (o.severity ?? "minor") === "minor" ? "warn" : "bad");
+export const toneOf = (o: Option) => optionTone(o) ?? "plain";
 
 /** The answers people can pick: label, what it means for the rating, the order. The key (used by the
  *  API, rules and reports) follows the label until someone types their own. */

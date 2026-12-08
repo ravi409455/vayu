@@ -8269,7 +8269,8 @@
          "options": [
           {
            "key": "company_fitted_sequential",
-           "label": "Company Fitted (Sequential)"
+           "label": "Company Fitted (Sequential)",
+           "tone": "ok"
           },
           {
            "key": "outside_fitted_conventional",

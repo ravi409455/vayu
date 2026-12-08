@@ -85,7 +85,8 @@ describe("report support in the field editor", () => {
   };
   it("an answer prints in the colour chosen, else one that follows its meaning", async () => {
     const { toneOf } = await import("./FieldEditor");
-    expect(toneOf({ key: "ok", label: "Ok" })).toBe("ok");
+    expect(toneOf({ key: "ok", label: "Ok" })).toBe("plain"); // green only when marked
+    expect(toneOf({ key: "ok", label: "Ok", tone: "ok" })).toBe("ok");
     expect(toneOf({ key: "s", label: "Scratch", is_defect: true, severity: "minor" })).toBe("warn");
     expect(toneOf({ key: "d", label: "Damaged", is_defect: true, severity: "major" })).toBe("bad");
     expect(toneOf({ key: "na", label: "Not available", tone: "muted" })).toBe("muted");

@@ -60,9 +60,10 @@ class ComponentScreenshotTest {
                 SectionLabel("Controls")
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Segmented(listOf("Today", "Upcoming", "All"), 0, {})
-                    ChoiceRow(listOf("OK" to false, "Minor" to true, "Major" to true, "Critical" to true), "Minor") {}
+                    ChoiceRow(listOf("OK" to "ok", "Minor" to "warn", "Major" to "bad", "Critical" to "bad"), "Minor") {}
+                    ChoiceRow(listOf("Petrol" to null, "Diesel" to null), "Petrol") {}   // a plain fact: light blue
                     StackedOption("Repainted, colour does not match the rest of the car", false, "Major") {}
-                    StackedOption("Original paint", true, null) {}
+                    StackedOption("Original paint", true, null, tone = "ok") {}
                     ChipRow { ToggleChip("Front bumper", true) {}; ToggleChip("Roof", false) {} }
                     SoftField("ravi", {}, "Username", icon = Icons.Outlined.Person)
                     Banner("Ops moved DEMO-7 · 2 Dec → 4 Dec", Tone.INFO, {})

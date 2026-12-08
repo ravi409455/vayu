@@ -16,4 +16,6 @@ urlpatterns = [
     path("bookings/<uuid:pk>/missing-files", views.MissingFiles.as_view()),
     path("bookings/<uuid:pk>/finish", views.Finish.as_view()),
     path("zips/<str:token>", views.ZipDownload.as_view()),
+    path("l/file/<str:token>", views.FileLink.as_view()),
+    path("l/entry-zip/<str:token>", views.EntryZipLink.as_view()),
 ]

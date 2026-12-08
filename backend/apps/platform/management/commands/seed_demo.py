@@ -45,7 +45,7 @@ USERS = [("admin", Role.ADMIN, "Asha Admin", False), ("ops", Role.OPS, "Priya Op
              "Tara Bose", "Gaurav Mishra", "Isha Deshmukh"), start=3)]]
 LISTS = {"city": [("delhi", "Delhi"), ("pune", "Pune"), ("mumbai", "Mumbai")],
          "car_make_model": [("maruti_victoris", "Maruti Victoris"), ("tata_nexon", "Tata Nexon"),
-                            ("hyundai_creta", "Hyundai Creta"),
+                            ("hyundai_creta", "Hyundai Creta"), ("honda_city", "Honda City"),
                             ("mahindra_xuv_3xo", "Mahindra XUV 3XO AX5")]}
 
 
@@ -100,8 +100,18 @@ class Command(BaseCommand):
         if not no_today:
             self._today()
         self._integrations(admin)
+        self._service_history(admin)
         self.stdout.write(self.style.SUCCESS(
             f"Demo ready. Sign in as admin / ops / expert / expert2 with password {PASSWORD}"))
+
+    def _service_history(self, admin):
+        """The form filled on its own that every server gets (Service history), with the test
+        servers' orders: SH0001 to SH0003 and a draft only Priya Ops sees."""
+        from apps.platform.setup import entry_forms, testdata
+
+        entry_forms.service_history(admin)
+        team = {k: User.objects.get(username=k) for k in ("admin", "ops", "ops2")}
+        testdata.service_entries(team)
 
     def _system_forms(self, admin):
         """The start (check-in) and end (wrap-up) forms come with their locked fields; add a few

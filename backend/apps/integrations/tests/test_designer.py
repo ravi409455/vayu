@@ -557,7 +557,7 @@ def test_every_kind_of_value_resolves_for_a_finished_job(renv, http, settings):
     set_template(renv)
     b = complete_job(renv, settings=settings)
     body = json.loads(calls_to(http)[-1].request.body)
-    assert body["link_pdf"].startswith("https://") and "X-Amz-Expires=604800" in body["link_pdf"]
+    assert "/api/v1/l/pdf/booking:" in body["link_pdf"]
     assert "/zip/" in body["link_image_zip"] and body["link_video_zip"] is None
     assert len(body["link_photos_photo_a"]) == 2
     assert body["result_overall"] and body["result_average"] is not None

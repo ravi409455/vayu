@@ -31,6 +31,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `APP_TOO_OLD` | 426 | Update the app to start new leads. |
 | `ARCHIVED` | 409 | This library item is archived. |
 | `AUTHENTICATION_FAILED` | 401 | The token or key is not valid. |
+| `BAD_FILTER` | 400 | Choose one of the question's answers. |
 | `BAD_ORIGIN` | 403 | Sign in from the Vayu page itself. |
 | `BOOKING_CLOSED` | 409 | A … … takes no new files. |
 | `BOOKING_LOCKED` | 409 | Booking details can't be changed while the inspection is in progress. |
@@ -44,6 +45,11 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `DRAFT_EXISTS` | 409 | This form already has a draft; publish or discard it first. |
 | `DUPLICATE_BOOKING_ID` | 400 | Booking ID '…' is already used. |
 | `DUPLICATE_KEY` | 400 | A library … with key '…' already exists. |
+| `ENTRY_ARCHIVED` | 409 | Restore this entry before changing it. |
+| `ENTRY_FORM_NOT_PUBLISHED` | 409 | This form has no published version yet. |
+| `ENTRY_FORM_OFF` | 409 | This form is switched off: its entries are read-only. |
+| `ENTRY_NOT_ALLOWED` | 403 | You can't do this with this form's entries. |
+| `ENTRY_NOT_ARCHIVABLE` | 409 | Only a submitted entry can be archived, and only an archived one restored. |
 | `FIELD_ACCESS` | 403 | You cannot change these fields. |
 | `FIELD_NOT_EDITABLE` | 400 | Only an Admin can change that. You can change your theme here. |
 | `FILE_REMOVAL_NOT_ALLOWED` | 403 | Files cannot be removed. Replace them on the Media tab instead. |
@@ -62,17 +68,19 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `INVALID_BUNDLE` | 400 | A picture in the bundle is damaged. |
 | `INVALID_CHECK` | 400 | A check needs a message. |
 | `INVALID_COLUMN` | 400 | '…' is not a column you can add, or is twice. |
+| `INVALID_COLUMNS` | 400 | Columns are up to … questions of this form, each once. |
 | `INVALID_CONFIG` | 400 | Unknown field type '…'. |
 | `INVALID_CONTENT_TYPE` | 400 | … is not allowed for a …. |
 | `INVALID_COUNTS` | 400 | drafts and files must be whole numbers, 0 or more. |
 | `INVALID_CREDENTIALS` | 401 | Invalid username or password. |
 | `INVALID_DEFINITION` | 400 | A field definition needs key, label and type, and only these properties: …. |
+| `INVALID_ENTRY` | 400 | Pick a submitted entry of this form. |
 | `INVALID_EVENT` | 400 | This form cannot use that event. |
 | `INVALID_EXPERT` | 400 | Choose an active expert. |
 | `INVALID_FIELDS` | 400 | fields must be a list of field keys. |
 | `INVALID_FILTERS` | 400 | Filters are text values of: …. |
 | `INVALID_FLAG` | 400 | Say which flag: late or quick. |
-| `INVALID_FORM` | 400 | Choose the booking form, an inspection form or the Check-in form. |
+| `INVALID_FORM` | 400 | Choose the booking form, an inspection form, the Check-in form or a form filled on its own. |
 | `INVALID_HEADERS` | 400 | Headers are a list of up to …. |
 | `INVALID_IDS` | 400 | Send the ids to mark read, or all: true. |
 | `INVALID_IMAGE` | 400 | Choose a picture to upload. |
@@ -86,6 +94,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `INVALID_OVERRIDES` | 400 | calc must be {key: number or null}. |
 | `INVALID_PERMISSION` | 400 | Unknown permission '…'. |
 | `INVALID_PERMISSIONS` | 400 | permissions must be an object. |
+| `INVALID_PREFIX` | 400 | The entry ID prefix is 2 to 4 capital letters, e.g. SH. |
 | `INVALID_QUERY` | 400 | have and drafts must be version ids, since a date-time. |
 | `INVALID_RANGE` | 400 | Choose up to one year, ending on or after it starts. |
 | `INVALID_RATING_CONFIG` | 400 | … |
@@ -121,13 +130,14 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `METHOD_NOT_ALLOWED` | 405 | This endpoint does not take that method. |
 | `NAME_TAKEN` | 409 | Another report has this name. |
 | `NOTHING_TO_COPY` | 409 | This form has no published version yet. |
+| `NOT_AN_ENTRY_FORM` | 400 | Only a form filled on its own has these settings. |
 | `NOT_ASSIGNED` | 409 | This lead is no longer assigned to you. |
 | `NOT_AUTHENTICATED` | 401 | Sign in first. |
 | `NOT_A_DEVICE` | 400 | Only the app sends a heartbeat. |
 | `NOT_A_DRAFT` | 409 | Only a draft can be discarded. |
 | `NOT_CHECKED_IN` | 409 | Check in first, then start the inspection. |
 | `NOT_COMPLETED` | 409 | The report is available once the booking is Completed. |
-| `NOT_DUPLICABLE` | 400 | Only custom forms can be copied; the booking, start and end forms are the only ones of their kind. |
+| `NOT_DUPLICABLE` | 400 | The booking, check-in and wrap-up forms are the only ones of their kind, so they can't be copied. |
 | `NOT_FOR_EXPERTS` | 400 | '…' is never given to experts. |
 | `NOT_FOUND` | 404 | No such object (or not one you may see). |
 | `NOT_GRANTABLE` | 400 | '…' can only be held by Admin. |
@@ -149,6 +159,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `NO_MEDIA` | 404 | There is nothing to download. |
 | `NO_REPORT` | 404 | The report is not ready yet. |
 | `NO_REVIEW_FORM` | 409 | Publish the Review form first. |
+| `NO_TEMPLATE` | 404 | This form has no PDF layout yet. |
 | `OLD_BUNDLE` | 400 | … |
 | `OPS_UPLOAD_BLOCKED` | 403 | Admin has blocked uploads by Ops on '…'. |
 | `OPS_UPLOAD_NOT_ALLOWED` | 403 | Ops can add only photos, videos and files. |
@@ -159,6 +170,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `PATH_VALUE_EMPTY` | 400 | … is empty for this booking, so the URL cannot be built. |
 | `PERMISSION_DENIED` | 403 | Your role may not do this. |
 | `PICTURE_IN_USE` | 409 | A template or shared theme still uses this picture. |
+| `PREFIX_LOCKED` | 409 | The prefix can't change once there are entries. |
 | `PUBLISH_BLOCKED` | 400 | Fix these problems before publishing. |
 | `PUSH_BLOCKED` | 409 | Fix these problems first; nothing was changed. |
 | `REASON_REQUIRED` | 400 | Say why the start time is being corrected. |
@@ -173,6 +185,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `STALE_ANSWER` | 409 | Someone changed this answer since you opened it. Reload to see it. |
 | `STALE_BOOKING` | 409 | Someone changed this booking since you opened it. |
 | `STALE_DRAFT` | 409 | The draft changed since you opened it; reload. |
+| `STALE_ENTRY` | 409 | Someone changed this entry since you opened it. |
 | `STALE_INSPECTION` | 409 | Someone changed this inspection since you opened it. |
 | `STALE_LIBRARY_ITEM` | 409 | Someone saved this item after you opened it; reload to see their changes. |
 | `STALE_REVIEW` | 409 | Someone changed this Review since you opened it. |
@@ -183,7 +196,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `TEMPLATE_EXISTS` | 409 | This form already has a PDF template. |
 | `THROTTLED` | 429 | Too many requests; wait and try again. |
 | `TOO_LARGE` | 400 | A … may be at most … MB. |
-| `TOO_MANY` | 409 | '…' takes at most …. Replace one instead. |
+| `TOO_MANY` | 409 | … entries match: narrow the filters to at most …. |
 | `TYPE_IMMUTABLE` | 400 | A library field's type can never change. |
 | `TYPE_LOCKED` | 409 | The inspection type is locked once the booking has started. |
 | `UNKNOWN_ACTION` | 404 | Use assign, cancel, reschedule or change-type. |
@@ -198,4 +211,3 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `VIA_SECTION` | 400 | This field is part of a linked section; unlink the section. |
 | `WRONG_KIND` | 400 | Expected a … item. |
 | `WRONG_VERSION` | 400 | Section belongs to another form version. |
-<!-- /table -->

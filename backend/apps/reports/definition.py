@@ -94,8 +94,9 @@ def part_refs(p: dict) -> tuple[set[tuple[str, str]], set[str]]:
                 fields.add(field_ref(cell["field"]))
     for f in src.get("fields", []):
         fields.add(field_ref(f))
+    main = src["section"].split(".", 1)[0] if src.get("kind") == "section" else "inspection"
     for k in src.get("exclude", []):
-        fields.add(("inspection", k))
+        fields.add((main, k))
     sections = {src["section"].split(".", 1)[1]} if src.get("kind") == "section" else set()
     return fields, sections
 

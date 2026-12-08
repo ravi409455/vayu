@@ -141,7 +141,7 @@ test("dark theme: the main screens are readable (text contrast of at least 4.5)"
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   for (const sel of [".main h1", ".main h2", "table td", "table th", ".muted", ".main a"])
     expect.soft(await contrast(page, sel), sel).toBeGreaterThan(4.5);
-  await page.getByRole("button", { name: "New custom form" }).click();
+  await page.getByRole("button", { name: "New form" }).click();
   for (const sel of [".modal h2, .modal h1, .modal h3", ".modal input", ".modal button.primary"])
     expect.soft(await contrast(page, sel), sel).toBeGreaterThan(4.5);
   await page.keyboard.press("Escape");

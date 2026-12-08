@@ -63,9 +63,11 @@ def test_a_late_ops_file_on_a_completed_booking_marks_the_report_out_of_date(job
     env, b = job
     [a] = submitted(env, b, settings)
     a_asset = MediaAsset.objects.get(pk=a)
-    a_asset.booking.stage = "completed"
-    a_asset.booking.save(update_fields=["stage"])
-    Report.objects.update_or_create(booking=a_asset.booking,
+    job_b = a_asset.booking
+    assert job_b is not None
+    job_b.stage = "completed"
+    job_b.save(update_fields=["stage"])
+    Report.objects.update_or_create(booking=job_b,
                                     defaults={"status": "ready", "stale": False})
     MediaAsset.objects.filter(pk=a).update(status="uploaded")
     with mock.patch("apps.reports.tasks.render_report.delay") as render:
@@ -79,20 +81,24 @@ def test_zip_places_are_empty_when_the_booking_has_no_form(job):
 
     with mock.patch("apps.bookings.submissions.current_versions",
                     side_effect=CodedError("NO_FORM", "x", 409)):
-        assert zips._places(Booking.objects.get(pk=job[1]["id"])) == {}
+        b = Booking.objects.get(pk=job[1]["id"])
+        assert zips._places(zips.MediaZip(booking=b, kind="image")) == {}
 
 
 def test_purge_also_drops_a_zip_that_was_never_built(job, settings):
     env, b = job
     [a] = submitted(env, b, settings)
     asset = MediaAsset.objects.get(pk=a)
-    asset.booking.stage = "completed"
-    asset.booking.save(update_fields=["stage"])
+    job_b = asset.booking
+    assert job_b is not None
+    job_b.stage = "completed"
+    job_b.save(update_fields=["stage"])
     MediaAsset.objects.filter(pk=a).update(created_at=asset.created_at.replace(year=2000))
-    MediaZip.objects.create(booking=asset.booking, kind="photo", key="")     # still preparing
+    MediaZip.objects.create(booking=job_b, kind="photo", key="")     # still preparing
     with mock.patch("apps.core.app_settings.get", return_value={"photo_days": 1, "video_days": 0}):
         assert tasks.purge_expired() == 1
-    assert not MediaZip.objects.filter(booking=asset.booking).exists()
+    z = MediaZip.objects.get(booking=asset.booking)             # kept: a live link rebuilds it
+    assert (z.key, z.status) == ("", "expired")
 
 
 def test_taking_back_a_file_also_clears_it_from_draft_answers(job, settings):

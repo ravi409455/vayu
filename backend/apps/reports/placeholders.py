@@ -12,7 +12,8 @@ from jinja2 import ChainableUndefined, TemplateSyntaxError, nodes
 from jinja2.sandbox import SandboxedEnvironment
 
 # check: Key Checks; rating: the categories of the Ratings tab
-ROOTS = {"booking", "start", "inspection", "end", "review", "check", "rating", "sys"}
+# "entry": a form filled on its own (its PDF has only this and sys)
+ROOTS = {"booking", "start", "inspection", "end", "review", "check", "rating", "sys", "entry"}
 ALLOWED_NODES = (nodes.Template, nodes.Output, nodes.TemplateData, nodes.Name, nodes.Getattr)
 TAGS = {"p", "br", "strong", "b", "em", "i", "u", "s", "ul", "ol", "li", "a", "span", "h2", "h3",
         "h4", "blockquote", "hr"}

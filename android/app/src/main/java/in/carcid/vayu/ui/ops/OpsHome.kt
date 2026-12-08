@@ -39,9 +39,13 @@ sealed interface Route : java.io.Serializable {
     data class Booking(val id: String) : Route
     data class Detail(val id: String, val part: Part, val group: String = "inspection") : Route
     data class Form(val id: String?) : Route
+    /** a form filled on its own: its entries, filling one (null: a new one), one entry */
+    data class EntryList(val form: EntryFormRow) : Route
+    data class EntryFill(val form: EntryFormRow, val entry: String?) : Route
+    data class Entry(val id: String, val form: EntryFormRow) : Route
 }
 
-/** Ops' app: Today · Bookings · Dashboard, the bell (Needs you), bookings and their parts. */
+/** Ops' app: Today · Bookings · Dashboard · Forms, the bell (Needs you), bookings and their parts. */
 @Composable
 fun OpsHome(me: Me, data: OpsData, today: () -> LocalDate, onProfile: () -> Unit,
             /** Updates (submitted, started, new bookings…) from the server; problems come from loadNeeds. */
@@ -106,9 +110,13 @@ fun OpsHome(me: Me, data: OpsData, today: () -> LocalDate, onProfile: () -> Unit
                 OpsTab.BOOKINGS -> BookingsScreen(env, needs?.size ?: 0, { push(Route.Needs) }, onProfile, { push(Route.Booking(it)) }, { assigning = it }, bookingFilters, { bookingFilters = it },
                     onNew = { push(Route.Form(null)) }, bar)
                 OpsTab.DASHBOARD -> DashboardScreen(env, needs?.size ?: 0, { push(Route.Needs) }, onProfile, { bookingFilters = BookingFilters.fromTile(it); tab = OpsTab.BOOKINGS }, bar)
+                OpsTab.FORMS -> EntryFormsScreen(env, needs?.size ?: 0, { push(Route.Needs) }, onProfile, { push(Route.EntryList(it)) }, bar)
             }
         }
-        when (val r = stack.lastOrNull()) {
+        val r = stack.lastOrNull()
+        // one screen's state never carries over to the next screen of the same kind (another booking,
+        // the entry just saved): each route builds its screen afresh
+        androidx.compose.runtime.key(r) { when (r) {
             null -> {}
             Route.Needs -> {
                 LaunchedEffect(Unit) { onBell() }
@@ -124,6 +132,14 @@ fun OpsHome(me: Me, data: OpsData, today: () -> LocalDate, onProfile: () -> Unit
                 Part.REVIEW_FORM -> ReviewFormScreen(env, r.id) { pop() }
                 Part.HISTORY -> HistoryScreen(env, r.id) { pop() }
             }
+            is Route.EntryList -> EntryListScreen(env, r.form, onBack = { pop() }, onOpen = { push(Route.Entry(it, r.form)) },
+                onNew = { push(Route.EntryFill(r.form, null)) })
+            is Route.EntryFill -> EntryFillScreen(env, r.form, r.entry, onBack = { pop() }) { saved, editing ->
+                pop()
+                // a new entry saved as a draft stays open (as on the web); submitted, it opens to read
+                if (editing) push(Route.EntryFill(r.form, saved)) else if (r.entry == null) push(Route.Entry(saved, r.form))
+            }
+            is Route.Entry -> EntryScreen(env, r.id, r.form, onBack = { pop() }, onEdit = { push(Route.EntryFill(r.form, it.id)) }, onGone = { pop() })
             is Route.Form -> BookingFormScreen(env, r.id, onBack = { pop() }) { saved, assign ->
                 pop()
                 if (r.id == null) push(Route.Booking(saved))
@@ -131,7 +147,7 @@ fun OpsHome(me: Me, data: OpsData, today: () -> LocalDate, onProfile: () -> Unit
                     `in`.carcid.vayu.core.attempt { data.load("bookings/$saved") }.getOrNull()?.let { (it.data as? kotlinx.serialization.json.JsonObject)?.let { o -> assigning = Bk(o) } }
                 }
             }
-        }
+        } }
         SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).padding(bottom = 88.dp))
     }
     assigning?.let { b ->

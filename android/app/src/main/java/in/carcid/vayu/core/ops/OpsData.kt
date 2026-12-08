@@ -70,6 +70,34 @@ class OpsData(val api: Api, private val dir: File, val clock: () -> Long = Syste
         return buildJsonObject { put("count", JsonPrimitive(out.size)); put("results", JsonArray(out)) }
     }
 
+    /**
+     * What was typed into an entry (Forms) and not yet taken by the server: one copy per form and
+     * entry ("new" before it is first saved), kept through the app being closed, gone once the server
+     * takes it or on sign-out ([clear]). Never trimmed with the saved lists. [rowVersion]: the entry
+     * as it was when the typing began, so a save over someone else's later change is refused.
+     */
+    fun typed(form: Int, entry: String?): Pair<Int?, Map<String, Any?>>? = runCatching {
+        val o = Json.parseToJsonElement(typedFile(form, entry).readText()).jsonObject
+        @Suppress("UNCHECKED_CAST")
+        val answers = `in`.carcid.vayu.core.rules.JsonLogic.fromJson(o["answers"]) as Map<String, Any?>
+        (o["row_version"] as? JsonPrimitive)?.longOrNull?.toInt() to answers
+    }.getOrNull()
+
+    fun keepTyped(form: Int, entry: String?, rowVersion: Int?, answers: Map<String, Any?>) {
+        runCatching {       // a full phone only loses the copy, never the screen
+            writeAtomically(typedFile(form, entry), buildJsonObject {
+                rowVersion?.let { put("row_version", JsonPrimitive(it)) }
+                put("answers", `in`.carcid.vayu.core.rules.JsonLogic.toJson(answers))
+            }.toString().toByteArray())
+        }
+    }
+
+    fun forgetTyped(form: Int, entry: String?) { typedFile(form, entry).delete() }
+
+    // the entry's server id is a UUID; anything else can't name a file outside this folder
+    private fun typedFile(form: Int, entry: String?) =
+        File(dir, "entry-$form-${entry?.filter { it.isLetterOrDigit() || it == '-' }?.ifEmpty { null } ?: "new"}.typed")
+
     private fun trim() {
         val files = dir.listFiles { f -> f.name.endsWith(".json") }.orEmpty()
         if (files.size > keep) files.sortedBy { it.lastModified() }.take(files.size - keep).forEach { it.delete() }

@@ -23,5 +23,7 @@ urlpatterns = [
     path("bookings/<uuid:pk>/report/shared", views.Shared.as_view()),
     path("problems/reports", views.Problems.as_view()),
     path("verify/<str:token>", views.Verify.as_view()),
+    path("entries/<uuid:pk>/pdf", views.EntryPdf.as_view()),
+    path("l/pdf/<str:token>", views.PdfLink.as_view()),
     path("verify/<str:token>/<str:link>", media_links.ReportMedia.as_view()),
 ]

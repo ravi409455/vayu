@@ -32,6 +32,7 @@ import `in`.carcid.vayu.ui.theme.ThemeMode
 import `in`.carcid.vayu.ui.theme.VayuTheme
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
@@ -233,7 +234,7 @@ class OpsFlowTest {
         compose.waitUntil(5_000) { server.requests.any { it.first.startsWith("POST") && it.first.contains("bookings/$B8/take-over") } }
         waitFor("Taken over")
         compose.onNodeWithContentDescription("More actions").performClick()
-        compose.onNodeWithText("Give back").assertExists()
+        waitFor("Give back")                           // the menu follows the reload that came with the toast
         compose.onNodeWithText("Complete inspection").assertExists()
         compose.onNodeWithText("Take over").assertDoesNotExist()
     }
@@ -724,6 +725,7 @@ class OpsFlowTest {
     @Test fun withoutSignalTheLastCopyShowsAndActionsLock() {
         show()
         waitFor("Rohit Sharma")
+        settled()                    // every list loaded first: the bell's count is the same each run
         server.stop()
         compose.onNode(androidx.compose.ui.test.hasContentDescription("Refresh", substring = true)).performClick()
         waitFor("Offline · as of")
@@ -972,5 +974,164 @@ class OpsFlowTest {
         waitFor("Any city")
         assertEquals(0, compose.onAllNodes(hasText("Answer")).fetchSemanticsNodes().size)
         assertTrue(server.requests.none { it.first == "GET bookings/answer-fields" })
+    }
+
+    @Test fun theFormsTabOpensAFormItsEntriesAndOneEntry() {
+        val e1 = "eeeeeeee-0000-0000-0000-000000000001"
+        server.on("GET entry-forms", """[{"id":1,"key":"service_history","name":"Service history","is_active":true,"entry_prefix":"SH",
+            "can":{"fill":true,"see":true,"edit":true,"archive":true,"delete":false},"entries":1,"my_drafts":0,"last_at":null,"version":9}]""")
+        server.on("GET form-versions/9", """{"id":9,"checks":[],"pages":[{"id":1,"title":"Order","visible":true,"gate":false,
+            "sections":[{"id":1,"title":"Order details","visible":true,"fields":[
+              {"key":"customer_name","label":"Customer name","type":"short_text","config":{},"visible":true,"level":"edit"},
+              {"key":"amount","label":"Amount","type":"currency","config":{},"visible":true,"level":"edit"}]}]}]}""")
+        val entry = """{"id":"$e1","form":1,"version":9,"version_number":1,"entry_id":"SH0001","status":"submitted",
+            "answers":{"customer_name":"Karan Sethi","amount":999},"row_version":2,"created_by":{"id":5,"name":"Priya Ops"},
+            "created_at":"2026-11-24T05:30:00Z","submitted_at":"2026-11-24T05:31:00Z","last_change":{},
+            "can":{"fill":true,"see":true,"edit":true,"archive":true,"delete":false}}"""
+        server.on("GET entry-forms/1/entries", """{"count":1,"next":null,"previous":null,"results":[$entry]}""")
+        server.on("GET entries/$e1", entry)
+        server.on("GET entries/$e1/activity", """[{"kind":"submitted","changes":{},"at":"2026-11-24T05:31:00Z","by":"Priya Ops"}]""")
+        show()
+        waitFor("of 5 completed")
+        compose.onNodeWithText("Forms").performClick()
+        waitFor("Service history")
+        compose.onNodeWithText("1 entry").assertIsDisplayed()
+        shot("ops_forms")
+        compose.onNodeWithText("Service history").performClick()
+        waitFor("SH0001")
+        compose.onNodeWithText("Karan Sethi · ₹999").assertIsDisplayed()       // the form's first two answers
+        compose.onNodeWithText("+ New entry").assertIsDisplayed()
+        shot("ops_entries")
+        compose.onNodeWithText("SH0001").performClick()
+        waitFor("page 1 of 1")
+        compose.onNodeWithText("Order").assertIsDisplayed()
+        shot("ops_entry")
+    }
+
+    @Test fun anEntryBeingChangedShowsItsPhotosAndKeepsWhatWasTypedUntilSaved() {
+        val e1 = "eeeeeeee-0000-0000-0000-000000000001"
+        val m1 = "dddddddd-0000-0000-0000-000000000001"
+        server.on("GET entry-forms", """[{"id":1,"key":"service_history","name":"Service history","is_active":true,"entry_prefix":"SH",
+            "can":{"fill":true,"see":true,"edit":true,"archive":true,"delete":false},"entries":1,"my_drafts":0,"last_at":null,"version":9}]""")
+        server.on("GET form-versions/9", """{"id":9,"checks":[],"pages":[{"id":1,"title":"Order","visible":true,"gate":false,
+            "sections":[{"id":1,"title":"Order details","visible":true,"fields":[
+              {"key":"customer_name","label":"Customer name","type":"short_text","config":{},"visible":true,"level":"edit"},
+              {"key":"car_photo","label":"Car photo","type":"photo","config":{"max_count":3},"visible":true,"level":"edit"}]}]}]}""")
+        val entry = """{"id":"$e1","form":1,"version":9,"version_number":1,"entry_id":"SH0001","status":"submitted",
+            "answers":{"customer_name":"Karan Sethi","car_photo":["$m1"]},"row_version":2,"created_by":{"id":5,"name":"Priya Ops"},
+            "created_at":"2026-11-24T05:30:00Z","submitted_at":"2026-11-24T05:31:00Z","last_change":{},
+            "can":{"fill":true,"see":true,"edit":true,"archive":true,"delete":false}}"""
+        server.on("GET entry-forms/1/entries", """{"count":1,"next":null,"previous":null,"results":[$entry]}""")
+        server.on("GET entries/$e1", entry)
+        server.on("GET entries/$e1/activity", "[]")
+        server.on("PATCH entries/$e1", entry)
+        fun edit() {
+            waitFor("SH0001"); compose.onNodeWithText("SH0001").performClick()
+            waitFor("page 1 of 1"); compose.onNodeWithContentDescription("More").performClick()
+            compose.onNodeWithText("Edit").performClick()
+            waitFor("Customer name")
+        }
+        show()
+        waitFor("of 5 completed")
+        compose.onNodeWithText("Forms").performClick()
+        waitFor("Service history"); compose.onNodeWithText("Service history").performClick()
+        edit()
+        compose.waitUntil(5_000) {                                                      // the photo already there
+            compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Car photo, sent")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Take a photo").assertExists()             // and more can be added
+        compose.onNodeWithContentDescription("Customer name").performTextReplacement("Karan S.")
+        afterPause()
+        compose.waitUntil(5_000) { data.typed(1, e1) != null }
+        compose.onNodeWithContentDescription("Back").performClick()                     // left without saving
+        compose.onNodeWithContentDescription("Back").performClick()
+        edit()
+        waitFor("What you typed earlier is back.")
+        compose.onNodeWithText("Karan S.").assertExists()
+        shot("ops_entry_fill")
+        compose.onNodeWithText("Save").performClick()
+        compose.waitUntil(5_000) { server.bodiesOf("PATCH entries/$e1").isNotEmpty() }
+        val body = Json.parseToJsonElement(server.bodiesOf("PATCH entries/$e1").single()).jsonObject
+        assertEquals(2, body["row_version"]!!.jsonPrimitive.int)
+        assertEquals("Karan S.", body["answers"]!!.jsonObject["customer_name"]!!.jsonPrimitive.content)
+        assertEquals(m1, body["answers"]!!.jsonObject["car_photo"]!!.jsonArray.single().jsonPrimitive.content)
+        compose.waitUntil(5_000) { afterPause(); data.typed(1, e1) == null }               // the server took it
+    }
+
+    @Test fun aNewEntrySavedAsADraftStaysOpenForFilesAndKeepsWhatIsTypedNext() {
+        val e2 = "eeeeeeee-0000-0000-0000-000000000002"
+        server.on("GET entry-forms", """[{"id":1,"key":"handover","name":"Handover check","is_active":true,"entry_prefix":"HC",
+            "can":{"fill":true,"see":true,"edit":true,"archive":true,"delete":false},"entries":0,"my_drafts":0,"last_at":null,"version":9}]""")
+        server.on("GET form-versions/9", """{"id":9,"checks":[],"pages":[{"id":1,"title":"Handover","visible":true,"gate":false,
+            "sections":[{"id":1,"title":"Car","visible":true,"fields":[
+              {"key":"customer_name","label":"Customer name","type":"short_text","config":{},"visible":true,"level":"edit"},
+              {"key":"car_photo","label":"Car photo","type":"photo","config":{"max_count":3},"visible":true,"level":"edit"}]}]}]}""")
+        server.on("GET entry-forms/1/entries", """{"count":0,"next":null,"previous":null,"results":[]}""")
+        val draft = """{"id":"$e2","form":1,"version":9,"version_number":1,"entry_id":"","status":"draft",
+            "answers":{"customer_name":"Asha"},"row_version":1,"created_by":{"id":5,"name":"Priya Ops"},
+            "created_at":"2026-11-24T05:30:00Z","submitted_at":null,"last_change":{},
+            "can":{"fill":true,"see":true,"edit":true,"archive":false,"delete":false}}"""
+        server.on("POST entry-forms/1/entries", draft)
+        server.on("GET entries/$e2", draft)
+        show()
+        waitFor("of 5 completed")
+        compose.onNodeWithText("Forms").performClick()
+        waitFor("Handover check"); compose.onNodeWithText("Handover check").performClick()
+        waitFor("+ New entry"); compose.onNodeWithText("+ New entry").performClick()
+        waitFor("Car photo: save the draft first to add files.")
+        compose.onNodeWithContentDescription("Customer name").performTextReplacement("Asha")
+        compose.onNodeWithText("Save draft").performClick()
+        compose.waitUntil(5_000) { afterPause(); compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Take a photo")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Customer name").performTextReplacement("Asha Rao")   // the saved draft, still open
+        afterPause()
+        compose.waitUntil(5_000) { afterPause(); data.typed(1, e2)?.second?.get("customer_name") == "Asha Rao" }
+    }
+
+    @Test fun aRefusedEntryNamesTheQuestionsToFix() {
+        server.on("GET entry-forms", """[{"id":1,"key":"handover","name":"Handover check","is_active":true,"entry_prefix":"HC",
+            "can":{"fill":true,"see":true,"edit":true,"archive":true,"delete":false},"entries":0,"my_drafts":0,"last_at":null,"version":9}]""")
+        server.on("GET form-versions/9", """{"id":9,"checks":[],"pages":[{"id":1,"title":"Handover","visible":true,"gate":false,
+            "sections":[{"id":1,"title":"Car","visible":true,"fields":[
+              {"key":"customer_name","label":"Customer name","type":"short_text","config":{},"visible":true,"level":"edit"},
+              {"key":"amount","label":"Amount","type":"currency","config":{},"visible":true,"level":"edit"}]}]}]}""")
+        server.on("GET entry-forms/1/entries", """{"count":0,"next":null,"previous":null,"results":[]}""")
+        server.on("POST entry-forms/1/entries", """{"code":"INVALID_ANSWERS","detail":"Some answers are invalid.","errors":{"amount":"required"}}""", code = 400)
+        show()
+        waitFor("of 5 completed")
+        compose.onNodeWithText("Forms").performClick()
+        waitFor("Handover check"); compose.onNodeWithText("Handover check").performClick()
+        waitFor("+ New entry"); compose.onNodeWithText("+ New entry").performClick()
+        waitFor("Customer name")                       // the form loads first (slow on CI)
+        compose.onNodeWithContentDescription("Customer name").performTextReplacement("Asha")
+        compose.onNodeWithText("Submit").performClick()
+        waitFor("Check: Amount")
+    }
+
+    @Test fun theFormsScreensInTheDark() {
+        val e1 = "eeeeeeee-0000-0000-0000-000000000001"
+        server.on("GET entry-forms", """[{"id":1,"key":"service_history","name":"Service history","is_active":true,"entry_prefix":"SH",
+            "can":{"fill":true,"see":true,"edit":true,"archive":true,"delete":false},"entries":1,"my_drafts":1,"last_at":null,"version":9}]""")
+        server.on("GET form-versions/9", """{"id":9,"checks":[],"pages":[{"id":1,"title":"Order","visible":true,"gate":false,
+            "sections":[{"id":1,"title":"Order details","visible":true,"fields":[
+              {"key":"customer_name","label":"Customer name","type":"short_text","config":{},"visible":true,"level":"edit"},
+              {"key":"car_photo","label":"Car photo","type":"photo","config":{"max_count":3},"visible":true,"level":"edit"}]}]}]}""")
+        val entry = """{"id":"$e1","form":1,"version":9,"version_number":1,"entry_id":"SH0001","status":"submitted",
+            "answers":{"customer_name":"Karan Sethi"},"row_version":2,"created_by":{"id":5,"name":"Priya Ops"},
+            "created_at":"2026-11-24T05:30:00Z","submitted_at":"2026-11-24T05:31:00Z","last_change":{},
+            "can":{"fill":true,"see":true,"edit":true,"archive":true,"delete":false}}"""
+        server.on("GET entry-forms/1/entries", """{"count":1,"next":null,"previous":null,"results":[$entry]}""")
+        server.on("GET entries/$e1", entry)
+        server.on("GET entries/$e1/activity", "[]")
+        show(ThemeMode.DARK)
+        waitFor("of 5 completed")
+        compose.onNodeWithText("Forms").performClick()
+        waitFor("1 entry"); shot("ops_forms_dark")
+        compose.onNodeWithText("Service history").performClick()
+        waitFor("SH0001"); shot("ops_entries_dark")
+        compose.onNodeWithText("SH0001").performClick()
+        waitFor("page 1 of 1"); shot("ops_entry_dark")
+        compose.onNodeWithContentDescription("More").performClick()
+        compose.onNodeWithText("Edit").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Take a photo")).fetchSemanticsNodes().isNotEmpty() }
+        shot("ops_entry_fill_dark")
     }
 }

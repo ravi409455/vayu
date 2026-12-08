@@ -602,15 +602,17 @@ def _html(pages: list[dict], d: dict, values: dict, edge: int,
         toc = [(f"pg-{k}", p["title"]) for k, p in enumerate(pages)
                if k > n and p.get("style", "normal") != "full"]
         sv = values["sys"]
-        links = {"verify": sv["verify_url"], "photos": sv.get("photos_url", ""),
+        # an entry's PDF has no verify link (inspection reports only)
+        links = {"verify": sv.get("verify_url", ""), "photos": sv.get("photos_url", ""),
                  "videos": sv.get("videos_url", "")}
-        ctx = {"edge": edge, "verify_url": sv["verify_url"], "links": links, "toc": toc,
+        ctx = {"edge": edge, "verify_url": sv.get("verify_url", ""), "links": links, "toc": toc,
                "css": custom, "classes": classes}
         inner = "".join(part_html(p, w if style == "full" else width, ctx) for p in page["parts"])
         # each page is a bookmark in the PDF reader, its part titles under it
         mark_pg = f' data-title="{e(page["title"])}"' if page.get("title") else ""
         body.append(f'<div id="pg-{n}" class="pg pg-{style}"{mark_pg}>{inner}</div>')
-    title = e(f"{values['sys']['booking_id']} {values['sys']['inspection_type']} report")
+    sv = values["sys"]                      # an entry's PDF names its entry and form
+    title = e(sv.get("title") or f"{sv['booking_id']} {sv['inspection_type']} report")
     shared = "".join(f".photos.{name},.photos .{name}{{{style}}}" for style, name in classes.items())
     if numbering:
         first, total = numbering

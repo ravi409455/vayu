@@ -17,7 +17,14 @@ const IDLE_MS = 5000;
  *  nothing on screen yet, when the booking or version changes, when the edit touches more than
  *  one page, and quietly once the editing has stopped for 5 s. One draw at a time: while one
  *  runs, later edits wait and only the newest is drawn. */
-export function usePreview(versionId: number | undefined, booking: string, def: Definition | null, onError: (e: unknown) => void) {
+export function usePreview(
+  versionId: number | undefined,
+  booking: string,
+  def: Definition | null,
+  onError: (e: unknown) => void,
+  /** what [booking] is: a booking's id, or (a form filled on its own) an entry's */
+  owner: "booking" | "entry" = "booking",
+) {
   const [whole, setWhole] = useState<Whole | null>(null);
   const [patches, setPatches] = useState<Record<number, Patch>>({});
   const [drawing, setDrawing] = useState<Drawing>(null);
@@ -59,8 +66,8 @@ export function usePreview(versionId: number | undefined, booking: string, def: 
     setDrawing(mode);
     const body =
       plan === "all"
-        ? { booking, definition: def_ }
-        : { booking, definition: def_, only_page: plan, first_page: place!.first, total_pages: place!.total };
+        ? { [owner]: booking, definition: def_ }
+        : { [owner]: booking, definition: def_, only_page: plan, first_page: place!.first, total_pages: place!.total };
     api<Answer>(`pdf-template-versions/${versionId}/preview`, { body })
       .then((r) => {
         if (!st.alive || key !== st.wantedKey) return; // another booking or version was picked meanwhile
@@ -90,7 +97,7 @@ export function usePreview(versionId: number | undefined, booking: string, def: 
         // same failed draw again: that would loop)
         if (st.wanted !== def_ || st.wantedKey !== key || st.again) pump();
       });
-  }, [versionId, booking]);
+  }, [versionId, booking, owner]);
 
   useEffect(() => {
     const st = s.current;

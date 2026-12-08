@@ -113,8 +113,11 @@ class FormSerializer(serializers.ModelSerializer):
     class Meta:
         model = Form
         fields = ["id", "key", "type", "name", "is_active", "inspection_type", "submission_roles",
-                  "draft_version", "published_version"]
-        read_only_fields = ["type", "inspection_type"]
+                  "draft_version", "published_version", "entry_prefix", "entry_access",
+                  "ops_see"]
+        # entry settings change through forms/{id}/entry-settings (services.save_entry_settings)
+        read_only_fields = ["type", "inspection_type", "entry_prefix", "entry_access",
+                            "ops_see"]
 
     def validate_key(self, value):
         if self.instance is not None and value != self.instance.key:
@@ -130,10 +133,10 @@ class FormSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         # Admins create custom forms only; the booking, start and end forms already exist
         wanted = self.initial_data.get("type", FormType.CUSTOM) if self.instance is None else None
-        if self.instance is None and wanted != FormType.CUSTOM:
+        if self.instance is None and wanted not in (FormType.CUSTOM, FormType.ENTRY):
             raise serializers.ValidationError(
-                {"type": "Only custom forms can be created; the booking, start and end forms "
-                         "already exist."})
+                {"type": "Only inspection forms and forms filled on their own can be created; "
+                         "the booking, start and end forms already exist."})
         form_type = self.instance.type if self.instance else FormType.CUSTOM
         if "submission_roles" in attrs and form_type != FormType.CUSTOM:
             raise serializers.ValidationError("Only custom forms have submissions to share.")

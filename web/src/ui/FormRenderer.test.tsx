@@ -58,31 +58,41 @@ describe("form renderer", () => {
       </QueryClientProvider>,
     );
   }
-  it("colours a picked answer by meaning: green when fine, red for a defect, neutral for yes / no", () => {
+  it("colours a picked answer: light blue, green only when marked good, amber / red for a problem", () => {
     const opts = [
-      { key: "ok", label: "OK" },
-      { key: "dent", label: "Dented", is_defect: true },
+      { key: "ok", label: "OK", tone: "ok" },
+      { key: "dent", label: "Dented", is_defect: true, severity: "major" },
     ];
+    const fuel = [{ key: "petrol", label: "Petrol" }];
     const t = {
       pages: [
         pageOf([
           fld("door", "single_choice", { config: { options: opts } }),
           fld("glass", "single_choice", { config: { options: opts } }),
           fld("keys", "yes_no"),
+          fld("fuel", "single_choice", { config: { options: fuel } }),
+          fld("bumper", "single_choice", { config: { options: [{ key: "s", label: "Scratch", is_defect: true, severity: "minor" }] } }),
         ]),
       ],
       checks: [],
     };
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <FormRenderer kind="inspection" tree={t} values={{ door: "ok", glass: "dent", keys: true }} onChange={() => {}} />
+        <FormRenderer
+          kind="inspection"
+          tree={t}
+          values={{ door: "ok", glass: "dent", keys: true, fuel: "petrol", bumper: "s" }}
+          onChange={() => {}}
+        />
       </QueryClientProvider>,
     );
     const picked = screen.getAllByRole("radio", { checked: true });
     expect(picked.map((b) => [b.textContent, b.className])).toEqual([
-      ["OK", "choice"],
-      ["Dented", "choice defect"],
-      ["Yes", "choice plain"],
+      ["OK", "choice ok"],
+      ["Dented", "choice bad"],
+      ["Yes", "choice"],
+      ["Petrol", "choice"], // a plain fact: light blue, never green
+      ["Scratch", "choice warn"],
     ]);
     expect(picked.some((b) => b.className.includes("primary"))).toBe(false);
   });

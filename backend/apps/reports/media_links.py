@@ -16,6 +16,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
+from apps.core import links
 from apps.core.errors import fail
 from apps.media import zips
 from apps.media.models import MediaAsset
@@ -24,13 +25,12 @@ from .models import Report
 
 # link name -> (media kind, zip kind)
 LINKS = {"photos": ("photo", "photo"), "videos": ("video", "video")}
-LINK_DAYS = 30           # from the booking's first PDF (R-09)
-
-
 def expired(booking) -> bool:
+    """The links in a report last the days set in Settings from the booking's first PDF (R-09);
+    checked when opened, so a new setting applies to reports already sent."""
     first = Report.objects.filter(booking=booking).values_list("first_generated_at",
                                                                flat=True).first()
-    return first is not None and timezone.now() > first + timedelta(days=LINK_DAYS)
+    return first is not None and timezone.now() > first + timedelta(days=links.days())
 
 
 def url(token: str, link: str) -> str:
@@ -86,7 +86,7 @@ class ReportMedia(APIView):
         if r is None or insp is None or link not in LINKS:
             raise fail("NOT_FOUND", "No such report.", 404)
         if expired(r.booking):
-            raise fail("LINK_EXPIRED", f"The {link} link lasted {LINK_DAYS} days after the "
+            raise fail("LINK_EXPIRED", f"The {link} link lasted {links.days()} days after the "
                        "report was first made.", 410)
         src = context.Source(r.booking, insp, revision=r.revision, token=token)
         ids = named(src, link)

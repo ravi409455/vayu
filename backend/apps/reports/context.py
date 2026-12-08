@@ -9,7 +9,8 @@ from django.utils import timezone
 
 from apps.bookings.models import Booking, BookingReview, Inspection
 from apps.bookings.services import booking_form_version
-from apps.forms.fieldtypes import NOT_VALUES
+from apps.forms import fieldtypes
+from apps.forms.fieldtypes import NOT_VALUES, is_check, option_tone
 from apps.forms.models import PARTS, Field, MasterListItem, Page, Section
 from apps.forms.rules import evaluate_form, spec_from_version, truthy
 
@@ -19,7 +20,7 @@ from .definition import field_ref
 MEDIA = NOT_VALUES                          # the field-type registry
 # the option keys that mean "Not able to check": the demo option sets' and the real (Clappia)
 # forms', where the answer "Not Able to Check" becomes not_able_to_check (C-02)
-NOT_CHECKED = {"not_checked", "not_able_to_check"}
+NOT_CHECKED = set(fieldtypes.NOT_CHECKED)
 
 
 NOT_POINTS = ("derived", "image", "form_choice")    # never something the expert records
@@ -44,14 +45,6 @@ def _label(list_key: str, item_key: str) -> str:
             .values_list("label", flat=True).first() or str(item_key))
 
 
-def _tone(option: dict) -> str:
-    if option.get("tone"):
-        return option["tone"]
-    if not option.get("is_defect"):
-        return "ok"
-    return "warn" if option.get("severity", "minor") == "minor" else "bad"
-
-
 RANK = {"ok": 0, "muted": 1, "warn": 2, "bad": 3}
 
 
@@ -64,9 +57,9 @@ def display(f: Field | None, value: Any) -> tuple[str, str | None, bool]:
         options = {o["key"]: o for o in c.get("options", [])}
         chosen = [options.get(k, {"key": k, "label": k}) for k in
                   (value if isinstance(value, list) else [value])]
-        # a check (its answers carry colours or mark problems) is coloured; a plain fact is not
-        is_check = any("tone" in o or o.get("is_defect") for o in options.values())
-        tone = max((_tone(o) for o in chosen), key=RANK.__getitem__) if is_check else None
+        # the strongest colour of the chosen answers; none of them coloured: plain
+        tones = [t for t in (option_tone(o) for o in chosen) if t]   # Admin's, or by problem
+        tone = max(tones, key=RANK.__getitem__) if tones else None
         return ", ".join(o["label"] for o in chosen), tone, any(o.get("is_defect") for o in chosen)
     if t == "yes_no":
         return ("Yes" if value else "No"), None, False
@@ -118,6 +111,8 @@ class Source:
     visible: dict[str, bool] = field(default_factory=dict)
     defects: list[str] = field(default_factory=list)
     version: Any = None
+    # the form the report is about: its sections, issue photos and defects are this form's
+    main: str = "inspection"
     _values: dict | None = None
     _hidden: set[str] | None = None
 
@@ -222,7 +217,8 @@ class Source:
         checks = [(f, self.cell(f"inspection.{f.key}")) for f in self.form_fields()
                   if f.type in ("single_choice", "multi_choice")]
         answered = self.answers["inspection"]
-        checks = [(f, c) for f, c in checks if c.text and c.tone]      # answered checks only
+        # answered checks only: questions whose answers mark problems or carry colours
+        checks = [(f, c) for f, c in checks if c.text and is_check(f.config.get("options", []))]
         unsure = [f.label for f, _ in checks  # a multi-choice answer is a list
                   if NOT_CHECKED & set(_as_list(answered.get(f.key)))]
         out["sys"].update(checks=str(len(checks)), not_checked=str(len(unsure)),
@@ -255,7 +251,7 @@ class Source:
         """The inspection form's fields in the order the expert sees them."""
         order = {p: n for n, p in enumerate(Page.objects.filter(version=self.version)
                                             .order_by("order", "id").values_list("id", flat=True))}
-        return sorted(self.fields["inspection"].values(),
+        return sorted(self.fields[self.main].values(),
                       key=lambda f: (order.get(f.section.page_id, 0), f.section.order,
                                      f.section_id, f.order, f.id))
 
@@ -326,16 +322,16 @@ def table_rows(src: Source, part: dict, data: dict) -> list[dict]:
         skip = set(s.get("exclude", []))
         fields = [f for f in src.section_fields(s["section"].split(".", 1)[1])
                   if f.type not in NOT_ROWS and f.key not in skip]
-        rows = [_row(src, f"inspection.{f.key}", None, s.get("fallback")) for f in fields]
+        rows = [_row(src, f"{src.main}.{f.key}", None, s.get("fallback")) for f in fields]
         return [r for r in rows if r]
     out: list[dict] = []
     if s["kind"] == "defects":
         for f in src.form_fields():
             if f.key in src.defects:
-                c = src.cell(f"inspection.{f.key}")
+                c = src.cell(f"{src.main}.{f.key}")
                 out.append({"section": f.section.title, "label": f.label, "text": c.text,
                             "tone": c.tone, "problem": True, "empty": False,
-                            "flags": flags(src, f"inspection.{f.key}", c)})
+                            "flags": flags(src, f"{src.main}.{f.key}", c)})
         return out
     values = src.values()                                            # grid
     for r in s["rows"]:
@@ -366,9 +362,9 @@ def photo_items(src: Source, part: dict) -> list[dict]:
     if s["kind"] == "fields":
         refs = list(s["fields"])
     elif s["kind"] == "section":
-        refs = [f"inspection.{f.key}" for f in src.section_fields(s["section"].split(".", 1)[1])]
+        refs = [f"{src.main}.{f.key}" for f in src.section_fields(s["section"].split(".", 1)[1])]
     else:                                                           # every issue photo
-        refs = [f"inspection.{f.key}" for f in src.form_fields()]
+        refs = [f"{src.main}.{f.key}" for f in src.form_fields()]
     which = "issues" if s["kind"] == "issues" else part.get("which", "all")
     values = src.values()
     out = []
@@ -378,8 +374,8 @@ def photo_items(src: Source, part: dict) -> list[dict]:
         if f is None or f.type != "photo" or f.key in src.customer_hidden:
             continue
         of = f.config.get("photo_of")
-        check = src.cell(f"inspection.{of}") if of else None
-        check_field = src.fields["inspection"].get(of) if of else None
+        check = src.cell(f"{src.main}.{of}") if of else None
+        check_field = src.fields[src.main].get(of) if of else None
         issue = f.config.get("issue_photo", False) or bool(check and check.problem)
         if which == "issues" and not issue:
             continue

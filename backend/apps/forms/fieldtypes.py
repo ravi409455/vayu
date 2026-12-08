@@ -31,6 +31,36 @@ COLUMN_LIMITS = {"booking_id": 64, "customer_name": 200}
 CAPTURE_MODES = ("both", "camera", "upload")   # how an expert may add a photo or video
 CAMERAS = ("back", "front")                     # which camera the Android app opens first
 TONES = ("ok", "warn", "bad", "muted")           # print colour of a choice: green, amber, red, grey
+NOT_CHECKED = ("not_checked", "not_able_to_check")      # the answers that say "couldn't check"
+
+
+def option_tone(option: dict) -> str | None:
+    """The colour of a choice wherever it shows (form buttons, the PDF): the one Admin set; else
+    amber for a minor problem, red for a worse one; else none, the plain button colour. Green
+    only when Admin marks it (owner, 2026-12-08)."""
+    if option.get("tone"):
+        return option["tone"]
+    if not option.get("is_defect"):
+        return None
+    return "warn" if option.get("severity") in (None, "minor") else "bad"
+
+
+def is_check(options: list) -> bool:
+    """A choice question that checks something: one of its answers marks a problem or has a
+    colour (Door: OK / Dent), not a plain fact (Fuel: Petrol / Diesel)."""
+    return any(isinstance(o, dict) and (o.get("tone") or o.get("is_defect")) for o in options)
+
+
+def mark_fine_green(options: list) -> list:
+    """Options as they printed before green had to be marked (2026-12-08): in a question that
+    colours its answers (one marks a problem or has a colour), a fine answer without a colour
+    was green. Returns them with that green written down; other questions unchanged."""
+    if not is_check(options):
+        return options
+    # "Not able to check" stays plain: it says nothing was found fine
+    return [{**o, "tone": "ok"} if isinstance(o, dict) and not o.get("tone")
+            and not o.get("is_defect") and o.get("key") not in NOT_CHECKED else o
+            for o in options]
 # a field without its own maximum takes one file (plan batch 4, F-010: the same everywhere)
 DEFAULT_MAX_COUNT = {"photo": 1, "video": 1, "file": 1}
 TYPED_MAX = 100                                  # a typed list answer, in characters

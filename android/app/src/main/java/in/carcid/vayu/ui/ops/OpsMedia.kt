@@ -37,6 +37,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.Autorenew
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Share
@@ -287,6 +288,7 @@ internal fun MediaTile(env: OpsEnv, m: MediaItem, size: androidx.compose.ui.unit
         .semantics { contentDescription = "${m.kind} ${m.fieldKey}" }, contentAlignment = Alignment.Center) {
         img?.let { Image(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
         if (m.kind == "video") Icon(Icons.Outlined.PlayCircle, null, tint = Color.White, modifier = Modifier.size(30.dp))
+        if (m.kind == "file") Icon(Icons.Outlined.AttachFile, null, tint = Vayu.colors.muted)   // not fetched for a tile: it may be a large PDF
         if (m.hiddenFromCustomer) Text("Hidden", fontSize = 10.sp, color = Vayu.colors.warn, maxLines = 1,
             modifier = Modifier.align(Alignment.BottomStart).padding(4.dp).clip(RoundedCornerShape(6.dp))
                 .background(Vayu.colors.warnTint).padding(horizontal = 5.dp, vertical = 1.dp)

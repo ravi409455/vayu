@@ -19,6 +19,9 @@ LISTS = {
         ("done", "Done"), ("cancelled_on_arrival", "Cancelled on arrival"),
         ("pay_pending", "Payment pending"), ("disputed", "Disputed")]),
 }
+# lists that start with "Allow typed answers" on: a car missing from the list is typed in, so no
+# form needs an "Others" choice for it (owner, 2026-12-08)
+TYPED = {"car_make_model"}
 
 
 class Command(BaseCommand):
@@ -26,7 +29,8 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         for key, (name, items) in LISTS.items():
-            lst, _ = MasterList.objects.get_or_create(key=key, defaults={"name": name})
+            lst, _ = MasterList.objects.get_or_create(
+                key=key, defaults={"name": name, "allow_typed": key in TYPED})
             for order, (item_key, label) in enumerate(items):
                 MasterListItem.objects.get_or_create(list=lst, key=item_key,
                                                      defaults={"label": label, "order": order})

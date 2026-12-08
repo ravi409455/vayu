@@ -4,7 +4,8 @@ import { PdfProgress } from "../../ui/PdfProgress";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api, ApiError } from "../../api/client";
 import { useList, useRefresh } from "../../api/hooks";
-import type { FormSummary } from "../../api/types";
+import type { Entry, FormSummary } from "../../api/types";
+import { ENTRY_SYS, SYS, SysValues } from "./report/RichText";
 import { useAuth } from "../../auth";
 import { fmtDay } from "../../lib/format";
 import { useRefChoices } from "../../lib/useChoices";
@@ -53,7 +54,9 @@ export function PdfDesigner() {
   const t = library ? null : ((templates.data ?? []).find((x) => x.id === tid) ?? (templates.data ?? [])[0] ?? null);
   const formName = (x: Template) => (forms.data ?? []).find((f) => f.id === x.form)?.name ?? x.form_key;
   const editable = can("pdf_templates.edit");
-  const withoutTemplate = (forms.data ?? []).filter((f) => f.type === "custom" && !(templates.data ?? []).some((x) => x.form === f.id));
+  const withoutTemplate = (forms.data ?? []).filter(
+    (f) => (f.type === "custom" || f.type === "entry") && !(templates.data ?? []).some((x) => x.form === f.id),
+  );
   const make = useMutation({
     mutationFn: (form: number) => api<Template>("pdf-templates", { body: { form } }),
     onSuccess: (r) => {
@@ -167,7 +170,22 @@ function Designer({
   const formVersionId = form?.draft_version?.id ?? form?.published_version?.id;
   const { tree, sections, sectionNames } = useFormSections(formVersionId);
   const choices = useRefChoices(template.form);
-  const sample = useSampleBookings(form?.inspection_type);
+  const isEntry = form?.type === "entry";
+  const bookings = useSampleBookings(isEntry ? undefined : form?.inspection_type);
+  // a form filled on its own previews one of its own submitted entries
+  const entries = useQuery({
+    queryKey: keys.entries("list", String(form?.id), { status: "submitted" }),
+    enabled: isEntry,
+    queryFn: ({ signal }) => api<{ results: Entry[] }>(`entry-forms/${form!.id}/entries`, { query: { status: "submitted" }, signal }),
+  });
+  const sample = isEntry
+    ? { data: entries.data?.results.map((e) => ({ id: e.id, label: e.entry_id })) }
+    : {
+        data: bookings.data?.map((bk) => ({
+          id: bk.id,
+          label: `${bk.booking_id} · ${String(bk.answers.customer_name ?? "")} · ${fmtDay(bk.answers.inspection_date)}`,
+        })),
+      };
   const [def, setDef] = useState<Definition | null>(null);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState<"saved" | "saving" | "error">("saved");
@@ -259,7 +277,15 @@ function Designer({
       .catch(() => {});
   }, [shown, v?.id]); // eslint-disable-line react-hooks/exhaustive-deps -- checks again only for a new definition or version
   // an edit to one page draws that page alone; the whole report follows once the editing stops
-  const { whole: preview, patches, drawing, wholePdf } = usePreview(v?.id, chosen, shown, fail);
+  // a value being typed ({{ … not closed yet) or a template mistake: said under the preview in
+  // plain words, the last good preview stays; anything else is a pop-up as before
+  const [previewProblem, setPreviewProblem] = useState<string | null>(null);
+  const onPreviewError = (e: unknown) => {
+    if (e instanceof ApiError && e.code === "INVALID_TEMPLATE") setPreviewProblem(previewWords(e.message));
+    else fail(e);
+  };
+  const { whole: preview, patches, drawing, wholePdf } = usePreview(v?.id, chosen, shown, onPreviewError, isEntry ? "entry" : "booking");
+  useEffect(() => setPreviewProblem(null), [preview, patches]);
   const rendering = drawing === "full" || drawing === "page";
 
   async function publish() {
@@ -350,7 +376,7 @@ function Designer({
   const layoutChecks = preview?.checks ?? [];
   const warnCount = checks.issues.length + checks.unused.length + layoutChecks.length;
   return (
-    <>
+    <SysValues.Provider value={isEntry ? ENTRY_SYS : SYS}>
       <div className="bar rd-top">
         {draftMeta ? <Pill tone="warn">Draft v{draftMeta.number}, not live yet</Pill> : <Pill tone="ok">Live v{latest?.number}</Pill>}
         <span className="muted small">
@@ -368,15 +394,17 @@ function Designer({
         <label className="bar small muted" style={{ margin: 0 }}>
           Show with
           <select
-            aria-label="Booking for the preview"
+            aria-label={isEntry ? "Entry for the preview" : "Booking for the preview"}
             value={chosen}
             onChange={(e) => setBookingId(e.target.value)}
             style={{ maxWidth: 280 }}
           >
-            {(sample.data ?? []).length === 0 && <option value="">No completed booking of this form yet</option>}
-            {(sample.data ?? []).map((bk) => (
-              <option key={bk.id} value={bk.id}>
-                {bk.booking_id} · {String(bk.answers.customer_name ?? "")} · {fmtDay(bk.answers.inspection_date)}
+            {(sample.data ?? []).length === 0 && (
+              <option value="">{isEntry ? "Fill one entry first" : "No completed booking of this form yet"}</option>
+            )}
+            {(sample.data ?? []).map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.label}
               </option>
             ))}
           </select>
@@ -593,9 +621,13 @@ function Designer({
               ? "" // the bar below says it
               : drawing === "page"
                 ? "Updating this page…"
-                : chosen
-                  ? "This is the real PDF. Click a part to change it."
-                  : "Complete one booking inspected with this form to see the report with real answers."}
+                : previewProblem
+                  ? previewProblem
+                  : chosen
+                    ? "This is the real PDF. Click a part to change it."
+                    : isEntry
+                      ? "Fill one entry of this form to see its PDF with real answers."
+                      : "Complete one booking inspected with this form to see the report with real answers."}
           </div>
           {drawing === "full" && <PdfProgress label={preview ? "Updating the preview…" : "Making the preview…"} />}
           {preview ? (
@@ -678,7 +710,7 @@ function Designer({
           )}
         </aside>
       </div>
-    </>
+    </SysValues.Provider>
   );
 }
 
@@ -699,4 +731,14 @@ function CopyDialog({ targets, onCancel, onCopy }: { targets: FormSummary[]; onC
       </label>
     </Confirm>
   );
+}
+
+/** A template mistake from the server ("pages[0].parts[1].html: unexpected '<' (line 1)"), in
+ *  words a designer can act on. Most often a value is still being typed. */
+export function previewWords(message: string): string {
+  const at = /pages\[(\d+)\]\.parts\[(\d+)\]/.exec(message);
+  const where = at ? ` (page ${Number(at[1]) + 1}, part ${Number(at[2]) + 1})` : "";
+  if (/unexpected|expected|unclosed|end of/i.test(message))
+    return `The preview waits for a value to be finished${where}: close it with }} or pick one from the list that opens after {{.`;
+  return `The preview can't be drawn${where}: ${message.replace(/^[^:]*: /, "")}`;
 }

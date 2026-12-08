@@ -408,7 +408,7 @@ function editor(path: string, extra: Record<string, Handler> = {}) {
         ? ["booking.created", "booking.updated", "booking.deleted"]
         : url!.includes("form=3")
           ? ["checkin.completed"]
-          : Object.keys(EVENT_LABEL).filter((e) => e !== "checkin.completed"),
+          : Object.keys(EVENT_LABEL).filter((e) => e !== "checkin.completed" && !e.startsWith("entry.")),
     ...extra,
   });
   shell(

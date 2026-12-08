@@ -41,12 +41,14 @@ const GROUPS: { title: string; items: Item[] }[] = [
       { to: "/problems", label: "Needs you", icon: AlertTriangle, perm: "bookings.view", role: "ops-admin" },
       { to: "/dashboards", label: "Dashboard", icon: BarChart3, perm: "dashboards.view" },
       { to: "/reports", label: "Reports", icon: Sheet, perm: ["exports.manage", "exports.download"] },
+      // forms filled on their own; the page lists only those this person may use
+      { to: "/entry-forms", label: "Forms", icon: FileText, role: "ops-admin" },
     ],
   },
   {
     title: "Templates",
     items: [
-      { to: "/forms", label: "Forms", icon: FileText, perm: "forms.view" },
+      { to: "/forms", label: "Form builder", icon: FileText, perm: "forms.view" },
       { to: "/library", label: "Library", icon: BookOpen, perm: "library.view" },
       { to: "/lists", label: "Master lists", icon: List, perm: "forms.view" },
       { to: "/pdf", label: "PDF templates", icon: FileOutput, perm: "pdf_templates.view" },
@@ -68,7 +70,7 @@ const GROUPS: { title: string; items: Item[] }[] = [
 
 /** Ops only ever work with bookings: these pages and nothing else (no templates, lists,
  *  users), whatever permissions their role has behind the scenes. */
-export const OPS_PAGES = ["/today", "/bookings", "/problems", "/dashboards", "/reports", "/settings"];
+export const OPS_PAGES = ["/today", "/bookings", "/problems", "/dashboards", "/reports", "/settings", "/entry-forms"];
 
 /** Which links a person sees: by permission, and by role (the expert has a different home). */
 export function visibleNav(role: string, can: (p: string) => boolean): { title: string; items: Item[] }[] {

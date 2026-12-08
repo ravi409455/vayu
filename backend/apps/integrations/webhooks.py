@@ -31,13 +31,16 @@ logger = logging.getLogger(__name__)
 EVENTS = ["booking.created", "booking.updated", "booking.deleted", "inspection.started",
           "checkin.completed", "inspection.submitted", "media.completed", "pdf.ready",
           "alert.conflict", "alert.stuck_upload"]
+# a form filled on its own (no booking): its entries' events
+ENTRY_EVENTS = ["entry.submitted", "entry.updated", "entry.archived", "entry.deleted"]
 CHECKIN = "checkin.completed"
 # the one table of which form may use which event (serializer, picker and the events list read
 # it): the Check-in form has only its own event, set up once for every inspection type
 EVENTS_FOR: dict[str, list[str]] = {
     FormType.BOOKING: [e for e in EVENTS if e.startswith("booking.")],
     FormType.CUSTOM: [e for e in EVENTS if e != CHECKIN],
-    FormType.START: [CHECKIN]}
+    FormType.START: [CHECKIN],
+    FormType.ENTRY: ENTRY_EVENTS}
 # internal event name -> the public event it becomes
 PUBLIC = {"booking.created": "booking.created", "booking.updated": "booking.updated",
           # booking.assigned is for the bell only: its booking.updated already went (F-207)
@@ -46,7 +49,8 @@ PUBLIC = {"booking.created": "booking.created", "booking.updated": "booking.upda
           "inspection.submitted": "inspection.submitted", "media.completed": "media.completed",
           "pdf.ready": "pdf.ready", "alert.conflict": "alert.conflict",
           "alert.type_change_rejected": "alert.conflict", "alert.late_work": "alert.conflict",
-          "alert.stuck_upload": "alert.stuck_upload"}
+          "alert.stuck_upload": "alert.stuck_upload",
+          **{e: e for e in ENTRY_EVENTS}}
 MAX_BODY = 1_000_000
 METHODS = ["POST", "PUT", "PATCH", "GET", "DELETE"]
 BODY_METHODS = ("POST", "PUT", "PATCH")
@@ -162,10 +166,23 @@ def targets(booking: Any, public: str) -> list[Integration]:
     return list(rows.filter(q))
 
 
+def _entry_deliveries(public: str, payload: dict[str, Any]) -> None:
+    """An entry's event goes to its own form's integrations for that event. The delivery keeps
+    only the entry's ids (and the changed keys): its body is built when it is sent."""
+    rows = Integration.objects.filter(is_active=True, form_id=payload["form"], event=public)
+    ctx = {"entry": payload["entry"], "entry_id": payload.get("entry_id", ""),
+           **({"changed_keys": payload["keys"]} if payload.get("keys") else {})}
+    for integration in rows:
+        send_later(Delivery.objects.create(integration=integration, event=public, context=ctx))
+
+
 def on_event(name: str, payload: dict[str, Any]) -> None:
     from apps.bookings.models import Booking
 
     public = PUBLIC.get(name)
+    if public in ENTRY_EVENTS:
+        _entry_deliveries(public, payload)
+        return
     if public is None or not payload.get("booking"):
         return
     booking = Booking.objects.filter(pk=payload["booking"]).first()
@@ -193,7 +210,6 @@ def _scoped(answers: dict[str, Any], allowed: list[Any]) -> dict[str, Any]:
 def build_payload(d: Delivery, preview: bool = False) -> dict[str, Any]:
     """The standard JSON body. `preview` shows example ZIP links instead of building a ZIP."""
     from apps.bookings.models import Booking
-    from apps.media import storage as media_storage
     from apps.media import zips
     from apps.media.models import MediaAsset
     from apps.reports.models import Report
@@ -223,9 +239,10 @@ def build_payload(d: Delivery, preview: bool = False) -> dict[str, Any]:
             body["data"]["start"] = (insp.answers.get("start") or {}) if insp else {}
             body["data"]["end"] = (insp.answers.get("end") or {}) if insp else {}
     if integ.include_pdf:
+        from apps.core import links
+
         report = Report.objects.filter(booking=booking, status="ready").first()
-        body["pdf_url"] = (media_storage.presign_get(
-            report.key, report.filename, settings.WEBHOOK_LINK_DAYS * 86400) if report else None)
+        body["pdf_url"] = links.url("pdf", f"booking:{booking.id}") if report else None
     for flag, kind in ((integ.include_image_zip, "image"), (integ.include_video_zip, "video")):
         if flag:
             if preview:
@@ -237,6 +254,37 @@ def build_payload(d: Delivery, preview: bool = False) -> dict[str, Any]:
             z = zips.request_zip(booking, kind, for_customer=False) if has else None
             body[f"{kind}_zip_url"] = (f"{settings.PUBLIC_BASE_URL}/zip/"
                                        f"{zips.token_for(z.id)}" if z else None)
+    return body
+
+
+def _entry_body(d: Delivery) -> dict[str, Any]:
+    """An entry's event: its ids, and (unless deleted, or not asked for) its answers as they are
+    now, only the fields the integration lets leave."""
+    from apps.entries.models import Entry
+
+    integ = d.integration
+    body: dict[str, Any] = {"event": d.event, "delivery": str(d.id),
+                            "occurred_at": d.created_at.isoformat(), "form": integ.form.key,
+                            "entry": {"id": d.context.get("entry"),
+                                      "entry_id": d.context.get("entry_id")}}
+    if "changed_keys" in d.context:
+        body["changed_keys"] = d.context["changed_keys"]
+    entry = Entry.objects.filter(pk=d.context.get("entry")).select_related("created_by").first() \
+        if d.event != "entry.deleted" else None
+    if entry is None:                               # nothing of a deleted entry leaves
+        return body
+    body["entry"].update({"entry_id": entry.entry_id, "status": entry.status,
+                          "filled_by": entry.created_by.shown_name,
+                          "submitted_at": entry.submitted_at.isoformat()
+                          if entry.submitted_at else None})
+    if integ.include_data:
+        body["data"] = {"entry": _scoped(entry.answers, integ.fields)}
+    if integ.include_pdf:                 # made when opened, while the Settings days last
+        from apps.core import links
+        from apps.reports.entry_pdf import live_template
+
+        body["pdf_url"] = links.url("pdf", f"entry:{entry.id}") \
+            if live_template(integ.form) else None
     return body
 
 
@@ -258,9 +306,26 @@ def _checkin_body(d: Delivery, body: dict[str, Any], get: Any) -> dict[str, Any]
     return body
 
 
+def _entry_sample(d: Delivery, types: dict[str, str]) -> dict[str, Any]:
+    """An entry form's body from made-up values (the Test and Preview buttons)."""
+    integ = d.integration
+    out: dict[str, Any] = {
+        "event": d.event, "delivery": str(d.id), "occurred_at": d.created_at.isoformat(),
+        "form": integ.form.key,
+        "entry": {"id": "00000000-0000-0000-0000-000000000000",
+                  "entry_id": values.sample("text", "record.entry_id")}}
+    if integ.include_data:
+        keys = {r.split(".", 1)[1]: t for r, t in types.items() if r.startswith("entry.")}
+        out["data"] = {"entry": {k: values.sample(t, f"entry.{k}") for k, t in keys.items()
+                                 if not integ.fields or k in integ.fields}}
+    return out
+
+
 def build_sample_payload(d: Delivery, types: dict[str, str]) -> dict[str, Any]:
     """The standard body for a form that has no job yet: values made up from each field's type."""
     integ = d.integration
+    if integ.form.type == FormType.ENTRY:
+        return _entry_sample(d, types)
     body: dict[str, Any] = {"event": d.event, "delivery": str(d.id),
                   "occurred_at": d.created_at.isoformat(),
                   "booking": {"id": "00000000-0000-0000-0000-000000000000",
@@ -305,6 +370,10 @@ def build_request(d: Delivery, mode: str = "send", types: dict[str, str] | None 
     """The whole request for one delivery. Raises values.MissingPathValue when a value in the URL
     path is empty, and any other error when the body cannot be made."""
     integ = d.integration
+    if d.event == "test.ping" and integ.form.type == FormType.ENTRY and mode == "send":
+        # an entry form's Test button: there is no entry to send, so its made-up values
+        mode = "sample"
+        types = types or {x["ref"]: x["type"] for x in values.catalogue(integ.form, integ.event)}
     resolver = values.Resolver(d, mode, types)
     get = resolver.get
     base, path = re.match(r"(https?://[^/?#]*)(.*)", integ.url, re.S).groups()      # type: ignore
@@ -322,6 +391,8 @@ def build_request(d: Delivery, mode: str = "send", types: dict[str, str] | None 
             data = values.render_json(integ.body, get)
         elif mode == "sample":
             data = build_sample_payload(d, types or {})
+        elif d.event in ENTRY_EVENTS:
+            data = _entry_body(d)
         else:
             data = build_payload(d, preview=mode != "send")
         raw = json.dumps(data, separators=(",", ":"), default=str).encode()
