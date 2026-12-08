@@ -2,15 +2,17 @@ import { useEffect, useMemo, useState } from "react";
 import { answerErrors, api, ApiError } from "../../../api/client";
 import type { Booking, FormPage, FormSection, Inspection } from "../../../api/types";
 import { useAuth } from "../../../auth";
-import { missingFields } from "../../../lib/formSpec";
+import { missingFields, sourcesOf } from "../../../lib/formSpec";
 import { fmtStamp } from "../../../lib/format";
 import { saveDirty } from "../../../lib/saveDirty";
 import { isEmpty } from "../../../rules/rules";
 import { AnswerSheet, defectOf, readableFields, type SheetFilter } from "../../../ui/AnswerSheet";
 import { FormRenderer } from "../../../ui/FormRenderer";
 import { type Stale, StaleDialog } from "../../../ui/StaleDialog";
-import { Empty, Modal, useToast } from "../../../ui/kit";
-import { OpsMediaEditor } from "./OpsMediaEditor";
+import { Confirm, Empty, Modal, useToast } from "../../../ui/kit";
+import { OpsMediaEditor, type StagedFile } from "./OpsMediaEditor";
+import { discardFile } from "../../../lib/uploadManager";
+import { CalcOverwrite } from "./CalcOverwrite";
 import { SectionEditor } from "./SectionEditor";
 import { type Activity, NO_ANSWERS, onlySection, type Part, PART_ORDER, type Parts, toMediaField, type Trees } from "./parts";
 
@@ -20,12 +22,14 @@ export function InspectionTab({
   trees,
   activity,
   onSaved,
+  expertName,
 }: {
   booking: Booking;
   insp?: Inspection;
   trees: Trees;
   activity: Activity[];
   onSaved: () => void;
+  expertName?: string;
 }) {
   const { can } = useAuth();
   const { say, fail } = useToast();
@@ -37,6 +41,11 @@ export function InspectionTab({
   const [showChecks, setShowChecks] = useState(false);
   const [editing, setEditing] = useState<{ part: Part; page: FormPage; section: FormSection } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [completing, setCompleting] = useState(false);
+  const [taking, setTaking] = useState(false);
+  const [giving, setGiving] = useState(false);
+  // photos and files picked in the section editor: uploaded, put in only on Save (owner)
+  const [staged, setStaged] = useState<StagedFile[]>([]);
   const rv = insp?.row_version;
   const fromServer = (i: Inspection, d: Parts): Parts => ({
     inspection: { ...(i.answers.inspection ?? {}), ...d.inspection },
@@ -61,6 +70,9 @@ export function InspectionTab({
   if (!insp) return <Empty title="No inspection yet">It shows here once the expert submits it.</Empty>;
   const ctxFor = (part: Part) => ({
     booking: booking.answers,
+    // the check-in's late question shows to Ops as it did to the expert (beta #13)
+    timing: { late_minutes: insp.checkin_late_minutes ?? null },
+    settings: insp.settings ?? {},
     ...Object.fromEntries(PART_ORDER.filter((p) => p !== part).map((p) => [p, vals[p]])),
   });
   const parts = PART_ORDER.filter((p) => trees[p]).map((p) => ({ part: p, tree: trees[p]! }));
@@ -77,7 +89,17 @@ export function InspectionTab({
     setDirty({ ...dirty, [part]: { ...dirty[part], [k]: v } });
     setErrors({ ...errors, [k]: "" });
   };
+  const dropStaged = (keep: (s: StagedFile) => boolean = () => false) => {
+    staged
+      .filter((s) => !keep(s))
+      .forEach((s) => {
+        URL.revokeObjectURL(s.preview);
+        void discardFile(s.id); // uploaded but never put in: taken back
+      });
+    setStaged(staged.filter(keep));
+  };
   const cancel = () => {
+    dropStaged();
     setDirty(NO_ANSWERS);
     setErrors({});
     setVals(fromServer(insp, NO_ANSWERS));
@@ -86,13 +108,21 @@ export function InspectionTab({
   async function save(rowVersion = insp!.row_version) {
     setSaving(true);
     try {
-      const r = await saveDirty(
-        (v, ch) => api(`inspections/${insp!.id}`, { method: "PATCH", body: { row_version: v, answers: ch } }),
-        rowVersion,
-        dirty,
-      );
-      if (!r.ok) return setStale(r.stale);
-      setDirty(NO_ANSWERS);
+      // the answers first: putting a file in changes the row version the answers are checked against
+      if (mineKeys.length) {
+        const r = await saveDirty(
+          (v, ch) => api(`inspections/${insp!.id}`, { method: "PATCH", body: { row_version: v, answers: ch } }),
+          rowVersion,
+          dirty,
+        );
+        if (!r.ok) return setStale(r.stale);
+        setDirty(NO_ANSWERS);
+      }
+      for (const s of staged) {
+        await api(`media/${s.id}/attach`, { body: s.replaces ? { replaces: s.replaces } : {} });
+        URL.revokeObjectURL(s.preview);
+        setStaged((all) => all.filter((x) => x.id !== s.id)); // put in: a retry skips it
+      }
       setStale(null);
       setEditing(null);
       say("Saved. Ratings and Key Checks were recalculated.");
@@ -106,7 +136,9 @@ export function InspectionTab({
       setSaving(false);
     }
   }
-  const canEdit = can("submissions.edit");
+  // a half-done one only once Ops took it over: the expert may still be working on it (beta #19)
+  const halfDone = insp.status === "draft";
+  const canEdit = can("submissions.edit") && (!halfDone || !!insp.taken_over_at);
   const pageCounts = parts
     .flatMap(({ part, tree }) =>
       tree.pages.map((p) => {
@@ -125,8 +157,107 @@ export function InspectionTab({
   const keyChecks = trees.inspection?.key_checks ?? [];
   const checkValue = (k: string) => insp.scores?.key_checks?.[k]?.value || "";
   const filledChecks = keyChecks.filter((k) => checkValue(k.key));
+  const whose = expertName ? `${expertName}'s` : "the expert's";
+  const takeOver = async () => {
+    try {
+      await api(`bookings/${booking.id}/take-over`, { method: "POST" });
+      say("Taken over. You can fill the gaps and complete it.");
+      onSaved();
+    } catch (e) {
+      fail(e);
+    } finally {
+      setTaking(false);
+    }
+  };
+  const giveBack = async () => {
+    try {
+      await api(`bookings/${booking.id}/give-back`, { method: "POST" });
+      say("Given back. The expert's phone can send it again.");
+      onSaved();
+    } catch (e) {
+      fail(e);
+    } finally {
+      setGiving(false);
+    }
+  };
+  const complete = async () => {
+    try {
+      await api(`bookings/${booking.id}/complete`, { method: "POST" });
+      setCompleting(false);
+      say("Completed.");
+      onSaved();
+    } catch (e) {
+      setCompleting(false);
+      if (answerErrors(e)) setErrors(answerErrors(e)!);
+      fail(e);
+    }
+  };
   return (
     <>
+      {halfDone && booking.stage === "in_progress" && (
+        <section className="card progress-copy" aria-label="Progress copy">
+          <div className="grow">
+            <h3>{insp.taken_over_at ? "Taken over from the expert" : `Progress copy from ${whose} phone`}</h3>
+            <p className="muted small">
+              {insp.taken_over_at
+                ? `Taken over ${fmtStamp(insp.taken_over_at)}. ${expertName ?? "The expert"}'s phone can no longer send it. Fill the gaps, then complete it.`
+                : `${insp.progress_at ? `Sent ${fmtStamp(insp.progress_at)}` : "Nothing sent yet"}. Read-only: the expert may still be working. Take it over to change or complete it.`}
+            </p>
+          </div>
+          {can("submissions.edit") && (
+            <div className="progress-acts">
+              {insp.taken_over_at && <button onClick={() => setGiving(true)}>Give back</button>}
+              <button className="primary" onClick={() => (insp.taken_over_at ? setCompleting(true) : setTaking(true))}>
+                {insp.taken_over_at ? "Complete inspection" : "Take over"}
+              </button>
+            </div>
+          )}
+        </section>
+      )}
+      {taking && (
+        <Confirm
+          title={`Take over from ${expertName ?? "the expert"}?`}
+          confirmLabel="Take over"
+          danger
+          onConfirm={takeOver}
+          onCancel={() => setTaking(false)}
+        >
+          <p>
+            Call {expertName ?? "the expert"} first. After this, their phone can't send this inspection; whatever it has not sent yet stays
+            on the phone.
+          </p>
+        </Confirm>
+      )}
+      {giving && (
+        <Confirm
+          title={`Give back to ${expertName ?? "the expert"}?`}
+          confirmLabel="Give back"
+          onConfirm={giveBack}
+          onCancel={() => setGiving(false)}
+        >
+          <p>
+            Their phone can send it again. When it does, it replaces what you changed here. To make them start again instead, use Force
+            release.
+          </p>
+        </Confirm>
+      )}
+      {completing && (
+        <Confirm
+          title="Complete this inspection?"
+          confirmLabel="Complete"
+          busy={missing > 0 || mineKeys.length > 0}
+          onConfirm={complete}
+          onCancel={() => setCompleting(false)}
+        >
+          <p>You finish it for {expertName ?? "the expert"}. Their phone shows it Completed by Ops.</p>
+          {missing > 0 && (
+            <p className="warn-text">
+              {missing} required answer{missing === 1 ? " is" : "s are"} missing. Fill {missing === 1 ? "it" : "them"} below first.
+            </p>
+          )}
+          {missing === 0 && mineKeys.length > 0 && <p className="warn-text">Save your changes first.</p>}
+        </Confirm>
+      )}
       <section className="card summary-strip" aria-label="Inspection summary">
         <div>
           <div className="muted small">Answered</div>
@@ -241,6 +372,23 @@ export function InspectionTab({
               filter={filter}
               edited={edited[part]}
               anchor={(p) => `${part}-p${p.id}`}
+              action={(f) =>
+                f.type === "calc" && f.config.overwrite === true && insp?.status === "submitted" && can("ratings.override") ? (
+                  <CalcOverwrite
+                    f={f}
+                    overwritten={
+                      (insp.overrides?.calc as Record<string, Record<string, number>> | undefined)?.[part]?.[f.key] !== undefined
+                    }
+                    send={(value) =>
+                      api(`inspections/${insp.id}/overrides`, {
+                        method: "PATCH",
+                        body: { calc: { [part]: { [f.key]: value } }, row_version: insp.row_version },
+                      })
+                    }
+                    onSaved={onSaved}
+                  />
+                ) : null
+              }
               onEdit={
                 canEdit
                   ? (page, section) => {
@@ -254,18 +402,32 @@ export function InspectionTab({
                   ? {
                       sectionId: editing.section.id,
                       node: (
-                        <SectionEditor changed={mineKeys.length > 0} saving={saving} onSave={() => save()} onCancel={cancel}>
+                        <SectionEditor
+                          changed={mineKeys.length > 0 || staged.length > 0}
+                          saving={saving}
+                          onSave={() => save()}
+                          onCancel={cancel}
+                        >
                           <FormRenderer
                             kind={part}
                             tree={tree}
                             pages={onlySection(editing.page, editing.section)}
                             values={vals[part]}
                             ctx={ctxFor(part)}
+                            sources={sourcesOf({ inspection: trees.inspection, start: trees.start, end: trees.end })}
                             errors={errors}
                             bookingId={booking.id}
                             onChange={change(part)}
                             mediaEditor={(f, ids) => (
-                              <OpsMediaEditor booking={booking} f={toMediaField(f, part, "")} ids={ids} onDone={onSaved} />
+                              <OpsMediaEditor
+                                booking={booking}
+                                insp={insp}
+                                f={toMediaField(f, part, "")}
+                                ids={ids}
+                                staged={staged.filter((s) => s.part === part && s.fieldKey === f.key)}
+                                onStage={(s) => setStaged((all) => [...all, s])}
+                                onUndo={(id) => dropStaged((s) => s.id !== id)}
+                              />
                             )}
                           />
                         </SectionEditor>

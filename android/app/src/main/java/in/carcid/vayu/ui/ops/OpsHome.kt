@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.height
 import `in`.carcid.vayu.core.api.Me
 import `in`.carcid.vayu.core.ops.OpsData
 import `in`.carcid.vayu.ui.components.OpsBottomBar
@@ -46,6 +47,10 @@ fun OpsHome(me: Me, data: OpsData, today: () -> LocalDate, onProfile: () -> Unit
             /** Updates (submitted, started, new bookings…) from the server; problems come from loadNeeds. */
             bell: `in`.carcid.vayu.ui.BellState = `in`.carcid.vayu.ui.BellState(),
             onRead: (List<Long>?) -> Unit = {}, onBell: () -> Unit = {},
+            /** A notice was shown (false) or closed / Got it (true). */
+            onNotice: (Long, Boolean) -> Unit = { _, _ -> },
+            /** Show the update screen (an update notice in the bell). */
+            onUpdate: () -> Unit = {},
             /** A booking a tapped notice asks to open; [onOpened] says it was taken. */
             opening: String? = null, onOpened: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
@@ -92,7 +97,12 @@ fun OpsHome(me: Me, data: OpsData, today: () -> LocalDate, onProfile: () -> Unit
         // out): Back shows it at once and where it was scrolled, instead of building it again (~90 ms)
         Box(Modifier.fillMaxSize().then(if (stack.isEmpty()) Modifier else Modifier.hiddenBelow())) {
             when (tab) {
-                OpsTab.TODAY -> TodayScreen(env, needs?.size ?: 0, { push(Route.Needs) }, onProfile, { push(Route.Booking(it)) }, { assigning = it }, bar)
+                OpsTab.TODAY -> TodayScreen(env, needs?.size ?: 0, { push(Route.Needs) }, onProfile, { push(Route.Booking(it)) }, { assigning = it }, bar,
+                    notices = {
+                        // a gap under the date only when a notice shows (the day looks the same without one)
+                        if (bell.notices.any { it.live && !it.done }) androidx.compose.foundation.layout.Spacer(Modifier.height(12.dp))
+                        `in`.carcid.vayu.ui.TopNotices(bell.notices, onNotice)
+                    })
                 OpsTab.BOOKINGS -> BookingsScreen(env, needs?.size ?: 0, { push(Route.Needs) }, onProfile, { push(Route.Booking(it)) }, { assigning = it }, bookingFilters, { bookingFilters = it },
                     onNew = { push(Route.Form(null)) }, bar)
                 OpsTab.DASHBOARD -> DashboardScreen(env, needs?.size ?: 0, { push(Route.Needs) }, onProfile, { bookingFilters = BookingFilters.fromTile(it); tab = OpsTab.BOOKINGS }, bar)
@@ -103,7 +113,7 @@ fun OpsHome(me: Me, data: OpsData, today: () -> LocalDate, onProfile: () -> Unit
             Route.Needs -> {
                 LaunchedEffect(Unit) { onBell() }
                 NeedsYouScreen(env, needs, onBack = { pop() }, onOpen = { push(Route.Booking(it)) },
-                    updates = bell.copy(notes = bell.notes.filter { it.kind != "problem" }), onRead = onRead)
+                    updates = bell.copy(notes = bell.notes.filter { it.kind != "problem" }), onRead = onRead, onUpdate = onUpdate)
             }
             is Route.Booking -> BookingScreen(env, r.id, onBack = { pop() }, onPart = { push(Route.Detail(r.id, it)) },
                 onAnswers = { push(Route.Detail(r.id, Part.ANSWERS, it)) }, onEdit = { push(Route.Form(r.id)) })
@@ -111,6 +121,7 @@ fun OpsHome(me: Me, data: OpsData, today: () -> LocalDate, onProfile: () -> Unit
                 Part.ANSWERS -> AnswersScreen(env, r.id, r.group) { pop() }
                 Part.MEDIA -> MediaScreen(env, r.id) { pop() }
                 Part.REVIEW -> ReviewScreen(env, r.id) { pop() }
+                Part.REVIEW_FORM -> ReviewFormScreen(env, r.id) { pop() }
                 Part.HISTORY -> HistoryScreen(env, r.id) { pop() }
             }
             is Route.Form -> BookingFormScreen(env, r.id, onBack = { pop() }) { saved, assign ->

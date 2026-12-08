@@ -10,10 +10,14 @@ import { InspectionTab } from "./InspectionTab";
 afterEach(() => vi.restoreAllMocks());
 const json = (x: unknown) => new Response(JSON.stringify(x), { status: 200, headers: { "Content-Type": "application/json" } });
 
-function mount() {
-  vi.spyOn(globalThis, "fetch").mockImplementation(async (url) =>
-    String(url).includes("auth/me") ? json({ id: 1, username: "o", role: "ops", permissions: { "submissions.view": "all" } }) : json([]),
-  );
+function mount(over: { insp?: object; stage?: string } = {}) {
+  const fetched = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async (url) =>
+      String(url).includes("auth/me")
+        ? json({ id: 1, username: "o", role: "ops", permissions: { "submissions.view": "all", "submissions.edit": "all" } })
+        : json([]),
+    );
   const page = { id: "p1", title: "Body", sections: [{ id: "s1", title: "Body", fields: [] }] };
   const trees = {
     inspection: {
@@ -33,6 +37,7 @@ function mount() {
     status: "submitted",
     answers: { inspection: {}, start: {}, end: {} },
     scores: { key_checks: { engine: { value: "No" }, rust: { value: "Not Found" }, price: { value: "" } } },
+    ...over.insp,
   };
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -40,7 +45,7 @@ function mount() {
         <AuthProvider>
           <ToastProvider>
             <InspectionTab
-              booking={{ id: "b1", stage: "completed" } as never}
+              booking={{ id: "b1", stage: over.stage ?? "completed" } as never}
               insp={insp as never}
               trees={trees as never}
               activity={[]}
@@ -51,7 +56,49 @@ function mount() {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return fetched;
 }
+
+describe("A half-done inspection (beta #19)", () => {
+  it("shows the expert's progress copy read-only until Ops take it over after a confirmation", async () => {
+    const fetched = mount({ insp: { status: "draft", progress_at: "2026-12-07T12:04:00+05:30" }, stage: "in_progress" });
+    expect(screen.getByRole("heading", { name: /Progress copy from the expert's phone/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Complete inspection" })).toBeNull();
+    await userEvent.click(await screen.findByRole("button", { name: "Take over" }));
+    const dialog = await screen.findByRole("dialog", { name: "Take over from the expert?" });
+    expect(within(dialog).getByText(/Call the expert first/)).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Take over" }));
+    expect(fetched.mock.calls.some(([u, init]) => String(u).includes("bookings/b1/take-over") && init?.method === "POST")).toBe(true);
+  });
+
+  it("once taken over, Ops complete it after a confirmation", async () => {
+    const fetched = mount({
+      insp: { status: "draft", progress_at: "2026-12-07T12:04:00+05:30", taken_over_at: "2026-12-07T12:30:00+05:30" },
+      stage: "in_progress",
+    });
+    expect(screen.getByRole("heading", { name: "Taken over from the expert" })).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: "Give back" }));
+    await userEvent.click(
+      within(await screen.findByRole("dialog", { name: "Give back to the expert?" })).getByRole("button", { name: "Give back" }),
+    );
+    expect(fetched.mock.calls.some(([u, init]) => String(u).includes("bookings/b1/give-back") && init?.method === "POST")).toBe(true);
+    await userEvent.click(await screen.findByRole("button", { name: "Complete inspection" }));
+    const dialog = await screen.findByRole("dialog", { name: "Complete this inspection?" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Complete" }));
+    expect(fetched.mock.calls.some(([u, init]) => String(u).includes("bookings/b1/complete") && init?.method === "POST")).toBe(true);
+  });
+
+  it("an inspection in progress with no copy yet can still be taken over (a lost phone)", async () => {
+    mount({ insp: { status: "draft", progress_at: null }, stage: "in_progress" });
+    expect(screen.getByText(/Nothing sent yet/)).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Take over" })).toBeInTheDocument();
+  });
+
+  it("a submitted inspection has no progress card", () => {
+    mount({ insp: { progress_at: null } });
+    expect(screen.queryByRole("region", { name: "Progress copy" })).toBeNull();
+  });
+});
 
 describe("Key Checks on the Inspection tab", () => {
   it("the summary shows only a count; the full list opens in a pop-up that closes", async () => {

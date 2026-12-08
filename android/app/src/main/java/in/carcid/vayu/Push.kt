@@ -37,6 +37,7 @@ object Notices {
     private const val JOBS = "jobs"
     private const val PROBLEMS = "problems"
     const val EXTRA_BOOKING = "booking"
+    const val EXTRA_UPDATE = "update"
 
     private fun channels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
@@ -54,7 +55,7 @@ object Notices {
      * all of it opened. [lead]: the expert's own lead, for Directions / Call / Open buttons.
      */
     fun show(ctx: Context, tag: String, title: String, body: String, booking: String?, problem: Boolean = false,
-             lead: `in`.carcid.vayu.core.sync.Job? = null) {
+             lead: `in`.carcid.vayu.core.sync.Job? = null, update: Boolean = false) {
         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
             android.os.Build.VERSION.SDK_INT >= 33) return
         channels(ctx)
@@ -63,7 +64,7 @@ object Notices {
         val color = ContextCompat.getColor(ctx, if (problem) R.color.notice_problem else R.color.brand)
         val open = PendingIntent.getActivity(ctx, tag.hashCode(), Intent(ctx, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            .apply { if (!booking.isNullOrBlank()) putExtra(EXTRA_BOOKING, booking) }, FLAGS)
+            .apply { if (!booking.isNullOrBlank()) putExtra(EXTRA_BOOKING, booking); if (update) putExtra(EXTRA_UPDATE, true) }, FLAGS)
         val n = NotificationCompat.Builder(ctx, channel)
             .setSmallIcon(icon).setColor(color)
             .setContentTitle(title).setContentText(body.substringBefore('\n'))
@@ -124,11 +125,14 @@ class VayuMessaging : FirebaseMessagingService() {
         if (graph.signedInId() == null) return
         // a push carries only the notice's id; its words are read with this phone's own sign-in,
         // so a push meant for someone else finds nothing and shows nothing
+        // a silent push: Admin ended a notice, an open app drops it now (nothing is shown)
+        if (message.data["refresh"] == "notices") { graph.pushed(); return }
         val id = message.data["id"]?.toLongOrNull() ?: return
         val note = runCatching { kotlinx.coroutines.runBlocking { `in`.carcid.vayu.ui.parseNotes(graph.api.notifications()) } }
             .getOrNull()?.notes?.firstOrNull { it.id == id } ?: return
         val lead = if (note.kind == "assigned") runCatching { kotlinx.coroutines.runBlocking { leadFor(graph, note.booking) } }.getOrNull() else null
-        Notices.show(this, "push-$id", note.title, note.body, note.booking, problem = note.kind == "problem", lead = lead)
+        Notices.show(this, "push-$id", note.title, note.body, note.booking, problem = note.kind == "problem", lead = lead,
+            update = note.kind == "update")
         // the app is open: it refreshes now; closed: an expert's jobs are fetched so they're there offline
         if (!graph.pushed()) SyncWorker.enqueue(this)
     }

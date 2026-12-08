@@ -13,6 +13,7 @@ import {
   isSection,
   moveField,
   newFieldDef,
+  photosOf,
   previewTree,
   removeFieldFrom,
   replaceField,
@@ -26,7 +27,7 @@ import {
 import { AccessEditor } from "../../ui/AccessEditor";
 import { ConditionBuilder } from "../../ui/ConditionBuilder";
 import { FormRenderer } from "../../ui/FormRenderer";
-import { Empty, Field, LoadError, Modal, PageHeader, Pill, Tabs, useToast, when } from "../../ui/kit";
+import { Confirm, Empty, Field, LoadError, Modal, PageHeader, Pill, Tabs, useToast, when } from "../../ui/kit";
 import { FieldEditor, type FieldDraft } from "./builder/FieldEditor";
 import { PushReview } from "./library/PushReview";
 import { useCrumb } from "../../ui/crumb";
@@ -72,6 +73,7 @@ export function LibraryEditor() {
   const [pick, setPick] = useState<string | null>(null); // which field of a section is open
   const [tab, setTab] = useState<Tab>("settings");
   const [adding, setAdding] = useState(false);
+  const [removing, setRemoving] = useState<FieldDef | null>(null); // a check some photo shows: asked first
   const [review, setReview] = useState<number | null>(null); // the revision being pushed
   const [stale, setStale] = useState(false);
   const [error, setError] = useState("");
@@ -150,6 +152,29 @@ export function LibraryEditor() {
       >
         {edit && <button onClick={() => archive.mutate()}>{it.archived ? "Restore" : "Archive"}</button>}
       </PageHeader>
+      {removing && section && (
+        <Confirm
+          title={`Remove ${removing.label || removing.key}?`}
+          confirmLabel="Remove and break the link"
+          danger
+          onCancel={() => setRemoving(null)}
+          onConfirm={() => {
+            setDef(removeFieldFrom(section, removing.key));
+            if (pick === removing.key) setPick(null);
+            setRemoving(null);
+          }}
+        >
+          <p>
+            {photosOf(section, removing.key)
+              .map((p) => p.label || p.key)
+              .join(", ")}{" "}
+            {photosOf(section, removing.key).length === 1
+              ? "is a photo of this check. Without the check it stays, as a plain photo"
+              : "are photos of this check. Without the check they stay, as plain photos"}
+            : no longer shown with the issues when something is wrong.
+          </p>
+        </Confirm>
+      )}
       {stale && (
         <Modal
           title="Someone else saved this item"
@@ -245,6 +270,7 @@ export function LibraryEditor() {
                             className="icon-btn"
                             aria-label={`Remove ${f.label || f.key}`}
                             onClick={() => {
+                              if (photosOf(section, f.key).length) return setRemoving(f);
                               setDef(removeFieldFrom(section, f.key));
                               if (pick === f.key) setPick(null);
                             }}
@@ -272,6 +298,7 @@ export function LibraryEditor() {
                   categories={[]}
                   readOnly={!edit}
                   kind="inspection"
+                  siblings={section?.fields.filter((x) => x.key !== openField.key)}
                   onSave={(d) => setField(openField, d)}
                 />
               </div>
@@ -452,7 +479,7 @@ function AddFieldHere({ onAdd, onClose, existing }: { onAdd: (f: FieldDef) => vo
       </Field>
       <Field label="Type">
         <select aria-label="Type" value={type} onChange={(e) => setType(e.target.value)}>
-          {FIELD_TYPES.filter((t) => !["derived", "rating", "image"].includes(t.id)).map((t) => (
+          {FIELD_TYPES.filter((t) => !["derived", "image"].includes(t.id)).map((t) => (
             <option key={t.id} value={t.id}>
               {t.label}
             </option>

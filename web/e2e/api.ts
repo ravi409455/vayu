@@ -5,9 +5,19 @@ import { request, type APIRequestContext, type Page } from "@playwright/test";
 /** Tomorrow in India (YYYY-MM-DD): a booking made for it is never "started late" today. A fixed
  *  date here made the timing test fail the day after it was written. */
 export const tomorrow = () => new Date(Date.now() + (5.5 + 24) * 3600_000).toISOString().slice(0, 10);
+/** The India date [n] days from now ("2026-12-11"): tests never go stale as the calendar moves on. */
+export const daysAhead = (n: number) => new Date(Date.now() + (5.5 + 24 * n) * 3600_000).toISOString().slice(0, 10);
+/** How the app writes that day in an activity line: "Fri 11 Dec". */
+export const dayWords = (iso: string) => {
+  const d = new Date(`${iso}T12:00:00+05:30`);
+  const f = (o: Intl.DateTimeFormatOptions) => d.toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata", ...o });
+  return `${f({ weekday: "short" })} ${f({ day: "numeric" })} ${f({ month: "short" })}`;
+};
 
 export const API = `${API_ROOT}/api/v1`;
 export const PASSWORD = "Passw0rd-e2e";
+/** Where a check-in made straight through the API says it is: the location is required. */
+export const AT = { checkin_gps: { lat: 28.6139, lng: 77.209 } };
 
 export async function apiAs(username: string): Promise<APIRequestContext> {
   const ctx = await request.newContext({ baseURL: API + "/" });
@@ -69,6 +79,7 @@ export async function seedForms(): Promise<Pdi> {
   const body = v.pages[0].sections[0];
   await json(await admin.patch(`sections/${body.id}`, { data: { title: "Body" } }));
   await addFields(admin, body.id, [
+    { key: "chassis_no", label: "Chassis number", type: "short_text", required: true, config: { scan: true } },
     {
       key: "door",
       label: "Driver front door",
@@ -90,7 +101,6 @@ export async function seedForms(): Promise<Pdi> {
       show_if: { "==": [{ var: "inspection.door" }, "dent"] },
     },
     { key: "odometer", label: "Odometer", type: "number", config: { unit: "km", min: 0 } },
-    { key: "engine_rating", label: "Engine rating", type: "rating", config: { category: "exterior" } },
   ]);
   const page2 = await json(await admin.post(`form-versions/${v.id}/pages`, { data: { title: "Final" } }));
   const sec2 = await json(await admin.post(`pages/${page2.id}/sections`, { data: { title: "Notes" } }));
@@ -145,7 +155,7 @@ export async function seedForms(): Promise<Pdi> {
             source: {
               kind: "grid",
               columns: [{ label: "Exterior" }, { label: "Expert rating" }],
-              rows: [{ label: "Rating", cells: [{ field: "inspection.engine_rating" }, { text: "{{ sys.overall }}" }] }],
+              rows: [{ label: "Rating", cells: [{ field: "rating.exterior" }, { text: "{{ sys.overall }}" }] }],
             },
           },
           { type: "photos", title: "Photos", per_row: 2, source: { kind: "fields", fields: ["inspection.door_photo"] } },
@@ -252,7 +262,7 @@ export async function submittedJob(o: JobOptions): Promise<string> {
       data: {
         client_uuid: crypto.randomUUID(),
         inspection_type: o.type ?? "pdi",
-        start_answers: { selfie: [selfie] },
+        start_answers: { selfie: [selfie], ...AT },
         ...(o.at?.arrived ? { client_started_at: o.at.arrived } : {}),
       },
     }),
@@ -266,7 +276,7 @@ export async function submittedJob(o: JobOptions): Promise<string> {
     await expert.post(`bookings/${b.id}/submit`, {
       data: {
         client_submission_uuid: crypto.randomUUID(),
-        answers: { inspection, start: { selfie: [selfie] }, end: { taking_payment: false } },
+        answers: { inspection, start: { selfie: [selfie], ...AT }, end: { taking_payment: false } },
         ...(o.at?.ended ? { client_submitted_at: o.at.ended } : {}),
       },
     }),

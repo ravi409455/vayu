@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api } from "../../../api/client";
-import type { Booking } from "../../../api/types";
+import type { Booking, Inspection } from "../../../api/types";
 import { useAuth } from "../../../auth";
 import { addFile, discardFile, uploaded } from "../../../lib/uploadManager";
 import { useToast } from "../../../ui/kit";
@@ -9,7 +9,7 @@ import type { MediaField } from "./parts";
 
 /** Ops' add and replace for one field: saved straight away (upload, then attach), never a delete.
  *  The server checks the same rules: after submit, photos and videos, not blocked. */
-export function useOpsFiles(booking: Booking, f: MediaField, onDone: () => void, onReplaced?: (id: string) => void) {
+export function useOpsFiles(booking: Booking, f: MediaField, onDone: () => void, onReplaced?: (id: string) => void, insp?: Inspection) {
   const { can } = useAuth();
   const { say, fail } = useToast();
   const [busy, setBusy] = useState(false);
@@ -55,8 +55,37 @@ export function useOpsFiles(booking: Booking, f: MediaField, onDone: () => void,
       onDone();
     }
   }
+  /** Upload one file without putting it into the inspection (the section editor attaches it on Save);
+   *  its asset id, or null when the upload failed (already said). */
+  async function stage(file: File, replaces?: string): Promise<string | null> {
+    setBusy(true);
+    try {
+      const id = await addFile({
+        bookingId: booking.id,
+        fieldKey: f.key,
+        kind: f.type as "photo",
+        file,
+        name: file.name,
+        source: "gallery",
+        replaces,
+      });
+      try {
+        await uploaded(id);
+      } catch (e) {
+        void discardFile(id);
+        throw e;
+      }
+      return id;
+    } catch (e) {
+      fail(e);
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  }
   return {
-    allowed: can("media.manage") && opsMayEdit(booking) && f.opsOk,
+    stage,
+    allowed: can("media.manage") && opsMayEdit(booking, insp) && f.opsOk,
     busy,
     put,
     accept: f.accept,

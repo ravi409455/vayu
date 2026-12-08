@@ -1,7 +1,9 @@
 package `in`.carcid.vayu.ui.expert
 
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.foundation.text.TextAutoSize
 import `in`.carcid.vayu.ui.noteRows
+import `in`.carcid.vayu.ui.noticeRows
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,7 +27,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Directions
@@ -87,8 +88,10 @@ data class JobsState(
 
 enum class JobTab { TODAY, UPCOMING, DONE }
 
-fun tabOf(j: Job, today: LocalDate): JobTab = when {
-    !j.open -> JobTab.DONE
+/** A lead closed (cancelled, taken over) while this phone still holds unsent work for it stays with
+ *  the open ones: the expert still has to send or discard it. */
+fun tabOf(j: Job, today: LocalDate, d: Draft? = null): JobTab = when {
+    !j.open && (d == null || d.submitSent) -> JobTab.DONE
     j.date.isEmpty() || j.date <= today.toString() -> JobTab.TODAY     // overdue stays on top, with today's
     else -> JobTab.UPCOMING
 }
@@ -98,6 +101,7 @@ fun statusOf(j: Job, d: Draft? = null): Pair<String, Tone> = when {
     d != null && d.locked && !d.submitSent -> "Sending" to Tone.WARN
     d != null && !d.locked && !j.assignedToMe -> "Reassigned" to Tone.BAD
     d != null && !d.locked && j.stage == "cancelled" -> "Cancelled" to Tone.BAD
+    completedByOps(j.stage, d, j.takenOver) -> (if (j.takenOver && j.stage == "in_progress") "Ops took over" else "Completed by Ops") to Tone.OK
     d != null && d.waiting -> "Checked in" to Tone.OK
     d != null && !d.locked -> "In progress" to Tone.INFO
     !j.assignedToMe -> "Reassigned" to Tone.BAD
@@ -145,10 +149,16 @@ class ExpertExtras(
     val notices: List<Pair<String, String>> = emptyList(),
     /** This app is older than the server accepts: finish started jobs, start no new ones. */
     val updateNeeded: Boolean = false,
+    /** Show the update screen (the update banner, an update notice in the bell). */
+    val onUpdate: () -> Unit = {},
     val freeBytes: Long = Long.MAX_VALUE,
     val sentBytes: Long = 0,
     val inspection: ((Job) -> InspectionEnv)? = null,
     val onDiscard: (String) -> Unit = {},
+    /** Clear only a lead's inspection pages (beta #18), its answers going to Ops first. */
+    val onDiscardInspection: (String) -> Unit = {},
+    /** The cancelled pop-up was shown for this lead (once per lead). */
+    val onCancelSeen: (String) -> Unit = {},
     val onClearSent: () -> Unit = {},
     /** Leads on this person's list (a draft of any other lead has left it). */
     val listed: Set<String> = emptySet(),
@@ -162,6 +172,8 @@ class ExpertExtras(
     val bell: `in`.carcid.vayu.ui.BellState = `in`.carcid.vayu.ui.BellState(),
     val onBell: () -> Unit = {},
     val onRead: (List<Long>?) -> Unit = {},
+    /** A notice was shown (false) or closed / Got it (true). */
+    val onNotice: (Long, Boolean) -> Unit = { _, _ -> },
     /** A booking a tapped notice asks to open (null: none); [onOpened] says it was taken. */
     val opening: String? = null,
     val onOpened: () -> Unit = {},
@@ -210,7 +222,7 @@ fun ExpertHome(me: Me, state: JobsState, today: LocalDate, onProfile: () -> Unit
     androidx.compose.runtime.LaunchedEffect(state.syncing) {
         if (!state.syncing && asked) {
             asked = false
-            say(when { state.offline -> "No signal. Showing the leads saved" + (state.syncedAt?.let { " at $it" } ?: "") + "."
+            say(when { state.offline -> "${`in`.carcid.vayu.core.api.ApiError.offline()}. Showing the leads saved" + (state.syncedAt?.let { " at $it" } ?: "") + "."
                 state.error != null -> state.error; else -> "Leads up to date." })
         }
     }
@@ -225,8 +237,12 @@ fun ExpertHome(me: Me, state: JobsState, today: LocalDate, onProfile: () -> Unit
                 BackHandler { bell = false }
                 NotificationsScreen(extras.bell, today, onBack = { bell = false }, onReadAll = { extras.onRead(null) }, onOpen = { n ->
                     extras.onRead(listOf(n.id))
-                    if (n.booking != null && state.jobs.any { it.id == n.booking }) { openId = n.booking; bell = false }
-                    else say("That lead is no longer on your list.")
+                    when {
+                        n.kind == "update" -> { bell = false; extras.onUpdate() }
+                        n.booking == null -> bell = false                 // a notice: it is on My leads
+                        state.jobs.any { it.id == n.booking } -> { openId = n.booking; bell = false }
+                        else -> say("That lead is no longer on your list.")
+                    }
                 })
             }
             open != null -> {
@@ -235,7 +251,9 @@ fun ExpertHome(me: Me, state: JobsState, today: LocalDate, onProfile: () -> Unit
                 JobDetailScreen(open, ready = open.id in state.ready, today = today, onBack = { openId = null },
                     draft = d, blocked = cannotStart(open, d, open.id in state.ready, extras),
                     notices = extras.notices.filter { it.first == open.id }.map { it.second },
-                    onStart = { now -> startNow = now; inspectId = open.id }, onDiscard = { discarding = open })
+                    onStart = { now -> startNow = now; inspectId = open.id }, onDiscard = { discarding = open },
+                    onCancelSeen = { extras.onCancelSeen(open.id) },
+                    onDiscardInspection = { extras.onDiscardInspection(open.id); say("Data discarded") })
             }
             uploads -> {
                 BackHandler { uploads = false }
@@ -246,17 +264,15 @@ fun ExpertHome(me: Me, state: JobsState, today: LocalDate, onProfile: () -> Unit
                 val d = extras.drafts[j.id]
                 // submitted, or checked in and waiting to start: straight to that screen
                 if (d != null && (d.locked || d.waiting)) inspectId = j.id else openId = j.id
-            }, onUploads = { uploads = true }, onDiscard = { id -> discarding = state.jobs.firstOrNull { it.id == id } },
-                onSubmitAnyway = { inspectId = it.id }, onBell = { bell = true })
+            }, onUploads = { uploads = true }, onBell = { bell = true })
         }
-        // a mis-tap beside "Submit anyway" must not destroy work: same question as Uploads
+        // discarding never happens on one tap: the same question as Uploads
         discarding?.let { j ->
             androidx.compose.material3.AlertDialog(onDismissRequest = { discarding = null },
-                title = { Text("Discard ${j.bookingId}?") },
-                text = { Text("Its answers and photos on this phone are cleared. This cannot be undone.") },
-                confirmButton = { androidx.compose.material3.TextButton({ discarding = null; extras.onDiscard(j.id); say("Draft discarded.") }) {
-                    Text("Discard draft", color = Vayu.colors.bad) } },
-                dismissButton = { androidx.compose.material3.TextButton({ discarding = null }) { Text("Keep it") } })
+                title = { Text("Discard data?") },
+                confirmButton = { androidx.compose.material3.TextButton({ discarding = null; extras.onDiscard(j.id); say("Data discarded") }) {
+                    Text("Discard", color = Vayu.colors.bad) } },
+                dismissButton = { androidx.compose.material3.TextButton({ discarding = null }) { Text("Keep") } })
         }
         androidx.compose.material3.SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp))
     }
@@ -274,6 +290,9 @@ fun NotificationsScreen(bell: `in`.carcid.vayu.ui.BellState, today: LocalDate, o
         }
         Text("Notifications", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Vayu.colors.ink, modifier = Modifier.padding(horizontal = 20.dp))
         LazyColumn(Modifier.weight(1f).padding(horizontal = 20.dp)) {
+            noticeRows(bell.notices)
+            if (bell.notices.isNotEmpty()) item { Text("UPDATES", color = Vayu.colors.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.7.sp, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)) }
             if (bell.notes.isEmpty()) item {
                 Text(if (bell.loaded) "Nothing yet. New leads, changed times and cancellations show here." else "Loading…",
                     color = Vayu.colors.muted, modifier = Modifier.padding(vertical = 16.dp))
@@ -286,17 +305,17 @@ fun NotificationsScreen(bell: `in`.carcid.vayu.ui.BellState, today: LocalDate, o
 @Composable
 fun MyJobsScreen(me: Me, state: JobsState, today: LocalDate, onProfile: () -> Unit, onRefresh: () -> Unit,
                  extras: ExpertExtras = ExpertExtras(), onOpen: (Job) -> Unit, onUploads: () -> Unit = {},
-                 onDiscard: (String) -> Unit = {}, onSubmitAnyway: (Job) -> Unit = {}, onBell: () -> Unit = {}) {
+                 onBell: () -> Unit = {}) {
     var closed by rememberSaveable { mutableStateOf(setOf<String>()) }
     var tab by rememberSaveable { mutableStateOf(JobTab.TODAY) }
     var query by rememberSaveable { mutableStateOf("") }
     val needle = query.trim().lowercase()
     // a job moved to someone else shows only while this phone holds work for it (submit or discard)
     val mine = state.jobs.filter { it.assignedToMe || it.myDraft != null || extras.drafts[it.id] != null }
-    val shown = mine.filter { tabOf(it, today) == tab }
+    val shown = mine.filter { tabOf(it, today, extras.drafts[it.id]) == tab }
         .filter { needle.isEmpty() || it.bookingId.lowercase().contains(needle) || it.customer.lowercase().contains(needle) }
         .let { if (tab == JobTab.DONE) it.reversed() else it }
-    val todayCount = mine.count { tabOf(it, today) == JobTab.TODAY }
+    val todayCount = mine.count { tabOf(it, today, extras.drafts[it.id]) == JobTab.TODAY }
     Column(Modifier.fillMaxSize().background(Vayu.colors.bg).safeDrawingPadding()) {
         VayuTopBar("My leads", me.initials, bellCount = extras.bell.unread, onBell = onBell, onProfile = onProfile)
         // a thin bar while jobs download (Refresh, reopening); fixed height so nothing jumps
@@ -314,14 +333,16 @@ fun MyJobsScreen(me: Me, state: JobsState, today: LocalDate, onProfile: () -> Un
                     Text(state.error, color = Vayu.colors.bad, style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.height(12.dp))
                 }
+                `in`.carcid.vayu.ui.TopNotices(extras.bell.notices, extras.onNotice)
                 extras.found?.let { FoundCopiesCard(it, extras.onDeleteFound); Spacer(Modifier.height(12.dp)) }
                 val banners = buildList {
                     extras.notices.forEach { (id, text) -> add("ops:$id:$text" to (text to Tone.WARN)) }
                     if (extras.freeBytes < 2 * GB) add("space" to ("%.1f GB free. Clear sent photos on the Uploads tab before it runs out.".format(extras.freeBytes.toDouble() / GB) to Tone.WARN))
-                    if (extras.updateNeeded) add("update" to ("Update needed to start new leads. Started leads can still be finished." to Tone.BAD))
+                    if (extras.updateNeeded) add("update" to ("Update needed to start new leads. Started leads can still be finished. Tap to update." to Tone.BAD))
                 }.filter { it.first !in closed }
                 banners.forEach { (key, b) ->
-                    Banner(b.first, b.second, { closed = closed + key })
+                    Banner(b.first, b.second, { closed = closed + key },
+                        if (key == "update") Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = extras.onUpdate) else Modifier)
                     Spacer(Modifier.height(10.dp))
                 }
                 SoftField(query, { query = it }, "Booking ID or customer", icon = Icons.Outlined.Search)
@@ -332,13 +353,9 @@ fun MyJobsScreen(me: Me, state: JobsState, today: LocalDate, onProfile: () -> Un
             }
             items(shown, key = { it.id }) { j ->
                 val d = extras.drafts[j.id]
+                // no buttons on the list (owner, 2026-12-07): a lead taken away or cancelled is sent or
+                // discarded from its own page
                 JobRow(j, today, d, onOpen)
-                // a draft for a job taken away or cancelled: the expert decides what happens to it
-                if (d != null && !d.locked && (!j.assignedToMe || j.stage == "cancelled")) Row(Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SoftButton("Discard draft", { onDiscard(j.id) }, Modifier.weight(1f), color = Vayu.colors.bad)
-                    SoftButton("Submit anyway", { onSubmitAnyway(j) }, Modifier.weight(1f))
-                }
             }
             if (shown.isEmpty()) item {
                 Text(when {
@@ -358,7 +375,7 @@ fun MyJobsScreen(me: Me, state: JobsState, today: LocalDate, onProfile: () -> Un
 @Composable
 private fun JobRow(j: Job, today: LocalDate, d: Draft?, onOpen: (Job) -> Unit) {
     val overdue = j.open && j.date.isNotEmpty() && j.date < today.toString()
-    val tab = tabOf(j, today)
+    val tab = tabOf(j, today, d)
     val lead = when {
         overdue || tab != JobTab.TODAY -> runCatching { LocalDate.parse(j.date).format(SHORT_DAY) }.getOrDefault("")
         else -> j.time
@@ -384,7 +401,7 @@ private fun JobRow(j: Job, today: LocalDate, d: Draft?, onOpen: (Job) -> Unit) {
                     d != null && !d.locked && !j.assignedToMe -> "Given to another expert"
                     label == "Checked in" -> (d?.startedAt ?: j.arrivedAt)?.let { "Arrived ${shortTime(it)} · not started" }
                     label == "In progress" -> (d?.beganAt ?: j.beganAt)?.let { "Started ${shortTime(it)}" }
-                    d != null && !d.locked && j.stage == "cancelled" -> "Cancelled; your draft is still sent"
+                    d != null && !d.locked && j.stage == "cancelled" -> "Not sent"
                     j.stage == "completed" -> when (j.report) { "ready" -> "Report ready"; "failed" -> "Report problem (Ops will fix)"; else -> "Report being made" }
                     else -> null
                 }?.let { Text(it, fontSize = 13.sp, color = Vayu.colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
@@ -394,14 +411,21 @@ private fun JobRow(j: Job, today: LocalDate, d: Draft?, onOpen: (Job) -> Unit) {
     }
 }
 
+private val IN_HEADING = setOf("booking_id", "customer_name", "inspection_date", "inspection_time", "assigned_expert")
+
 @Composable
 fun JobDetailScreen(j: Job, ready: Boolean, today: LocalDate, onBack: () -> Unit, onStart: (Boolean) -> Unit,
                     draft: Draft? = null, blocked: String? = null, notices: List<String> = emptyList(), onDiscard: () -> Unit = {},
-                    now: () -> java.time.Instant = java.time.Instant::now) {
+                    now: () -> java.time.Instant = java.time.Instant::now, onCancelSeen: () -> Unit = {},
+                    onDiscardInspection: () -> Unit = {}) {
     val uri = LocalUriHandler.current
     // no check-in form: one tap is the arrival and the start, asked once more like on Ready to start
     val noCheckIn = j.versions["start"] == null
     var asking by remember { mutableStateOf<String?>(null) }
+    // a lead Ops cancelled while the expert worked on it: asked once, never with the reason (beta #11);
+    // keyed on the stage so a cancel that arrives while this page is open still asks
+    var cancelAsk by remember(j.stage) { mutableStateOf(if (j.stage == "cancelled" && draft != null && !draft.locked && !draft.cancelSeen) "ask" else null) }
+    val byOps = completedByOps(j.stage, draft, j.takenOver)
     val place = listOf(j.address, j.city).filter { it.isNotBlank() }.joinToString(", ")
     Column(Modifier.fillMaxSize().background(Vayu.colors.bg).safeDrawingPadding()) {
         IconButton(onClick = onBack, modifier = Modifier.padding(start = 6.dp, top = 10.dp)) {
@@ -421,24 +445,29 @@ fun JobDetailScreen(j: Job, ready: Boolean, today: LocalDate, onBack: () -> Unit
                 Action(Icons.Outlined.Call, "Call", Modifier.weight(1f), enabled = digits.isNotEmpty()) {
                     uri.openUri("tel:" + (if (j.phone.trimStart().startsWith("+")) "+" else "") + digits)
                 }
-                Action(Icons.AutoMirrored.Outlined.Chat, "WhatsApp", Modifier.weight(1f), enabled = digits.isNotEmpty()) {
+                Action(androidx.compose.ui.graphics.vector.ImageVector.vectorResource(`in`.carcid.vayu.R.drawable.ic_whatsapp), "WhatsApp", Modifier.weight(1f), enabled = digits.isNotEmpty()) {
                     uri.openUri("https://wa.me/$digits")
                 }
                 Action(Icons.Outlined.Directions, "Directions", Modifier.weight(1f), enabled = place.isNotEmpty()) {
                     uri.openUri("https://www.google.com/maps/search/?api=1&query=" + URLEncoder.encode(place, "UTF-8"))
                 }
             }
-            if (j.stage == "cancelled") { Spacer(Modifier.height(12.dp))
-                Banner("Ops cancelled this lead" + (if (j.cancelReason.isNotBlank()) ": ${j.cancelReason}." else "."), Tone.BAD, null) }
+            if (j.stage == "cancelled") { Spacer(Modifier.height(12.dp)); Banner("Lead cancelled", Tone.BAD, null) }
+            if (byOps) { Spacer(Modifier.height(12.dp)); Banner(byOpsText(j.stage), Tone.OK, null) }
             notices.forEach { Spacer(Modifier.height(12.dp)); Banner(it, Tone.WARN, {}) }
             val fresh = draft == null && j.stage == "assigned" && j.open && j.assignedToMe
             if (fresh && noCheckIn) { Spacer(Modifier.height(12.dp))
                 Banner("No check-in for this inspection. Tap Start when the customer and car are ready; it also counts as your arrival.", Tone.INFO, null) }
             Spacer(Modifier.height(14.dp))
-            Info("Car", j.car)
-            Info("Inspection", j.type)
-            Info("Address", place)
-            Info("Phone", phoneLabel(j.phone))
+            // every booking answer the expert may see (owner, 2026-12-03); what the heading says is not repeated
+            if (j.details.isEmpty()) {
+                Info("Car", j.car)
+                Info("Inspection", j.type)
+                Info("Address", place)
+                Info("Phone", phoneLabel(j.phone))
+            } else j.details.filter { it.first !in IN_HEADING }.forEach { (key, question, answer) ->
+                Info(question, if (key == "customer_phone") phoneLabel(answer) else answer)
+            }
             if (ready && j.open) Row(Modifier.padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = Vayu.colors.ok, modifier = Modifier.size(18.dp))
@@ -449,10 +478,16 @@ fun JobDetailScreen(j: Job, ready: Boolean, today: LocalDate, onBack: () -> Unit
         if (mine || draft != null) Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 22.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (blocked != null) Text(blocked, color = Vayu.colors.bad, style = MaterialTheme.typography.bodyMedium)
-            if (draft != null && !draft.locked && !mine) SoftButton("Discard draft", onDiscard, Modifier.fillMaxWidth(), color = Vayu.colors.bad)
+            // a cancelled lead discards only its inspection answers, once started (owner, 2026-12-07)
+            if (draft != null && !draft.locked && j.stage == "cancelled") {
+                if (draft.beganAt != null) SoftButton("Discard data", { cancelAsk = "discard" },
+                    Modifier.fillMaxWidth(), color = Vayu.colors.bad)
+            } else if (draft != null && !draft.locked && !mine) SoftButton("Discard data", onDiscard,
+                Modifier.fillMaxWidth(), color = Vayu.colors.bad)
             val startsHere = draft == null && j.stage == "assigned" && noCheckIn
             PrimaryButton(when {
                 draft?.locked == true -> "See what was sent"
+                byOps -> "View my answers"
                 draft != null && !mine -> "Submit anyway"
                 draft?.waiting == true -> "Ready to start"
                 draft != null && draft.startedAt == null && !noCheckIn -> "Continue check-in"
@@ -463,6 +498,16 @@ fun JobDetailScreen(j: Job, ready: Boolean, today: LocalDate, onBack: () -> Unit
         }
     }
     asking?.let { at -> StartDialog(at, onNo = { asking = null }) { asking = null; onStart(true) } }
+    when (cancelAsk) {
+        "ask" -> androidx.compose.material3.AlertDialog(onDismissRequest = { cancelAsk = null; onCancelSeen() },
+            title = { Text("Lead cancelled") },
+            text = { Text("Finish only if Ops asked you.") },
+            confirmButton = { androidx.compose.material3.TextButton({ cancelAsk = null; onCancelSeen() }) { Text("Continue") } },
+            dismissButton = { androidx.compose.material3.TextButton({ onCancelSeen(); cancelAsk = if (draft?.beganAt != null) "discard" else null }) {
+                Text("Discard data", color = Vayu.colors.bad) } })
+        "discard" -> if (draft != null) DiscardDialog(draft,
+            onDiscard = { cancelAsk = null; onDiscardInspection() }, onKeep = { cancelAsk = null })
+    }
 }
 
 @Composable
@@ -482,7 +527,7 @@ private fun Action(icon: ImageVector, label: String, modifier: Modifier, enabled
 @Composable
 private fun Info(label: String, value: String) {
     if (value.isBlank()) return
-    Column(Modifier.fillMaxWidth().heightIn(min = 58.dp), verticalArrangement = Arrangement.Center) {
+    Column(Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(vertical = 8.dp), verticalArrangement = Arrangement.Center) {
         Text(label, fontSize = 12.sp, color = Vayu.colors.muted)
         Text(value, color = Vayu.colors.ink)
     }

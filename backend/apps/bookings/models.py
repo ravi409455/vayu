@@ -3,6 +3,7 @@ import uuid
 
 from django.conf import settings
 from django.db import models
+from django.db.models.fields.json import KeyTransform
 from django.db.models.functions import Lower
 from django.utils import timezone
 
@@ -23,7 +24,6 @@ class Booking(models.Model):
     customer_phone = models.CharField(max_length=20, blank=True)
     city = models.CharField(max_length=64, blank=True)
     car_make_model = models.CharField(max_length=64, blank=True)
-    chassis_no = models.CharField(max_length=64, blank=True)  # from the submitted inspection
     inspection_date = models.DateField(null=True, blank=True)
     row_version = models.PositiveIntegerField(default=0)
     last_change = models.JSONField(default=dict)   # {"by": shown name, "at": iso, "keys": [...]}
@@ -70,7 +70,9 @@ class Booking(models.Model):
                    models.Index(fields=["city"], name="booking_city"),
                    models.Index(fields=["inspection_type"], name="booking_type"),
                    models.Index(fields=["assigned_expert", "inspection_date"],
-                                name="booking_expert_date")]
+                                name="booking_expert_date"),
+                   # "Mine": the Lead owner answer (dashboards, Bookings list; beta #9)
+                   models.Index(KeyTransform("lead_owner", "answers"), name="booking_lead_owner")]
 
     def counted_inspection(self) -> "Inspection | None":
         """The inspection that counts: what the report, its ZIPs, webhooks and the external API
@@ -124,6 +126,15 @@ class Inspection(models.Model):
                                        on_delete=models.PROTECT, related_name="+")
     last_edited_at = models.DateTimeField(null=True, blank=True)
     client_started_at = models.DateTimeField(null=True, blank=True)
+    # when the expert's phone last sent its answers before submit (a progress copy, beta #19)
+    progress_at = models.DateTimeField(null=True, blank=True)
+    # how late the phone saw the check-in, in minutes: the check-in's rules read it (beta #13)
+    checkin_late_minutes = models.IntegerField(null=True, blank=True)
+    # Ops took a half-done inspection over from the expert: only then may they change or complete
+    # it, and the expert's phone may no longer send it (beta #19, owner review)
+    taken_over_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
+                                      on_delete=models.PROTECT, related_name="+")
+    taken_over_at = models.DateTimeField(null=True, blank=True)
     # the phone's clock was not checked against the server at some point (true wins, F-222)
     unverified_time = models.BooleanField(default=False)
     client_start_uuid = models.UUIDField(null=True, blank=True, unique=True)
@@ -134,6 +145,10 @@ class Inspection(models.Model):
     # check-in, or made before the event existed) and when it was sent
     checkin_due_at = models.DateTimeField(null=True, blank=True)
     checkin_sent_at = models.DateTimeField(null=True, blank=True)
+    # when this check-in happened (the booking's arrived_at as Start set it): kept per check-in,
+    # because the booking's own is cleared on release and overwritten by the next check-in; the
+    # outside API's date filter and last-of-day read it (docs/plan-expert-day-api.md)
+    checked_in_at = models.DateTimeField(null=True, blank=True, db_index=True)
 
     class Meta:
         ordering = ["created_at"]
@@ -149,6 +164,24 @@ class Inspection(models.Model):
                 "end": self.end_version}
 
 
+class BookingReview(models.Model):
+    """Ops' Review of a completed booking (docs/plan-review-and-calculation.md): the answers to
+    the Review form, kept apart from the inspection's so they can never reach an expert's phone.
+    One per booking; [version]: the newest Review form until approved, then the one it was
+    approved on."""
+
+    booking = models.OneToOneField(Booking, on_delete=models.CASCADE, related_name="review")
+    version = models.ForeignKey("forms.FormVersion", on_delete=models.PROTECT, related_name="+")
+    answers = models.JSONField(default=dict)    # cleaned, Calculations worked out
+    overrides = models.JSONField(default=dict)  # {"calc": {key: number}}: Ops typed over
+    row_version = models.PositiveIntegerField(default=0)
+    last_change = models.JSONField(default=dict)
+    last_edited_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
+                                       on_delete=models.PROTECT, related_name="+")
+    last_edited_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+
 class BookingActivity(models.Model):
     """What happened to a booking, for its timeline and the "edited by Ops" filter.
     Append-only. Every change keeps its old and new value (long text cut, files counted), shown
@@ -161,7 +194,7 @@ class BookingActivity(models.Model):
     booking_ref = models.CharField(max_length=64, blank=True)    # the Booking ID as it was
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
                               on_delete=models.PROTECT, related_name="+")  # null: the system
-    # created | changed | edited | inspection_edited | ratings_changed
+    # created | changed | edited | inspection_edited | ratings_changed | review_edited
     kind = models.CharField(max_length=24)
     changes = models.JSONField(default=dict)   # {key: [old, new]}, see activity.log
     keys = models.JSONField(default=list)      # every changed key ("part.key" for inspections)

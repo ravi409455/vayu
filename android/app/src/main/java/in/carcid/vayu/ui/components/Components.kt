@@ -29,6 +29,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
@@ -52,6 +53,17 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import `in`.carcid.vayu.ui.theme.Vayu
@@ -252,8 +264,10 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
     Box(modifier.fillMaxWidth().heightIn(min = 54.dp).clip(RoundedCornerShape(14.dp))
         .background(if (enabled) Vayu.colors.primary else Vayu.colors.soft)
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
-        Text(text, style = MaterialTheme.typography.labelLarge, fontSize = 16.sp,
-            color = if (enabled) Vayu.colors.onPrimary else Vayu.colors.muted)
+        // one line, clear of the edges: a long page name shrinks to fit
+        BasicText(text, style = MaterialTheme.typography.labelLarge.copy(color = if (enabled) Vayu.colors.onPrimary else Vayu.colors.muted),
+            maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false,
+            autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 16.sp), modifier = Modifier.padding(horizontal = 14.dp))
     }
 }
 
@@ -266,6 +280,17 @@ fun SoftButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
     }
 }
 
+/** A text box typed in is scrolled fully above the keyboard (by itself only the cursor's line would be). */
+@Composable
+fun Modifier.wholeAboveKeyboard(): Modifier {
+    val box = remember { BringIntoViewRequester() }
+    var focused by remember { mutableStateOf(false) }
+    // read only while typing here: it changes on every frame the keyboard moves
+    val keyboard = if (focused) WindowInsets.ime.getBottom(LocalDensity.current) else 0
+    LaunchedEffect(keyboard) { if (keyboard > 0) box.bringIntoView() }
+    return bringIntoViewRequester(box).onFocusChanged { focused = it.hasFocus }
+}
+
 /** Rounded soft-grey text field with an optional leading icon (sign-in, search, answers). */
 @Composable
 fun SoftField(value: String, onValueChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier,
@@ -276,7 +301,7 @@ fun SoftField(value: String, onValueChange: (String) -> Unit, placeholder: Strin
               /** The keyboard's action key (Next, Done…) and what it does; Next moves to the following field. */
               imeAction: androidx.compose.ui.text.input.ImeAction = androidx.compose.ui.text.input.ImeAction.Default,
               onIme: (() -> Unit)? = null) {
-    Row(modifier.fillMaxWidth().heightIn(min = 54.dp).clip(RoundedCornerShape(14.dp)).background(Vayu.colors.soft)
+    Row(modifier.fillMaxWidth().wholeAboveKeyboard().heightIn(min = 54.dp).clip(RoundedCornerShape(14.dp)).background(Vayu.colors.soft)
         .let { if (error) it.border(2.dp, Vayu.colors.bad, RoundedCornerShape(14.dp)) else it }
         .padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)) {

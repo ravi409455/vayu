@@ -19,12 +19,40 @@ Status: ✅ done · 🔄 in progress · ⏳ not started
 | 1 | Code changes (PR 27) | ✅ merged 2026-11-26 as `35fdec9` |
 | 2 | Accounts and dashboards | ✅ 2026-11-26 (2.5c, the Firebase key restriction, 2026-11-28) |
 | 3 | Staging server setup | ✅ 2026-11-26: live, with test data |
-| 4 | Deploy pipeline | 🔄 merge → staging works; rollback not yet rehearsed |
+| 4 | Deploy pipeline | ✅ merge → staging works; rollback rehearsed 2026-11-29, rollback button (PR 84) |
 | 5 | Backups and alerts | ✅ 2026-11-27 on staging: DigitalOcean alerts, Better Stack (monitor, heartbeats, Slack), first restore drill. Production gets its own set in Phase 7 |
-| 6 | Prove staging | 🔄 all done but the rollback rehearsal (2026-11-28) |
-| 7 | Production | ⏳ |
+| 6 | Prove staging | ✅ 2026-12-08: all 12 checks, plus beta round 1 with the team |
+| 7 | Production | ⏳ next: see the go-live checklist |
 
-Quick links: [Where everything lives](#where-everything-lives) · [Open items](#open-items)
+Quick links: [Go-live checklist](#go-live-checklist) · [Where everything lives](#where-everything-lives) · [Open items](#open-items)
+
+## Go-live checklist
+
+Tick a line when it is done. Details of each step: `docs/plan-deploy.md` (Phase 7).
+
+**Before production**
+- [x] Staging checks 6.1 to 6.12 (2026-12-08)
+- [x] Beta round 1 with the team; its fixes merged (PR 119, 120, 121) and live on staging (`3574995`)
+- [ ] PR 122 (Forms without a booking): merge before launch, or keep for after. Owner decides
+- [ ] Publish a new staging app with the beta fixes (0.5.18 is older than PR 119 and 120), quick check on a phone
+- [ ] Merge PR 66 (this log)
+
+**Production (Phase 7)**
+- [ ] 7.1 Owner: droplet `vayu-prod`, BLR1, 2 vCPU / 2 GB ($18, owner's choice 2026-11-29), Monitoring on, tag `vayu-web`, owner SSH key
+- [ ] 7.1 Claude: `infra/bootstrap.sh` on it
+- [ ] 7.2 Owner: managed PostgreSQL 16 `vayu-prod-db` (BLR1, 1 GB), trusted source `vayu-prod` only, database and user `vayu`, password into Phase
+- [ ] 7.3 Owner: DNS A record `vayu` → production IP
+- [ ] 7.4 Phase Production: import `infra/phase-production.env`, new `DJANGO_SECRET_KEY`, `DB_PASSWORD`, `DB_HOST`; service account `vayu-prod-server` (Production only)
+- [ ] 7.5 GitHub environment `production`: `SSH_KEY` (new robot key), `SSH_HOST`, `SSH_KNOWN_HOSTS`
+- [ ] 7.6 First production deploy (Approve), then `setup_platform --users` with the real staff file
+- [ ] 7.7 Checks on production: 6.1 to 6.6, 6.8, 6.10, 6.12 with one test booking (then cancel it)
+- [ ] 7.7 Release app `in.carcid.vayu` built and published
+- [ ] Watching: Better Stack monitor and heartbeats, DigitalOcean alerts (the tag covers it), Sentry `production` alert to `#vayu-alerts`
+
+**Launch**
+- [ ] Hand out the logins; the team installs the app from `https://vayu.carcid.in/welcome/engineers`
+- [ ] Stop cancelling the production step of deploy runs: from now on it is the real Approve
+
 
 ---
 
@@ -697,8 +725,11 @@ Actions → **rollback** → staging: `fdb9954 → 21e9745` in 72 s, health ok, 
 again by hand with `fdb9954`: health ok. Production steps of both by-hand runs cancelled.
 Found: `media 0011_zip_with_hidden` adds a NOT NULL boolean with no database default, so code
 older than it cannot create a ZIP while rolled back past it (fix: `db_default=False`).
-Still open before staging is "done": 6.2 one full phone inspection (photos + video → PDF → QR),
-6.12 install from the welcome page on a phone.
+**Ready for the owner's phone tests (2026-11-30):** staging on `main` `93d6938`, health ok.
+Reseeded with the new test data (41 bookings, none in progress, 10 logins; app kept). Main's gate
+broke twice on merges and was fixed (PR 66 coverage, PR 90 check-in test). The first publish of
+0.5.8 failed (`notify_apprelease_pkey`: the reseed put kept builds back with old ids after flush
+reset the counter); counter reset on staging, fix in PR 91, then **0.5.8 (104)** published ✅.
 **Reseeded again (2026-11-30, 06:28 UTC) on `main` `27303af`** so the forms of PR 89 are live:
 check-in asks the photo, "Wearing CarCID T-shirt?", the location and the time, all required; the
 booking form has no OBD Amount or offer questions. 44 bookings (6 Quick PDI), none in progress,
@@ -794,7 +825,16 @@ Restored into the throwaway container in **6 s**; the 12 biggest tables of the b
 staging were **equal** (1820 fields, 1768 media files, 208 booking activities, ...). Logged in
 `docs/runbook-new-server.md` §7. Next drill: first Monday of the month.
 
-## Phase 6 · Prove staging 🔄
+## Phase 6 · Prove staging ✅ (2026-12-08)
+
+**6.2 Phone inspection ✅ and 6.12 Install from the welcome page ✅** (owner, confirmed 2026-12-08):
+one full inspection on a phone (photos + video → PDF → QR), and the app installed from
+`/welcome/engineers`. **Beta round 1 ✅**: the team tested on staging; the fixes are PR 119 (round 1),
+PR 120 (round 2) and PR 121, all live on staging (`main` `3574995`, health ok, 2026-12-08). The
+staging app is still 0.5.18 (115, 2026-12-03), older than the Android changes of PR 119 and 120.
+All twelve checks are now done: 6.1 web, 6.2 phone, 6.3 push, 6.4 update prompt, 6.5 Sentry,
+6.6 headers and CSP, 6.7 load test, 6.8 restore drill (5.3), 6.9 rollback (4.2), 6.10 reboot,
+6.11 on-demand cycle, 6.12 welcome pages.
 
 ### 6.6 · Security headers and the content rules (CSP) ✅ (2026-11-28)
 
@@ -971,11 +1011,9 @@ Service account `vayu-staging-server`: role Service, app `vayu`, **Staging only*
 
 | Item | When |
 |---|---|
-| Merge PR 37 (this log, DigitalOcean alerts) | when CI is green |
 | Time the PDF preview on staging after PR 42 deploys | after the merge |
-| Phase 4: rehearse a rollback (Actions → deploy → Run workflow → previous commit) | after the merges |
 | Every deploy run waits for production Approve: cancel it until production exists (after PR 42 it no longer blocks staging) | until Phase 7 |
-| Welcome pages (`/welcome/engineers`, `/welcome/ops`, public APK download; PR welcome-pages): open both on staging after the next deploy; on production in Phase 7, with an uptime monitor on `/welcome/engineers` | next deploy, Phase 7 |
+| Welcome pages on production (staging ✅ 6.12): open both, with an uptime monitor on `/welcome/engineers` | Phase 7 |
 | 5.2 Better Stack for production: monitors on `/api/v1/health`, `/` and `/welcome/engineers`; heartbeats `prod-workers`, `prod-backup` → Phase `vayu` → Production; then delete the staging monitor and heartbeats and clear their two Phase Staging values | Phase 7 |
 | Phase Production environment: the rest of its values (table above) | Phase 7 |
 | Production server's Phase service account (`vayu-prod-server`, Production only) and robot key | Phase 7 |

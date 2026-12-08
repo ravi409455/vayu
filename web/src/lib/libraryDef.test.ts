@@ -5,6 +5,7 @@ import {
   isSection,
   moveField,
   newFieldDef,
+  photosOf,
   previewTree,
   removeFieldFrom,
   replaceField,
@@ -55,6 +56,18 @@ describe("library definitions in the editor", () => {
     expect(removeFieldFrom(more, "fr").fields.map((f) => f.key)).toEqual(["fl", "rl"]);
     expect(replaceField(more, { ...more.fields[0]!, label: "FL" }).fields[0]!.label).toBe("FL");
   });
+  it("removing a check leaves its photo as a plain photo", () => {
+    const frame: SectionDef = {
+      title: "Frame",
+      fields: [
+        newFieldDef("pillar", "Pillar", "single_choice"),
+        { ...newFieldDef("pillar_image", "Pillar Image", "photo"), config: { max_count: 5, photo_of: "pillar" } },
+      ],
+    };
+    expect(photosOf(frame, "pillar").map((f) => f.key)).toEqual(["pillar_image"]);
+    expect(photosOf(frame, "pillar_image")).toEqual([]);
+    expect(removeFieldFrom(frame, "pillar").fields.map((f) => [f.key, f.config])).toEqual([["pillar_image", { max_count: 5 }]]);
+  });
   it("builds a one-section preview tree for a field and for a section", () => {
     const field = previewTree("field", newFieldDef("k", "K", "yes_no"));
     expect(field.pages[0]!.sections[0]!.fields.map((f) => f.key)).toEqual(["k"]);
@@ -65,7 +78,7 @@ describe("library definitions in the editor", () => {
   it("offers rules only the item's own fields and the system fields", () => {
     const own = ruleChoices("section", tyres, SYSTEM_RULE_FIELDS).map((c) => c.value);
     expect(own.slice(0, 2)).toEqual(["inspection.fl", "inspection.fr"]);
-    expect(own).toContain("inspection.chassis_no");
+    expect(own).not.toContain("inspection.chassis_no"); // an ordinary question, not in every form
     expect(own).toContain("booking.city");
     expect(own).not.toContain("inspection.door");
     expect(ruleChoices("field", newFieldDef("solo", "Solo", "short_text"), []).map((c) => c.value)).toEqual(["inspection.solo"]);

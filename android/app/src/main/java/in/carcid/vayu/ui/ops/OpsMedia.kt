@@ -2,6 +2,7 @@ package `in`.carcid.vayu.ui.ops
 
 import `in`.carcid.vayu.core.ops.MediaLinks
 import `in`.carcid.vayu.core.ops.MediaItem
+import `in`.carcid.vayu.ui.expert.pinchZoom
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import `in`.carcid.vayu.core.ARRIVED
@@ -10,8 +11,6 @@ import `in`.carcid.vayu.core.ARRIVED
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.automirrored.outlined.List
 import android.content.Intent
@@ -130,6 +129,8 @@ private suspend fun decoded(f: File, size: Int): ImageBitmap? = kotlinx.coroutin
  * Admin opens; nobody deletes): start the upload saying what it replaces, send it, attach it.
  */
 class OpsUploader(val pick: (part: String, f: Field, replaces: String?) -> Unit,
+                  /** pick and send a file for an answer not saved yet: it goes with that answer, [done] is given its ID */
+                  val send: (f: Field, done: (String) -> Unit) -> Unit,
                   val canAdd: (part: String, f: Field, have: Int) -> Boolean, val canReplace: (Field) -> Boolean,
                   /** one pick of several files: file i takes the place of slots[i] (files that never arrived) */
                   val fill: (f: Field, slots: List<String>, done: () -> Unit) -> Unit = { _, _, _ -> })
@@ -139,15 +140,18 @@ fun rememberOpsUploader(env: OpsEnv, id: String, data: Loaded3?, online: Boolean
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var target by remember { mutableStateOf<Triple<String, Field, String?>?>(null) }
-    // only once the expert has submitted, and never on a cancelled booking
-    val may = env.can("media.manage") && online && data?.insp?.status == "submitted" && data.b.stage != "cancelled"
-    suspend fun upload(f: Field, file: File, type: String, replaces: String?, quiet: Boolean = false): Boolean {
+    var hand by remember { mutableStateOf<((String) -> Unit)?>(null) }
+    // only once the expert has submitted or Ops took it over (beta #19), and never on a cancelled booking
+    val may = env.can("media.manage") && online && data?.insp?.let { it.status == "submitted" || (it.status == "draft" && it.takenOverAt != null) } == true &&
+        data.b.stage != "cancelled"
+    suspend fun upload(f: Field, file: File, type: String, replaces: String?, quiet: Boolean = false, hand: ((String) -> Unit)? = null): Boolean {
         var loose: String? = null
         try {
             val hash = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { sha256(file) }
             val init = env.data.api.mediaInitiate(id, UUID.randomUUID().toString(), f.key, f.type, type, file.length(), hash, "gallery", replaces)
             loose = init.s("id")
             if (!transfer(env.data.api, init, file, type)) { env.say("The file arrived damaged. Try again."); return false }
+            if (hand != null) { hand(init.s("id")); loose = null; env.refresh(); return true }
             env.data.act("POST", "media/$loose/attach", buildJsonObject { if (replaces != null) put("replaces", replaces) })
             loose = null
             if (!quiet) { env.say(if (replaces != null) "Replaced." else "Added."); env.refresh() }
@@ -164,7 +168,7 @@ fun rememberOpsUploader(env: OpsEnv, id: String, data: Loaded3?, online: Boolean
         scope.launch {
             val tmp = newFile(ctx.cacheDir, "up")
             val type = withContext(Dispatchers.IO) { copyIn(ctx, uri, tmp) } ?: return@launch
-            upload(f, tmp, type, replaces)
+            upload(f, tmp, type, replaces, hand = hand)
         }
     }
     var filling by remember { mutableStateOf<Triple<Field, List<String>, () -> Unit>?>(null) }
@@ -192,7 +196,8 @@ fun rememberOpsUploader(env: OpsEnv, id: String, data: Loaded3?, online: Boolean
         else -> arrayOf("image/*")
     }
     return OpsUploader(
-        pick = { p, f, r -> target = Triple(p, f, r); picker.launch(types(f)) },
+        pick = { p, f, r -> target = Triple(p, f, r); hand = null; picker.launch(types(f)) },
+        send = { f, done -> target = Triple("", f, null); hand = done; picker.launch(types(f)) },
         canAdd = { _, f, have -> may && f.config["ops_upload"] != false && have < f.maxCount },
         canReplace = { f -> may && f.config["ops_upload"] != false },
         fill = { f, slots, done -> filling = Triple(f, slots, done); many.launch(types(f)) })
@@ -299,8 +304,6 @@ internal fun MediaViewer(env: OpsEnv, m: MediaItem, fieldLabel: String, onClose:
         if (m.kind in setOf("photo", "signature")) value = mediaBytes(env, ctx.cacheDir, m.id)?.let { decoded(it, 2000) } ?: false
     }
     var videoUrl by remember { mutableStateOf<String?>(null) }
-    var scale by remember { mutableStateOf(1f) }
-    var pan by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             `in`.carcid.vayu.ui.expert.CloseButton("Back", onClose, tint = Color.White)
@@ -313,9 +316,7 @@ internal fun MediaViewer(env: OpsEnv, m: MediaItem, fieldLabel: String, onClose:
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             when {
                 // pinch to zoom, drag to look around
-                img is ImageBitmap -> Image(img as ImageBitmap, fieldLabel, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize()
-                    .pointerInput(Unit) { detectTransformGestures { _, p, z, _ -> scale = (scale * z).coerceIn(1f, 5f); pan = if (scale == 1f) androidx.compose.ui.geometry.Offset.Zero else pan + p } }
-                    .graphicsLayer(scaleX = scale, scaleY = scale, translationX = pan.x, translationY = pan.y))
+                img is ImageBitmap -> Image(img as ImageBitmap, fieldLabel, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().pinchZoom())
                 img == false -> Text("Couldn't load this photo. Check the signal and try again.", color = Color.White, modifier = Modifier.padding(24.dp))
                 m.kind in setOf("photo", "signature") -> Text("Loading…", color = Color.White)
                 videoUrl != null -> AndroidView(factory = { c -> android.widget.VideoView(c).apply {

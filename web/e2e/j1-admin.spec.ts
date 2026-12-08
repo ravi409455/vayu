@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { apiAs, JPEG, json, signIn, uploadFile } from "./api";
+import { apiAs, AT, JPEG, json, signIn, uploadFile } from "./api";
 
 // no retry: the first try already made "Used car" in this database, so a retry can only fail on
 // "form with this key already exists" (after 90 s), hiding the first try's real error
@@ -12,7 +12,7 @@ test("J1: admin builds, publishes and maps a form, then previews its PDF", async
   await page.getByRole("button", { name: "New custom form" }).click();
   await page.getByLabel("Name", { exact: true }).fill("Used car");
   await page.getByRole("button", { name: "Create" }).click();
-  await expect(page.getByText("Draft v1")).toBeVisible();
+  await expect(page.getByRole("table", { name: "Custom forms" }).getByText("Draft v1")).toBeVisible(); // the Review system form is a draft too
 
   // page 1: an accident question and a follow-up that only shows when it is "yes"
   const addField = async (label: string, type: string, nth = 0) => {
@@ -72,8 +72,6 @@ test("J1: admin builds, publishes and maps a form, then previews its PDF", async
   await preview.getByRole("button", { name: "Next" }).click();
   await expect(preview.getByRole("alert")).toContainText("Finish this page first");
   await expect(preview.getByRole("alert")).toContainText("Odometer");
-  await expect(preview.getByRole("alert")).toContainText("Chassis number"); // a required system field too
-  await preview.getByLabel("Chassis number").fill("MA3TEST");
   await preview.getByLabel("Odometer").fill("1200");
   await preview.getByRole("radio", { name: "Yes" }).click();
   await expect(preview.getByLabel("Accident details")).toBeVisible(); // the rule showed it
@@ -137,7 +135,7 @@ test("J1: admin builds, publishes and maps a form, then previews its PDF", async
   const selfie = await uploadFile(expert, b.id, "selfie", "photo", "image/jpeg", JPEG);
   await json(
     await expert.post(`bookings/${b.id}/start`, {
-      data: { client_uuid: crypto.randomUUID(), inspection_type: "used_car", start_answers: { selfie: [selfie] } },
+      data: { client_uuid: crypto.randomUUID(), inspection_type: "used_car", start_answers: { selfie: [selfie], ...AT } },
     }),
   );
   await json(
@@ -145,8 +143,8 @@ test("J1: admin builds, publishes and maps a form, then previews its PDF", async
       data: {
         client_submission_uuid: crypto.randomUUID(),
         answers: {
-          inspection: { chassis_no: "MA3ABCDEFG123456", odometer: 12345 },
-          start: { selfie: [selfie] },
+          inspection: { odometer: 12345 },
+          start: { selfie: [selfie], ...AT },
           end: { taking_payment: false },
         },
       },

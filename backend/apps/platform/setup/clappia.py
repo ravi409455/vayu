@@ -488,6 +488,8 @@ def photo_rules(spec: dict, app: str, ns: str, hidden: set[str]) -> None:
                 check = f.pop("_check", None)
                 section = f.pop("_section", s["title"])
                 f["config"] = {**f["config"], "capture": "camera"}
+                if f["key"] == "photo_with_car":     # the expert's own photo (beta #14)
+                    f["config"]["camera"] = "front"
                 if ISSUE_PHOTOS.search(f["label"]):
                     f["config"]["max_count"] = LIMIT_ISSUES
                     f["config"]["issue_photo"] = True        # printed with the issues

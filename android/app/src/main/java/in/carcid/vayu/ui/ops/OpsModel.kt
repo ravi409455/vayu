@@ -56,7 +56,7 @@ class OpsModel(private val data: OpsData, me: Me, private val today: () -> Local
                 loadNeeds(env())?.let { _needs.value = it }
                 if (asked) {
                     val online = try { data.api.get("problems/reports"); true } catch (e: ApiError) { false }
-                    say(if (online) "Updated." else "No signal. Showing what was saved; changes need signal.")
+                    say(if (online) "Updated." else "${ApiError.offline()}. Showing what was saved; changes need a connection.")
                 }
             } finally { if (_tick.value == mine) _refreshing.value = false }   // a newer reload still runs (N-12)
         }

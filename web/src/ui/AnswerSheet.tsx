@@ -1,12 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { fetchAll } from "../api/hooks";
-import { useLabels, useTypeLabels } from "../api/labels";
+import { useListItems, useTypeLabels } from "../api/labels";
 import type { FormField, FormPage, FormSection, FormVersion, Option, User } from "../api/types";
 import { evaluateTree, type Answers, type Ctx, type Kind } from "../lib/formSpec";
 import { fmtDay, fmtPhone, fmtStamp, fmtTime, mapsUrl } from "../lib/format";
-import { Thumb } from "./MediaThumb";
-import { NOT_ASKED_TYPES } from "../lib/fieldTypes";
+import { OpenThumbs } from "./PreviewMedia";
+import { NOT_ASKED_TYPES, WORKED_OUT_TYPES } from "../lib/fieldTypes";
+import { fmtCalc } from "./Calc";
 import { isEmpty } from "../rules/rules";
 import { keys } from "../api/keys";
 
@@ -31,9 +32,30 @@ export function readableFields(kind: Kind, tree: Pick<FormVersion, "pages" | "ch
 }
 
 function ListLabel({ list, value }: { list: string; value: unknown }) {
-  const label = useLabels(list);
-  return <>{(Array.isArray(value) ? value : [value]).map(label).join(", ")}</>;
+  const q = useListItems(list);
+  const items = q.data ?? [];
+  return (
+    <>
+      {joined(
+        (Array.isArray(value) ? value : [value]).map((k) => items.find((i) => i.key === k)?.label ?? (q.data ? typed(k) : String(k))),
+      )}
+    </>
+  );
 }
+
+/** An answer the expert typed (not one of the options): marked for Ops and Admin (owner, 2026-12-02). */
+const typed = (v: unknown) => (
+  <>
+    {String(v)} <span className="muted small">typed</span>
+  </>
+);
+const joined = (parts: ReactNode[]) =>
+  parts.map((p, i) => (
+    <span key={i}>
+      {i ? ", " : ""}
+      {p}
+    </span>
+  ));
 
 function UserName({ role, id }: { role: string; id: unknown }) {
   const q = useQuery({
@@ -54,15 +76,13 @@ function TypeName({ v }: { v: unknown }) {
 /** Names the Admin never changed ("Page 1", "Section 1") say nothing to a reader. */
 export const generic = (title: string) => /^(page|section)\s*\d+$/i.test(title.trim());
 
-type ReadArgs = { f: FormField; v: unknown; opt: (k: unknown) => string };
+type ReadArgs = { f: FormField; v: unknown; opt: (k: unknown) => ReactNode };
 const text = ({ v }: ReadArgs) => <>{String(v)}</>;
 const files = ({ f, v }: ReadArgs) => {
   const ids = Array.isArray(v) ? (v as string[]) : [String(v)];
   return (
     <span className="sheet-thumbs">
-      {ids.slice(0, 4).map((id) => (
-        <Thumb key={id} id={id} video={f.type === "video"} size={48} />
-      ))}
+      <OpenThumbs ids={ids.slice(0, 4)} video={f.type === "video"} label={f.label || f.key} size={48} />
       {ids.length > 4 && <span className="muted small">+{ids.length - 4}</span>}
       {f.type !== "photo" && f.type !== "video" && (
         <span className="muted small">
@@ -75,16 +95,15 @@ const files = ({ f, v }: ReadArgs) => {
 };
 
 /** How an answer of each field type reads (keyed like lib/fieldTypes TYPES; the types skipped on
- *  the sheet, derived / rating / image, read as text if they ever show). */
+ *  the sheet, derived / image, read as text if they ever show). */
 export const READERS: Record<string, (a: ReadArgs) => ReactNode> = {
   short_text: text,
   long_text: text,
   derived: text,
-  rating: text,
   image: text,
   single_choice: ({ v, opt }) => <>{opt(v)}</>,
   form_choice: text,
-  multi_choice: ({ v, opt }) => <>{(v as unknown[]).map(opt).join(", ")}</>,
+  multi_choice: ({ v, opt }) => <>{joined((v as unknown[]).map(opt))}</>,
   yes_no: ({ v }) => <>{v ? "Yes" : "No"}</>,
   number: ({ f, v }) => (
     <>
@@ -93,6 +112,8 @@ export const READERS: Record<string, (a: ReadArgs) => ReactNode> = {
     </>
   ),
   currency: ({ v }) => <>₹{Number(v).toLocaleString("en-IN")}</>,
+  calc: ({ f, v }) => <>{fmtCalc(f, v)}</>,
+  show_answer: text, // never on a sheet (not asked); here so every type has a reader
   date: ({ v }) => <>{fmtDay(v)}</>,
   time: ({ v }) => <>{fmtTime(v)}</>,
   datetime: ({ v }) => <>{fmtStamp(v)}</>,
@@ -117,7 +138,7 @@ export function AnswerValue({ f, v }: { f: FormField; v: unknown }) {
   if (isEmpty(v)) return <span className="muted">Not answered</span>;
   if (f.key === "inspection_type") return <TypeName v={v} />;
   const opts = (f.config.options as Option[] | undefined) ?? [];
-  const opt = (k: unknown) => opts.find((o) => o.key === k)?.label ?? String(k);
+  const opt = (k: unknown): ReactNode => opts.find((o) => o.key === k)?.label ?? typed(k);
   return <>{(READERS[f.type] ?? text)({ f, v, opt })}</>;
 }
 
@@ -132,6 +153,7 @@ export function AnswerSheet({
   onEdit,
   editing,
   anchor,
+  action,
 }: {
   part: SheetPart;
   filter?: SheetFilter;
@@ -139,13 +161,15 @@ export function AnswerSheet({
   onEdit?: (page: FormPage, section: FormSection) => void;
   editing?: { sectionId: number; node: ReactNode } | null;
   anchor?: (page: FormPage) => string;
+  /** something to do with one answer (Ops typing over a Calculation), shown after it */
+  action?: (f: FormField) => ReactNode;
 }) {
   const rows = readableFields(part.kind, part.tree, part.values, part.ctx);
   const keep = (f: FormField) => {
     const v = part.values[f.key];
     if (filter === "defects") return !!defectOf(f, v);
     if (filter === "edited") return !!edited?.has(f.key);
-    if (filter === "empty") return isEmpty(v);
+    if (filter === "empty") return isEmpty(v) && !WORKED_OUT_TYPES.includes(f.type);
     return true;
   };
   const pages = part.tree.pages
@@ -163,7 +187,8 @@ export function AnswerSheet({
         <div key={page.id} id={anchor?.(page)} className="sheet-page">
           {sections.map(({ s, fields }) => {
             const all = rows.filter((r) => r.section.id === s.id).map((r) => r.f);
-            const answered = all.filter((f) => !isEmpty(part.values[f.key])).length;
+            const asked = all.filter((f) => !WORKED_OUT_TYPES.includes(f.type));
+            const answered = asked.filter((f) => !isEmpty(part.values[f.key])).length;
             const defects = all.filter((f) => defectOf(f, part.values[f.key])).length;
             const isEditing = editing?.sectionId === s.id;
             return (
@@ -174,7 +199,7 @@ export function AnswerSheet({
                     {!generic(page.title) && !generic(s.title) && s.title !== page.title && <span className="muted"> · {page.title}</span>}
                   </h3>
                   <span className="muted small">
-                    {answered} of {all.length} answered{defects ? ` · ${defects} defect${defects > 1 ? "s" : ""}` : ""}
+                    {answered} of {asked.length} answered{defects ? ` · ${defects} defect${defects > 1 ? "s" : ""}` : ""}
                   </span>
                   {onEdit && !isEditing && (
                     <button className="sm" onClick={() => onEdit(page, s)}>
@@ -197,6 +222,7 @@ export function AnswerSheet({
                             <AnswerValue f={f} v={v} />
                             {sev && <span className="pill bad">{sev}</span>}
                             {changed && <span className="pill">Edited by Ops</span>}
+                            {action?.(f)}
                           </div>
                         </div>
                       );

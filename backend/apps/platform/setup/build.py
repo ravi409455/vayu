@@ -7,6 +7,7 @@ from django.db import transaction
 
 from apps.forms import library as form_library
 from apps.forms import services as form_services
+from apps.forms.formula import parse
 from apps.forms.models import (
     Field,
     Form,
@@ -53,6 +54,8 @@ def _norm(spec: dict) -> dict:
             for f in s["fields"]:
                 f.setdefault("show_if", None)
                 f["helper_text"] = f.get("helper_text") or None
+                if f.get("type") == "calc":          # stored read, as the builder saves it
+                    f["config"]["ast"] = parse(f["config"]["formula"])
     return out
 
 
@@ -183,7 +186,9 @@ def _place(admin, v: FormVersion, sec: Section, order: int, f: dict, system: dic
         return
     sf = system.get(f["key"])
     if sf is not None:
-        keep = {"section": sec, "order": order, "label": f["label"]}
+        # required only ever added: the spec may ask for a system field the type leaves optional
+        keep = {"section": sec, "order": order, "label": f["label"],
+                "required": sf.required or f["required"]}
         if f["config"].get("options") and sf.config.get("options") is not None:
             keep["config"] = {**sf.config, "options": f["config"]["options"]}
         Field.objects.filter(pk=sf.pk).update(**keep)
@@ -191,7 +196,8 @@ def _place(admin, v: FormVersion, sec: Section, order: int, f: dict, system: dic
         return
     Field.objects.create(version=v, section=sec, order=order, key=f["key"], label=f["label"],
                          type=f["type"], config=f["config"], required=f["required"],
-                         show_if=f.get("show_if"), helper_text=f.get("helper_text") or "")
+                         show_if=f.get("show_if"), helper_text=f.get("helper_text") or "",
+                         access=f.get("access") or {})
 
 
 def ensure_form(admin, *, key: str, name: str, itype: str) -> Form:

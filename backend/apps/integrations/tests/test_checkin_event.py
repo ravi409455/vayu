@@ -15,6 +15,8 @@ from apps.media.tests.conftest import s3  # noqa: F401  (autouse: in-memory S3)
 
 from .conftest import HOOK, make
 
+AT = {"checkin_gps": {"lat": 28.6139, "lng": 77.209}}      # a check-in needs the place
+
 pytestmark = pytest.mark.django_db
 EVENT = "checkin.completed"
 
@@ -52,7 +54,7 @@ def test_one_check_in_form_integration_gets_every_type_with_its_own_type(cenv, h
     assign(cenv, used)
     init, data = register(cenv, used)
     upload(cenv, init, data, settings)
-    r = start(cenv.expert, used, start_answers={"selfie": [init["id"]]}, inspection_type="used_car")
+    r = start(cenv.expert, used, start_answers={"selfie": [init["id"]], **AT}, inspection_type="used_car")
     assert r.status_code == 200, r.json()
     bodies = [b for b in sent(http) if b["event"] == EVENT]
     assert [b["job"]["type"] for b in bodies] == ["pdi", "used_car"]
@@ -108,8 +110,8 @@ def test_the_values_of_a_check_in(cenv, booking, settings):
     assert r.get("checkin.expert_phone") == "9000000001"
     assert r.get("checkin.time") == insp.client_started_at.isoformat()
     assert r.get("checkin.received_at") == insp.created_at.isoformat()
-    # booked 2026-10-14 15:30 local, the phone pressed Start at 10:00 the same day: early
-    assert r.get("checkin.late_minutes") == -330
+    # the same minutes Ops see on the booking (one rule: timing.moment, Start stored it)
+    assert r.get("checkin.late_minutes") == Booking.objects.get(pk=booking["id"]).late_minutes
     assert r.get("checkin.unverified_time") is False
     assert r.get("checkin.missing_files") == ["Selfie"]
     [link] = r.get("link.photos.selfie")
@@ -126,11 +128,29 @@ def test_late_minutes_use_the_server_time_when_the_phone_clock_is_not_trusted(ce
 
     b = Booking.objects.get(pk=booking["id"])
     expect = round((insp.created_at - timing.slot(b)).total_seconds() / 60)
+    assert values.Resolver(d).get("checkin.late_minutes") == expect == b.late_minutes
+    Inspection.objects.filter(pk=insp.pk).update(checked_in_at=None)     # made before the column
     assert values.Resolver(d).get("checkin.late_minutes") == expect
-    Inspection.objects.filter(pk=insp.pk).update(unverified_time=False, client_started_at=None)
-    assert values.Resolver(d).get("checkin.late_minutes") == expect          # older app: none
     Booking.objects.filter(pk=booking["id"]).update(inspection_date=None)
     assert values.Resolver(d).get("checkin.late_minutes") is None           # no slot booked
+
+
+def test_late_minutes_match_the_booking_when_the_phone_clock_is_ahead(cenv, booking, settings):
+    from datetime import timedelta
+
+    assign(cenv, booking)
+    init, data = register(cenv, booking)
+    upload(cenv, init, data, settings)
+    ahead = (timezone.now() + timedelta(minutes=10)).isoformat()
+    r = start(cenv.expert, booking, start_answers={"selfie": [init["id"]], **AT},
+                  client_started_at=ahead)
+    assert r.status_code == 200, r.json()
+    insp = Inspection.objects.get(booking_id=booking["id"])
+    d = SimpleNamespace(booking_uuid=booking["id"], event=EVENT, id="d",
+                        created_at=timezone.now(), context={"inspection": str(insp.id)})
+    b = Booking.objects.get(pk=booking["id"])
+    assert b.arrived_at is not None and insp.checked_in_at == b.arrived_at <= insp.created_at
+    assert values.Resolver(d).get("checkin.late_minutes") == b.late_minutes
 
 
 def test_a_second_check_in_sends_its_own_expert_and_photos(cenv, booking, settings):

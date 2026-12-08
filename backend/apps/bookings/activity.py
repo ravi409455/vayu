@@ -17,7 +17,7 @@ COLUMNS = {"alert", "stage", "conflict", "revision", "how", "missing", "began_at
 TIMING_KINDS = ("late_reviewed", "quick_reviewed", "start_corrected")
 REPORT_KINDS = ("report_downloaded", "report_shared")   # who passed the report on: not Experts
 # Ops' review of an inspection: experts never see or set ratings (REQUIREMENTS §5.4, F-237)
-REVIEW_KINDS = ("ratings_changed", "key_checks_changed", "alert_cleared")
+REVIEW_KINDS = ("ratings_changed", "key_checks_changed", "alert_cleared", "review_edited")
 
 
 MAX_TEXT = 200   # a long note keeps its first 200 characters in the timeline
@@ -87,12 +87,29 @@ def _plain(k: str) -> bool:
     return k in SAFE_KEYS or k.startswith("check.")
 
 
-def for_bookings(bookings, user, since=None, values: bool = True) -> dict:
-    """for_user of many bookings at once, in a fixed number of queries (the phone's sync, H-12)."""
+def _rows_seen_by(user, bookings):
+    """The kinds of row this person may see at all (each key is then checked on its own)."""
     from apps.accounts.permissions import scope_for
-    from apps.forms.access import hidden_inspection_forms
 
     from .models import BookingActivity
+
+    rows = BookingActivity.objects.filter(booking__in=bookings).select_related(
+        "actor", "inspection__form_version", "inspection__start_version",
+        "inspection__end_version")
+    if scope_for(user, "bookings.review_timing") is None:
+        rows = rows.exclude(kind__in=TIMING_KINDS)
+    if user.role == "expert":
+        rows = rows.exclude(kind__in=REPORT_KINDS + REVIEW_KINDS)
+    if scope_for(user, "review.fill") is None:       # the Review is only for who may fill it
+        rows = rows.exclude(kind="review_edited")
+    return rows
+
+
+def for_bookings(bookings, user, since=None, values: bool = True) -> dict:
+    """for_user of many bookings at once, in a fixed number of queries (the phone's sync, H-12)."""
+    from apps.forms.access import hidden_inspection_forms
+
+    from .models import BookingReview
     from .services import booking_form_version
 
     role = user.role
@@ -111,19 +128,19 @@ def for_bookings(bookings, user, since=None, values: bool = True) -> dict:
             return True
         if key.startswith("check."):          # a Key Check: Ops' review, never for experts
             return role != "expert"
+        if key.startswith("review."):         # the Review: its own access, per question
+            version = review_versions.get(b.id)
+            return version is not None and level(version, b.stage, key[7:]) != "hidden"
         if row.inspection_id is None:
             return level(booking_version, b.stage, key) != "hidden"
         part, _, field = key.partition(".")
         version = row.inspection.pinned().get(part)
         return version is not None and level(version, b.stage, field) != "hidden"
 
-    rows = BookingActivity.objects.filter(booking__in=bookings).select_related(
-        "actor", "inspection__form_version", "inspection__start_version",
-        "inspection__end_version")
-    if scope_for(user, "bookings.review_timing") is None:
-        rows = rows.exclude(kind__in=TIMING_KINDS)
-    if role == "expert":
-        rows = rows.exclude(kind__in=REPORT_KINDS + REVIEW_KINDS)
+    rows = _rows_seen_by(user, bookings)
+    review_versions = {r.booking_id: r.version for r in
+                       BookingReview.objects.filter(booking__in=bookings).select_related(
+                           "version__form")}
     if since is not None:
         rows = rows.filter(at__gt=since).exclude(actor=user)
     by_booking: dict = {}

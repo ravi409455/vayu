@@ -1,9 +1,8 @@
 """Start, submit and Ops edits of inspections, including the offline conflict rules."""
 import logging
 from datetime import timedelta
-from typing import NoReturn
+from typing import Any, NoReturn
 
-from django.conf import settings
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -12,9 +11,9 @@ from apps.core import events, log
 from apps.core import tasks as core_tasks
 from apps.core.concurrency import check_row_version
 from apps.core.errors import CodedError, fail
-from apps.forms.access import STAGES, levels_by_stage, levels_for, role_may_see_submissions
+from apps.forms.access import STAGES, levels_by_stage, levels_for
 from apps.forms.models import PARTS, Field, Form, FormType, FormVersion, VersionStatus
-from apps.forms.rules import validate_answers
+from apps.forms.rules import calc_values, settings_facts, validate_answers
 from apps.forms.serializers import VersionTreeSerializer
 from apps.scoring import service as scoring
 
@@ -198,9 +197,9 @@ def _before_too_old(at) -> bool:
     allowed app."""
     # ponytail: the first qualifying build's upload time is a lower bound for when the minimum
     # rose (that moment is not recorded); record it if work started in between gets refused
-    from apps.notify.models import AppRelease
+    from apps.notify.models import AppRelease, min_app_version
 
-    first = (AppRelease.objects.filter(version_code__gte=settings.MIN_APP_VERSION)
+    first = (AppRelease.objects.filter(version_code__gte=min_app_version())
              .order_by("created_at").values_list("created_at", flat=True).first())
     return first is not None and at < first
 
@@ -212,12 +211,13 @@ def _late_work(b: Booking, code: str, detail: str) -> None:
 
 
 def start(actor, b: Booking, client_uuid, client_started_at, inspection_type, app_version,
-          start_answers=None, versions=None, unverified_time: bool = False):
+          start_answers=None, versions=None, unverified_time: bool = False,
+          late: int | None = None):
     """[versions]: what the phone pinned when the expert started ({inspection, start, end} ids).
     [unverified_time]: the phone's clock was not checked (set before anything is told of it)."""
     try:
         return _start(actor, b, client_uuid, client_started_at, inspection_type, app_version,
-                      start_answers, versions or {}, unverified_time)
+                      start_answers, versions or {}, unverified_time, late)
     except _OldVersion:
         _refuse_old(b)
 
@@ -235,7 +235,8 @@ def _refuse_old(b: Booking) -> NoReturn:
 
 @transaction.atomic
 def _start(actor, b: Booking, client_uuid, client_started_at, inspection_type, app_version,
-           start_answers, versions: dict, unverified_time: bool = False):
+           start_answers, versions: dict, unverified_time: bool = False,
+           late: int | None = None):
     b = _lock(b)
     existing = Inspection.objects.filter(client_start_uuid=client_uuid).first()
     if existing is not None:
@@ -244,7 +245,9 @@ def _start(actor, b: Booking, client_uuid, client_started_at, inspection_type, a
         return b, existing
     # the phone's clock is trusted only back to when the booking existed: nobody started it before
     at = max(client_started_at or timezone.now(), b.created_at - CLOCK_ALLOWANCE)
-    too_old = app_version is not None and app_version < settings.MIN_APP_VERSION
+    from apps.notify.models import min_app_version
+
+    too_old = app_version is not None and app_version < min_app_version()
     if too_old and not _before_too_old(at):
         raise fail("APP_TOO_OLD", "Update the app to start new leads.", 426)
     if b.assigned_expert_id != actor.pk:
@@ -283,7 +286,8 @@ def _start(actor, b: Booking, client_uuid, client_started_at, inspection_type, a
         # a job is only "in progress" once the check-in is done (nothing changes if it is not)
         check_shape({"start": start_answers})
         checked_in = _clean_all(b, {**pinned, "inspection": None, "end": None},
-                                {"start": start_answers or {}})["start"]
+                                {"start": stamp_auto(pinned["start"], start_answers or {})},
+                                late=late)["start"]
     b.stage, b.started_at = "in_progress", timezone.now()
     # checked in, not started: the inspection begins at the expert's "Start inspection" (begin)
     b.arrived_at = timing.moment(client_started_at, b.started_at, unverified_time,
@@ -294,10 +298,12 @@ def _start(actor, b: Booking, client_uuid, client_started_at, inspection_type, a
                                      start_version=pinned["start"], end_version=pinned["end"],
                                      client_start_uuid=client_uuid,
                                      client_started_at=client_started_at,
-                                     unverified_time=unverified_time,
+                                     unverified_time=unverified_time, checkin_late_minutes=late,
                                      # checkin.completed waits for the check-in files until then
                                      checkin_due_at=(b.started_at + checkin.WAIT
                                                      if pinned["start"] is not None else None),
+                                     checked_in_at=(b.arrived_at if pinned["start"] is not None
+                                                    else None),
                                      # kept from now on: Ops see the arrival proof (F-241)
                                      answers={"start": checked_in} if checked_in else {})
     _changed(actor, b, changes)
@@ -349,36 +355,100 @@ def stamp_auto(version: FormVersion | None, answers: dict) -> dict:
     return out
 
 
-def _clean_all(b: Booking, pinned: dict, answers: dict, kept: dict | None = None):
+def _has_calcs(pinned: dict) -> bool:
+    return Field.objects.filter(version__in=[v for v in pinned.values() if v is not None],
+                                type="calc").exists()
+
+
+def _clean_all(b: Booking, pinned: dict, answers: dict, kept: dict | None = None,
+               calc_overrides: dict | None = None, allow_missing: bool = False,
+               late: int | None = None):
     """Validate each part against the version it was started on. A part with no version (its
     form is not used) holds no answers. [kept]: the answers stored before an Ops edit (see
-    validate_answers). Returns (cleaned by part, errors)."""
+    validate_answers). [calc_overrides]: Ops' Calculation overwrites by part. With
+    Calculations, a second pass works them out again from every part's cleaned answers (a
+    Calculation may read another part's). [late]: how late the phone saw the check-in
+    (timing.late_minutes; rules read it with settings.*, beta #13). Returns (cleaned by part,
+    errors)."""
     raw = {part: answers.get(part) or {} for part in PARTS}
-    cleaned: dict[str, dict] = {}
-    errors: dict = {}
-    messages: dict = {}
+    facts = {"settings": settings_facts(), "timing": {"late_minutes": late}}
     unused = [part for part, v in pinned.items() if v is None and raw[part]]
     if unused:
         raise fail("INVALID_ANSWERS", "This inspection does not use that form.",
                    errors={k: "NOT_USED" for part in unused for k in raw[part]})
+    cleaned: dict[str, dict] = {}
+    for _pass in range(2 if _has_calcs(pinned) else 1):
+        cleaned, errors, messages = _clean_parts(b, pinned, raw, cleaned, kept,
+                                                 calc_overrides or {}, facts)
+    from apps.media.services import reference_errors
+
+    errors = {**errors, **reference_errors(
+        b, [(pinned[p], cleaned[p]) for p in PARTS if pinned[p] is not None])}
+    if allow_missing:          # a half-done inspection: gaps are fine, wrong values are not
+        errors = {k: v for k, v in errors.items() if v != "required"}
+    if errors:
+        raise fail("INVALID_ANSWERS", "Some answers are invalid.", errors=errors,
+                   messages={k: messages.get(k, v) for k, v in errors.items()})
+    return cleaned
+
+
+def _clean_parts(b: Booking, pinned: dict, raw: dict, before: dict, kept: dict | None,
+                 calc_overrides: dict, facts: dict) -> tuple[dict, dict, dict]:
+    """One pass of _clean_all. Other parts are read as cleaned in this pass, else as cleaned in
+    the pass [before], else as sent."""
+    cleaned: dict[str, dict] = {}
+    errors: dict = {}
+    messages: dict = {}
     for part in PARTS:
         version = pinned[part]
         if version is None:
             cleaned[part] = {}
             continue
-        context = {"booking": b.answers, **{p: (cleaned.get(p) or raw[p]) for p in PARTS}}
+        context = {"booking": b.answers, **facts,
+                   **{p: cleaned.get(p) or before.get(p) or raw[p] for p in PARTS}}
         cleaned[part], e = validate_answers(version, {**context, part: raw[part]}, today(),
                                             kept=None if kept is None else kept.get(part) or {},
-                                            messages=messages)
+                                            messages=messages,
+                                            calc_overrides=calc_overrides.get(part))
         errors = {**errors, **e}
-    from apps.media.services import reference_errors
+    return cleaned, errors, messages
 
-    errors = {**errors, **reference_errors(
-        b, [(pinned[p], cleaned[p]) for p in PARTS if pinned[p] is not None])}
-    if errors:
-        raise fail("INVALID_ANSWERS", "Some answers are invalid.", errors=errors,
-                   messages={k: messages.get(k, v) for k, v in errors.items()})
-    return cleaned
+
+def recalc(insp: Inspection) -> bool:
+    """Work the inspection's Calculations out again from what is stored (the booking's answers
+    changed). Saves and returns True when a value moved."""
+    pinned = insp.pinned()
+    overrides = (insp.overrides or {}).get("calc") or {}
+    new = {p: dict(insp.answers.get(p) or {}) for p in PARTS}
+    for _pass in range(2):
+        for part in PARTS:
+            if pinned[part] is None:
+                continue
+            values = calc_values(pinned[part], {"booking": insp.booking.answers, **new},
+                                 today(), overrides.get(part))
+            for k, v in values.items():
+                if v is None:
+                    new[part].pop(k, None)
+                else:
+                    new[part][k] = v
+    if new == {p: insp.answers.get(p) or {} for p in PARTS}:
+        return False
+    insp.answers = new
+    stamp(insp, None, ["calc"], edited=False)          # the system's change: open screens see it
+    insp.save(update_fields=["answers", "row_version", "last_change"])
+    return True
+
+
+def recalc_booking(b: Booking) -> None:
+    """The booking's answers changed: its inspections' and its Review's Calculations may use
+    them."""
+    from . import review
+
+    for insp in b.inspections.exclude(status="superseded"):
+        if _has_calcs(insp.pinned()) and recalc(insp):
+            events.emit("inspection.updated", booking=str(b.id), inspection=str(insp.id),
+                        keys=["calc"])
+    review.recalc(b)
 
 
 def _locked_keys(role: str, stage: str, pinned: dict, answers: dict, old: dict) -> list[str]:
@@ -431,6 +501,8 @@ def _submit(actor, b: Booking, submission_uuid, answers: dict, form_version_id,
     # but never once they sent work here: a new request id for work already sent (a reinstalled
     # app, or a released draft after a restart that counted) is never a second inspection (H-05)
     insp = b.inspections.filter(expert=actor, status="draft").first()
+    if insp is not None and insp.taken_over_at is not None:      # the phone shows it done by Ops
+        raise fail("ALREADY_SUBMITTED", "Ops took this inspection over.", 409)
     if insp is None and b.inspections.filter(expert=actor,
                                              status__in=("submitted", "superseded")).exists():
         raise fail("ALREADY_SUBMITTED", "Already submitted; Ops can edit it.", 409)
@@ -465,9 +537,19 @@ def _submit(actor, b: Booking, submission_uuid, answers: dict, form_version_id,
     if "start" not in answers:
         answers = {**answers, "start": (insp.answers or {}).get("start")}
     answers = {p: stamp_auto(pinned[p], answers.get(p) or {}) for p in PARTS}
-    insp.answers = _clean_all(b, pinned, answers)
-    insp.status, insp.submitted_at = "submitted", timezone.now()
+    insp.answers = _clean_all(b, pinned, answers,
+                              calc_overrides=(insp.overrides or {}).get("calc"),
+                              late=insp.checkin_late_minutes)
     insp.client_submission_uuid = submission_uuid
+    return _finish(actor, b, insp, client_submitted_at, unverified_time)
+
+
+def _finish(actor, b: Booking, insp: Inspection, client_submitted_at=None,
+            unverified_time: bool = False):
+    """The end of every submit: the expert's, or Ops completing it for them ([actor] is then the
+    expert, whose work it is)."""
+    insp.status, insp.submitted_at = "submitted", timezone.now()
+    insp.progress_at = None
     insp.save()
     scoring.recompute(insp)
     _advance(actor, b, insp, client_submitted_at, unverified_time)
@@ -476,14 +558,117 @@ def _submit(actor, b: Booking, submission_uuid, answers: dict, form_version_id,
 
     check_completion(b.id)       # nothing left to wait for -> Completed right away
     b.refresh_from_db()
+    from . import review
+
+    review.recalc(b)             # opened at check-in: it now reads the sent inspection
     return b, insp
+
+
+@transaction.atomic
+def save_progress(actor, b: Booking, answers: dict) -> Inspection | None:
+    """The expert's inspection answers before submit (a progress copy: timed, or sent by
+    Discard), so Ops can see a half-done inspection (beta #19). Replaces the copy before; a
+    submit replaces it. Only the inspection pages; gaps allowed. None when there is no open draft
+    (already sent, or completed by Ops): nothing to keep."""
+    check_shape(answers)
+    b = _lock(b)
+    insp = b.inspections.select_for_update().filter(expert=actor, status="draft",
+                                                    taken_over_at__isnull=True).first()
+    if insp is None:                  # none open, or Ops took it over
+        return None
+    pinned = insp.pinned()
+    sent = {"inspection": answers.get("inspection") or {}}
+    locked = _locked_keys(actor.role, "in_progress", pinned, sent, {})
+    if locked:
+        raise fail("FIELD_ACCESS", "You cannot change these fields.", 403, keys=locked)
+    merged = {**(insp.answers or {}),
+              "inspection": stamp_auto(pinned["inspection"], sent["inspection"])}
+    insp.answers = _clean_all(b, pinned, merged, calc_overrides=(insp.overrides or {}).get("calc"),
+                              allow_missing=True, late=insp.checkin_late_minutes)
+    insp.progress_at = timezone.now()
+    insp.row_version += 1             # an Ops edit opened before this copy must reload
+    insp.save(update_fields=["answers", "progress_at", "row_version"])
+    log.event("inspection.progress_saved", user=actor, booking=str(b.id), inspection=str(insp.id))
+    from . import review
+
+    review.recalc(b)                  # the Review reads the draft until one is sent
+    return insp
+
+
+def _half_done(actor, b: Booking) -> Inspection:
+    """The assigned expert's open draft, for Ops with edit rights on every inspection."""
+    from apps.accounts.permissions import scope_for
+
+    if scope_for(actor, "submissions.edit") != "all":       # "own": only their own inspections
+        raise fail("FORBIDDEN", "Only Ops can take over an inspection from the expert.", 403)
+    insp = None
+    if b.stage == "in_progress":
+        insp = b.inspections.select_for_update().filter(expert_id=b.assigned_expert_id,
+                                                        status="draft").first()
+    if insp is None:
+        raise fail("NOT_IN_PROGRESS",
+                   "Only an inspection in progress can be taken over or completed.", 409)
+    return insp
+
+
+@transaction.atomic
+def take_over(actor, b: Booking) -> Booking:
+    """Ops take a half-done inspection over (beta #19, owner review): from now on its progress
+    copies and submit from the phone are refused, and Ops may fill it in and complete it. Done
+    once: a second take-over changes nothing."""
+    b = _lock(b)
+    insp = _half_done(actor, b)
+    if insp.taken_over_at is None:
+        insp.taken_over_by, insp.taken_over_at = actor, timezone.now()
+        insp.row_version += 1
+        insp.save(update_fields=["taken_over_by", "taken_over_at", "row_version"])
+        activity.log(b, actor, "taken_over", {})
+        log.event("inspection.taken_over", user=actor, booking=str(b.id), inspection=str(insp.id))
+    return b
+
+
+@transaction.atomic
+def give_back(actor, b: Booking) -> Booking:
+    """Undo a take-over (one by mistake): the expert's phone may send the inspection again, and
+    its next copy or submit replaces what Ops changed meanwhile."""
+    b = _lock(b)
+    insp = _half_done(actor, b)
+    if insp.taken_over_at is not None:
+        insp.taken_over_by = insp.taken_over_at = None
+        insp.row_version += 1
+        insp.save(update_fields=["taken_over_by", "taken_over_at", "row_version"])
+        activity.log(b, actor, "given_back", {})
+        log.event("inspection.given_back", user=actor, booking=str(b.id), inspection=str(insp.id))
+    return b
+
+
+@transaction.atomic
+def complete_progress(actor, b: Booking) -> Booking:
+    """Ops finish a half-done inspection they took over, from its progress copy and their own
+    fills (beta #19): every required answer must be there. The expert's phone then shows it
+    completed by Ops."""
+    b = _lock(b)
+    insp = _half_done(actor, b)
+    if insp.taken_over_at is None:
+        raise fail("NOT_TAKEN_OVER", "Take the inspection over from the expert first.", 409)
+    pinned = insp.pinned()
+    answers = {p: stamp_auto(pinned[p], (insp.answers or {}).get(p) or {}) for p in PARTS}
+    insp.answers = _clean_all(b, pinned, answers, kept=insp.answers,
+                              calc_overrides=(insp.overrides or {}).get("calc"),
+                              late=insp.checkin_late_minutes)
+    activity.log(b, actor, "completed_by_ops", {})
+    log.event("inspection.completed_by_ops", user=actor, booking=str(b.id), inspection=str(insp.id))
+    # the expert's work, ended when their last copy arrived
+    b, _ = _finish(insp.expert, b, insp, insp.progress_at)
+    return b
 
 
 def _advance(actor, b: Booking, insp: Inspection, client_submitted_at=None,
              unverified_time: bool = False) -> None:
     changes: dict = {}
-    if b.stage == "cancelled":
-        pass                                          # kept on the cancelled booking
+    if b.stage == "cancelled":                  # kept, with an alert: Ops decide (beta #11)
+        _alert(b, "SUBMITTED_AFTER_CANCEL", "The expert sent the inspection after this booking was "
+                                            "cancelled.")
     elif b.assigned_expert_id != actor.pk:            # reassigned while the expert worked offline
         other = b.assigned_expert_id
         other_started = b.inspections.filter(expert_id=other,
@@ -513,21 +698,20 @@ def _advance(actor, b: Booking, insp: Inspection, client_submitted_at=None,
         b.ended_at = timing.moment(client_submitted_at, insp.submitted_at or timezone.now(),
                                    unverified_time or insp.unverified_time, after=b.began_at)
         timing.stamp_duration(b)
-    b.chassis_no = (insp.answers.get("inspection") or {}).get("chassis_no", "")
     _changed(actor, b, changes or {"inspection": [None, str(insp.id)]})
 
 
-def _check_files(actor, b: Booking, pinned, old: dict, new: dict, changed) -> None:
+def _check_files(actor, b: Booking, pinned, old: dict, new: dict, changed) -> bool:
     """Photo, video and file answers in an Ops edit: nobody removes a file (Ops replace it on the
     Media tab), and a file is added only under the same rules as on the Media tab, and only one
-    the editor uploaded themselves."""
+    the editor uploaded themselves, arrived whole. True when one was added."""
     from apps.media.models import KINDS, MediaAsset
     from apps.media.services import check_ops_upload
 
     def ids(v):
         return {v} if isinstance(v, str) else set(v or [])
 
-    dropped = []
+    dropped, any_added = [], False
     for part, k in changed:
         version = pinned.get(part)
         f = version and Field.objects.filter(version=version, key=k, type__in=KINDS).first()
@@ -539,14 +723,20 @@ def _check_files(actor, b: Booking, pinned, old: dict, new: dict, changed) -> No
             continue
         added = after - before
         if added:
+            any_added = True
             check_ops_upload(b, f, actor)
+            if b.conflict:
+                raise fail("CONFLICT_OPEN", "Choose which inspection counts first.", 409)
             own = MediaAsset.objects.filter(booking=b, field_key=k, uploaded_by=actor,
-                                            replaced_at__isnull=True, pk__in=added).count()
-            if own != len(added):
+                                            replaced_at__isnull=True, pk__in=added)
+            if own.exclude(status="failed").count() != len(added):
                 raise fail("UNKNOWN_MEDIA", "Add only files you uploaded to this field.")
+            if own.filter(status="pending").exists():
+                raise fail("UPLOAD_NOT_FINISHED", "The file is still uploading.", 409)
     if dropped:
         raise fail("FILE_REMOVAL_NOT_ALLOWED", "Files cannot be removed. Replace them on the "
                    "Media tab instead.", 403, keys=dropped)
+    return any_added
 
 
 @transaction.atomic
@@ -556,17 +746,22 @@ def edit_inspection(actor, insp: Inspection, answers: dict, row_version: int) ->
     check_row_version(insp, row_version, "STALE_INSPECTION",
                       "Someone changed this inspection since you opened it.", who=True)
     b = insp.booking
+    if insp.status == "draft" and insp.taken_over_at is None:     # the expert may still be on it
+        raise fail("NOT_TAKEN_OVER", "Take the inspection over from the expert first.", 409)
     pinned = insp.pinned()
     locked = _locked_keys(actor.role, b.stage, pinned, answers, insp.answers)
     if locked:
         raise fail("FIELD_ACCESS", "You cannot change these fields at this stage.",
                    403, keys=locked)
     merged = {k: {**(insp.answers.get(k) or {}), **(answers.get(k) or {})} for k in PARTS}
-    new = _clean_all(b, pinned, merged, kept=insp.answers)
+    new = _clean_all(b, pinned, merged, kept=insp.answers,
+                     calc_overrides=(insp.overrides or {}).get("calc"),
+                     allow_missing=insp.status == "draft",   # filling a half-done one (beta #19)
+                     late=insp.checkin_late_minutes)
     changed = [(part, k) for part in PARTS
                for k in sorted(set(new[part]) | set(insp.answers.get(part) or {}))
                if new[part].get(k) != (insp.answers.get(part) or {}).get(k)]
-    _check_files(actor, b, pinned, insp.answers, new, changed)
+    added = _check_files(actor, b, pinned, insp.answers, new, changed)
     keys = sorted(k for _, k in changed)
     if keys:
         before = insp.answers
@@ -574,13 +769,19 @@ def edit_inspection(actor, insp: Inspection, answers: dict, row_version: int) ->
         stamp(insp, actor, keys)
         insp.save()
         scoring.recompute(insp)
-        chassis = new["inspection"].get("chassis_no")
-        if chassis is not None and b.chassis_no != chassis:
-            Booking.objects.filter(pk=b.pk).update(chassis_no=chassis)
         activity.log(b, actor, "inspection_edited",
                      {f"{p}.{k}": [(before.get(p) or {}).get(k), new[p].get(k)]
                       for p, k in changed}, inspection=insp)
         events.emit("inspection.updated", booking=str(b.id), inspection=str(insp.id), keys=keys)
+        from . import review
+
+        review.recalc(b)                 # the Review may read these answers
+        if added:
+            from apps.media.models import MediaZip
+            from apps.media.services import check_completion, drop_zips
+
+            drop_zips(MediaZip.objects.filter(booking=b))      # cached ZIPs no longer match
+            core_tasks.after_commit(lambda: check_completion(b.id))   # it waits for this file too
     return insp
 
 
@@ -589,32 +790,62 @@ BOOKING_SEARCH = {"booking_id": "booking_id", "customer_name": "customer_name",
 
 
 def searchable_stages(role: str) -> dict[str, list[str]]:
-    """{column: stages} where the role may see that field. A search only matches a column on
-    bookings at those stages, so it can never confirm a value the role may not see."""
-    columns = [*BOOKING_SEARCH, "chassis_no"]
+    """{column: stages} where the role may see that booking field. A search only matches a column
+    on bookings at those stages, so it can never confirm a value the role may not see. Only the
+    booking's own fields: no inspection answer is searched (owner, 2026-12-08)."""
     if role == "admin":
-        return {c: list(STAGES) for c in columns}
+        return {c: list(STAGES) for c in BOOKING_SEARCH}
     try:
         booking_version = booking_form_version()
     except CodedError:                  # no booking form yet means no bookings either
         return {}
     by_stage = levels_by_stage(booking_version, role)
-    out = {c: [s for s in STAGES if by_stage[s].get(key, "hidden") != "hidden"]  # fail closed
-           for c, key in BOOKING_SEARCH.items()}
-    forms = list(Form.objects.filter(type=FormType.CUSTOM))
-    if any(not role_may_see_submissions(role, f) for f in forms):
-        out["chassis_no"] = []                  # a hidden submission must not be searchable
-        return out
-    latest: dict[int, FormVersion] = {}         # each active form's newest published version
-    for v in FormVersion.objects.filter(
-            form__in=[f for f in forms if f.is_active], status=VersionStatus.PUBLISHED
-    ).select_related("form").order_by("form_id", "-number"):
-        latest.setdefault(v.form_id, v)
-    levels = [levels_by_stage(v, role) for v in latest.values()]
-    chassis = {s: [lv[s].get("chassis_no", "hidden") for lv in levels]
-               or ["hidden"] for s in STAGES}                    # no form to say: closed
-    out["chassis_no"] = [s for s in STAGES if "hidden" not in chassis[s]]
+    return {c: [s for s in STAGES if by_stage[s].get(key, "hidden") != "hidden"]  # fail closed
+            for c, key in BOOKING_SEARCH.items()}
+
+
+def _calc_overrides(actor, insp: Inspection, sent: Any) -> dict:
+    """Ops' Calculation overwrites, {part: {key: number or None (back to calculated)}}. Typing
+    over one is editing an answer: it needs that permission and edit access to the question;
+    only Calculations that allow it; a number with at most the question's decimals."""
+    from apps.accounts.permissions import scope_for
+    from apps.forms.fieldtypes import AnswerError, clean_answer
+
+    if not isinstance(sent, dict) or not all(isinstance(v, dict) for v in sent.values()):
+        raise fail("INVALID_OVERRIDES", "calc must be {part: {key: number or null}}.")
+    if scope_for(actor, "submissions.edit") is None:
+        raise fail("FORBIDDEN", "Typing over a Calculation needs permission to edit submissions.",
+                   403)
+    pinned = insp.pinned()
+    out: dict = {}
+    for part, values in sent.items():
+        version = pinned.get(part)
+        fields = {f.key: f for f in Field.objects.filter(version=version, type="calc")} \
+            if version is not None else {}
+        levels = levels_for(version, actor.role, insp.booking.stage) if version else {}
+        for key, v in values.items():
+            f = fields.get(key)
+            if f is None or not f.config.get("overwrite"):
+                raise fail("INVALID_OVERRIDES", f"'{key}' is not a Calculation Ops may overwrite.")
+            if levels.get(key) != "edit":
+                raise fail("FIELD_ACCESS", "You cannot change these fields at this stage.", 403,
+                           keys=[key])
+            try:
+                out.setdefault(part, {})[key] = None if v is None else clean_answer(f, v)
+            except AnswerError as e:
+                raise fail("INVALID_OVERRIDES", str(e)) from e
     return out
+
+
+def _merge_calc(current: dict, sent: dict) -> dict:
+    out = {p: dict(v) for p, v in current.items()}
+    for part, values in sent.items():
+        for key, v in values.items():
+            if v is None:
+                out.get(part, {}).pop(key, None)
+            else:
+                out.setdefault(part, {})[key] = v
+    return {p: v for p, v in out.items() if v}
 
 
 @transaction.atomic
@@ -622,6 +853,9 @@ def set_overrides(actor, insp: Inspection, body: dict, row_version: int) -> Insp
     insp = Inspection.objects.select_for_update().get(pk=insp.pk)
     check_row_version(insp, row_version, "STALE_INSPECTION",
                       "Someone changed this inspection since you opened it.", who=True)
+    body = dict(body) if isinstance(body, dict) else body
+    calc = _calc_overrides(actor, insp, body.pop("calc")) \
+        if isinstance(body, dict) and "calc" in body else {}
     try:
         scoring.validate_overrides(insp.form_version, body)
     except ValueError as e:
@@ -633,8 +867,23 @@ def set_overrides(actor, insp: Inspection, body: dict, row_version: int) -> Insp
                    409)
     before = {k: v["value"] for k, v in ((insp.scores or {}).get("key_checks") or {}).items()}
     insp.overrides = scoring.apply_overrides(insp.overrides, body)
+    if calc:
+        insp.overrides["calc"] = _merge_calc(insp.overrides.get("calc") or {}, calc)
+        if not insp.overrides["calc"]:
+            del insp.overrides["calc"]           # nothing overwritten: keep the shape small
     stamp(insp, actor, ["overrides"])
     insp.save()
+    calc_before = {p: dict(insp.answers.get(p) or {}) for p in PARTS}
+    if calc:
+        recalc(insp)
+        moved = {f"{p}.{k}": [calc_before[p].get(k), (insp.answers.get(p) or {}).get(k)]
+                 for p, keys in calc.items() for k in keys
+                 if calc_before[p].get(k) != (insp.answers.get(p) or {}).get(k)}
+        if moved:
+            activity.log(insp.booking, actor, "inspection_edited", moved, inspection=insp)
+            from . import review
+
+            review.recalc(insp.booking)      # the Review may read these Calculations
     scoring.recompute(insp)
     if set(body) - {"key_checks"}:
         activity.log(insp.booking, actor, "ratings_changed", keys=[], inspection=insp)
@@ -668,7 +917,6 @@ def resolve_conflict(actor, b: Booking, inspection_id) -> Booking:
     if b.stage in ("assigned", "in_progress"):
         changes["stage"] = [b.stage, "submitted"]
         b.stage = "submitted"
-    b.chassis_no = (keep.answers.get("inspection") or {}).get("chassis_no", "")
     _changed(actor, b, changes)
     scoring.recompute(keep)
     events.emit("inspection.updated", booking=str(b.id), inspection=str(keep.id),

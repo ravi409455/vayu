@@ -71,12 +71,19 @@ export function BookingTab({ booking, tree, onSaved }: { booking: Booking; tree:
       />
     </SectionEditor>
   );
+  // owner, 2026-12-07: booking details change before check-in or after the inspection, never during it
+  const during = booking.stage === "in_progress";
   return (
     <>
+      {during && (
+        <div className="banner" role="note">
+          Booking details can't be changed while the inspection is in progress. You can still cancel the booking.
+        </div>
+      )}
       <AnswerSheet
         part={{ kind: "booking", tree, values }}
         onEdit={
-          can("bookings.edit")
+          can("bookings.edit") && !during
             ? (page, section) => {
                 cancel();
                 setEditing({ page, section });

@@ -969,11 +969,13 @@ def build_pdi(admin):
     form = form_services.create_form(admin, key="pdi", name="PDI", inspection_type="pdi")
     v = form.versions.get(status="draft")
     first = Page.objects.get(version=v)
-    chassis = Field.objects.get(version=v, key="chassis_no")
+    from .demo_forms import ask_chassis
+
+    chassis = ask_chassis(v)
     made: dict[str, list[str]] = {}
     for n, (title, sections) in enumerate(pdi_pages()):
         page = first if n == 0 else Page.objects.create(version=v, title=title, order=n)
-        page.title, page.gate = title, n == 0
+        page.title, page.gate = title, False   # every page opens freely (owner, 2026-12-07)
         page.save()
         for m, (stitle, items) in enumerate(sections):
             if n == 0 and m == 0:
@@ -995,23 +997,11 @@ def build_pdi(admin):
                 keys.insert(0, "chassis_no")
                 Field.objects.filter(pk=chassis.pk).update(order=-1)
             made[stitle] = keys
-    summary = Section.objects.get(version=v, title="Summary")
     v.key_checks = [
         {"key": key, "label": label, "type": "rule", "rule": rule, "true_label": yes,
          "false_label": no}
         for key, label, rule, yes, no in key_checks(made)
     ]
-    for ckey, clabel, _ in CATEGORIES:
-        Field.objects.create(
-            version=v,
-            section=summary,
-            key=f"rating_{ckey}",
-            label=f"{clabel} rating",
-            type="rating",
-            order=summary.fields.count(),
-            config={"category": ckey},
-        )
-        made["Summary"].append(f"rating_{ckey}")
     v.rating_config = {
         "categories": [{"key": c, "label": lb, "sections": secs} for c, lb, secs in CATEGORIES]
     }

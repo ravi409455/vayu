@@ -15,6 +15,8 @@ from apps.forms.models import Field
 from apps.media.models import MediaAsset
 from apps.media.tests.conftest import initiate_body, jpeg, put_parts, s3  # noqa: F401
 
+AT = {"checkin_gps": {"lat": 28.6139, "lng": 77.209}}      # a check-in needs the place
+
 pytestmark = pytest.mark.django_db
 
 
@@ -42,7 +44,7 @@ def upload(env, init, data, settings):
 
 
 def check_in(env, b, sid, **extra):
-    r = start(env.expert, b, start_answers={"selfie": [sid]}, **extra)
+    r = start(env.expert, b, start_answers={"selfie": [sid], **AT}, **extra)
     assert r.status_code == 200, r.json()
     return Inspection.objects.get(pk=r.json()["inspection"]["id"])
 

@@ -37,7 +37,7 @@ CHECKIN = {"checkin.number": ("Check-in number (1st, 2nd …)", "number"),
            "checkin.missing_files": ("Files still missing", "list")}
 # a field's picker type; photos, videos, files, signatures and pictures are links, not values
 HIDDEN = NOT_VALUES
-TYPES = {"number": "number", "currency": "number", "rating": "number", "yes_no": "boolean",
+TYPES = {"number": "number", "currency": "number", "calc": "number", "yes_no": "boolean",
          "derived": "boolean", "date": "date", "datetime": "datetime", "multi_choice": "list"}
 
 _BASE = {"booking", "job", "event"}
@@ -421,9 +421,8 @@ class Resolver:
             return None
         if name == "late_minutes":
             booked = timing.slot(self._booking())
-            # the phone's time, unless its clock is not trusted or it sent none (older app)
-            at = insp.client_started_at if insp.client_started_at and not insp.unverified_time \
-                else insp.created_at
+            # the check-in moment Start stored (timing.moment): the same minutes Ops see
+            at = insp.checked_in_at or insp.created_at
             return round((at - booked).total_seconds() / 60) if booked else None
         return {"expert": insp.expert.shown_name, "expert_phone": insp.expert.phone or None,
                 "time": insp.client_started_at.isoformat() if insp.client_started_at else None,
@@ -465,8 +464,6 @@ class Resolver:
         scores = insp.scores or {}
         if ftype == "derived":
             return scores.get("derived", {}).get(key)
-        if ftype == "rating":
-            return scores.get("fields", {}).get(key)
         v = (insp.answers.get(part) or {}).get(key)
         if ftype == "gps" and isinstance(v, dict):
             return f"{v.get('lat')},{v.get('lng')}"

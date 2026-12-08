@@ -27,12 +27,13 @@ ROLES = ("expert", "ops", "admin")
 REGEX_TIMEOUT_S = 0.1
 DEFAULT_MAX_LENGTH = {"short_text": 200, "long_text": 5000}
 # system fields copied into a booking column: never longer than the column (F-120)
-COLUMN_LIMITS = {"booking_id": 64, "chassis_no": 64, "customer_name": 200}
+COLUMN_LIMITS = {"booking_id": 64, "customer_name": 200}
 CAPTURE_MODES = ("both", "camera", "upload")   # how an expert may add a photo or video
 CAMERAS = ("back", "front")                     # which camera the Android app opens first
 TONES = ("ok", "warn", "bad", "muted")           # print colour of a choice: green, amber, red, grey
 # a field without its own maximum takes one file (plan batch 4, F-010: the same everywhere)
 DEFAULT_MAX_COUNT = {"photo": 1, "video": 1, "file": 1}
+TYPED_MAX = 100                                  # a typed list answer, in characters
 
 
 class ConfigError(ValueError):
@@ -82,8 +83,14 @@ def _check_choices(type: str, config: dict) -> None:
                               f"({'/'.join(SEVERITIES)}).")
         if not defect and severity is not None:
             raise ConfigError(f"Option '{o['key']}' has a severity but is not a defect.")
+    _check_choice_look(config)
+
+
+def _check_choice_look(config: dict) -> None:
     if config.get("display", "buttons") not in ("buttons", "dropdown"):
         raise ConfigError("display must be 'buttons' or 'dropdown'.")
+    if not isinstance(config.get("allow_typed", False), bool):
+        raise ConfigError("allow_typed must be true or false.")
 
 
 def _check_master_list(type: str, config: dict) -> None:
@@ -167,9 +174,31 @@ def _check_derived(type: str, config: dict) -> None:
             raise ConfigError(f"{k} is required.")
 
 
-def _check_rating(type: str, config: dict) -> None:
-    if not LIST_KEY_RE.fullmatch(str(config.get("category", ""))):
-        raise ConfigError("category is required (a lowercase key).")
+def _check_calc(type: str, config: dict) -> None:
+    """The formula must read (formula.py); its tree is the server's own (set when saved)."""
+    from .formula import FormulaError, parse
+
+    if not isinstance(config.get("formula"), str):
+        raise ConfigError("formula is required.")
+    try:
+        tree = parse(config["formula"])
+    except FormulaError as e:
+        raise ConfigError(f"The formula can't be read: {e}") from e
+    if "ast" in config and config["ast"] != tree:
+        raise ConfigError("ast must be the formula's own tree.")
+    _int_in(config, "decimals", 0, 4)
+    for k in ("money", "overwrite"):
+        if not isinstance(config.get(k, False), bool):
+            raise ConfigError(f"{k} must be true or false.")
+
+
+def _check_show_answer(type: str, config: dict) -> None:
+    from .formula import REF_RE
+
+    if not isinstance(config.get("source"), str) or not REF_RE.fullmatch(config["source"]):
+        raise ConfigError("source is required: the question to show, as form.key.")
+    if not isinstance(config.get("editable", False), bool):
+        raise ConfigError("editable must be true or false.")
 
 
 def validate_config(type: str, config: Any) -> None:
@@ -181,7 +210,24 @@ def validate_config(type: str, config: Any) -> None:
         raise ConfigError(f"Unknown config keys for {type}: {', '.join(sorted(unknown))}.")
     if "auto" in config and not isinstance(config["auto"], bool):
         raise ConfigError("auto must be true or false.")
+    if "default" in config:
+        _check_default(type, config)
     spec.check_config(type, config)
+
+
+def _check_default(type: str, config: dict) -> None:
+    """A default is an answer of the question's own kind (owner, 2026-12-03): it is filled in on a
+    new form, and people keep it or change it. Checked like an answer to that question."""
+    from types import SimpleNamespace
+
+    value = config["default"]
+    if value is None or value == "" or value == []:
+        raise ConfigError("Leave the default out, or give an answer.")
+    try:   # kept as an answer is kept (a phone number in one form, a time in India time)
+        config["default"] = clean_answer(SimpleNamespace(type=type, config=config, key="default"),
+                                         value)
+    except AnswerError as e:
+        raise ConfigError(f"The default is not a valid answer: {e}") from e
 
 
 # ---------------------------------------------------------------- runtime
@@ -248,29 +294,44 @@ def _clean_derived(field, value: Any) -> Any:
     return value
 
 
-def _clean_rating(field, value: Any) -> Any:
-    if isinstance(value, bool) or not isinstance(value, int):
-        raise AnswerError("INVALID_TYPE", "Enter a whole number.")
-    if not 1 <= value <= 5:
-        raise AnswerError("OUT_OF_RANGE", "Ratings are 1 to 5.")
-    return value
+def _clean_calc(field, value: Any) -> Any:
+    """An Ops overwrite of a Calculation: a number, at most the question's decimals."""
+    return _number(value, decimals=field.config.get("decimals", 0))
+
+
+def _typed(allowed: bool, value: str, labels: dict[str, str]) -> str:
+    """An answer that is not one of the keys: when the field allows typed answers, the text the
+    expert typed (spaces tidied), or the key of the option whose label it spells (any case)."""
+    if not allowed:
+        raise AnswerError("INVALID_OPTION", "Not one of the options.")
+    text = " ".join(value.split())
+    if not text:
+        raise AnswerError("INVALID_TYPE", "Type an answer.")
+    if len(text) > TYPED_MAX:
+        raise AnswerError("TOO_LONG", f"Keep it to {TYPED_MAX} characters.")
+    return next((k for k, label in labels.items() if label.strip().lower() == text.lower()), text)
+
+
+def _choice_labels(field) -> dict[str, str]:
+    return {k: str(o.get("label", "")) for k, o in _options(field).items()}
 
 
 def _clean_single(field, value: Any) -> Any:
     if not isinstance(value, str):
         raise AnswerError("INVALID_TYPE", "Choose one option.")
-    if value not in _options(field):
-        raise AnswerError("INVALID_OPTION", "Not one of the options.")
-    return value
+    if value in _options(field):
+        return value
+    return _typed(field.config.get("allow_typed") is True, value, _choice_labels(field))
 
 
 def _clean_multi(field, value: Any) -> Any:
     if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
         raise AnswerError("INVALID_TYPE", "Choose one or more options.")
-    if len(set(value)) != len(value):
+    options, allowed = _options(field), field.config.get("allow_typed") is True
+    labels = _choice_labels(field)
+    value = [v if v in options else _typed(allowed, v, labels) for v in value]
+    if len({v.lower() for v in value}) != len(value):
         raise AnswerError("DUPLICATE_OPTION", "An option was chosen twice.")
-    if set(value) - set(_options(field)):
-        raise AnswerError("INVALID_OPTION", "Not one of the options.")
     return value
 
 
@@ -285,7 +346,9 @@ def _clean_master_list(field, value: Any) -> Any:
         raise AnswerError("INVALID_TYPE", "Choose one option.")
     item = MasterListItem.objects.filter(list__key=field.config.get("list"), key=value).first()
     if item is None:
-        raise AnswerError("INVALID_OPTION", "Not one of the options.")
+        lst = MasterList.objects.filter(key=field.config.get("list")).first()
+        labels = dict(lst.items.filter(archived=False).values_list("key", "label")) if lst else {}
+        return _typed(bool(lst and lst.allow_typed), value, labels)
     if item.archived:
         raise AnswerError("ARCHIVED_OPTION", "This option is no longer available.")
     return value
@@ -337,7 +400,8 @@ def _clean_number(field, value: Any) -> Any:
 
 
 def _clean_currency(field, value: Any) -> Any:
-    return _number(value, decimals=2, lo=0)
+    c = field.config          # money is never below 0, whatever the minimum says
+    return _number(value, decimals=2, lo=max(0, c.get("min", 0)), hi=c.get("max"))
 
 
 def _clean_phone(field, value: Any) -> Any:
@@ -421,34 +485,39 @@ class FieldType:
     value: bool = True
     choice: bool = False
     system: bool = False
+    worked_out: bool = False      # from a formula, by the server; what a client sends is dropped
 
 
 def _keys(*names: str) -> frozenset:
     return frozenset(names)
 
 
+# default (any question with a typed answer, any form): an answer of the question's own kind,
+# filled in on a new form until someone changes it
 TYPES: dict[str, FieldType] = {
-    "single_choice": FieldType(_keys("options", "display"), _clean_single, _check_choices,
-                               choice=True),
-    "multi_choice": FieldType(_keys("options", "display"), _clean_multi, _check_choices,
-                              choice=True),
-    "yes_no": FieldType(_keys(), _clean_yes_no),
-    "currency": FieldType(_keys(), _clean_currency),
-    "phone": FieldType(_keys(), _clean_phone),
+    # allow_typed: an answer may also be text the expert typed (not one of the options)
+    "single_choice": FieldType(_keys("options", "display", "allow_typed", "default"), _clean_single,
+                               _check_choices, choice=True),
+    "multi_choice": FieldType(_keys("options", "display", "allow_typed", "default"), _clean_multi,
+                              _check_choices, choice=True),
+    "yes_no": FieldType(_keys("default"), _clean_yes_no),
+    "currency": FieldType(_keys("min", "max", "default"), _clean_currency, _check_number),
+    "phone": FieldType(_keys("default"), _clean_phone),
     "signature": FieldType(_keys(), _clean_signature, value=False),
-    "date": FieldType(_keys("auto"), _clean_date),
-    "time": FieldType(_keys("auto"), _clean_time),
-    "datetime": FieldType(_keys("auto"), _clean_datetime),
+    "date": FieldType(_keys("auto", "default"), _clean_date),
+    "time": FieldType(_keys("auto", "default"), _clean_time),
+    "datetime": FieldType(_keys("auto", "default"), _clean_datetime),
     "gps": FieldType(_keys("auto"), _clean_gps),
     "image": FieldType(_keys("asset", "name"), _no_answer, _check_image, value=False),
-    "master_list": FieldType(_keys("list"), _clean_master_list, _check_master_list),
-    "form_choice": FieldType(_keys(), _clean_form_choice),
-    "user_picker": FieldType(_keys("role"), _clean_user, _check_user_picker),
+    "master_list": FieldType(_keys("list", "default"), _clean_master_list, _check_master_list),
+    "form_choice": FieldType(_keys("default"), _clean_form_choice),
+    "user_picker": FieldType(_keys("role", "default"), _clean_user, _check_user_picker),
     # scan: the Android app offers to read it with the camera (the expert can still type over it)
-    "short_text": FieldType(_keys("max_length", "pattern", "pattern_message", "scan"),
+    "short_text": FieldType(_keys("max_length", "pattern", "pattern_message", "scan", "default"),
                             _clean_text, _check_text),
-    "long_text": FieldType(_keys("max_length"), _clean_text, _check_text),
-    "number": FieldType(_keys("unit", "min", "max", "decimals"), _clean_number, _check_number),
+    "long_text": FieldType(_keys("max_length", "default"), _clean_text, _check_text),
+    "number": FieldType(_keys("unit", "min", "max", "decimals", "default"), _clean_number,
+                        _check_number),
     # issue_photo: always an issue photo when filled; photo_of: the check this photo shows
     # ops_upload: Ops and Admin may add or replace this field's files on the web (default yes)
     # camera: which camera the Android app opens first (default back); the expert can still flip
@@ -462,12 +531,20 @@ TYPES: dict[str, FieldType] = {
                       _clean_files, _check_file, value=False),
     "derived": FieldType(_keys("rule", "true_label", "false_label"), _clean_derived,
                          _check_derived, system=True),
-    "rating": FieldType(_keys("category"), _clean_rating, _check_rating, system=True),
+    # worked out by the server from formula (its tree in ast); money: shown with ₹; overwrite: Ops
+    # may type over it (kept in the inspection's overrides). What a client sends is never kept.
+    "calc": FieldType(_keys("formula", "ast", "decimals", "money", "overwrite"), _clean_calc,
+                      _check_calc, worked_out=True),
+    # shows another form's answer (source: "start.selfie"), photos and videos too; no answer
+    # editable: the Review may change the original answer there (beta round 2)
+    "show_answer": FieldType(_keys("source", "editable"), _no_answer, _check_show_answer,
+                             value=False),
 }
 ALLOWED_KEYS: dict[str, set[str]] = {t: set(s.config_keys) for t, s in TYPES.items()}
 NOT_VALUES = frozenset(t for t, s in TYPES.items() if not s.value)     # photo, video, ... image
 CHOICES = frozenset(t for t, s in TYPES.items() if s.choice)
 SYSTEM_FILLED = frozenset(t for t, s in TYPES.items() if s.system)
+WORKED_OUT = frozenset(t for t, s in TYPES.items() if s.worked_out)
 
 
 def clean_answer(field, value: Any, *, override: bool = False) -> Any:

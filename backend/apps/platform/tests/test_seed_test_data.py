@@ -44,8 +44,15 @@ def test_it_fills_every_flow(settings, s3):  # noqa: F811
     from apps.forms.models import Field, Form, Page
 
     pages = Page.objects.filter(version__form__key="quick_pdi").order_by("order")
-    assert [Field.objects.filter(section__page=p, is_system=False).count() for p in pages] == [5, 5]
+    # five checks a page; the first also asks the chassis number (an ordinary question)
+    assert [Field.objects.filter(section__page=p, is_system=False).count() for p in pages] == [6, 5]
     assert Form.objects.filter(key="tour").exists()
+    from apps.exports.models import ReportTemplate
+
+    payout = ReportTemplate.objects.get(name="Expert payout")         # the sample report
+    assert payout.filters == {"stage": "completed,cancelled"}
+    assert [c["header"] for c in payout.columns][:2] == ["Engineer", "Expert ID"]
+    assert "Total Inspection Fee" in [c["header"] for c in payout.columns]
     from apps.media.services import missing_files
 
     waiting = [missing_files(b) for b in Booking.objects.filter(stage="submitted")]
@@ -106,7 +113,7 @@ def test_it_fills_every_flow(settings, s3):  # noqa: F811
         assert made is not None
         src = context.Source(done, made, revision=1, token="t")
         counts.setdefault(done.inspection_type, set()).add(src.values()["sys"]["points"])
-    assert counts == {"pdi": {"335"}, "used_car": {"349"}, "ev": {"302"}, "quick_pdi": {"11"}}, counts
+    assert counts == {"pdi": {"336"}, "used_car": {"350"}, "ev": {"303"}, "quick_pdi": {"11"}}, counts
     # the expert's own summary text is never printed (as in Clappia): only Ops' comment is
     assert "Expert comments" in named and "Minor issues noted" not in named
     assert "Expert comments" not in plain and "Minor issues noted" not in plain
@@ -120,7 +127,7 @@ def test_it_fills_every_flow(settings, s3):  # noqa: F811
     text = "\n".join(p.extract_text() for p in pypdf.PdfReader(io.BytesIO(pdf)).pages)
     assert "QUICK PDI REPORT" in text and quick_done.booking_id in text
     assert "Front bumper" in text and "Engine noise" in text
-    assert "Photos of Issues" in named or "Photos of Issues" in plain       # its photos still are
+    assert any("Photos of Issues" in t for t in (named, plain, used_report))   # its photos are
     # a second run is allowed, bookings made by hand since are wiped with the rest
     Booking.objects.create(booking_id="BY-HAND", answers={}, inspection_type="pdi")
     call_command("seed_test_data", confirm="staging-1", password=PW)
@@ -200,3 +207,65 @@ def test_the_wipe_keeps_published_app_builds(settings, s3):  # noqa: F811
     assert list(AppRelease.objects.values_list("version_code", flat=True)) == [101]
     keys = {o["Key"] for o in c.list_objects_v2(Bucket=settings.S3_BUCKET).get("Contents", [])}
     assert keys == {"app/vayu-101.apk"}
+    AppRelease.objects.create(version_code=102, version_name="0.5.7", file_key="app/vayu-102.apk",
+                              size=3, sha256="1" * 64, notes="")    # the next publish still works
+
+
+def test_the_wipe_never_reuses_a_form_versions_id(settings, s3):  # noqa: F811
+    """A phone keeps a published form by its id (staging, 2026-12-03: it showed an old check-in)."""
+    from apps.forms.models import Form, FormVersion
+    from apps.platform.setup import testdata
+
+    form = Form.objects.create(type="custom", key="x", name="X")
+    FormVersion.objects.create(form=form, number=1)
+    used = set(FormVersion.objects.values_list("pk", flat=True))
+    testdata.wipe()                                 # makes the check-in and wrap-up forms anew
+    form = Form.objects.create(type="custom", key="x", name="X")
+    FormVersion.objects.create(form=form, number=1)
+    assert not used & set(FormVersion.objects.values_list("pk", flat=True))
+
+
+def test_a_file_the_store_refuses_is_sent_again_and_a_lasting_failure_stops_the_seed(monkeypatch):
+    """Staging, 2026-11-30: one "ServiceUnavailable" after 17 minutes lost the whole seed."""
+    from apps.platform.setup import testdata
+
+    calls: list[str] = []
+
+    def put(key, data, ctype):
+        calls.append(key)
+        if len(calls) < 3:
+            raise RuntimeError("ServiceUnavailable")
+
+    monkeypatch.setattr(testdata.storage, "put", put)
+    monkeypatch.setattr(testdata.clock, "sleep", lambda s: None)
+    testdata._send("k", b"x", "image/jpeg")
+    assert calls == ["k"] * 3                                    # two refusals, then it went
+    monkeypatch.setattr(testdata.storage, "put", lambda *a: 1 / 0)
+    pics = testdata.Pictures()
+    pics.sent.append(pics.pool.submit(testdata._send, "k", b"x", "image/jpeg"))
+    with pytest.raises(ZeroDivisionError):
+        pics.wait()
+
+
+def test_the_wipe_deletes_again_what_the_store_refused(settings, s3, monkeypatch):  # noqa: F811
+    from apps.media import storage
+    from apps.platform.setup import testdata
+
+    c = storage.client()
+    for n in range(3):
+        c.put_object(Bucket=settings.S3_BUCKET, Key=f"bookings/{n}", Body=b"x")
+    real, calls = c.delete_objects, []
+
+    def refuse_twice(**kw):
+        calls.append(kw)
+        if len(calls) == 1:
+            raise RuntimeError("ServiceUnavailable")
+        if len(calls) == 2:                           # the call went, the files did not
+            return {"Errors": [{"Key": "bookings/0", "Code": "InternalError"}]}
+        return real(**kw)
+
+    monkeypatch.setattr(c, "delete_objects", refuse_twice)
+    monkeypatch.setattr(testdata.clock, "sleep", lambda s: None)
+    testdata.wipe()
+    assert len(calls) == 3
+    assert c.list_objects_v2(Bucket=settings.S3_BUCKET).get("KeyCount") == 0

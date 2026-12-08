@@ -1,14 +1,29 @@
 // Turns a form tree from the API into what the shared rule engine needs, and answers the
 // questions screens ask: what is visible, what is still missing, which page holds it.
-import type { FormPage, FormVersion } from "../api/types";
+import type { FormField, FormPage, FormVersion } from "../api/types";
 import { evaluateForm, isEmpty, type FieldSpec, type FormSpec, type Result } from "../rules/rules";
+import type { Tree } from "../rules/formula";
 import { today } from "./format";
-import { NOT_ASKED_TYPES } from "./fieldTypes";
+import { DEFAULT_TYPES, NOT_ASKED_TYPES, WORKED_OUT_TYPES } from "./fieldTypes";
 
 /** The name a form's answers go by in rules: the custom form is "inspection". */
-export type Kind = "booking" | "start" | "end" | "inspection";
+export type Kind = "booking" | "start" | "end" | "inspection" | "review";
 export type Answers = Record<string, unknown>;
-export type Ctx = { booking?: Answers; start?: Answers; end?: Answers; inspection?: Answers };
+export type Ctx = {
+  booking?: Answers;
+  start?: Answers;
+  end?: Answers;
+  inspection?: Answers;
+  review?: Answers;
+  /** the booking's timing facts (the server's TIMING_FACTS), for people who may see timing */
+  timing?: Answers;
+  /** Settings values rules may read (the server's SETTINGS_FACTS) */
+  settings?: Answers;
+  /** Calculations Ops typed over: key -> their number */
+  overrides?: Answers;
+  /** ref -> {stored value -> what a formula may call it}: a user question by the person's username */
+  labels?: Record<string, Record<string, string>>;
+};
 
 // `_today` is India's today (format.ts), as on the server; not UTC, which is yesterday before 05:30 IST
 
@@ -30,6 +45,9 @@ export function specFromTree(kind: Kind, tree: Pick<FormVersion, "pages" | "chec
           required_if: f.required_if,
           options: (f.config.options as FieldSpec["options"]) ?? undefined,
           rule: f.type === "derived" ? f.config.rule : undefined,
+          photo_of: f.type === "photo" ? (f.config.photo_of as string | undefined) : undefined,
+          tree: f.type === "calc" ? (f.config.ast as Tree | undefined) : undefined,
+          decimals: f.type === "calc" ? Number(f.config.decimals ?? 0) : undefined,
         });
       }
     }
@@ -46,8 +64,19 @@ export function specFromTree(kind: Kind, tree: Pick<FormVersion, "pages" | "chec
 export function evaluateTree(kind: Kind, tree: Pick<FormVersion, "pages" | "checks">, values: Answers, ctx: Ctx = {}): Result {
   return evaluateForm(
     specFromTree(kind, tree),
-    { booking: ctx.booking, start: ctx.start, end: ctx.end, inspection: ctx.inspection, [kind]: values },
+    {
+      booking: ctx.booking,
+      start: ctx.start,
+      end: ctx.end,
+      inspection: ctx.inspection,
+      review: ctx.review,
+      timing: ctx.timing,
+      settings: ctx.settings,
+      [kind]: values,
+    },
     today(),
+    ctx.overrides ?? {},
+    ctx.labels,
   );
 }
 
@@ -60,7 +89,7 @@ export function missingFields(kind: Kind, tree: Pick<FormVersion, "pages" | "che
   tree.pages.forEach((p, i) =>
     p.sections.forEach((s) =>
       s.fields.forEach((f) => {
-        if (NOT_ASKED_TYPES.includes(f.type)) return;
+        if (NOT_ASKED_TYPES.includes(f.type) || WORKED_OUT_TYPES.includes(f.type)) return;
         if (r.visible[f.key] && r.required[f.key] && isEmpty(values[f.key]))
           out.push({ key: f.key, label: f.label || f.key, page: i, pageTitle: p.title });
       }),
@@ -82,7 +111,7 @@ export function submittable(kind: Kind, tree: Pick<FormVersion, "pages" | "check
   for (const p of tree.pages)
     for (const s of p.sections)
       for (const f of s.fields) {
-        if (NOT_ASKED_TYPES.includes(f.type)) continue;
+        if (NOT_ASKED_TYPES.includes(f.type) || WORKED_OUT_TYPES.includes(f.type)) continue;
         const v = values[f.key];
         if (r.visible[f.key] && !isEmpty(v)) out[f.key] = v;
       }
@@ -93,4 +122,31 @@ export function submittable(kind: Kind, tree: Pick<FormVersion, "pages" | "check
 export function pageGaps(kind: Kind, tree: Pick<FormVersion, "pages" | "checks">, page: FormPage, values: Answers, ctx: Ctx = {}): Gap[] {
   const index = tree.pages.findIndex((p) => p.id === page.id);
   return missingFields(kind, tree, values, ctx).filter((g) => g.page === index);
+}
+
+/** "form.key" -> question, for the forms a Show answer question may read (their trees by form). */
+export function sourcesOf(trees: Record<string, Pick<FormVersion, "pages"> | null | undefined>): Record<string, FormField> {
+  const out: Record<string, FormField> = {};
+  for (const [ns, t] of Object.entries(trees))
+    t?.pages.forEach((p) => p.sections.forEach((s) => s.fields.forEach((f) => (out[`${ns}.${f.key}`] = f))));
+  return out;
+}
+
+/**
+ * The defaults of this form's visible questions never answered yet (their key is not in
+ * [values]): key -> value. A question someone cleared keeps its key, so it is not filled again.
+ * A default is an answer of the question's own kind, checked by the server when it was set.
+ */
+export function defaultsFor(kind: Kind, tree: Pick<FormVersion, "pages" | "checks">, values: Answers, ctx: Ctx = {}): Answers {
+  const r = evaluateTree(kind, tree, values, ctx);
+  const out: Answers = {};
+  for (const p of tree.pages)
+    for (const s of p.sections)
+      for (const f of s.fields) {
+        const v = f.config?.default;
+        if (v === undefined || v === null || !DEFAULT_TYPES.includes(f.type) || f.key in values || !r.visible[f.key] || f.level === "view")
+          continue;
+        out[f.key] = Array.isArray(v) ? [...v] : v;
+      }
+  return out;
 }

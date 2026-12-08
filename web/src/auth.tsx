@@ -23,6 +23,11 @@ const Ctx = createContext<Auth | null>(null);
 function wipe(qc: QueryClient): void {
   qc.removeQueries({ predicate: (q) => q.queryKey[0] !== keys.me()[0] });
   uploads.reset(); // nothing keeps sending (or retrying) under the next person
+  try {
+    sessionStorage.removeItem("vayu:bookings:filters"); // the Bookings filters kept for the session
+  } catch {
+    /* storage off: nothing was kept */
+  }
 }
 
 const LAST_PERSON = "vayu:last-person";

@@ -5,17 +5,20 @@ package `in`.carcid.vayu.core.rules
  * backend/apps/forms/rules.py and web/src/rules/rules.ts; all three pass the same shared cases.
  */
 object FormRules {
-    val FORMS = listOf("booking", "start", "end", "inspection")
+    val FORMS = listOf("booking", "start", "end", "inspection", "review", "timing", "settings")
     private val CHOICE = setOf("single_choice", "multi_choice")
 
     data class Container(val id: String, val kind: String, val parent: String? = null,
                          val visible: Boolean = true, val showIf: Any? = null)
 
-    data class Option(val key: String, val isDefect: Boolean = false)
+    data class Option(val key: String, val isDefect: Boolean = false, val label: String = key)
 
     data class Field(val key: String, val type: String, val section: String, val visible: Boolean = true,
                      val showIf: Any? = null, val required: Boolean = false, val requiredIf: Any? = null,
-                     val options: List<Option> = emptyList(), val rule: Any? = null)
+                     val options: List<Option> = emptyList(), val rule: Any? = null,
+                     val photoOf: String? = null,      // a photo of this check: shown only while the check is
+                     val tree: Any? = null,            // a Calculation's formula, read by the server (config.ast)
+                     val decimals: Int = 0)
 
     data class Check(val rule: Any?, val message: String, val fields: List<String>)
 
@@ -24,7 +27,9 @@ object FormRules {
 
     data class Result(val visible: Map<String, Boolean>, val required: Map<String, Boolean>,
                       val errors: Map<String, String>, val derived: Map<String, Any?>,
-                      val defects: List<String>, val failed: List<Check> = emptyList())
+                      val defects: List<String>, val failed: List<Check> = emptyList(),
+                      /** Each Calculation's outcome; null while it is hidden. */
+                      val calc: Map<String, Formula.Outcome?> = emptyMap())
 
     fun isEmpty(v: Any?): Boolean = when (v) {
         null -> true
@@ -45,7 +50,8 @@ object FormRules {
     }
 
     fun evaluate(spec: Spec, answers: Map<String, Map<String, Any?>?>, today: String,
-                 overrides: Map<String, Any?> = emptyMap()): Result {
+                 overrides: Map<String, Any?> = emptyMap(),
+                 labels: Map<String, Map<String, String>> = emptyMap()): Result {
         val own = spec.form
         val base = FORMS.associateWith { normalise(answers[it]) }
         val values = spec.fields.associate { it.key to base[own]?.get(it.key) }
@@ -74,7 +80,8 @@ object FormRules {
             val data = buildData(visible)
             val memo = mutableMapOf<String, Boolean>()
             val next = spec.fields.associate {
-                it.key to (it.visible && containerVisible(it.section, data, memo) && JsonLogic.truthy(it.showIf, data))
+                it.key to (it.visible && containerVisible(it.section, data, memo) && JsonLogic.truthy(it.showIf, data)
+                    && (it.photoOf == null || visible[it.photoOf] != false))
             }
             if (spec.fields.all { next[it.key] == visible[it.key] }) settled = true else visible = next
         }
@@ -101,6 +108,39 @@ object FormRules {
             if (runnable && !JsonLogic.truthy(c.rule, data)) { failed += c; c.fields.forEach { errors.putIfAbsent(it, "check_failed") } }
         }
         @Suppress("UNCHECKED_CAST")
-        return Result(visible, required, errors, derived, data["_defects"] as List<String>, failed)
+        return Result(visible, required, errors, derived, data["_defects"] as List<String>, failed,
+            workOut(spec, visible, base, labels))
+    }
+
+    /**
+     * Every Calculation of the form, in the order they need each other (the builder refuses loops),
+     * as the server works them out (rules.py _work_out). A hidden one is null and counts as empty.
+     */
+    private fun workOut(spec: Spec, visible: Map<String, Boolean>, base: Map<String, Map<String, Any?>>,
+                        labels: Map<String, Map<String, String>>): Map<String, Formula.Outcome?> {
+        val own = spec.form
+        val choices = labels + spec.fields.filter { it.type in CHOICE }
+            .associate { f -> "$own.${f.key}" to f.options.associate { it.key to it.label } }
+        val calcs = spec.fields.filter { it.type == "calc" && it.tree != null }
+        val keys = calcs.map { it.key }.toSet()
+        val done = linkedMapOf<String, Formula.Outcome?>()
+        fun value(ref: String): Any? {
+            val (form, key) = ref.split(".", limit = 2).let { it[0] to it.getOrElse(1) { "" } }
+            if (form == own && key in done) return (done[key] as? Formula.Outcome.Value)?.value
+            var v = base[form]?.get(key)
+            if (form == own && visible[key] == false) v = null
+            val options = choices[ref]
+            if (v is String && options != null) return Formula.Choice(v, options[v] ?: v)
+            return v.takeUnless { it is List<*> || it is Map<*, *> }
+        }
+        repeat(calcs.size) {
+            for (f in calcs) {
+                val refs = Formula.refs(f.tree)
+                val mine = refs.filter { it.startsWith("$own.") && it.substringAfter(".") in keys }
+                if (f.key in done || mine.any { it.substringAfter(".") !in done }) continue
+                done[f.key] = if (visible[f.key] == true) Formula.evaluate(f.tree, refs.associateWith(::value), f.decimals) else null
+            }
+        }
+        return calcs.associate { it.key to if (it.key in done) done[it.key] else Formula.Outcome.Error("CYCLE") }
     }
 }

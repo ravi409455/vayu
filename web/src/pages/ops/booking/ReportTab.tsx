@@ -9,9 +9,19 @@ import type { Booking } from "../../../api/types";
 import { useAuth } from "../../../auth";
 import { fmtStamp } from "../../../lib/format";
 import { reportError } from "../../../lib/problems";
-import { Empty, LoadError, Pill, useToast } from "../../../ui/kit";
+import { Empty, LoadError, Modal, Pill, useToast } from "../../../ui/kit";
 import { PdfPreview } from "./PdfPreview";
 import type { Activity } from "./parts";
+
+export type Change = {
+  part: string;
+  label: string;
+  old: string | null;
+  new: string | null;
+  note: string | null;
+  by: string;
+  at: string;
+};
 
 type ReportInfo = {
   verify_url?: string;
@@ -25,8 +35,69 @@ type ReportInfo = {
   preview_url?: string | null;
   /** something it shows changed since this PDF was made; Ops press Regenerate (F-219) */
   out_of_date?: boolean;
+  /** what changed since, newest first: the "Out of date" pop-up (beta round 2) */
+  changes?: Change[];
   regenerate?: { allowed: boolean; reason: string | null };
 };
+
+/** The "Out of date" tag as a button: a click shows what changed since the PDF was made. */
+export function OutOfDate({ label, changes, onRegenerate }: { label: string; changes: Change[]; onRegenerate?: () => void }) {
+  const [open, setOpen] = useState(false);
+  const n = changes.length;
+  return (
+    <>
+      <button type="button" className="pill warn pill-btn" onClick={() => setOpen(true)}>
+        {label} ›
+      </button>
+      {open && (
+        <Modal
+          title={n ? `${n} change${n === 1 ? "" : "s"} since this PDF` : "Changed since this PDF"}
+          onClose={() => setOpen(false)}
+          actions={
+            <>
+              <button onClick={() => setOpen(false)}>Close</button>
+              {onRegenerate && (
+                <button
+                  className="primary"
+                  onClick={() => {
+                    setOpen(false);
+                    onRegenerate();
+                  }}
+                >
+                  Regenerate
+                </button>
+              )}
+            </>
+          }
+        >
+          {n ? (
+            <ul className="changes">
+              {changes.map((c, i) => (
+                <li key={i}>
+                  <b>{c.label}</b>
+                  <span>
+                    {c.note ?? (
+                      <>
+                        {c.old !== null && <s className="muted">{c.old}</s>}
+                        {c.old !== null && " → "}
+                        {c.new ?? "empty"}
+                      </>
+                    )}
+                  </span>
+                  <small className="muted">
+                    {c.part} · {c.by}, {fmtStamp(c.at)}
+                  </small>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="muted">Something it shows changed, like a file that arrived late. Regenerate to make a new one.</p>
+          )}
+        </Modal>
+      )}
+    </>
+  );
+}
 
 /** After Regenerate: keep looking until a new revision shows (the worker may not have started yet),
  *  for at most two minutes. */
@@ -117,7 +188,13 @@ export function ReportTab({ booking, activity }: { booking: Booking; activity: A
               <Pill tone={r.updating ? "warn" : r.status === "ready" ? "ok" : r.status === "failed" ? "bad" : "warn"}>
                 {r.updating ? "Updating…" : r.status === "ready" ? "Ready" : r.status === "failed" ? "Failed" : "Being made"}
               </Pill>
-              {r.out_of_date && !r.updating && <Pill tone="warn">Out of date</Pill>}
+              {r.out_of_date && !r.updating && (
+                <OutOfDate
+                  label="Out of date"
+                  changes={r.changes ?? []}
+                  onRegenerate={can("submissions.edit") && !why && !busy ? () => regen.mutate() : undefined}
+                />
+              )}
               <span className="muted small">
                 Revision {r.revision} · {fmtStamp(r.generated_at)}
               </span>
@@ -158,9 +235,6 @@ export function ReportTab({ booking, activity }: { booking: Booking; activity: A
         </div>
       )}
       {making && <PdfProgress />}
-      {r?.out_of_date && !busy && (
-        <div className="banner warn">Out of date: changes since this PDF. Press Regenerate when you are done to make a new one.</div>
-      )}
       {/* why Regenerate is off stays on the button's hover text, not as a line on the page */}
       {r?.error && !r.updating && <div className="banner bad">Problem: {reportError(r.error)}. It is tried again by itself.</div>}
       {!r && !firstMissing && <Empty title="No report yet">It is made automatically when the booking is Completed.</Empty>}

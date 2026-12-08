@@ -22,7 +22,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from apps.accounts.models import Role, User
-from apps.platform.setup import build, forms, lists, reports
+from apps.platform.setup import build, forms, lists, reports, review
 
 ROLES = {r.value for r in Role}
 
@@ -98,6 +98,10 @@ class Command(BaseCommand):
                     form = build.ensure_form(admin, key=key, name=name, itype=itype)
                     report[key] = build.apply(admin, form, spec, extra, force=force)
                     report[f"{key} report"] = reports.apply(admin, key, force=force)
+                # after the forms: the payout report's columns are their questions
+                report["review"] = review.publish(admin)
+                report["review visit questions"] = review.visit_questions(admin)
+                report["Expert payout report"] = review.payout_report(admin)
             except build.SetupRefused as e:
                 raise CommandError(str(e)) from e
         for k, v in report.items():

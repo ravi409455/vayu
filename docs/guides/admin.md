@@ -18,6 +18,11 @@ their phone is signed out.
 **Lost phone** — Users → their row → Sign out of every device. Anything on that phone that had not reached
 the office is lost (you are warned first).
 
+**Travel allowance** — Users → an expert's row → Edit: *Home location* (copy it from Google Maps as
+`12.9716, 77.5946`) and *Travel rate* (₹ per km). Only people with "See expert home and travel
+rate" see them (Admin always; give Ops the permission on Roles if they need to); only an Admin
+changes them, and each change is in the audit log. The expert never sees their own.
+
 Five wrong passwords lock that username from that address for 15 minutes; a reset ends the lock.
 
 ## Who may do what
@@ -82,8 +87,10 @@ booking before you publish. Shared parts (a header used by several templates) ar
 - **Hide from customer** on a photo, video or document field keeps it out of the report, its
   download links and the Ops ZIP. Integrations still get it: keep such fields out of any message
   that reaches a customer.
-- **API keys** let another system create and change bookings. Give each key only the forms, fields
-  and actions it needs; it is shown once. See [the REST API guide](../integrations/rest-api.md).
+- **API keys** let another system create and change bookings, and read any form's submissions
+  (the Check-in form too, for an expert's day). Give each key only the forms, fields and actions
+  it needs; tick "Can read the user list" only for a system that needs experts' home and rate. It
+  is shown once. See [the REST API guide](../integrations/rest-api.md).
 
 ## Moving forms from staging to production
 

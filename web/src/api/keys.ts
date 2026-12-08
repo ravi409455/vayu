@@ -24,7 +24,7 @@ export const keys = {
   bookings: (...parts: unknown[]) => with_("bookings", ...parts),
   /** One booking, and what hangs off it (inspections, activity, report, media, missing files). */
   booking: (id?: string) => with_("booking", id),
-  bookingPart: (id: string, part: "inspections" | "activity" | "report" | "media" | "missing-files", ...rest: unknown[]) => [
+  bookingPart: (id: string, part: "inspections" | "activity" | "report" | "media" | "missing-files" | "review", ...rest: unknown[]) => [
     "booking",
     id,
     part,
@@ -38,6 +38,7 @@ export const keys = {
   permissions: () => ["permissions"],
   audit: (...parts: unknown[]) => with_("audit", ...parts),
   dashboards: (...parts: unknown[]) => with_("dashboards", ...parts),
+  reportTemplates: (...parts: unknown[]) => with_("report-templates", ...parts),
   library: (query?: Query) => with_("library", query),
   libraryItem: (id?: Id) => with_("library-item", id),
   libraryHistory: (id?: Id) => with_("library-history", id),

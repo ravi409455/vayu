@@ -51,9 +51,9 @@ def test_reassigned_away_and_cancelled(env, booking):
     with mock.patch("apps.bookings.services.active_item", return_value=True):
         assert env.ops.post(f"/api/v1/bookings/{booking['id']}/cancel", {"reason": "x"},
                             format="json").status_code == 200
-    assert [n.title for n in Notification.objects.filter(user=other)] == ["Lead cancelled · SA37926"]
+    [n] = Notification.objects.filter(user=other)
+    assert n.title == "Lead cancelled · SA37926" and "x" not in n.body.split(" · ")   # never the reason
     from apps.notify import handlers
-    assert handlers._reason(None) == "" and handlers._reason("zz") == "zz"
     assert handlers._when("x", "y") == "x y" and handlers._when("2026-10-14", "") == "Wed 14 Oct"
 
 

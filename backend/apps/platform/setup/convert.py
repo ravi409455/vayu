@@ -34,7 +34,10 @@ END_SYSTEM = {"taking_pay": {"key": "taking_payment", "type": "yes_no"},
               "payment_am": {"key": "payment_amount", "type": "currency"},
               "payment_mo": {"key": "payment_mode", "type": "single_choice"},
               "payment_sc": {"key": "payment_screenshot", "type": "photo"}}
-INSPECTION_SYSTEM = {"chassis_nu": {"key": "chassis_no", "type": "short_text"}}
+# Clappia questions that take one of our own keys; the chassis number is an ordinary question with
+# the scan button (the phone reads it off the plate), not a system field (owner, 2026-12-08)
+INSPECTION_SYSTEM = {"chassis_nu": {"key": "chassis_no", "type": "short_text",
+                                    "config": {"scan": True}}}
 
 # Ops-typed ratings on Clappia's "Report First Page" → our rating categories (the sections whose
 # defects lower each one, from that app's own sections)
@@ -65,18 +68,41 @@ CATEGORIES = {
 
 
 MONEY = {"final_amount", "advance_amount"}   # typed boxes on Clappia: money here
+# owner, 2026-11-29: not asked on our booking form (the expert is chosen by the Assign action)
+NOT_ASKED = {"assigned_expert", "obd_amount", "any_offer_given", "why_was_the_offer_given"}
 
 
 def booking() -> dict:
     spec = clappia.convert("booking_creation_3_0", ns="booking", system=BOOKING_SYSTEM)
     spec["pages"][0]["title"] = "Booking"
-    for f in spec["pages"][0]["sections"][0]["fields"]:
+    fields = spec["pages"][0]["sections"][0]["fields"]
+    fields[:] = [f for f in fields if f["key"] not in NOT_ASKED]
+    for f in fields:
         if f["key"] in MONEY:
             f["type"], f["config"] = "currency", {}
+        for o in f["config"].get("options", []):      # information only: no answer is a defect
+            for k in ("tone", "is_defect", "severity"):
+                o.pop(k, None)
     return spec
 
 
 LATE = ("inspection_45_minutes_delayed", "amount", "payment_mode", "payment_screenshot")
+
+
+# asked only when the phone saw a late check-in (beta #13, owner 2026-12-07)
+LATE_REASON = [
+    {"key": "late_reason", "label": "Why late?", "type": "single_choice",
+     "config": {"options": [{"key": "time_changed", "label": "Original booking time changed"},
+                            {"key": "traffic", "label": "Traffic"},
+                            {"key": "previous_inspection", "label": "Previous inspection ran over"},
+                            {"key": "customer_not_ready", "label": "Customer or car not ready"}],
+                "allow_typed": True},
+     "required": True, "helper_text": "",
+     "show_if": {">": [{"var": "timing.late_minutes"}, {"var": "settings.late_grace_minutes"}]}},
+    {"key": "late_known", "label": "Do the customer and Ops know?", "type": "yes_no",
+     "config": {}, "required": True, "helper_text": "",
+     "show_if": {"==": [{"var": "start.late_reason"}, "time_changed"]}},
+]
 
 
 def start() -> dict:
@@ -88,7 +114,9 @@ def start() -> dict:
         p["title"], p["gate"] = "Check-in", True
         for s in p["sections"]:
             s["title"] = "Check-in"
-            s["fields"] = [f for f in s["fields"] if f["key"] not in LATE]
+            # no T-shirt question: Ops judge it from the selfie in the Review (beta, 2026-12-07)
+            s["fields"] = [f for f in s["fields"] if f["key"] not in LATE] + LATE_REASON
+
     return spec
 
 
@@ -104,8 +132,9 @@ def delay() -> list[dict]:
         # plain answers: a late start is not an issue of the car
         {**fields["inspection_45_minutes_delayed"], "config": {"options": [
             {"key": "no", "label": "No"}, {"key": "yes", "label": "Yes"}]}},
+        # money, never under the ₹500 late fee (owner, 2026-12-03)
         {**fields["amount"], "key": "delay_amount", "label": "Amount (Pending + 500)",
-         "show_if": late},
+         "type": "currency", "config": {"min": 500}, "show_if": late},
         {**fields["payment_mode"], "key": "delay_payment_mode", "show_if": late,
          "config": {"options": [{"key": "cash", "label": "Cash"},
                                 {"key": "upi", "label": "UPI"}]}},
@@ -163,13 +192,9 @@ def inspection(form_key: str) -> tuple[dict, dict]:
         spec["pages"] = [q for p in spec["pages"] for q in (
             [{"title": s["title"], "sections": [s]} for s in p["sections"]]
             if p["title"] in clappia.PHASE_PAGES.values() else [p])]
-    spec["pages"][0]["gate"] = True             # the car's details come first
     titles = {s["title"] for p in spec["pages"] for s in p["sections"]}
     cats = [{"key": k, "label": lb, "sections": [t for t in secs if t in titles]}
             for k, lb, secs in CATEGORIES[form_key]]
-    from .reports import ratings_section
-
-    spec["pages"].append(ratings_section(cats))     # Ops-only: the report prints these
     return spec, {"key_checks": key_checks(app), "rating_config": {"categories": cats}}
 
 

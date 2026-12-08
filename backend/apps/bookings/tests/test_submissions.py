@@ -12,6 +12,8 @@ from apps.media.tests.conftest import s3  # noqa: F401  (in-memory S3 for the se
 
 from .conftest import create
 
+AT = {"checkin_gps": {"lat": 28.6139, "lng": 77.209}}      # a check-in needs the place
+
 pytestmark = pytest.mark.django_db
 OPTS = [{"key": "ok", "label": "Ok"},
         {"key": "dent", "label": "Dent", "is_defect": True, "severity": "major"}]
@@ -42,7 +44,7 @@ def ienv(env):
     add("door_photo", "photo", config={"max_count": 2},
         required_if={"==": [{"var": "inspection.door"}, "dent"]})
     add("odometer", "number", config={"min": 0})
-    add("grade", "rating", config={"category": "engine"})
+    add("grade", "derived", config={"rule": {"!!": [{"var": "_defects"}]}, "true_label": "Y", "false_label": "N"})
     admin.patch(f"/api/v1/form-versions/{v}/rating-config", {"config": {"categories": [
         {"key": "engine", "label": "Engine", "sections": ["Section 1"]}]}}, format="json")
     publish_form(admin, form["id"])
@@ -163,6 +165,42 @@ def test_below_the_minimum_app_version_cannot_start_but_can_submit(started, sett
     assert r.status_code == 200
 
 
+def test_a_build_published_as_required_stops_older_apps_from_starting_and_can_be_undone(
+        started, tmp_path):
+    """Owner, 2026-11-30: publishing with "Required update" is what raises the minimum; nobody
+    edits a server setting. `app_minimum 0` is the way back from a bad build."""
+    from unittest import mock
+
+    from django.core.management import CommandError, call_command
+
+    ienv, _, _ = started
+    apk = tmp_path / "app.apk"
+    apk.write_bytes(b"PK fake apk")
+
+    def start(n, version):
+        b = create(ienv.ops, booking_id=f"RQ{n}").json()
+        assign(ienv, b)
+        return ienv.expert.post(f"/api/v1/bookings/{b['id']}/start",
+                                {"client_uuid": str(uuid.uuid4()), "inspection_type": "pdi"},
+                                format="json", HTTP_X_APP_VERSION=str(version)).status_code
+
+    with mock.patch("apps.media.storage.upload_file"), \
+            mock.patch("apps.media.storage.presign_get", return_value="https://r2/x"):
+        call_command("publish_apk", str(apk), "--version-code", "108", "--version-name", "0.5.8")
+        assert start(1, 108) == 200                        # an ordinary update: nobody is held
+        call_command("publish_apk", str(apk), "--version-code", "109", "--version-name", "0.5.9",
+                     "--required")
+        latest = ienv.expert.get("/api/v1/app/latest").json()
+    assert (latest["version_code"], latest["min_version"]) == (109, 109)
+    assert start(2, 108) == 426 and start(3, 109) == 200
+    call_command("app_minimum", "0")                       # the required build was bad
+    assert start(4, 108) == 200
+    call_command("app_minimum", "108")                     # by hand, an older one
+    assert start(5, 107) == 426 and start(6, 108) == 200
+    with pytest.raises(CommandError):
+        call_command("app_minimum", "500")                 # never a build nobody can install
+
+
 # ---------------------------------------------------------------- submit
 
 def test_submit_marks_submitted_and_is_idempotent(started):
@@ -239,6 +277,7 @@ def test_a_cancelled_booking_still_accepts_the_experts_submission(started):
     assert r.status_code == 200
     b = Booking.objects.get(pk=booking["id"])
     assert b.stage == "cancelled" and b.inspections.filter(status="submitted").exists()
+    assert [a["code"] for a in b.alerts] == ["SUBMITTED_AFTER_CANCEL"]     # Ops decide (beta #11)
 
 
 def test_a_force_released_draft_arriving_late_is_accepted_and_flagged(started):
@@ -408,11 +447,11 @@ def test_the_experts_form_drops_sections_and_pages_with_nothing_to_show(ienv, bo
     sec = admin.post(f"/api/v1/pages/{page['id']}/sections", {"title": "Ratings"},
                      format="json").json()
     admin.post(f"/api/v1/sections/{sec['id']}/fields", {"key": "rating_two", "label": "R",
-               "type": "rating", "config": {"category": "ac"}}, format="json")
+               "type": "derived", "config": {"rule": {"!!": [{"var": "_defects"}]}, "true_label": "Y", "false_label": "N"}}, format="json")
     pg2 = admin.post(f"/api/v1/form-versions/{d}/pages", {"title": "Ops only"}, format="json").json()
     s2 = admin.post(f"/api/v1/pages/{pg2['id']}/sections", {"title": "S"}, format="json").json()
     admin.post(f"/api/v1/sections/{s2['id']}/fields", {"key": "rating_three", "label": "R",
-               "type": "rating", "config": {"category": "tyres"}}, format="json")
+               "type": "derived", "config": {"rule": {"!!": [{"var": "_defects"}]}, "true_label": "Y", "false_label": "N"}}, format="json")
     admin.patch(f"/api/v1/form-versions/{d}/rating-config", {"config": {"categories": [
         {"key": "engine", "label": "E", "sections": ["Section 1"]},
         {"key": "ac", "label": "A", "sections": ["Ratings"]},
@@ -446,20 +485,22 @@ def test_start_and_end_forms_are_validated_stored_and_access_controlled(ienv, bo
     _publish_with(admin, "end")
     assign(ienv, booking)
     selfie = upload(ienv.expert, booking["id"], jpeg(), settings, field_key="selfie").json()["id"]
-    assert start(ienv.expert, booking, start_answers={"selfie": [selfie]}).status_code == 400   # pay_mode missing
+    assert start(ienv.expert, booking, start_answers={"selfie": [selfie], **AT}).status_code == 400   # pay_mode missing
     assert Booking.objects.get(pk=booking["id"]).stage == "assigned"
-    assert start(ienv.expert, booking, start_answers={"selfie": [selfie], "pay_mode": "upi"}).status_code == 200
+    assert start(ienv.expert, booking, start_answers={"selfie": [selfie], "pay_mode": "upi",
+                                               **AT}).status_code == 200
     bad = submit(ienv.expert, booking, {**GOOD, "start": {}, "end": {}})
     assert bad.status_code == 400
-    assert set(bad.json()["errors"]) == {"pay_mode", "selfie", "taking_payment"}   # all required
+    assert set(bad.json()["errors"]) == {"pay_mode", "selfie", "checkin_gps",
+                                         "taking_payment"}   # all required
     sneaky = submit(ienv.expert, booking, {**GOOD, "start": {"pay_mode": "upi", "ops_only": "x"}})
     assert sneaky.status_code == 403 and sneaky.json()["keys"] == ["ops_only"]
-    ok = submit(ienv.expert, booking, {**GOOD, "start": {"pay_mode": "upi", "selfie": [selfie]},
+    ok = submit(ienv.expert, booking, {**GOOD, "start": {"pay_mode": "upi", "selfie": [selfie], **AT},
                                        "end": {"taking_payment": False}})
     assert ok.status_code == 200
     stored = ok.json()["inspection"]["answers"]
     assert stored["start"].pop("checkin_time").endswith("+05:30")     # stamped by the server
-    assert stored["start"] == {"pay_mode": "upi", "selfie": [selfie]}
+    assert stored["start"] == {"pay_mode": "upi", "selfie": [selfie], **AT}
     assert stored["end"] == {"taking_payment": False}
 
 
@@ -469,7 +510,7 @@ def test_a_form_the_inspection_does_not_use_takes_no_answers(ienv, booking, sett
     _publish_with(ienv.admin, "start")
     assign(ienv, booking)
     sid = upload(ienv.expert, booking["id"], jpeg(), settings, field_key="selfie").json()["id"]
-    start(ienv.expert, booking, start_answers={"selfie": [sid]})
+    start(ienv.expert, booking, start_answers={"selfie": [sid], **AT})
     Inspection.objects.update(start_version=None)               # this inspection skips the start form
     r = submit(ienv.expert, booking, {**GOOD, "start": {"selfie": []}, "end": {}})
     assert r.status_code == 400 and r.json()["errors"] == {"selfie": "NOT_USED"}
@@ -581,16 +622,3 @@ def test_a_part_with_no_pinned_form_is_hidden_from_non_admins(started):
     url = f"/api/v1/inspections/{insp.id}"
     assert "start" not in ienv.ops.get(url).json()["answers"]
     assert ienv.admin.get(url).json()["answers"]["start"] == {"pay_mode": "upi"}
-
-
-def test_correcting_the_chassis_number_updates_search(started):
-    ienv, booking, _ = started
-    submit(ienv.expert, booking)
-    insp = Inspection.objects.get(status="submitted")
-    r = ienv.ops.patch(f"/api/v1/inspections/{insp.id}",
-                       {"answers": {"inspection": {"chassis_no": "MA3FIXED000000001"}},
-                        "row_version": 0}, format="json")
-    assert r.status_code == 200
-    assert Booking.objects.get(pk=booking["id"]).chassis_no == "MA3FIXED000000001"
-    found = ienv.ops.get("/api/v1/bookings?search=FIXED0000").json()["results"]
-    assert [b["booking_id"] for b in found] == ["SA37926"]

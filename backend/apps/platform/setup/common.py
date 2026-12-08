@@ -20,8 +20,10 @@ from . import clappia
 
 FORMS = ("pdi", "used_car", "ev")
 FUEL = ("pdi", "used_car")
-SEPARATE = ("Ratings", "Car Documents", "Engine")     # a title or its start: never in the library
-ALWAYS_OWN = {"chassis_no": "Chassis Number"}              # built into every form, not library
+SEPARATE = ("Car Documents", "Engine")     # a title or its start: never in the library
+# the chassis number in a section of its own, as this read-out made it; the frozen files have it in
+# the shared Car Details section since it became an ordinary question (owner, 2026-12-08)
+ALWAYS_OWN = {"chassis_no": "Chassis Number"}
 
 # the same question under two names
 ALIAS = {"driver orvm controls": "driver orvm control",
@@ -465,9 +467,11 @@ class Sharing:
             if f["type"] != "photo":
                 continue
             mine = [c for c in checks if norm(f["label"]).startswith(norm(c["label"]))]
-            problem = clappia._problem_rule(max(mine, key=lambda c: len(c["label"])),
-                                            "inspection") if mine else None
+            check = max(mine, key=lambda c: len(c["label"])) if mine else None
+            problem = clappia._problem_rule(check, "inspection") if check else None
             f["required"] = True
+            if check and problem:           # its check's photo: an issue photo when that fails
+                f["config"] = {**f["config"], "photo_of": check["key"], "max_count": 5}
             f["show_if"] = {"or": [USED_CAR, problem]} if problem else None
             if f["show_if"] is None:
                 f.pop("show_if")
@@ -480,8 +484,7 @@ class Sharing:
         groups: dict[str, dict[str, dict[str, list[dict]]]] = {}
         for k in FORMS:
             for row in plan[k]:
-                if "library" in row or row.get("parent") or row["title"] in ALWAYS_OWN.values() \
-                        or row["title"] == "Ratings":
+                if "library" in row or row.get("parent") or row["title"] in ALWAYS_OWN.values():
                     continue
                 for f in row["fields"]:
                     groups.setdefault(_base(row["title"]), {}).setdefault(

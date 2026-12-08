@@ -26,7 +26,8 @@ def grants_for(role: str) -> dict[str, str]:
     if role == Role.ADMIN:
         return {k: "all" for k in KEYS}
     rows = RolePermission.objects.filter(role=role).values_list("permission", "scope")
-    return {k: s for k, s in rows if k in KEYS and KEYS[k].grantable}
+    return {k: s for k, s in rows if k in KEYS and KEYS[k].grantable
+            and (KEYS[k].experts or role != Role.EXPERT)}
 
 
 def scope_for(user, key: str, request=None) -> str | None:

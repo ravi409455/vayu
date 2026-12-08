@@ -12,14 +12,13 @@ ASSETS = Path(__file__).resolve().parents[1] / "seed_assets"
 TITLES = {"pdi": "PDI", "used_car": "PPI", "ev": "EV"}       # the PDF's file name ending
 # sections the report shows in their own places, not as a page of checks
 COVER = ("Car Details", "Car Documents")
-PICTURES = "Car Images From All Directions"
+PICTURES = "Car Images"
 FINAL = "Final Car Result"
-RATINGS = "Ratings"
 # long sections print two checks a row (four columns)
 TWO_PER_ROW = ("exterior", "body frame", "engine", "electrical", "tyres")
 # the Ops-only pages (common.py): never a page of checks, each prints in its own place
 OPS_COMMENTS, OPS_CHECKS, OPS_DETAILS = "Expert Comments", "Key Checks", "Additional Details"
-SERVICE = "Service History Details"
+SERVICE = "Service History"
 DELAY = "Inspection Delay"        # a late start and its payment: ours, never the customer's
 VARIANT = "Car Variant"
 # what an empty service-history answer prints (Clappia's starting values)
@@ -188,7 +187,7 @@ def _section_page(s, page, kids: list, shared: bool) -> dict:
 
 
 # small sections that share a report page (review, 2026-11-27), in the form's own order
-TOGETHER = [{"Battery and Charging", "OBD Scan"}, {"Transmission and Clutch Pedal", "Axle"}]
+TOGETHER = [{"Battery and Charging", "OBD Scan"}, {"Transmission & Clutch", "Axle"}]
 
 
 def _together(pages: list[dict]) -> list[dict]:
@@ -254,7 +253,10 @@ def definition(version, form_key: str, logo: str, watermark: str) -> dict:
         variant = next((f.key for f in details if f.label == VARIANT), None)
         kv_rows.append(("Car", {"text": "{{ sys.car }}" + (
             f" {{{{ inspection.{variant} }}}}" if variant else "")}, None))
-        rows = [(SHORT.get(f.label, f.label), {"field": f"inspection.{f.key}"}, _filled(f.key))
+        # a detail shows only when answered; the chassis number shows even when empty, as an
+        # empty value (owner, 2026-12-08), and only where the form asks it
+        rows = [(SHORT.get(f.label, f.label), {"field": f"inspection.{f.key}"},
+                 None if f.key == "chassis_no" else _filled(f.key))
                 for f in details if f.label != VARIANT][:10]
         if by_title.get(OPS_DETAILS) is not None:      # what Ops found on the plate (PDI, EV)
             rows.insert(1, ("Mfg. Date", {"field": "inspection.manufacturing_date"},
@@ -274,7 +276,7 @@ def definition(version, form_key: str, logo: str, watermark: str) -> dict:
              _heading("Overall rating"),
              _grid([{"label": c["label"]} for c in cats] + [{"label": "Expert rating",
                                                              "width": 22}],
-                   [{"field": f"inspection.rating_{c['key']}"} for c in cats]
+                   [{"field": f"rating.{c['key']}"} for c in cats]
                    + [{"text": "{{ sys.overall }}"}]),
              # what the customer sees at a glance: the problems, and how much was looked at
              # (every check, reading, photo and video the expert recorded)
@@ -310,7 +312,7 @@ def definition(version, form_key: str, logo: str, watermark: str) -> dict:
                  _cols([], [{"type": "contents", "columns": 2}], [], widths=(15, 70, 15))]}]
     pages += _together([_section_page(sec, page, kids(sec.title), same_everywhere(sec))
                         for sec, page in sections
-                        if sec.title not in (*COVER, PICTURES, FINAL, RATINGS, OPS_COMMENTS,
+                        if sec.title not in (*COVER, PICTURES, FINAL, OPS_COMMENTS,
                                              OPS_CHECKS, OPS_DETAILS, SERVICE, DELAY, *parent)])
     if pics is not None:
         # the overview photos are one shared part; a form's own extra pictures follow them
@@ -410,11 +412,5 @@ def apply(admin, form_key: str, force: bool = False) -> str:
     v = reports.publish(admin, saved, saved.row_version)
     return f"published v{v.number}"
 
-
-def ratings_section(categories: list[dict]) -> dict:
-    """The Ops-only page of rating fields the report prints (filled by scoring, not the expert)."""
-    return {"title": RATINGS, "sections": [{"title": RATINGS, "fields": [
-        {"key": f"rating_{c['key']}", "label": f"{c['label']} rating", "type": "rating",
-         "config": {"category": c["key"]}, "required": False} for c in categories]}]}
 
 

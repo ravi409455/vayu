@@ -6,12 +6,17 @@ from datetime import timedelta
 from django.db.models import Prefetch, Q
 from django.utils import timezone
 
+from apps.accounts.models import User
 from apps.core.errors import CodedError
-from apps.forms.models import Form, FormType, FormVersion, MasterList, VersionStatus
+from apps.forms.access import levels_by_stage
+from apps.forms.fieldtypes import NOT_VALUES
+from apps.forms.models import Field, Form, FormType, FormVersion, MasterList, VersionStatus
+from apps.forms.rules import settings_facts
 
 from . import activity
 from .models import Booking, Inspection
 from .serializers import BookingSerializer
+from .services import booking_form_version
 from .submissions import form_for_role, inspection_version, own_filter, versions_to_pin
 
 ACTIVE = ("assigned", "in_progress", "submitted")
@@ -49,6 +54,32 @@ def _pins(b: Booking, by_type: dict) -> dict:
     return by_type[b.inspection_type]
 
 
+# what the phone needs to word an answer (never a formula)
+SHOWN_CONFIG = ("options", "list", "unit", "money", "decimals")
+
+
+def _booking_fields(role: str) -> list[dict]:
+    """The booking form's questions, in form order, that this role may see at some stage (which
+    answers a lead carries already follows its own stage)."""
+    try:
+        version = booking_form_version()
+    except CodedError:                                  # no published booking form
+        return []
+    levels = levels_by_stage(version, role).values()
+    rows = Field.objects.filter(version=version).exclude(type__in=NOT_VALUES).order_by(
+        "section__page__order", "section__order", "order", "pk")
+    return [{"key": f.key, "label": f.label, "type": f.type,
+             "config": {k: f.config[k] for k in SHOWN_CONFIG if k in f.config}}
+            for f in rows if any(by_key.get(f.key, "hidden") != "hidden" for by_key in levels)]
+
+
+def _people(fields: list[dict], jobs: list[dict]) -> dict[str, str]:
+    """Names of the people the leads' answers point at (Lead owner)."""
+    keys = [f["key"] for f in fields if f["type"] == "user_picker"]
+    ids = {j["answers"][k] for j in jobs for k in keys if isinstance(j["answers"].get(k), int)}
+    return {str(u.pk): u.shown_name for u in User.objects.filter(pk__in=ids)}
+
+
 def payload(user, have: set[int], since, context, drafts: set[int] | None = None) -> dict:
     """[drafts]: form versions the phone's open drafts are pinned to. They are sent too (when the
     phone lacks them), even once no listed job uses them: the phone keeps every one of them."""
@@ -72,6 +103,8 @@ def payload(user, have: set[int], since, context, drafts: set[int] | None = None
                      "report": report.status if report else None,
                      "assigned_to_me": b.assigned_expert_id == user.pk,
                      "my_draft": str(draft.id) if draft else None,
+                     # Ops took it over (beta #19): the phone stops sending it
+                     "taken_over": bool(draft and draft.status == "draft" and draft.taken_over_at),
                      "versions": {part: v.id if v else None for part, v in pinned.items()}})
     # what others changed, filtered exactly like the booking's history (fields the expert may not
     # see are left out; values only for the schedule / stage / assignment keys, as before)
@@ -83,11 +116,17 @@ def payload(user, have: set[int], since, context, drafts: set[int] | None = None
                       for i in sorted(ml.items.all(), key=lambda i: (i.order, i.label))
                       if not i.archived]
              for ml in MasterList.objects.prefetch_related("items")}
+    # the lists where an expert may also type an answer of their own (a separate key: older apps
+    # read "lists" as plain arrays)
+    typed_lists = sorted(MasterList.objects.filter(allow_typed=True).values_list("key", flat=True))
     # names only for the types of the expert's own jobs
     mine = {b.inspection_type for b in bookings}
     types = dict(Form.objects.filter(type="custom", inspection_type__in=mine)
                  .exclude(inspection_type="").values_list("inspection_type", "name"))
+    fields = _booking_fields(user.role)
     return {"server_time": timezone.now(), "jobs": jobs, "types": types,
+            "booking_fields": fields, "people": _people(fields, jobs),
             "forms": {str(i): form_for_role(v, user.role, "in_progress")
                       for i, v in versions.items()},
-            "lists": lists, "changes": changes}
+            "lists": lists, "typed_lists": typed_lists, "changes": changes,
+            "settings": settings_facts()}          # what form rules may read (settings.<key>)

@@ -1,5 +1,7 @@
 import {
   AlignLeft,
+  Calculator,
+  Eye,
   Calendar,
   Image as ImageIcon,
   CalendarClock,
@@ -8,7 +10,6 @@ import {
   Clock,
   Camera,
   FileUp,
-  Gauge,
   Hash,
   IndianRupee,
   ListChecks,
@@ -92,9 +93,15 @@ export const TYPES: Record<string, TypeDef> = {
     label: "Key Check (old, Yes/No)",
     group: "Old",
     icon: Sparkles,
-    config: () => ({ rule: { "!!": [{ var: "inspection.chassis_no" }] }, true_label: "Yes", false_label: "No" }),
+    config: () => ({ rule: { "!!": [{ var: "booking.booking_id" }] }, true_label: "Yes", false_label: "No" }),
   },
-  rating: { label: "Rating (automatic)", group: "Automatic", icon: Gauge, config: () => ({ category: "" }) },
+  show_answer: { label: "Show answer", group: "Display", icon: Eye, config: () => ({ source: "" }) },
+  calc: {
+    label: "Calculation",
+    group: "Automatic",
+    icon: Calculator,
+    config: () => ({ formula: "0", decimals: 0, money: false, overwrite: false }),
+  },
   form_choice: { label: "Pick of a custom form", group: "System", icon: CheckSquare, detail: choices, system: true },
 };
 
@@ -112,8 +119,27 @@ export const MEDIA_TYPES = ["photo", "video", "file", "signature"];
 export const UPLOAD_TYPES = ["photo", "video", "file"];
 /** Fields with no text value to show or pick: the file answers and the builder's own pictures. */
 export const NO_TEXT_TYPES = [...MEDIA_TYPES, "image"];
-/** Fields nobody types into: the system works them out (derived, rating) or only shows them (image). */
-export const NOT_ASKED_TYPES = ["derived", "rating", "image"];
+/** Questions that may have a default formula (the server's config key "default"). */
+export const DEFAULT_TYPES = [
+  "yes_no",
+  "number",
+  "currency",
+  "short_text",
+  "long_text",
+  "phone",
+  "single_choice",
+  "multi_choice",
+  "date",
+  "time",
+  "datetime",
+  "master_list",
+  "user_picker",
+  "form_choice",
+];
+/** Worked out from a formula, never typed in, never sent: the server works it out again (calc). */
+export const WORKED_OUT_TYPES = ["calc"];
+/** Fields nobody types into: the system works them out (derived) or only shows them (image). */
+export const NOT_ASKED_TYPES = ["derived", "image", "show_answer"];
 
 /** What a new photo shows: the nearest check above it in its section (not a remark or another photo). */
 export function photoOfDefault(fields: { key: string; type: string }[]): string | undefined {

@@ -147,10 +147,10 @@
     ]
    },
    {
-    "title": "Service History Details",
+    "title": "Service History",
     "sections": [
      {
-      "title": "Service History Details",
+      "title": "Service History",
       "access": {
        "expert": {
         "draft": "hidden",
@@ -264,7 +264,7 @@
         },
         "required": true,
         "helper_text": "",
-        "type": "number",
+        "type": "currency",
         "show_if": {
          "==": [
           {
@@ -374,6 +374,18 @@
       "title": "Car Details",
       "fields": [
        {
+        "key": "photo_with_car",
+        "label": "Your photo with car's number plate",
+        "config": {
+         "max_count": 1,
+         "capture": "camera",
+         "camera": "front"
+        },
+        "required": true,
+        "helper_text": "",
+        "type": "photo"
+       },
+       {
         "key": "car_company",
         "label": "Car Company",
         "config": {
@@ -473,33 +485,14 @@
           {
            "key": "volkswagen",
            "label": "Volkswagen"
-          },
-          {
-           "key": "others",
-           "label": "Others"
           }
          ],
-         "display": "dropdown"
+         "display": "dropdown",
+         "allow_typed": true
         },
         "required": true,
         "helper_text": "",
         "type": "single_choice"
-       },
-       {
-        "key": "car_company_name",
-        "label": "Car Company Name",
-        "config": {},
-        "required": true,
-        "helper_text": "If Car Company is not mentioned in the drop down",
-        "type": "short_text",
-        "show_if": {
-         "==": [
-          {
-           "var": "inspection.car_company"
-          },
-          "others"
-         ]
-        }
        },
        {
         "key": "variant",
@@ -692,6 +685,16 @@
         "type": "number"
        },
        {
+        "key": "chassis_no",
+        "label": "Chassis Number",
+        "config": {
+         "scan": true
+        },
+        "required": true,
+        "helper_text": "",
+        "type": "short_text"
+       },
+       {
         "key": "chassis_no_plate",
         "label": "Chassis No Plate",
         "config": {
@@ -818,24 +821,8 @@
       ],
       "library": "engine_and_fuel_details",
       "parent": "Car Details"
-     },
-     {
-      "title": "Chassis Number",
-      "fields": [
-       {
-        "key": "chassis_no",
-        "label": "Chassis Number",
-        "config": {},
-        "required": true,
-        "helper_text": "",
-        "clappia": "chassis_nu",
-        "type": "short_text"
-       }
-      ],
-      "parent": "Car Details"
      }
-    ],
-    "gate": true
+    ]
    },
    {
     "title": "Car Documents",
@@ -1022,8 +1009,9 @@
         "key": "radiator_core_support_image",
         "label": "Radiator Core Support Image",
         "config": {
-         "max_count": 1,
-         "capture": "camera"
+         "max_count": 5,
+         "capture": "camera",
+         "photo_of": "radiator_core_support"
         },
         "required": true,
         "helper_text": "",
@@ -1174,8 +1162,9 @@
         "key": "driver_side_strut_tower_apron_image",
         "label": "Driver Side Strut Tower Apron Image",
         "config": {
-         "max_count": 1,
-         "capture": "camera"
+         "max_count": 5,
+         "capture": "camera",
+         "photo_of": "driver_side_strut_tower_apron"
         },
         "required": true,
         "helper_text": "",
@@ -1299,8 +1288,9 @@
         "key": "passenger_strut_tower_apron_image",
         "label": "Passenger Strut Tower Apron Image",
         "config": {
-         "max_count": 1,
-         "capture": "camera"
+         "max_count": 5,
+         "capture": "camera",
+         "photo_of": "passenger_strut_tower_apron"
         },
         "required": true,
         "helper_text": "",
@@ -1417,8 +1407,9 @@
         "key": "driver_side_front_rail_photo",
         "label": "Driver Side Front Rail Photo",
         "config": {
-         "max_count": 1,
-         "capture": "camera"
+         "max_count": 5,
+         "capture": "camera",
+         "photo_of": "driver_side_front_rail"
         },
         "required": true,
         "helper_text": "",
@@ -1534,8 +1525,9 @@
         "key": "passenger_side_front_rail_image",
         "label": "Passenger Side Front Rail Image",
         "config": {
-         "max_count": 1,
-         "capture": "camera"
+         "max_count": 5,
+         "capture": "camera",
+         "photo_of": "passenger_side_front_rail"
         },
         "required": true,
         "helper_text": "",
@@ -1665,8 +1657,9 @@
         "key": "front_bonnet_underbody_image",
         "label": "Front Bonnet UnderBody Image",
         "config": {
-         "max_count": 1,
-         "capture": "camera"
+         "max_count": 5,
+         "capture": "camera",
+         "photo_of": "front_bonnet_underbody"
         },
         "required": true,
         "helper_text": "",
@@ -1752,8 +1745,9 @@
         "key": "driver_side_a_pillar_image",
         "label": "Driver Side A Pillar Image",
         "config": {
-         "max_count": 1,
-         "capture": "camera"
+         "max_count": 5,
+         "capture": "camera",
+         "photo_of": "driver_side_a_pillar"
         },
         "required": true,
         "helper_text": "",
@@ -1931,8 +1925,9 @@
         "key": "driver_side_b_pillar_image",
         "label": "Driver Side B Pillar Image",
         "config": {
-         "max_count": 1,
-         "capture": "camera"
+         "max_count": 5,
+         "capture": "camera",
+         "photo_of": "driver_side_b_pillar"
         },
         "required": true,
         "helper_text": "",
@@ -2018,8 +2013,9 @@
         "key": "driver_side_c_pillar_image",
         "label": "Driver Side C Pillar Image",
         "config": {
-         "max_count": 1,
-         "capture": "camera"
+         "max_count": 5,
+         "capture": "camera",
+         "photo_of": "driver_side_c_pillar"
         },
         "required": true,
         "helper_text": "",
@@ -2156,8 +2152,9 @@
         "key": "driver_side_d_pillar_image",
         "label": "Driver Side D Pillar Image",
         "config": {
-         "max_count": 1,
-         "capture": "camera"
+         "max_count": 5,
+         "capture": "camera",
+         "photo_of": "driver_side_d_pillar"
         },
         "required": true,
         "helper_text": "",
@@ -2245,8 +2242,9 @@
         "key": "driver_side_running_board_image",
         "label": "Driver Side Running Board Image",
         "config": {
-         "max_count": 1,
-         "capture": "camera"
+         "max_count": 5,
+         "capture": "camera",
+         "photo_of": "driver_side_running_board"
         },
         "required": true,
         "helper_text": "",
@@ -2422,8 +2420,9 @@
         "key": "boot_lock_pillar_image",
         "label": "Boot Lock Pillar Image",
         "config": {
-         "max_count": 1,
-         "capture": "camera"
+         "max_count": 5,
+         "capture": "camera",
+         "photo_of": "boot_lock_pillar"
         },
         "required": true,
         "helper_text": "",
@@ -2555,8 +2554,9 @@
         "key": "boot_floor_image",
         "label": "Boot Floor Image",
         "config": {
-         "max_count": 1,
-         "capture": "camera"
+         "max_count": 5,
+         "capture": "camera",
+         "photo_of": "boot_floor"
         },
         "required": true,
         "helper_text": "",
@@ -2734,8 +2734,9 @@
         "key": "rear_sub_frame_z_axle_image",
         "label": "Rear Sub Frame / Z Axle Image",
         "config": {
-         "max_count": 1,
-         "capture": "camera"
+         "max_count": 5,
+         "capture": "camera",
+         "photo_of": "rear_sub_frame_z_axle"
         },
         "required": true,
         "helper_text": "",
@@ -2872,8 +2873,9 @@
         "key": "passenger_side_d_pillar_image",
         "label": "Passenger Side D Pillar Image",
         "config": {
-         "max_count": 1,
-         "capture": "camera"
+         "max_count": 5,
+         "capture": "camera",
+         "photo_of": "passenger_side_d_pillar"
         },
         "required": true,
         "helper_text": "",
@@ -2959,8 +2961,9 @@
         "key": "passenger_side_c_pillar_image",
         "label": "Passenger Side C Pillar Image",
         "config": {
-         "max_count": 1,
-         "capture": "camera"
+         "max_count": 5,
+         "capture": "camera",
+         "photo_of": "passenger_side_c_pillar"
         },
         "required": true,
         "helper_text": "",
@@ -3138,8 +3141,9 @@
         "key": "passenger_side_b_pillar_image",
         "label": "Passenger Side B Pillar Image",
         "config": {
-         "max_count": 1,
-         "capture": "camera"
+         "max_count": 5,
+         "capture": "camera",
+         "photo_of": "passenger_side_b_pillar"
         },
         "required": true,
         "helper_text": "",
@@ -3225,8 +3229,9 @@
         "key": "passenger_side_a_pillar_image",
         "label": "Passenger Side A Pillar Image",
         "config": {
-         "max_count": 1,
-         "capture": "camera"
+         "max_count": 5,
+         "capture": "camera",
+         "photo_of": "passenger_side_a_pillar"
         },
         "required": true,
         "helper_text": "",
@@ -3358,8 +3363,9 @@
         "key": "passenger_side_running_board_image",
         "label": "Passenger Side Running Board Image",
         "config": {
-         "max_count": 1,
-         "capture": "camera"
+         "max_count": 5,
+         "capture": "camera",
+         "photo_of": "passenger_side_running_board_board"
         },
         "required": true,
         "helper_text": "",
@@ -5253,7 +5259,8 @@
         "label": "Rear Number Plate Photos",
         "config": {
          "max_count": 1,
-         "capture": "camera"
+         "capture": "camera",
+         "photo_of": "rear_number_plate"
         },
         "required": true,
         "helper_text": "",
@@ -7466,7 +7473,8 @@
         "label": "Front Number Plate Photos",
         "config": {
          "max_count": 1,
-         "capture": "camera"
+         "capture": "camera",
+         "photo_of": "front_number_plate"
         },
         "required": true,
         "helper_text": "",
@@ -8342,7 +8350,8 @@
         "label": "OBD Scan Photo",
         "config": {
          "max_count": 1,
-         "capture": "camera"
+         "capture": "camera",
+         "photo_of": "any_fault_codes_present"
         },
         "required": true,
         "helper_text": "",
@@ -10578,7 +10587,8 @@
         "label": "Driver Front Tyre Tread Depth",
         "config": {
          "max_count": 1,
-         "capture": "camera"
+         "capture": "camera",
+         "photo_of": "driver_front_tyre_depth_check"
         },
         "required": true,
         "helper_text": "",
@@ -10666,7 +10676,8 @@
         "label": "Driver Back Tyre Tread Depth",
         "config": {
          "max_count": 1,
-         "capture": "camera"
+         "capture": "camera",
+         "photo_of": "driver_back_tyre_depth_check"
         },
         "required": true,
         "helper_text": "",
@@ -10751,7 +10762,8 @@
         "label": "Passenger Back Tyre Tread Depth",
         "config": {
          "max_count": 1,
-         "capture": "camera"
+         "capture": "camera",
+         "photo_of": "passenger_back_tyre_depth_check"
         },
         "required": true,
         "helper_text": "",
@@ -10836,7 +10848,8 @@
         "label": "Passenger Front Tyre Tread Depth",
         "config": {
          "max_count": 1,
-         "capture": "camera"
+         "capture": "camera",
+         "photo_of": "passenger_front_tyre_depth_check"
         },
         "required": true,
         "helper_text": "",
@@ -10936,7 +10949,8 @@
         "label": "Stepney Tyre Tread Depth",
         "config": {
          "max_count": 1,
-         "capture": "camera"
+         "capture": "camera",
+         "photo_of": "stepney_tyre_depth_check"
         },
         "required": true,
         "helper_text": "",
@@ -11036,7 +11050,7 @@
     "title": "Test drive",
     "sections": [
      {
-      "title": "Transmission and Clutch Pedal",
+      "title": "Transmission & Clutch",
       "fields": [
        {
         "key": "check_gear_box_transmission_shifting",
@@ -12317,7 +12331,8 @@
         "label": "Driver Side Front Shocker Photo",
         "config": {
          "max_count": 1,
-         "capture": "camera"
+         "capture": "camera",
+         "photo_of": "driver_side_shocker_leakage"
         },
         "required": true,
         "helper_text": "",
@@ -12328,7 +12343,8 @@
         "label": "Passenger Side Front Shocker Photo",
         "config": {
          "max_count": 1,
-         "capture": "camera"
+         "capture": "camera",
+         "photo_of": "passenger_side_shocker_leakage"
         },
         "required": true,
         "helper_text": "",
@@ -12339,7 +12355,8 @@
         "label": "Driver Side Rear Shocker Photo",
         "config": {
          "max_count": 1,
-         "capture": "camera"
+         "capture": "camera",
+         "photo_of": "driver_side_shocker_leakage"
         },
         "required": true,
         "helper_text": "",
@@ -12350,7 +12367,8 @@
         "label": "Passenger Side Rear Shocker Photo",
         "config": {
          "max_count": 1,
-         "capture": "camera"
+         "capture": "camera",
+         "photo_of": "passenger_side_shocker_leakage"
         },
         "required": true,
         "helper_text": "",
@@ -12866,10 +12884,10 @@
     ]
    },
    {
-    "title": "Car Images From All Directions",
+    "title": "Car Images",
     "sections": [
      {
-      "title": "Car Images From All Directions",
+      "title": "Car Images",
       "fields": [
        {
         "key": "front",
@@ -13022,62 +13040,7 @@
         "type": "photo"
        }
       ],
-      "parent": "Car Images From All Directions"
-     }
-    ]
-   },
-   {
-    "title": "Ratings",
-    "sections": [
-     {
-      "title": "Ratings",
-      "fields": [
-       {
-        "key": "rating_exterior",
-        "label": "Exterior rating",
-        "type": "rating",
-        "config": {
-         "category": "exterior"
-        },
-        "required": false
-       },
-       {
-        "key": "rating_ac",
-        "label": "AC rating",
-        "type": "rating",
-        "config": {
-         "category": "ac"
-        },
-        "required": false
-       },
-       {
-        "key": "rating_drive_train",
-        "label": "Drive Train rating",
-        "type": "rating",
-        "config": {
-         "category": "drive_train"
-        },
-        "required": false
-       },
-       {
-        "key": "rating_engine",
-        "label": "Engine rating",
-        "type": "rating",
-        "config": {
-         "category": "engine"
-        },
-        "required": false
-       },
-       {
-        "key": "rating_tires",
-        "label": "Tyres rating",
-        "type": "rating",
-        "config": {
-         "category": "tires"
-        },
-        "required": false
-       }
-      ]
+      "parent": "Car Images"
      }
     ]
    }
@@ -13138,7 +13101,7 @@
      "key": "drive_train",
      "label": "Drive Train",
      "sections": [
-      "Transmission and Clutch Pedal",
+      "Transmission & Clutch",
       "Axle",
       "Brakes and Steering",
       "Brakes",

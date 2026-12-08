@@ -19,7 +19,7 @@ pytestmark = pytest.mark.django_db
 def test_ensure_system_forms_is_idempotent_and_recreates_what_is_missing():
     ensure_system_forms()
     assert sorted(Form.objects.exclude(type="custom").values_list("type", flat=True)) == [
-        "booking", "end", "start"]
+        "booking", "end", "review", "start"]
     Form.objects.filter(type="end").delete()
     Form.objects.create(key="end", type="custom", name="Someone took the key")
     ensure_system_forms()
@@ -52,7 +52,7 @@ def test_the_forms_list_can_be_filtered_by_type(admin, make_form):
     custom = admin.get("/api/v1/forms?type=custom").json()["results"]
     assert [f["key"] for f in custom] == ["pdi"]
     assert {f["type"] for f in admin.get("/api/v1/forms").json()["results"]} == {
-        "booking", "start", "end", "custom"}
+        "booking", "start", "end", "review", "custom"}
 
 
 # ---------------------------------------------------------------- the two switches

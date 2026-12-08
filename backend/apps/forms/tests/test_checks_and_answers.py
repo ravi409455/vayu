@@ -184,7 +184,7 @@ def test_a_range_message_never_says_none(cfg, value, words):
     assert str(e.value) == words
 
 
-@pytest.mark.parametrize("key,limit", [("chassis_no", 64), ("booking_id", 64), ("note", 200)])
+@pytest.mark.parametrize("key,limit", [("booking_id", 64), ("chassis_no", 200), ("note", 200)])
 def test_text_copied_into_a_column_is_never_longer_than_it(key, limit):
     """F-120: a named TOO_LONG instead of a database error."""
     from types import SimpleNamespace
@@ -267,8 +267,9 @@ def test_every_field_type_is_one_registry_entry(monkeypatch):
     from apps.forms.models import FieldType
 
     assert set(fieldtypes.TYPES) == set(FieldType.values)
-    assert fieldtypes.NOT_VALUES == {"photo", "video", "file", "signature", "image"}
-    assert fieldtypes.SYSTEM_FILLED == {"derived", "rating"}
+    assert fieldtypes.NOT_VALUES == {"photo", "video", "file", "signature", "image",
+                                     "show_answer"}
+    assert fieldtypes.SYSTEM_FILLED == {"derived"}
     monkeypatch.setitem(fieldtypes.TYPES, "barcode", fieldtypes.FieldType(
         frozenset({"length"}), lambda f, v: v.upper()))
     fieldtypes.validate_config("barcode", {"length": 8})

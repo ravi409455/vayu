@@ -11,7 +11,7 @@ async function pick(page: Page, label: string, ref: string) {
 }
 
 // J5: an integration designed in the editor (method, a value in the URL path, a header, a custom
-// body) reaches a local receiver exactly as previewed; the ZIP link prepares and downloads;
+// body) reaches a local receiver exactly as previewed; the ZIP link prepares and downloads on a tap;
 // the verify page shows the summary only
 test("J5: a designed request reaches the receiver, the ZIP downloads and the verify page shows a summary", async ({ page }) => {
   const hits: Hit[] = [];
@@ -86,10 +86,13 @@ test("J5: a designed request reaches the receiver, the ZIP downloads and the ver
     await expect(page.getByRole("dialog").locator("tr", { hasText: "PDF ready" })).toContainText("Delivered");
     await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
 
-    // the ZIP link: "Preparing…" then the download starts by itself
+    // the ZIP link: "Preparing…", then the Download button; nothing downloads before the tap
     const zipPage = await page.context().newPage();
-    const download = zipPage.waitForEvent("download", { timeout: 30_000 });
     await zipPage.goto(payload.images);
+    const button = zipPage.getByRole("link", { name: "Download" });
+    await expect(button).toBeVisible({ timeout: 30_000 });
+    const download = zipPage.waitForEvent("download");
+    await button.click();
     const file = await download;
     expect(file.suggestedFilename()).toBe("J5-1 files.zip");
 
@@ -136,5 +139,5 @@ test("verify page for a made-up token says so plainly", async ({ page }) => {
 
 test("an expired or wrong ZIP link says so", async ({ page }) => {
   await page.goto("/zip/garbage");
-  await expect(page.getByRole("alert")).toContainText("invalid, expired");
+  await expect(page.getByRole("alert")).toContainText("invalid or has expired");
 });

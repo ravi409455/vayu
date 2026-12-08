@@ -15,6 +15,7 @@ class Perm:
     label: str
     scoped: bool = False
     grantable: bool = True
+    experts: bool = True           # False: never for the Expert role, whatever is stored
 
 
 CATALOG: list[Perm] = [
@@ -22,6 +23,7 @@ CATALOG: list[Perm] = [
     Perm("users.manage", "Users", "Create, edit, deactivate users and reset passwords",
          grantable=False),
     Perm("users.sign_out_devices", "Users", "Sign a user out of all devices"),
+    Perm("users.travel", "Users", "See expert home and travel rate"),
     Perm("roles.manage", "Users", "Edit role permissions", grantable=False),
     Perm("audit.view", "Settings", "View the configuration audit log"),
     # Admin-only by decision (2026-11-25): integrations and keys reach outside systems (F-054);
@@ -30,6 +32,8 @@ CATALOG: list[Perm] = [
          grantable=False),
     Perm("integrations.manage", "Settings", "Manage webhooks and integrations", grantable=False),
     Perm("api_keys.manage", "Settings", "Manage API keys", grantable=False),
+    Perm("notices.manage", "Settings", "Write notices that show in everyone's app",
+         grantable=False),
     Perm("settings.view", "Settings", "See the Settings page (time limits)"),
     Perm("settings.edit", "Settings", "Change settings (time limits)", grantable=False),
     Perm("forms.view", "Templates", "View forms and checklists"),
@@ -58,9 +62,14 @@ CATALOG: list[Perm] = [
     Perm("media.manage", "Inspections", "Add and replace photos and videos once submitted"),
     Perm("media.download", "Inspections", "Download media as ZIP"),
     Perm("ratings.override", "Inspections", "Review: edit Key Checks and ratings"),
+    Perm("review.fill", "Inspections", "Fill in the Review of a completed booking (expert pay)",
+         experts=False),
     Perm("reports.view", "Reports", "View and download PDF reports", scoped=True),
     Perm("dashboards.view", "Reports", "View dashboards"),
     Perm("dashboards.export", "Reports", "Export dashboard data to CSV"),
+    Perm("exports.manage", "Reports", "Create, edit and delete report templates (Excel)",
+         experts=False),
+    Perm("exports.download", "Reports", "Download reports (Excel)", experts=False),
 ]
 KEYS: dict[str, Perm] = {p.key: p for p in CATALOG}
 
@@ -72,7 +81,7 @@ DEFAULTS: dict[str, dict[str, str]] = {
         "bookings.view", "bookings.create", "bookings.edit", "bookings.assign",
         "bookings.reschedule", "bookings.cancel", "bookings.force_release", "bookings.delete",
         "submissions.view", "submissions.edit", "media.manage", "media.download",
-        "ratings.override", "reports.view",
+        "ratings.override", "review.fill", "reports.view",
         "dashboards.view", "dashboards.export", "settings.view", "bookings.review_timing")},
     "expert": {"bookings.view": "own", "submissions.view": "own", "submissions.fill": "own"},
 }

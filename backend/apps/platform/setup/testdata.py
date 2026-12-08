@@ -3,11 +3,14 @@ names, and bookings for the last 3 days, today and tomorrow. Booking IDs look li
 ones: two letters of the customer's name and the last 5 digits of their phone. Answers are
 filled from each form's own questions and rules: mostly fine, with a few problems, like a real
 day."""
+import functools
 import hashlib
 import io
 import math
 import random
+import time as clock
 import uuid
+from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import datetime, time, timedelta
 from pathlib import Path
 from typing import Any
@@ -94,13 +97,26 @@ def wipe() -> None:
     from apps.notify.models import AppRelease
 
     releases = list(AppRelease.objects.all())
-    call_command("flush", interactive=False, verbosity=0)
+    # ids are never used twice: phones and servers keep a published form by its id, so a new form
+    # under an old id would be taken for the old one
+    call_command("flush", interactive=False, verbosity=0, reset_sequences=False)
+    for r in releases:
+        r.pk = None
     AppRelease.objects.bulk_create(releases)
     client = storage.client()
-    for page in client.get_paginator("list_objects_v2").paginate(Bucket=settings.S3_BUCKET):
-        for o in page.get("Contents", []):
-            if not o["Key"].startswith("app/"):
-                client.delete_object(Bucket=settings.S3_BUCKET, Key=o["Key"])
+    gone = [{"Key": o["Key"]}
+            for page in client.get_paginator("list_objects_v2").paginate(Bucket=settings.S3_BUCKET)
+            for o in page.get("Contents", []) if not o["Key"].startswith("app/")]
+    # 100 a call, SENDERS calls at once: R2 took 5 s per 100 and timed out on 1,000 in one call
+    def delete(some: list[dict]) -> None:
+        left = client.delete_objects(Bucket=settings.S3_BUCKET,
+                                     Delete={"Objects": some}).get("Errors")
+        if left:                                    # the call went, some files did not
+            raise RuntimeError(f"{len(left)} files not deleted: {left[0].get('Code')}")
+
+    with ThreadPoolExecutor(SENDERS) as pool:
+        list(pool.map(lambda some: _again(delete, some),
+                      [gone[i:i + 100] for i in range(0, len(gone), 100)]))
     from apps.accounts.catalog import DEFAULTS
     from apps.accounts.models import RolePermission
 
@@ -142,8 +158,37 @@ def _picture(caption: str, n: int, field_key: str = "", nth: int = 1) -> bytes:
     return buf.getvalue()
 
 
+SENDERS = 16          # uploads at once: one at a time, 2,000 photos took staging 20 minutes
+TRIES = 5             # per call: one "try later" from the store must not lose the whole seed
+
+
+def _again(call, *args) -> None:
+    """A call to the file store, made again when it is refused: 5 tries, 1, 2, 4, 8 s apart."""
+    for left in range(TRIES - 1, -1, -1):
+        try:
+            return call(*args)
+        except Exception:      # noqa: BLE001 - whatever the store said, try again, then give up
+            if not left:
+                raise
+            clock.sleep(2 ** (TRIES - 1 - left))
+
+
+def _send(key: str, data: bytes, ctype: str) -> None:
+    _again(storage.put, key, data, ctype)
+
+
+@functools.cache
+def _video() -> bytes:
+    """A real 4-second clip (a moving test picture with a tone, H.264 + AAC, 186 KB) so test videos
+    play and show a frame; a few empty bytes when the file is missing."""
+    f = PHOTOS / "test-video.mp4"
+    return f.read_bytes() if f.exists() else b"\x00\x00\x00\x18ftypmp42"
+
+
 class Pictures:
     def __init__(self):
+        self.pool = ThreadPoolExecutor(SENDERS)
+        self.sent: list[Future] = []
         self.n = 0
         self.nth: dict[tuple, int] = {}            # (booking, field) -> photos given so far
 
@@ -152,17 +197,22 @@ class Pictures:
         """A verified file on the booking, as if the phone had sent it."""
         self.n += 1
         nth = self.nth[booking.id, field_key] = self.nth.get((booking.id, field_key), 0) + 1
-        data = (_picture(caption, self.n, field_key, nth) if kind == "photo"
-                else b"\x00\x00\x00\x18ftypmp42")
+        data = _picture(caption, self.n, field_key, nth) if kind == "photo" else _video()
         ctype = "image/jpeg" if kind == "photo" else "video/mp4"
         a = MediaAsset(client_uuid=uuid.uuid4(), booking=booking, uploaded_by=who,
                        field_key=field_key, kind=kind, content_type=ctype, size=len(data),
                        sha256=hashlib.sha256(data).hexdigest(), status="verified",
                        verified_at=timezone.now())
         a.key = f"bookings/{booking.id}/{a.id}"
-        storage.put(a.key, data, ctype)
+        self.sent.append(self.pool.submit(_send, a.key, data, ctype))
         a.save()
         return str(a.id)
+
+    def wait(self) -> None:
+        """Every file given so far is in the store (or the first failure is raised)."""
+        sent, self.sent = self.sent, []
+        for f in sent:
+            f.result()
 
 
 # ---------------------------------------------------------------- answers
@@ -206,7 +256,7 @@ def fill(version, ns: str, booking: Booking | None, who: User | None, rng: rando
             answers[f.key] = overrides[f.key]
             continue
         t, c = f.type, f.config or {}
-        if t in ("rating", "derived", "image", "form_choice", "user_picker"):
+        if t in ("derived", "image", "form_choice", "user_picker"):
             continue
         if t in ("single_choice", "multi_choice"):
             opts = c.get("options", [])
@@ -285,7 +335,7 @@ class Builder:
             "address": f"{12 + self.n * 3}, {STREETS[self.n % len(STREETS)]}",
             "city": city, "car_make_model": self.cars[self.n % len(self.cars)],
             "inspection_type": itype, "inspection_date": day.isoformat(),
-            "inspection_time": at, **extra})
+            "inspection_time": at, "lead_owner": self.ops.id, **extra})
         return services.create(self.ops, answers)
 
     def _start_answers(self, b, expert):
@@ -318,6 +368,7 @@ class Builder:
                     insp[f.key] = [self.pics.add(b, expert, f.key, f.label)]
             if f is not None:
                 MediaAsset.objects.filter(id__in=insp[f.key]).update(status="uploading")
+        self.pics.wait()                # the files are there before the job is sent in
         submissions.submit(expert, b, uuid.uuid4(), {"inspection": insp, "start": start,
                                                      "end": end})
         check_completion(b.id)

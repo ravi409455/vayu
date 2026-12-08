@@ -17,6 +17,20 @@ LIST_KEY_RE = re.compile(r"[a-z][a-z0-9_]{0,63}")  # master list / item keys: 1-
 class MasterList(models.Model):
     key = models.CharField(max_length=64, unique=True)
     name = models.CharField(max_length=150)
+    # experts may also type an answer that is not an item (never on a TYPED_LOCKED list)
+    allow_typed = models.BooleanField(default=False)
+
+
+# lists the app itself reads by key, and what each is for (the Master lists page says "System")
+SYSTEM_LISTS = {
+    "city": "Decides which experts can get a booking.",
+    "car_make_model": "The car on a booking.",
+    "cancel_reason": "The reasons Ops choose from when cancelling a booking.",
+    "reschedule_reason": "The reasons Ops choose from when rescheduling a booking.",
+    "ops_status": "The status Ops set on a booking.",
+}
+# lists that never take a typed answer, and why
+TYPED_LOCKED = {"city": "City picks the expert, so it stays a fixed list."}
 
 
 class MasterListItem(models.Model):
@@ -35,12 +49,14 @@ class FormType(models.TextChoices):
     BOOKING = "booking"
     START = "start"          # the check-in an expert does before the inspection
     END = "end"              # the wrap-up (payment...) after it
+    REVIEW = "review"        # Ops' review of a completed booking (expert pay...): never experts
     CUSTOM = "custom"        # PDI, PPI, EV...: what Admins build
 
 
-SYSTEM_TYPES = (FormType.BOOKING, FormType.START, FormType.END)
+SYSTEM_TYPES = (FormType.BOOKING, FormType.START, FormType.END, FormType.REVIEW)
 # the name each form's answers go by in rules, PDF templates and stored data
-NAMESPACE = {"booking": "booking", "start": "start", "end": "end", "custom": "inspection"}
+NAMESPACE = {"booking": "booking", "start": "start", "end": "end", "review": "review",
+             "custom": "inspection"}
 # the parts of one inspection's answers (the booking's own answers live on the booking)
 PARTS = ("inspection", "start", "end")
 
@@ -63,7 +79,7 @@ class Form(models.Model):
     class Meta:
         constraints = [
             models.UniqueConstraint(
-                fields=["type"], condition=Q(type__in=["booking", "start", "end"]),
+                fields=["type"], condition=Q(type__in=["booking", "start", "end", "review"]),
                 name="one_system_form_per_type"),
             models.UniqueConstraint(
                 fields=["inspection_type"],
@@ -278,7 +294,8 @@ class FieldType(models.TextChoices):
     FORM_CHOICE = "form_choice"  # the booking form's pick of a custom form (shown by name)
     IMAGE = "image"      # a picture the Admin uploads, shown to people filling the form (read-only)
     DERIVED = "derived"  # system-filled (Key Checks), Ops can override
-    RATING = "rating"    # system-filled (suggested rating), Ops can override
+    CALC = "calc"        # worked out from a formula by the server (formula.py); Ops may overwrite
+    SHOW_ANSWER = "show_answer"  # shows another form's answer here, read-only (config.source)
 
 
 class FieldKey(models.Model):
@@ -302,8 +319,8 @@ CHOICE_FIELD_TYPES = ("single_choice", "multi_choice")
 
 def only_choices_changed(ftype: str, old: dict, new: dict) -> bool:
     """For a system field that offers choices (such as the payment mode) the Admin may change
-    the choices themselves, and on any system field whether the app may scan it (the chassis
-    number); everything else about its config stays as the platform made it."""
+    the choices themselves, and on any system field whether the app may scan it; everything else
+    about its config stays as the platform made it."""
     free = {"options", "display", "scan"} if ftype in CHOICE_FIELD_TYPES else {"scan"}
     keep = lambda c: {k: v for k, v in (c or {}).items() if k not in free}  # noqa: E731
     return keep(old) == keep(new)

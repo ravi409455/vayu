@@ -10,7 +10,7 @@ import { MoreMenu } from "../../../ui/Menu";
 import { Empty, useToast } from "../../../ui/kit";
 import { AnswerNear } from "./AnswerNear";
 import { OpsFileActions } from "./OpsFileActions";
-import { PreviewMedia } from "./PreviewMedia";
+import { MediaViewer, PreviewMedia } from "../../../ui/PreviewMedia";
 import { defectFor, idsOf, mediaFields, type Trees } from "./parts";
 
 const TYPE_GROUPS = [
@@ -34,6 +34,7 @@ export function MediaTab({
   const { can } = useAuth();
   const { fail } = useToast();
   const [zip, setZip] = useState<string>("");
+  const [large, setLarge] = useState(false); // the selected photo in the pop-up viewer (beta #10)
   const [view, setView] = useState<"section" | "type">(() => {
     try {
       return localStorage.getItem("vayu:media-view") === "type" ? "type" : "section";
@@ -171,7 +172,7 @@ export function MediaTab({
                     <span className="grow">
                       {f.section} › {f.label}
                     </span>
-                    <OpsFileActions booking={booking} f={f} count={0} onDone={refreshed} />
+                    <OpsFileActions booking={booking} insp={insp} f={f} count={0} onDone={refreshed} />
                   </div>
                 ))}
               </div>
@@ -180,7 +181,8 @@ export function MediaTab({
         </div>
         {current && (
           <aside className="card preview-pane" aria-label="Selected file">
-            <PreviewMedia id={current.id} video={current.f.type === "video"} />
+            <PreviewMedia id={current.id} video={current.f.type === "video"} onOpen={() => setLarge(true)} />
+            {large && <MediaViewer id={current.id} video={false} title={current.f.label} onClose={() => setLarge(false)} />}
             <div className="bar" style={{ margin: "8px 0" }}>
               <button className="sm" aria-label="Previous file" disabled={at <= 0} onClick={() => setSel(items[at - 1]!.id)}>
                 ‹
@@ -207,6 +209,7 @@ export function MediaTab({
             )}
             <OpsFileActions
               booking={booking}
+              insp={insp}
               f={current.f}
               count={idsOf(insp, current.f.part, current.f.key).length}
               replaceId={current.id}

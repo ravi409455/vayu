@@ -33,7 +33,8 @@ class AppViewModel(val graph: Graph, private val deviceName: String,
     private val _screen = MutableStateFlow<Screen>(Screen.Loading)
     val screen: StateFlow<Screen> = _screen
     val jobs = JobsModel(api, graph::jobs, viewModelScope, clock, onRevoked = ::revoked, drop = graph::forgetJobs,
-        afterSync = { graph.prune(it); heartbeat(it); graph.onJobs(it) }, pinned = graph::pinned, elapsed = elapsed)
+        afterSync = { graph.prune(it); heartbeat(it); graph.onJobs(it) }, pinned = graph::pinned, elapsed = elapsed,
+        kept = { id -> graph.drafts(id).all().associate { it.bookingId to it.bookingAnswers } })
     /** A newer build on offer (null: this is the newest), and whether its screen is up. */
     val update = MutableStateFlow<`in`.carcid.vayu.core.update.AppUpdate?>(null)
     val showUpdate = MutableStateFlow(false)
@@ -157,16 +158,38 @@ class AppViewModel(val graph: Graph, private val deviceName: String,
         graph.kick()                                  // anything left from before goes out now
     }
 
-    /** Once per sign-in / app start: a newer build is offered (its screen shows once; Profile keeps a way back). */
+    /** The newest build the update screen has popped up for: it pops up once per new build. */
+    private var offered = 0
+
+    /** At sign-in / app start and each return to the app: a newer build pops the update screen up, once
+     *  per build (never again by itself after Later; the banner, the bell and Profile open it any time). */
     private fun checkUpdate() {
-        if (update.value != null) return
         viewModelScope.launch {
             try {
-                update.value = `in`.carcid.vayu.core.update.parseUpdate(api.appLatest(), appVersion)
-                if (update.value != null) showUpdate.value = true
+                val u = `in`.carcid.vayu.core.update.parseUpdate(api.appLatest(), appVersion)
+                update.value = u
+                if (u != null && u.code > offered) { offered = u.code; showUpdate.value = true }
             } catch (_: ApiError) {}
         }
     }
+
+    /** "Later" on the update screen. */
+    fun later() { showUpdate.value = false }
+
+    /** The update banner, an update notice in the bell, or its push was tapped: show the update screen. */
+    fun openUpdate() {
+        if (update.value != null) { showUpdate.value = true; return }
+        viewModelScope.launch {
+            try {
+                val u = `in`.carcid.vayu.core.update.parseUpdate(api.appLatest(), appVersion)
+                update.value = u
+                if (u != null) { offered = u.code; showUpdate.value = true } else newest.value = true
+            } catch (_: ApiError) {}
+        }
+    }
+
+    /** An old update row was tapped on the newest build: "You have the newest Vayu" shows once. */
+    val newest = MutableStateFlow(false)
 
     /** Tell the server what this phone still holds (it refuses another phone while work is here). */
     private fun heartbeat(userId: Int) {
@@ -199,6 +222,7 @@ class AppViewModel(val graph: Graph, private val deviceName: String,
         // this, so a second load now is skipped; every later return to the front loads as before
         if (firstFront) { firstFront = false; if (!entered) return }
         fetchNew()
+        checkUpdate()
     }
 
     /** A push arrived: what it is about is fetched now (jobs for experts; Ops screens reload themselves). */
@@ -221,7 +245,7 @@ class AppViewModel(val graph: Graph, private val deviceName: String,
                 (screen.value as? Screen.Profile)?.let { _screen.value = it.copy(me = it.me.copy(muted = me.muted)) }
             } catch (e: ApiError) {
                 (screen.value as? Screen.Profile)?.let { _screen.value = it.copy(me = it.me.copy(muted = was.muted),
-                    error = if (e.code == ApiError.NETWORK) "No signal. Try again when you're online." else e.message) }
+                    error = e.message) }
             }
         }
     }

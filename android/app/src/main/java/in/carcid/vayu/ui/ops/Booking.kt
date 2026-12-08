@@ -1,5 +1,6 @@
 package `in`.carcid.vayu.ui.ops
 
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.foundation.text.TextAutoSize
 import `in`.carcid.vayu.core.ops.allPages
 import `in`.carcid.vayu.core.ops.ListItem
@@ -39,10 +40,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Directions
+import androidx.compose.material.icons.automirrored.outlined.FactCheck
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.Search
@@ -98,7 +99,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 
 /** Where a booking's rows lead. */
-enum class Part { ANSWERS, MEDIA, REVIEW, HISTORY }
+enum class Part { ANSWERS, MEDIA, REVIEW, REVIEW_FORM, HISTORY }
 
 /** The inspection that counts on a booking: the latest submitted one, else the latest draft. */
 fun currentInspection(list: List<Inspection>): Inspection? =
@@ -134,11 +135,17 @@ fun BookingScreen(env: OpsEnv, id: String, onBack: () -> Unit, onPart: (Part) ->
     val raw = rememberForms(env, insp)
     val data = Loaded3(b, insp, raw.mapValues { it.value?.let(FormTree::parse) }, raw, !online, insps)
     val filled = data.filled(t.toString())
+    val halfDone = insp?.takeIf { it.status == "draft" && b.stage == "in_progress" && env.can("submissions.edit") }
+    val expertName = env.labels.person(insp?.expert)
     val actions = listOfNotNull(
         ("Edit booking" to "edit").takeIf { env.can("bookings.edit") && b.live },
         ((if (b.expert == null) "Assign an expert" else "Reassign") to "assign").takeIf { env.can("bookings.assign") && b.stage in setOf("draft", "assigned") },
         ("Reschedule" to "reschedule").takeIf { env.can("bookings.reschedule") && b.live },
         ("Change type" to "type").takeIf { env.can("bookings.edit") && b.stage in setOf("draft", "assigned") },
+        // a half-done inspection (beta #19): take it over before changing or completing it
+        ("Take over" to "take").takeIf { halfDone != null && halfDone.takenOverAt == null },
+        ("Give back" to "giveback").takeIf { halfDone?.takenOverAt != null },
+        ("Complete inspection" to "complete").takeIf { halfDone?.takenOverAt != null },
         ("Force release" to "release").takeIf { env.can("bookings.force_release") && b.stage == "in_progress" },
         ("Sign out the expert's phone" to "signout").takeIf { env.can("users.sign_out_devices") && b.expert != null },
         ("Cancel booking" to "cancel").takeIf { env.can("bookings.cancel") && b.live },
@@ -168,6 +175,7 @@ fun BookingScreen(env: OpsEnv, id: String, onBack: () -> Unit, onPart: (Part) ->
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 val (st, tone) = opsStatus(b)
                 Chip(listOf(st, why).filter { it.isNotBlank() }.joinToString(" · "), tone)
+                if (insp?.status == "draft" && insp.takenOverAt != null && b.stage == "in_progress") Chip("Taken over", Tone.WARN)   // beta #19
                 env.labels.type(b.type).takeIf { it.isNotBlank() }?.let { Chip(it) }
                 slot(b, t).takeIf { it.isNotBlank() }?.let { Chip(it) }
                 b.flags.filter { it.reviewedAt.isBlank() }.forEach { Chip(it.short, Tone.BAD) }
@@ -177,8 +185,11 @@ fun BookingScreen(env: OpsEnv, id: String, onBack: () -> Unit, onPart: (Part) ->
             val place = listOf(b.a("address"), env.labels.city(b.a("city"))).filter { it.isNotBlank() }.joinToString(", ")
             Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Tile(Icons.Outlined.Call, "Call", digits.isNotEmpty()) { uri.openUri("tel:" + (if (b.phone.trimStart().startsWith("+")) "+" else "") + digits) }
-                Tile(Icons.AutoMirrored.Outlined.Chat, "WhatsApp", digits.isNotEmpty()) { uri.openUri("https://wa.me/$digits") }
-                Tile(Icons.Outlined.Directions, "Directions", place.isNotEmpty()) { uri.openUri("https://www.google.com/maps/search/?api=1&query=" + URLEncoder.encode(place, "UTF-8")) }
+                Tile(androidx.compose.ui.graphics.vector.ImageVector.vectorResource(`in`.carcid.vayu.R.drawable.ic_whatsapp), "WhatsApp", digits.isNotEmpty()) { uri.openUri("https://wa.me/$digits") }
+                // Ops don't travel: the third button opens the Review; directions sit on the Address row (beta round 2)
+                if (env.can("review.fill")) Tile(Icons.AutoMirrored.Outlined.FactCheck, "Review", true, dim = !b.t.checkedIn) {
+                    if (b.t.checkedIn) onPart(Part.REVIEW_FORM) else env.say("The Review opens once the expert has checked in.")
+                }
             }
             OfflineNote(load.value)
             if (b.conflict.isNotEmpty()) {
@@ -220,18 +231,23 @@ fun BookingScreen(env: OpsEnv, id: String, onBack: () -> Unit, onPart: (Part) ->
             if (insp != null) {
                 val sc = insp.scores
                 val word = sc.o("overall").s("word").replaceFirstChar { it.uppercase() }
-                Section("Review")
                 val nRatings = sc.o("ratings").size; val nChecks = sc.o("key_checks").size
                 val ov = insp.overrides; val changed = ov.o("ratings").size + (if (ov["overall"] != null) 1 else 0) +
                     sc.o("key_checks").values.count { (it as? JsonObject)?.s("edited") == "true" }
-                NavRow("Overall: ${word.ifBlank { "—" }}", listOfNotNull("$nChecks Key Check${if (nChecks == 1) "" else "s"}".takeIf { nChecks > 0 },
+                // one row like the others; the overall word as a coloured tag (beta round 2, design B)
+                NavRow("Ratings", listOfNotNull("$nChecks Key Check${if (nChecks == 1) "" else "s"}".takeIf { nChecks > 0 },
                     "$nRatings rating${if (nRatings == 1) "" else "s"}".takeIf { nRatings > 0 },
-                    "$changed changed by Ops".takeIf { changed > 0 }).joinToString(" · ")) { onPart(Part.REVIEW) }
+                    "$changed changed by Ops".takeIf { changed > 0 }).joinToString(" · "),
+                    trailing = { if (word.isNotBlank()) Chip(word, overallTone(word)) }) { onPart(Part.REVIEW) }
             }
             timeRows(b, java.time.Instant.ofEpochMilli(env.data.clock())).takeIf { it.isNotEmpty() }?.let { Section("Times"); TimesCard(it) }
             Section("Details")
             Detail("Car", env.labels.car(b.a("car_make_model")))
-            Detail("Address", place)
+            Detail("Address", place) {
+                if (place.isNotEmpty()) IconButton(onClick = { uri.openUri("https://www.google.com/maps/search/?api=1&query=" + URLEncoder.encode(place, "UTF-8")) }) {
+                    Icon(Icons.Outlined.Directions, "Directions", tint = Vayu.colors.ink)
+                }
+            }
             Detail("Phone", phoneLabel(b.phone))
             Detail("Expert", env.labels.person(b.expert).ifBlank { "Not assigned" }) {
                 if (env.can("bookings.assign") && b.stage in setOf("draft", "assigned")) IconButton(onClick = { action = "assign" }, enabled = online) {
@@ -257,7 +273,20 @@ fun BookingScreen(env: OpsEnv, id: String, onBack: () -> Unit, onPart: (Part) ->
             run("POST", "bookings/$id/cancel", buildJsonObject { put("reason", reason) }, "Booking cancelled.")
         }
         "type" -> TypeDialog(env, b, onClose = { action = null }) { run("POST", "bookings/$id/change-type", buildJsonObject { put("inspection_type", it) }, "Type changed to ${env.labels.type(it)}.") }
-        "release" -> Confirm("Force release this booking?", "The expert is taken off the booking. If they still have a draft and submit it later, you'll see a conflict to resolve.",
+        "take" -> Confirm("Take over inspection?", (halfDone?.progressAt?.let { "Last copy from $expertName's phone: ${whenStamp(it, t).replaceFirstChar { c -> c.lowercase() }}." }
+                ?: "Nothing has come from $expertName's phone yet.") + " Call $expertName first. After this, their phone can't send it.",
+            "Take over", { action = null }) { run("POST", "bookings/$id/take-over", JsonObject(emptyMap()), "Taken over. You can fill the gaps and complete it.") }
+        "giveback" -> Confirm("Give back inspection?", "Their phone can send it again. When it does, it replaces what you changed here.",
+            "Give back", { action = null }) { run("POST", "bookings/$id/give-back", JsonObject(emptyMap()), "Given back.") }
+        "complete" -> {
+            val missing = filled?.allGaps()?.size ?: 0
+            if (missing > 0) Confirm("Complete this inspection?", "$missing required answer${if (missing == 1) " is" else "s are"} missing. Fill ${if (missing == 1) "it" else "them"} first.",
+                null, { action = null }) {}
+            else Confirm("Complete this inspection?", "You finish it for $expertName. Their phone shows it Completed by Ops.", "Complete", { action = null }) {
+                run("POST", "bookings/$id/complete", JsonObject(emptyMap()), "Completed.")
+            }
+        }
+        "release" -> Confirm("Force release this booking?", "The booking goes back to Assigned so you can give it to another expert. The expert's unsent answers are lost.",
             "Force release", { action = null }) { run("POST", "bookings/$id/force-release", JsonObject(emptyMap()), "Released. The booking can be assigned again.") }
         "signout" -> Confirm("Sign out ${env.labels.person(b.expert)}'s phone?", "Their phone signs out at once. Work not yet sent from it is refused by the server until they sign in again.",
             "Sign out the phone", { action = null }) { run("POST", "users/${b.expert}/sign-out-devices", JsonObject(emptyMap()), "Their phone is signed out.") }
@@ -349,13 +378,23 @@ private fun Detail(label: String, value: String, actions: @Composable () -> Unit
     HorizontalDivider(color = Vayu.colors.line)
 }
 
+/** The overall word's colour: good news green, middling amber, bad red. */
+internal fun overallTone(word: String): Tone? = when (word.lowercase()) {   // the server's WORDS
+    "excellent", "good" -> Tone.OK
+    "average" -> Tone.WARN
+    "bad" -> Tone.BAD
+    else -> null
+}
+
 @Composable
-private fun NavRow(title: String, sub: String, subColor: androidx.compose.ui.graphics.Color = Vayu.colors.muted, onClick: () -> Unit) {
+private fun NavRow(title: String, sub: String, subColor: androidx.compose.ui.graphics.Color = Vayu.colors.muted,
+                   trailing: @Composable () -> Unit = {}, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).clickable(role = Role.Button, onClick = onClick).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, color = Vayu.colors.ink, fontWeight = FontWeight.SemiBold)
             if (sub.isNotBlank()) Text(sub, fontSize = 13.sp, color = subColor)
         }
+        trailing()
         Icon(Icons.Outlined.ChevronRight, null, tint = Vayu.colors.muted)
     }
     HorizontalDivider(color = Vayu.colors.line)
@@ -376,8 +415,9 @@ internal fun Chip(text: String, tone: Tone? = null) {
 }
 
 @Composable
-private fun RowScope.Tile(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
-    val tint = if (enabled) Vayu.colors.ink else Vayu.colors.muted
+private fun RowScope.Tile(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean,
+                          /** looks off but still answers a tap (to say why) */ dim: Boolean = false, onClick: () -> Unit) {
+    val tint = if (enabled && !dim) Vayu.colors.ink else Vayu.colors.muted
     Column(Modifier.weight(1f).heightIn(min = 64.dp).clip(RoundedCornerShape(14.dp)).background(Vayu.colors.soft)
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -389,9 +429,9 @@ private fun RowScope.Tile(icon: androidx.compose.ui.graphics.vector.ImageVector,
 }
 
 @Composable
-fun Confirm(title: String, text: String, yes: String, onClose: () -> Unit, onYes: () -> Unit) = AlertDialog(onDismissRequest = onClose,
+fun Confirm(title: String, text: String, yes: String?, onClose: () -> Unit, onYes: () -> Unit) = AlertDialog(onDismissRequest = onClose,
     title = { Text(title) }, text = { Text(text) },
-    confirmButton = { TextButton(onYes) { Text(yes, color = Vayu.colors.bad) } },
+    confirmButton = { if (yes != null) TextButton(onYes) { Text(yes, color = Vayu.colors.bad) } },   // null: nothing to confirm yet
     dismissButton = { TextButton(onClose) { Text("Back") } })
 
 /** Assign or reassign: every expert with today's load and whether they're free at the booking's time. */

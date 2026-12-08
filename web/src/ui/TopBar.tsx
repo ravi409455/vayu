@@ -20,12 +20,14 @@ const SECTION: Record<string, [string, string]> = {
   today: ["Today", "/today"],
   problems: ["Needs you", "/problems"],
   dashboards: ["Dashboard", "/dashboards"],
+  reports: ["Reports", "/reports"],
   jobs: ["My leads", "/jobs"],
   forms: ["Forms", "/forms"],
   library: ["Library", "/library"],
   lists: ["Master lists", "/lists"],
   pdf: ["PDF templates", "/pdf"],
   users: ["Users", "/users"],
+  notices: ["Notices", "/notices"],
   roles: ["Roles & permissions", "/roles"],
   integrations: ["Integrations", "/integrations"],
   "api-keys": ["API keys", "/api-keys"],
@@ -66,7 +68,7 @@ function Crumbs() {
   );
 }
 
-/** Find a booking from anywhere: ID, customer, phone, chassis. Enter opens the full list. */
+/** Find a booking from anywhere: ID, customer, phone, car. Enter opens the full list. */
 function GlobalSearch() {
   const nav = useNavigate();
   const box = useRef<HTMLInputElement>(null);
@@ -121,7 +123,7 @@ function GlobalSearch() {
         <input
           ref={box}
           aria-label="Search bookings"
-          placeholder="Search booking ID, customer, phone, chassis"
+          placeholder="Search booking ID, customer, phone, car"
           value={term}
           onChange={(e) => {
             setTerm(e.target.value);

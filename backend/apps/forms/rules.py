@@ -3,6 +3,7 @@ the TypeScript and Kotlin adapters implement the same thing and run the same tes
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import Any
 
 import jsonlogic_rs
@@ -10,6 +11,7 @@ import jsonlogic_rs
 from .fieldtypes import (
     CHOICES,
     NOT_VALUES,
+    WORKED_OUT,
     AnswerError,
     ConfigError,
     clean_answer,
@@ -17,8 +19,26 @@ from .fieldtypes import (
     validate_config,
 )
 from .fieldtypes import SYSTEM_FILLED as TYPE_SYSTEM_FILLED
+from .formula import Choice, Outcome
+from .formula import evaluate as evaluate_formula
+from .formula import refs as formula_refs
 
-FORMS = ("booking", "start", "end", "inspection")
+FORMS = ("booking", "start", "end", "inspection", "review", "timing", "settings")
+# what Vayu itself knows about a booking's timing (bookings/timing.py), for the Review's formulas
+TIMING_FACTS = {"late": "yes_no", "late_minutes": "number", "quick": "yes_no",
+                "duration_minutes": "number"}
+# what a check-in knows of its timing: how late the phone saw the arrival (beta #13)
+CHECKIN_FACTS = {"late_minutes": "number"}
+# Settings values any form's rules may read (owner, 2026-12-07): settings.<key>
+SETTINGS_FACTS = {"late_grace_minutes": "number", "min_minutes_default": "number"}
+
+
+def settings_facts() -> dict:
+    """The values of SETTINGS_FACTS now (core/app_settings.py)."""
+    from apps.core import app_settings
+
+    timing = app_settings.get("timing")
+    return {k: timing[k] for k in SETTINGS_FACTS}
 # Deliberately small. Everything form logic needs (conditions, "is empty", defect counts) fits in
 # these. Arithmetic other than "+" (used to count inside reduce), string and min/max operators are
 # banned: the Python and JS libraries disagree on null handling there, and no form needs them.
@@ -29,6 +49,10 @@ ITERATING_OPS = {"some", "all", "none", "filter", "reduce"}
 CHOICE_TYPES = CHOICES
 SYSTEM_FILLED = TYPE_SYSTEM_FILLED
 SPECIAL_VARS = {"_today", "_defects"}
+# what a Calculation may use (docs/plan-review-and-calculation.md, "Values")
+FORMULA_TYPES = {"number", "currency", "calc", "yes_no", "single_choice", "short_text",
+                 "long_text", "phone", "date", "time", "datetime", "master_list", "form_choice",
+                 "user_picker"}
 MEDIA = NOT_VALUES   # not checks: a photo cannot show one (the field-type registry)
 
 
@@ -39,13 +63,49 @@ def evaluate(rule: Any, data: Any) -> Any:
     same as the TypeScript adapter. (jsonlogic-rs raises ValueError where json-logic-js returns a
     value; found by differential fuzzing.)"""
     try:
-        return jsonlogic_rs.apply(rule, data)
+        return jsonlogic_rs.apply(rule, _read_by(rule, data))
     except Exception:  # noqa: BLE001
         return None
     except BaseException as e:  # a Rust panic must not take the worker down
         if type(e).__name__ == "PanicException":
             return None
         raise
+
+
+def _read_by(rule: Any, data: Any) -> Any:
+    """The part of [data] the rule reads: jsonlogic-rs turns all it is given into JSON on every
+    call, and a form has hundreds of rules over the whole inspection's answers. All of it when a
+    path is not a plain one ("", a number, worked out)."""
+    if not isinstance(data, dict):
+        return data
+    out: dict = {}
+    todo = [rule]
+    while todo:
+        node = todo.pop()
+        if isinstance(node, list):
+            todo += node
+        elif isinstance(node, dict):
+            for op, args in node.items():
+                if op in ITERATING_OPS and isinstance(args, list):
+                    todo += args[:1] + args[2:]       # the second runs on each item, not on data
+                    continue
+                todo.append(args)
+                if op != "var":
+                    continue
+                path = args[0] if isinstance(args, list) and args else args
+                if not isinstance(path, str) or not path:
+                    return data
+                root, _, rest = path.partition(".")
+                if root not in data:
+                    continue
+                inner, key = data[root], rest.partition(".")[0]
+                if not isinstance(inner, dict) or not key:
+                    out[root] = inner                         # whole
+                elif out.get(root) is not inner:
+                    part = out.setdefault(root, {})
+                    if key in inner:
+                        part[key] = inner[key]
+    return out
 
 
 def truthy(rule: Any, data: dict) -> bool:
@@ -72,6 +132,9 @@ class FieldSpec:
     required_if: Any = None
     options: list = field(default_factory=list)
     rule: Any = None
+    photo_of: str | None = None       # a photo of this check: shown only while the check is
+    tree: Any = None                  # a Calculation's formula, read (formula.py)
+    decimals: int = 0                 # a Calculation's places
 
 
 @dataclass
@@ -105,6 +168,7 @@ class Result:
     derived: dict[str, Any]
     defects: list[str]
     data: dict = field(default_factory=dict)      # what the rules saw (Key Checks reuse it)
+    calc: dict[str, Outcome | None] = field(default_factory=dict)  # None: the question is hidden
 
 
 def _is_defect(f: FieldSpec, value: Any) -> bool:
@@ -116,7 +180,8 @@ def _is_defect(f: FieldSpec, value: Any) -> bool:
 
 
 def evaluate_form(spec: FormSpec, answers: dict, today: str,
-                  overrides: dict | None = None) -> Result:
+                  overrides: dict | None = None, *, labels: dict | None = None,
+                  calc_overrides: dict | None = None) -> Result:
     own = spec.form
     base = {f: {k: (None if is_empty(v) else v) for k, v in (answers.get(f) or {}).items()}
             for f in FORMS}
@@ -143,7 +208,8 @@ def evaluate_form(spec: FormSpec, answers: dict, today: str,
         data = build_data(visible)
         memo: dict[str, bool] = {}
         new = {f.key: f.visible and container_visible(f.section, data, memo)
-               and truthy(f.show_if, data) for f in spec.fields}
+               and truthy(f.show_if, data) and visible.get(f.photo_of or "", True)
+               for f in spec.fields}
         if new == visible:
             break
         visible = new
@@ -162,6 +228,7 @@ def evaluate_form(spec: FormSpec, answers: dict, today: str,
             else:
                 derived[f.key] = truthy(f.rule, data)
 
+    calc = _work_out(spec, visible, base, labels or {}, calc_overrides or {})
     required = {f.key: visible[f.key] and (f.required or (f.required_if is not None
                                                            and truthy(f.required_if, data)))
                 for f in spec.fields}
@@ -172,30 +239,102 @@ def evaluate_form(spec: FormSpec, answers: dict, today: str,
             for k in check.fields:
                 errors.setdefault(k, "check_failed")
     return Result(visible=visible, required=required, errors=errors, derived=derived,
-                  defects=data["_defects"], data=data)
+                  defects=data["_defects"], data=data, calc=calc)
+
+
+def _work_out(spec: FormSpec, visible: dict[str, bool], base: dict, labels: dict,
+              overrides: dict) -> dict[str, Outcome | None]:
+    """Every Calculation of the form, in the order they need each other (the builder refuses
+    loops). A hidden one is None and counts as empty for the others; an overwrite (Ops) wins."""
+    own = spec.form
+    choices = {f"{own}.{f.key}": {o["key"]: o.get("label", o["key"]) for o in f.options}
+               for f in spec.fields if f.type in CHOICE_TYPES}
+    choices = {**labels, **choices}
+
+    def value(ref: str, done: dict[str, Outcome | None]) -> Any:
+        form, _, key = ref.partition(".")
+        if form == own and key in done:
+            out = done[key]
+            return out.value if out is not None else None
+        v = base.get(form, {}).get(key)
+        if form == own and not visible.get(key, True):
+            v = None
+        if isinstance(v, list | dict):
+            return None
+        if v is not None and ref in choices:           # a choice, or a user by their username
+            return Choice(str(v), choices[ref].get(str(v), str(v)))
+        return v
+
+    calcs = [f for f in spec.fields if f.type == "calc" and f.tree is not None]
+    done: dict[str, Outcome | None] = {}
+    for _ in range(len(calcs)):
+        for f in calcs:
+            mine = [r for r in formula_refs(f.tree) if r.startswith(own + ".")
+                    and r.partition(".")[2] in {c.key for c in calcs}]
+            if f.key in done or any(r.partition(".")[2] not in done for r in mine):
+                continue
+            if not visible[f.key]:
+                done[f.key] = None
+            elif overrides.get(f.key) is not None:
+                done[f.key] = Outcome(value=overrides[f.key])
+            else:
+                done[f.key] = evaluate_formula(
+                    f.tree, {r: value(r, done) for r in formula_refs(f.tree)}, f.decimals)
+    return {f.key: done.get(f.key, Outcome(error="CYCLE")) for f in calcs}
 
 
 # ------------------------------------------------------------------ from the database
 
 def spec_from_version(version) -> FormSpec:
+    """A published version never changes, so its spec is kept in memory (bounded, as access.py
+    keeps its levels); treat it as read-only. A draft is read each time."""
+    if version.status == "published":
+        return _published_spec(version.id, f"{version.published_at}|{version.row_version}",
+                               version.form.ns)
+    return _read_spec(version.id, version.form.ns)
+
+
+@lru_cache(maxsize=64)
+def _published_spec(version_id: int, stamp: str, ns: str) -> FormSpec:
+    return _read_spec(version_id, ns)
+
+
+def _read_spec(version_id: int, ns: str) -> FormSpec:
     from .models import Field, Page, Section, VersionCheck
 
     containers = [Container(id=f"p{p.id}", kind="page", visible=p.visible, show_if=p.show_if)
-                  for p in Page.objects.filter(version=version)]
+                  for p in Page.objects.filter(version_id=version_id)]
     containers += [Container(id=f"s{s.id}", kind="section", parent=f"p{s.page_id}",
                              visible=s.visible, show_if=s.show_if)
-                   for s in Section.objects.filter(version=version)]
+                   for s in Section.objects.filter(version_id=version_id)]
     fields = [FieldSpec(key=f.key, type=f.type, section=f"s{f.section_id}", visible=f.visible,
                         show_if=f.show_if, required=f.required, required_if=f.required_if,
-                        options=f.config.get("options", []), rule=f.config.get("rule"))
-              for f in Field.objects.filter(version=version)]
+                        options=f.config.get("options", []), rule=f.config.get("rule"),
+                        photo_of=f.config.get("photo_of") if f.type == "photo" else None,
+                        tree=_tree(f) if f.type == "calc" else None,
+                        decimals=f.config.get("decimals", 0) if f.type == "calc" else 0)
+              for f in Field.objects.filter(version_id=version_id)]
     checks = [CheckSpec(rule=c.rule, message=c.message, fields=c.fields, id=c.id)
-              for c in VersionCheck.objects.filter(version=version)]
-    return FormSpec(form=version.form.ns, containers=containers, fields=fields, checks=checks)
+              for c in VersionCheck.objects.filter(version_id=version_id)]
+    return FormSpec(form=ns, containers=containers, fields=fields, checks=checks)
+
+
+def _tree(f) -> Any:
+    """A Calculation's tree: stored when saved through the builder; read here when a copy (a
+    library item, an older version) came without one. None: the formula can't be read."""
+    from .formula import FormulaError, parse
+
+    if f.config.get("ast"):
+        return f.config["ast"]
+    try:
+        return parse(f.config.get("formula", ""))
+    except FormulaError:
+        return None
 
 
 # what a value stored earlier may have become since: still accepted unchanged in an edit (H-07)
-GONE_STALE = {"ARCHIVED_OPTION", "INVALID_USER"}
+# INVALID_OPTION: a typed answer kept after Admin turned typed answers off (owner, 2026-12-02)
+GONE_STALE = {"ARCHIVED_OPTION", "INVALID_USER", "INVALID_OPTION"}
 
 
 # the words for the codes rules give (field checks bring their own words, AnswerError)
@@ -204,11 +343,13 @@ RULE_WORDS = {"required": "This is required.", "UNKNOWN_FIELD": "Not a field of 
 
 
 def validate_answers(version, answers: dict, today: str, overrides: dict | None = None,
-                     kept: dict | None = None,
-                     messages: dict | None = None) -> tuple[dict, dict]:
+                     kept: dict | None = None, messages: dict | None = None,
+                     calc_overrides: dict | None = None) -> tuple[dict, dict]:
     """Full server-side validation of one form's answers. Returns (cleaned, errors).
     [messages], when given, is filled with the words for each error (F-007): the field's own
     (a pattern's message), the Admin's check message, or the rule's, so no client rewrites them.
+    Calculations are worked out here, from all the parts in [answers]: what a client sent for one
+    is dropped, and [calc_overrides] (Ops' overwrites, {key: number}) win where allowed.
 
     Type errors win over rule errors; answers to hidden fields are dropped unchecked. [kept]: the
     values stored before an edit; one sent back unchanged whose option was archived or whose user
@@ -217,7 +358,8 @@ def validate_answers(version, answers: dict, today: str, overrides: dict | None 
 
     own = version.form.ns
     fields = {f.key: f for f in Field.objects.filter(version=version)}
-    raw = answers.get(own) or {}
+    raw = {k: v for k, v in (answers.get(own) or {}).items()
+           if k not in fields or fields[k].type not in WORKED_OUT}
     errors: dict[str, str] = {k: "UNKNOWN_FIELD" for k in raw if k not in fields}
     words: dict[str, str] = {}
     if errors:
@@ -235,10 +377,14 @@ def validate_answers(version, answers: dict, today: str, overrides: dict | None 
                 cleaned[key] = value
             else:
                 type_errors[key], words[key] = e.code, str(e)
+    calcs = [f for f in fields.values() if f.type == "calc"]
     result = evaluate_form(spec_from_version(version), {**answers, own: cleaned}, today,
-                           overrides)
+                           overrides, labels=choice_labels(calcs, own) if calcs else {},
+                           calc_overrides=_allowed(calcs, calc_overrides))
     visible_type_errors = {k: c for k, c in type_errors.items() if result.visible[k]}
     cleaned = {k: v for k, v in cleaned.items() if result.visible[k]}
+    cleaned.update({k: out.value for k, out in result.calc.items()
+                    if out is not None and out.value is not None})
     rule_errors = dict(result.errors)
     for check in spec_from_version(version).checks:       # a broken validation: Admin's words
         failed = [k for k in check.fields if rule_errors.get(k) == "check_failed"]
@@ -248,6 +394,60 @@ def validate_answers(version, answers: dict, today: str, overrides: dict | None 
     out = {**rule_errors, **visible_type_errors}
     _say(messages, out, words)
     return cleaned, out
+
+
+def _allowed(calcs: list, calc_overrides: dict | None) -> dict:
+    """Ops' overwrites of the Calculations that allow one."""
+    return {f.key: v for f in calcs if f.config.get("overwrite")
+            and (v := (calc_overrides or {}).get(f.key)) is not None}
+
+
+def calc_values(version, answers: dict, today: str,
+                calc_overrides: dict | None = None) -> dict[str, Any]:
+    """{key: value or None} for the version's Calculations, worked out from stored answers of
+    every part, without checking anything else (an answer elsewhere changed)."""
+    from .models import Field
+
+    calcs = list(Field.objects.filter(version=version, type="calc"))
+    if not calcs:
+        return {}
+    result = evaluate_form(spec_from_version(version), answers, today,
+                           labels=choice_labels(calcs, version.form.ns),
+                           calc_overrides=_allowed(calcs, calc_overrides))
+    return {k: (out.value if out is not None else None) for k, out in result.calc.items()}
+
+
+def choice_labels(calcs: list, own: str) -> dict[str, dict[str, str]]:
+    """{ref: {option key: label}} for the "choose one" questions of other forms that these
+    Calculations use (their latest versions), so a formula may name an option by its label."""
+    from apps.accounts.models import User
+
+    from .models import Field, Form, FormVersion
+
+    wanted: dict[str, set[str]] = {}
+    for f in calcs:
+        for ref in formula_refs(f.config.get("ast") or {}):
+            form, _, key = ref.partition(".")
+            wanted.setdefault(form, set()).add(key)
+    out: dict[str, dict[str, str]] = {}
+    users: dict[str, str] | None = None                     # a user question: by username
+    for form_ns, keys in wanted.items():
+        ftype = "custom" if form_ns == "inspection" else form_ns
+        for f in Field.objects.filter(version__form__type=ftype, key__in=keys,
+                                      type="user_picker"):
+            if users is None:
+                users = {str(pk): name for pk, name in
+                         User.objects.values_list("pk", "username")}
+            out[f"{form_ns}.{f.key}"] = users
+    wanted.pop(own, None)                               # this form's own choices: from its spec
+    for form_ns, keys in wanted.items():
+        ftype = "custom" if form_ns == "inspection" else form_ns
+        versions = FormVersion.objects.filter(form__in=Form.objects.filter(type=ftype))
+        for f in Field.objects.filter(version__in=versions, key__in=keys,
+                                      type__in=CHOICE_TYPES).order_by("version__number"):
+            out[f"{form_ns}.{f.key}"] = {o["key"]: o.get("label", o["key"])
+                                         for o in f.config.get("options", [])}
+    return out
 
 
 def _say(messages: dict | None, errors: dict, words: dict) -> None:
@@ -340,8 +540,19 @@ def _known_fields(version) -> dict[str, dict[str, str]]:
 
     own = version.form
     known = {own.ns: dict(Field.objects.filter(version=version).values_list("key", "type"))}
+    if own.type in ("start", "end", "custom"):   # where checks get them (bookings.submissions)
+        known["settings"] = dict(SETTINGS_FACTS)
+    if own.type == "start":
+        known["timing"] = dict(CHECKIN_FACTS)
     wanted = ["booking"]
-    if own.type == "custom":
+    if own.type == "review":           # the review reads every part; inspection: any custom form
+        wanted += ["start", "end"]
+        known["timing"] = dict(TIMING_FACTS)
+        known["inspection"] = dict(Field.objects.filter(
+            version__in=[v for f in Form.objects.filter(type="custom")
+                         if (v := FormVersion.objects.filter(form=f).order_by("-number").first())]
+        ).values_list("key", "type"))
+    elif own.type == "custom":
         wanted += [t for t, used in (("start", version.use_start), ("end", version.use_end))
                    if used]
     else:
@@ -376,7 +587,63 @@ def _reference_issues(rule: Any, path: str, known: dict) -> list[Issue]:
             issues.append(Issue(path, "SYSTEM_FIELD_IN_RULE",
                                 f"'{name}' is filled by the system and cannot drive rules.",
                                 ref=name))
+        elif ftype == "calc":
+            issues.append(Issue(path, "CALC_IN_RULE", f"'{name}' is a Calculation, which is "
+                                "worked out after the rules; it cannot drive them.", ref=name))
     return issues
+
+
+def _calc_issues(f, own: str, known: dict) -> list[Issue]:
+    """A Calculation's formula: every question it names exists and holds a value a formula can
+    use, and Ops may overwrite it only where overwrites are kept (not the booking form)."""
+    issues = _formula_issues(f.config.get("formula", ""), f"fields.{f.key}.config.formula",
+                             known)
+    if f.config.get("overwrite") and own == "booking":
+        issues.append(Issue(f"fields.{f.key}.config.overwrite", "NO_OVERWRITE_HERE",
+                            "Ops can't overwrite a Calculation on the booking form."))
+    return issues
+
+
+def _formula_issues(text: str, path: str, known: dict) -> list[Issue]:
+    """Every question a formula names exists and holds a value a formula can use."""
+    from .formula import FormulaError, parse
+
+    try:
+        tree = parse(text)
+    except FormulaError:                  # validate_config already reported it
+        return []
+    issues = []
+    for name in formula_refs(tree):
+        form, _, key = name.partition(".")
+        ftype = known.get(form, {}).get(key)
+        if ftype is None and form in ("start", "end") and form not in known:
+            issues.append(Issue(path, "FORM_NOT_INCLUDED", f"'{name}' uses the {form} form, "
+                                "which this form does not include.", ref=name))
+        elif ftype is None:
+            issues.append(Issue(path, "UNKNOWN_FIELD", f"'{name}' is not a known question.",
+                                ref=name))
+        elif ftype not in FORMULA_TYPES:
+            issues.append(Issue(path, "NOT_IN_FORMULA", f"'{name}' holds photos, files or "
+                                "several choices; a formula can't use it.", ref=name))
+    return issues
+
+
+def _calc_cycle_issues(calcs: list, own: str) -> list[Issue]:
+    """Calculations of one form that need each other in a loop."""
+    keys = {f.key for f in calcs}
+    deps = {f.key: {r.partition(".")[2] for r in formula_refs(f.config.get("ast") or {})
+                    if r.startswith(own + ".") and r.partition(".")[2] in keys} for f in calcs}
+    state: dict[str, str] = {}
+
+    def loops(k: str) -> bool:
+        state[k] = "busy"
+        found = any(state.get(d) == "busy" or (d not in state and loops(d)) for d in deps[k])
+        state[k] = "done"
+        return found
+
+    return [Issue(f"fields.{k}.config.formula", "CYCLE",
+                  "Calculations use each other in a loop.")
+            for k in sorted(deps) if k not in state and loops(k)]
 
 
 def _cycle_issues(version, own: str) -> list[Issue]:
@@ -439,6 +706,18 @@ def validate_version(version) -> list[Issue]:
         check_rule(f.required_if, f"fields.{f.key}.required_if")
         if f.type == "derived":
             check_rule(f.config.get("rule"), f"fields.{f.key}.config.rule")
+        if f.type == "calc":
+            issues.extend(_calc_issues(f, own, known))
+        if f.type == "show_answer":       # in any form; only the Review may show the Review
+            source = f.config.get("source", "")
+            form, _, key = source.partition(".")
+            # each inspection type has its own form: a question one type lacks reads "not in
+            # this booking's forms" there, so only the single forms are checked here
+            if (form != "inspection" and known.get(form, {}).get(key) is None) \
+                    or source == f"{own}.{f.key}":
+                issues.append(Issue(f"fields.{f.key}.config.source", "UNKNOWN_FIELD",
+                                    f"'{source}' is not a question this form can show.",
+                                    ref=source))
         if f.type == "photo" and f.config.get("photo_of"):
             target = Field.objects.filter(version=version, key=f.config["photo_of"]).first()
             if target is None or target.section_id != f.section_id or target.type in MEDIA:
@@ -452,6 +731,8 @@ def validate_version(version) -> list[Issue]:
                 issues.append(Issue(f"checks.{c.id}.fields", "UNKNOWN_FIELD",
                                     f"'{k}' is not a field of this form."))
     issues.extend(_cycle_issues(version, own))
+    issues.extend(_calc_cycle_issues(list(Field.objects.filter(version=version, type="calc")),
+                                     own))
     from apps.scoring import keychecks
     from apps.scoring.service import config_issues
 
@@ -474,7 +755,8 @@ def dependent_issues(version) -> list[Issue]:
         if live is None:
             continue
         for issue in validate_version(live):
-            if issue.code in ("UNKNOWN_FIELD", "SYSTEM_FIELD_IN_RULE") \
+            if issue.code in ("UNKNOWN_FIELD", "SYSTEM_FIELD_IN_RULE", "NOT_IN_FORMULA",
+                              "CALC_IN_RULE") \
                     and issue.ref.startswith(kind + "."):
                 out.append(Issue(f"forms.{form.key}.{issue.path}", issue.code,
                                  f"Form '{form.key}' (live v{live.number}) uses {issue.ref}, "

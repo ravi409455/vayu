@@ -60,6 +60,18 @@ class ApiTest {
         server.shutdown()
         val e = runCatching { api.me() }.exceptionOrNull() as ApiError
         assertEquals(ApiError.NETWORK, e.code)
+        assertEquals("No connection. Check your signal and try again.", e.message)
+    }
+
+    /** Wi-Fi works but the server doesn't answer (down, restarting): don't blame the signal. */
+    @Test fun withInternetTheServerIsBlamedNotTheSignal() = runTest {
+        server.shutdown()
+        ApiError.phoneOnline = { true }
+        try {
+            val e = runCatching { api.me() }.exceptionOrNull() as ApiError
+            assertEquals(ApiError.NETWORK, e.code)
+            assertEquals("Can't reach the Vayu server right now. Try again in a minute.", e.message)
+        } finally { ApiError.phoneOnline = { false } }
     }
 
     @Test fun heartbeatReturnsTheMinimumVersion() = runTest {

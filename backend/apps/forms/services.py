@@ -8,10 +8,12 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
 from apps.accounts import audit
+from apps.core import events
 from apps.core.concurrency import check_row_version
 from apps.core.errors import CodedError
 
 from . import promote
+from .formula import parse
 from .models import (
     Field,
     Form,
@@ -41,8 +43,11 @@ def _build_first_version(form: Form) -> FormVersion:
         if title not in sections:
             sections[title] = Section.objects.create(version=version, page=page, title=title,
                                                      order=len(sections))
+        config = dict(spec.pop("config", {}))
+        if spec["type"] == "calc":                       # stored read, as the builder saves it
+            config["ast"] = parse(config["formula"])
         Field.objects.create(version=version, section=sections[title], order=order,
-                             is_system=locked, **{"config": {}, **spec})
+                             is_system=locked, config=config, **spec)
     if not sections:                                          # no system fields: one empty section
         Section.objects.create(version=version, page=page, title="Section 1", order=0)
     return version
@@ -60,7 +65,8 @@ def create_form(actor: Any, *, key: str, name: str, inspection_type: str = "") -
 
 SYSTEM_FORM_NAMES = {FormType.BOOKING: ("booking", "Booking"),
                      FormType.START: ("start", "Start"),
-                     FormType.END: ("end", "End")}
+                     FormType.END: ("end", "End"),
+                     FormType.REVIEW: ("review", "Review")}
 
 
 def ensure_system_forms() -> None:
@@ -88,20 +94,27 @@ def create_draft(actor: Any, form: Form) -> FormVersion:
                                        rating_config=source.rating_config,
                                        key_checks=source.key_checks,
                                        use_start=source.use_start, use_end=source.use_end)
-    for page in Page.objects.filter(version=source):
-        old_page_id = page.id
-        page.pk, page.version = None, draft
-        page.save()
-        for section in Section.objects.filter(page_id=old_page_id):
-            old_section_id = section.id
-            section.pk, section.version, section.page = None, draft, page
-            section.save()
-            for field in Field.objects.filter(section_id=old_section_id):
-                field.pk, field.version, field.section = None, draft, section
-                field.save()
-    for check in VersionCheck.objects.filter(version=source):
-        check.pk, check.version = None, draft
-        check.save()
+    # Bulk inserts, a few queries whatever the form's size: one row at a time made a big form
+    # wait seconds. The copy is of published (already checked) rows into a version nobody else
+    # can see yet, so DraftOnly's per-row lock and checks have nothing to guard.
+    pages = list(Page.objects.filter(version=source))
+    old_pages = [p.id for p in pages]
+    for p in pages:
+        p.pk, p.version = None, draft
+    page_of = dict(zip(old_pages, Page.objects.bulk_create(pages), strict=True))
+    sections = list(Section.objects.filter(version=source))
+    old_sections = [s.id for s in sections]
+    for s in sections:
+        s.pk, s.version, s.page = None, draft, page_of[s.page_id]
+    section_of = dict(zip(old_sections, Section.objects.bulk_create(sections), strict=True))
+    fields = list(Field.objects.filter(version=source))
+    for f in fields:
+        f.pk, f.version, f.section = None, draft, section_of[f.section_id]
+    Field.objects.bulk_create(fields)
+    checks = list(VersionCheck.objects.filter(version=source))
+    for c in checks:
+        c.pk, c.version = None, draft
+    VersionCheck.objects.bulk_create(checks)
     audit.record(actor, "form.draft_create", "form", form.id,
                  f"Created draft v{number} of {form.key} from v{source.number}")
     return draft
@@ -151,6 +164,7 @@ def publish_version(actor: Any, version_id: int, row_version: int) -> FormVersio
         version.refresh_from_db()
         audit.record(actor, "form.publish", "form_version", version.id,
                      f"Published {version.form.key} v{version.number}")
+        events.emit("form.published", version=version.id, form_type=version.form.type)
     return version
 
 

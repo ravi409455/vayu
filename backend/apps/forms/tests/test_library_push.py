@@ -84,7 +84,7 @@ def test_a_rule_may_use_the_items_own_fields_and_system_fields(admin):
         {"key": "pads_note", "label": "Note", "type": "short_text",
          "show_if": {"==": [{"var": "inspection.pads"}, False]}},
         {"key": "chassis_seen", "label": "Seen", "type": "yes_no",
-         "required_if": {"!!": [{"var": "inspection.chassis_no"}]}}]}
+         "required_if": {"!!": [{"var": "booking.booking_id"}]}}]}
     assert admin.post("/api/v1/library", {"kind": "section", "key": "brakes", "definition": ok},
                       format="json").status_code == 201
 
@@ -490,3 +490,23 @@ def test_a_push_that_keeps_every_field_warns_about_nothing(admin, make_form, tre
     linked_form(admin, make_form, tree, "pdi", item, publish_it=True)
     edit(admin, item, label="Tread depth")
     assert push_preview(admin, item)["forms"][0]["warnings"] == []
+
+
+def test_a_push_keeps_the_check_a_lone_library_photo_shows_and_does_not_list_it(
+        admin, make_form, tree, add_field):
+    """Owner, 2026-11-30: a photo kept alone in the library stays tied; what it is a photo of is
+    the form's own, so a push neither reports it as a difference nor wipes it."""
+    item = lib_field(admin, {"key": "wiring_image", "label": "Wiring Image", "type": "photo",
+                             "config": {"max_count": 1}})
+    _, v, _, sec = new_form(make_form, tree, "pdi_photo")
+    assert add_field(sec, "wiring", type="yes_no").status_code == 201
+    assert add_linked_field(admin, sec, item).status_code == 201
+    f = find(tree(v), "wiring_image")
+    assert admin.patch(f"/api/v1/fields/{f['id']}", {
+        "config": {"max_count": 1, "photo_of": "wiring"}}, format="json").status_code == 200
+    item = edit(admin, item, label="Wiring Photo")
+    changes = push_preview(admin, item)["forms"][0]["changes"]
+    assert [(c["setting"], c["to"]) for c in changes] == [("label", "Wiring Photo")]
+    assert push(admin, item).status_code == 200
+    g = find(tree(v), "wiring_image")
+    assert (g["label"], g["config"]) == ("Wiring Photo", {"max_count": 1, "photo_of": "wiring"})

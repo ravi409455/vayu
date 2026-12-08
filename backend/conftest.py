@@ -27,6 +27,7 @@ def _fresh_cache():
 def _fresh_level_cache():
     """Field levels of published versions are cached for the process (Q5.1); each test's database
     starts over, so the cache does too."""
-    from apps.forms import access
+    from apps.forms import access, rules
 
     access._published_levels.cache_clear()
+    rules._published_spec.cache_clear()

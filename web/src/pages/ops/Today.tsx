@@ -28,6 +28,7 @@ import {
 import { useTiming } from "../../lib/timing";
 import { Avatar } from "../../ui/Avatar";
 import { Empty, LoadError, PageHeader, useToast } from "../../ui/kit";
+import { TopNotices } from "../../ui/Notices";
 import { Actions } from "./booking/Actions";
 import { keys } from "../../api/keys";
 
@@ -69,7 +70,7 @@ export function Today() {
   // Every number is the count of the very list its card opens (same question, same answer).
   const todayN = useCount(viewQuery("today", new Date()));
   const doneToday = useCount({ ...viewQuery("today", new Date()), stage: "completed" });
-  const unassigned = useCount(viewQuery("unassigned"));
+  const unassigned = useCount({ ...viewQuery("today", new Date()), ...viewQuery("unassigned") }); // booked today, no expert
   const checkedIn = useCount(viewQuery("checked_in"));
   const inProgress = useCount(viewQuery("in_progress"));
   const uploading = useCount(viewQuery("uploading"));
@@ -78,41 +79,96 @@ export function Today() {
   const seesTiming = can("bookings.review_timing");
   const lateToday = useCount({ ...viewQuery("today", new Date()), ...viewQuery("late") }, seesTiming);
   const quickToday = useCount({ ...viewQuery("today", new Date()), ...viewQuery("quick") }, seesTiming);
-  const kpis = [
+  // Each card: its name, the time it covers (a small grey tag), the number, one short line; the
+  // longer explanation is the card's hover text. Today's bookings also shows a done / in progress bar.
+  type Kpi = {
+    label: string;
+    scope?: "now" | "today";
+    value: number | string;
+    sub: string;
+    sub2?: string; // a second short line (Bookings: done, then in progress)
+    tip: string;
+    to: string;
+    tone?: string;
+    bar?: { done: number; going: number; of: number };
+  };
+  const going = by("checked_in") + by("in_progress");
+  const kpis: Kpi[] = [
     {
-      label: "Today's bookings",
+      label: "Bookings",
+      scope: "today",
       value: todayN ?? "—",
-      sub: q.data
-        ? `${by("completed")} of ${all.length} completed · ${by("checked_in")} checked in · ${by("in_progress")} in progress${cancelled ? ` · ${cancelled} cancelled` : ""}`
+      sub: q.data ? `${by("completed")} done` : "",
+      sub2: q.data ? `${going} in progress` : "",
+      tip: q.data
+        ? `${by("completed")} of ${all.length} completed, ${by("checked_in")} checked in, ${by("in_progress")} in progress${cancelled ? `, ${cancelled} cancelled` : ""}`
         : "",
-      to: "/bookings?all=1",
+      bar: q.data ? { done: by("completed"), going, of: all.length } : undefined,
+      to: "/bookings?when=today",
     },
-    // "all assigned" only when the server said 0, never when the number is unknown
+    // "All assigned" only when the server said 0, never when the number is unknown
     {
       label: "Unassigned",
+      scope: "today",
       value: unassigned ?? "—",
-      sub: unassigned === undefined ? "" : unassigned ? "on any day, need an expert" : "all assigned",
-      to: "/bookings?view=unassigned&all=1",
+      sub: unassigned === undefined ? "" : unassigned ? "Need expert" : "All assigned",
+      tip: "Today's bookings that have no expert yet",
+      to: "/bookings?view=unassigned&when=today",
       tone: unassigned ? "warn" : "",
     },
-    { label: "Checked in", value: checkedIn ?? "—", sub: "on site, not started", to: "/bookings?view=checked_in&all=1", tone: "ok" },
-    { label: "In progress", value: inProgress ?? "—", sub: "inspecting now", to: "/bookings?view=in_progress&all=1", tone: "info" },
-    { label: "Uploading", value: uploading ?? "—", sub: "files still coming", to: "/bookings?view=uploading&all=1" },
-    { label: "Completed", value: doneToday ?? "—", sub: "today", to: "/bookings?view=today&stage=completed&all=1", tone: "ok" },
+    {
+      label: "Checked in",
+      scope: "now",
+      value: checkedIn ?? "—",
+      sub: "Not started",
+      tip: "The expert has checked in but not tapped Start inspection yet",
+      to: "/bookings?view=checked_in&when=any",
+      tone: "ok",
+    },
+    {
+      label: "In progress",
+      scope: "now",
+      value: inProgress ?? "—",
+      sub: "Inspecting",
+      tip: "Inspections under way right now",
+      to: "/bookings?view=in_progress&when=any",
+      tone: "info",
+    },
+    {
+      label: "Uploading",
+      scope: "now",
+      value: uploading ?? "—",
+      sub: "Files coming",
+      tip: "Submitted; photos and videos are still uploading from the phone",
+      to: "/bookings?view=uploading&when=any",
+    },
+    {
+      label: "Completed",
+      scope: "today",
+      value: doneToday ?? "—",
+      sub: "Report ready",
+      tip: "Today's bookings that are finished, with their report",
+      to: "/bookings?view=completed&when=today",
+      tone: "ok",
+    },
     ...(seesTiming
       ? [
           {
             label: "Arrived late",
+            scope: "today" as const,
             value: lateToday ?? "—",
-            sub: `checked in over ${grace} min after booked`,
-            to: `/bookings?view=late&date_from=${t}&date_to=${t}&all=1`,
+            sub: `${grace}+ min late`,
+            tip: `Checked in more than ${grace} minutes after the booked time (Settings)`,
+            to: "/bookings?view=late&when=today",
             tone: lateToday ? "warn" : "",
           },
           {
             label: "Too quick",
+            scope: "today" as const,
             value: quickToday ?? "—",
-            sub: "under the minimum time",
-            to: `/bookings?view=quick&date_from=${t}&date_to=${t}&all=1`,
+            sub: "Below min",
+            tip: "Finished faster than the minimum time set for its type (Settings)",
+            to: "/bookings?view=quick&when=today",
             tone: quickToday ? "warn" : "",
           },
         ]
@@ -225,12 +281,24 @@ export function Today() {
           </button>
         )}
       </PageHeader>
+      <TopNotices />
       <section className="kpis one-line" aria-label="Today in numbers">
         {kpis.map((k) => (
-          <Link key={k.label} to={k.to} className="card kpi">
+          <Link key={k.label} to={k.to} className="card kpi" title={k.tip}>
             <span className="kpi-label">{k.label}</span>
-            <span className={`kpi-value ${k.tone ?? ""}`}>{k.value}</span>
+            <span className="kpi-row">
+              <span className={`kpi-value ${k.tone ?? ""}`}>{k.value}</span>
+              {k.scope && <span className="kpi-scope">{k.scope}</span>}
+            </span>
+            {k.bar && k.bar.of > 0 && (
+              <span className="kpi-bar" aria-hidden>
+                <span className="done" style={{ width: `${(k.bar.done / k.bar.of) * 100}%` }} />
+                <span className="going" style={{ width: `${(k.bar.going / k.bar.of) * 100}%` }} />
+              </span>
+            )}
             <span className="kpi-sub">{k.sub}</span>
+            {k.sub2 && <span className="kpi-sub">{k.sub2}</span>}
+            <span className="sr-only">. {k.tip}</span>
           </Link>
         ))}
       </section>

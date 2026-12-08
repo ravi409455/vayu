@@ -94,16 +94,49 @@ def test_what_ops_changed_since_the_last_sync(ienv, booking):
 def test_changes_hide_fields_the_expert_may_not_see(ienv, booking):
     from apps.bookings import activity
     from apps.bookings.models import Booking as B
+    from apps.forms import access
     from apps.forms.models import Field
 
     assign(ienv, booking)
     since = timezone.now().isoformat()
     Field.objects.filter(key="customer_phone", version__form__type="booking").update(
         access={"expert": {"assigned": "hidden"}})
+    access._published_levels.cache_clear()       # a live version changed behind the cache
     activity.log(B.objects.get(pk=booking["id"]), ienv.ops_user, "edited",
                  keys=["customer_phone", "address"])
     (change,) = sync(ienv.expert, since=since).json()["changes"]
     assert change["keys"] == ["address"]                                 # the hidden one is gone
+
+
+def test_the_lead_page_gets_every_booking_question_the_expert_may_see(ienv, booking):
+    from apps.bookings.models import Booking as B
+    from apps.forms import access
+    from apps.forms.models import Field
+
+    booking_fields = Field.objects.filter(version__form__type="booking")
+    booking_fields.filter(key="customer_phone").update(
+        access={"expert": dict.fromkeys(access.STAGES, "hidden")})
+    access._published_levels.cache_clear()
+    booking_fields.filter(key="lead_owner").update(config={"role": "ops", "formula": "secret"})
+    access._published_levels.cache_clear()
+    assign(ienv, booking)
+    b = B.objects.get(pk=booking["id"])
+    b.answers = {**b.answers, "lead_owner": ienv.ops_user.pk}
+    b.save()
+    body = sync(ienv.expert).json()
+    by_key = {f["key"]: f for f in body["booking_fields"]}
+    assert "address" in by_key and "customer_phone" not in by_key
+    assert by_key["lead_owner"]["type"] == "user_picker"
+    assert by_key["lead_owner"]["config"] == {}                    # only what words an answer
+    assert body["people"][str(ienv.ops_user.pk)] == ienv.ops_user.shown_name
+
+
+def test_without_a_published_booking_form_the_sync_still_answers(ienv):
+    from apps.forms.models import FormVersion
+
+    FormVersion.objects.filter(form__type="booking").update(status="archived")
+    body = sync(ienv.expert).json()
+    assert body["booking_fields"] == [] and body["people"] == {}
 
 
 @pytest.mark.parametrize("query", [{"since": "yesterday"}, {"have": "1,x"}])

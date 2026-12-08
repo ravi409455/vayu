@@ -97,4 +97,13 @@ class OpsDataTest {
         assertEquals(12, d.period.bookings); assertEquals(91.7, d.period.completionRate!!, 0.0); assertNull(d.period.onTime); assertEquals(92, d.byExpert.single().onTime)
         assertEquals(listOf(VolumeRow("2026-W48", "pdi", 14)), VolumeRow.list(rows("""[{"period":"2026-W48","key":"pdi","count":14}]""")))
     }
+
+    @Test fun theReviewOpensFromTheCheckInOnAlsoAfterACancel() {       // owner 2026-12-07
+        val at = "2026-12-07T10:00:00+05:30"
+        listOf("in_progress", "submitted", "completed", "cancelled").forEach {
+            assertEquals(it, true, Booking(stage = it, arrivedAt = at).checkedIn)
+        }
+        assertEquals(false, Booking(stage = "cancelled").checkedIn)      // cancelled before arrival
+        assertEquals(false, Booking(stage = "assigned").checkedIn)
+    }
 }

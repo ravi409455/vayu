@@ -1,10 +1,8 @@
 """Bookings API: the list (filters, search, counts), detail, Ops actions, inspections and the
 expert app's sync."""
-import re
 import uuid
-from datetime import date
 
-from django.db.models import DateTimeField, OuterRef, Q, Subquery, Value
+from django.db.models import DateTimeField, OuterRef, Subquery, Value
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -20,10 +18,10 @@ from apps.core.errors import fail
 from apps.forms.access import hidden_inspection_forms
 from apps.platform.schema import obj
 
-from . import services, submissions, sync, timing
+from . import services, submissions, sync
+from .filters import filtered
 from .models import Booking, Inspection
 from .serializers import BookingSerializer, InspectionSerializer
-from .stages import Stage
 
 ACTION_PERMISSIONS = {
     "list": "bookings.view", "retrieve": "bookings.view", "create": "bookings.create",
@@ -35,7 +33,9 @@ ACTION_PERMISSIONS = {
     "inspections": "submissions.view", "timing_review": "bookings.review_timing",
     "begin": "submissions.fill", "start_time": "bookings.review_timing",
     "answer_fields": "submissions.view", "clear_alert": "bookings.edit",
-    "count": "bookings.view",
+    "count": "bookings.view", "review": "review.fill",
+    "progress": "submissions.fill", "complete": "submissions.edit", "take_over": "submissions.edit",
+    "give_back": "submissions.edit",
 }
 
 
@@ -57,6 +57,12 @@ def _when(raw, name="client_started_at"):
     return at if timezone.is_aware(at) else timezone.make_aware(at)
 
 
+def _minutes(raw) -> int | None:
+    """How late the phone saw the check-in (beta #13): whole minutes, else unknown (None)."""
+    ok = isinstance(raw, int) and not isinstance(raw, bool) and 0 <= raw <= 100_000
+    return raw if ok else None
+
+
 class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.CreateModelMixin,
                      mixins.UpdateModelMixin, mixins.DestroyModelMixin, viewsets.GenericViewSet):
     serializer_class = BookingSerializer
@@ -74,6 +80,8 @@ class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
             "last_edited_by", "released_by", "late_reviewed_by", "quick_reviewed_by",
         ).prefetch_related("reschedules__by")
         key = ACTION_PERMISSIONS.get(self.action, "bookings.view")
+        if key == "review.fill":        # the Review: only of bookings this person may see at all
+            key = "bookings.view"
         scoped = ("bookings.view", "bookings.edit", "submissions.fill", "submissions.view")
         if key in scoped and scope_for(self.request.user, key, self.request) == "own":
             # start / submit: also a job moved away while its expert worked offline
@@ -95,79 +103,7 @@ class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
             done.order_by("-submitted_at").values("submitted_at")[:1]))
 
     def _filtered(self, qs):
-        p = self.request.query_params
-        for param, column in (("stage", "stage"), ("type", "inspection_type"), ("city", "city"),
-                              ("expert", "assigned_expert_id")):
-            if p.get(param):
-                if param == "expert":                 # one id or several: expert=3,7
-                    ids = p[param].split(",")
-                    if not all(i.isdigit() for i in ids):
-                        raise ValidationError({param: "Use user ids, separated by commas."})
-                    qs = qs.filter(assigned_expert_id__in=ids)
-                    continue
-                if param == "stage":                  # one stage or several: stage=draft,assigned
-                    wanted = set(p[param].split(","))
-                    if not wanted <= {*Stage.values, "checked_in"}:
-                        raise ValidationError({param: "Use stage words, separated by commas."})
-                    # checked_in: "Start inspection" not tapped yet; in_progress: tapped
-                    rule = Q(stage__in=wanted - {"in_progress", "checked_in"})
-                    if "in_progress" in wanted:
-                        rule |= Q(stage="in_progress", began_at__isnull=False)
-                    if "checked_in" in wanted:
-                        rule |= Q(stage="in_progress", began_at__isnull=True)
-                    qs = qs.filter(rule)
-                    continue
-                qs = qs.filter(**{column: p[param]})
-        problem = p.get("problem")                    # the Ops problem queue
-        if problem == "conflict":
-            qs = qs.exclude(conflict="")
-        elif problem == "type_change":
-            qs = qs.filter(alerts__contains=[{"code": "TYPE_CHANGE_REJECTED"}])
-        elif problem == "unverified_time":            # stamped on an unchecked phone clock
-            qs = qs.filter(unverified_time=True)
-        elif problem:
-            raise ValidationError({"problem": "Use conflict, type_change or unverified_time."})
-        if p.get("timing") or p.get("reviewed"):          # started late / finished too quickly
-            if scope_for(self.request.user, "bookings.review_timing", self.request) is None:
-                raise PermissionDenied("You may not see timing flags.")
-            cfg = timing.config()
-            flag = p.get("timing")
-            if flag not in ("late", "quick"):
-                raise ValidationError({"timing": "Use late or quick."})
-            qs = qs.filter(timing.late_q(cfg) if flag == "late" else timing.quick_q(cfg))
-            if p.get("reviewed") in ("0", "1"):
-                qs = qs.filter(**{f"{flag}_reviewed_at__isnull": p["reviewed"] == "0"})
-            elif p.get("reviewed"):
-                raise ValidationError({"reviewed": "Use 0 or 1."})
-        if p.get("answer"):                           # any choice / yes-no answer (answers_filter)
-            from . import answers_filter
-            scope = scope_for(self.request.user, "submissions.view", self.request)
-            if scope is None:
-                raise PermissionDenied("You may not see inspection answers.")
-            qs = answers_filter.apply(qs, self.request.user, p["answer"], p.get("value", ""),
-                                      own=scope == "own")
-        for param, lookup in (("date_from", "inspection_date__gte"),
-                              ("date_to", "inspection_date__lte")):
-            if p.get(param):
-                try:
-                    qs = qs.filter(**{lookup: date.fromisoformat(p[param])})
-                except ValueError as e:
-                    raise ValidationError({param: "Use YYYY-MM-DD."}) from e
-        term = (p.get("search") or "").strip()
-        if term:
-            stages = submissions.searchable_stages(getattr(self.request.user, "role", ""))
-            q = Q(pk__in=[])
-            for column in ("booking_id", "customer_name", "car_make_model", "chassis_no"):
-                q |= Q(**{f"{column}__icontains": term}, stage__in=stages.get(column, []))
-            digits = re.sub(r"\D", "", term)
-            if len(digits) >= 4:
-                q |= Q(customer_phone__contains=digits, stage__in=stages.get("customer_phone", []))
-            qs = qs.filter(q)
-        if p.get("order") == "schedule":                 # Today / Upcoming: soonest first
-            qs = qs.order_by("inspection_date", "answers__inspection_time", "booking_id")
-        elif p.get("order"):
-            raise ValidationError({"order": "Use schedule."})
-        return qs
+        return filtered(qs, self.request.user, self.request.query_params, self.request)
 
     def create(self, request, *args, **kwargs):
         b = services.create(request.user, request.data.get("answers") or {})
@@ -276,7 +212,8 @@ class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
             {part: request.data.get(key) for part, key in (
                 ("inspection", "form_version"), ("start", "start_version"),
                 ("end", "end_version"))},
-            unverified_time=request.data.get("unverified_time") is True)
+            unverified_time=request.data.get("unverified_time") is True,
+            late=_minutes(request.data.get("late_minutes")))
         ctx = self.get_serializer_context()
         return Response({
             "booking": BookingSerializer(Booking.objects.get(pk=b.pk), context=ctx).data,
@@ -327,6 +264,29 @@ class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
             "inspection": InspectionSerializer(insp, context=ctx).data,
             "server_time": timezone.now().isoformat()})
 
+    @action(detail=True, methods=["post"])
+    def progress(self, request, pk=None):
+        """A progress copy of the inspection answers from the expert's phone (beta #19)."""
+        insp = submissions.save_progress(request.user, self.get_object(),
+                                         request.data.get("answers") or {})
+        return Response({"kept": insp is not None})
+
+    @action(detail=True, methods=["post"], url_path="take-over")
+    def take_over(self, request, pk=None):
+        """Ops take a half-done inspection over from the expert, before changing or completing it
+        (the expert's phone can no longer send it)."""
+        return self._out(submissions.take_over(request.user, self.get_object()))
+
+    @action(detail=True, methods=["post"], url_path="give-back")
+    def give_back(self, request, pk=None):
+        """Undo a take-over: the expert's phone may send the inspection again."""
+        return self._out(submissions.give_back(request.user, self.get_object()))
+
+    @action(detail=True, methods=["post"])
+    def complete(self, request, pk=None):
+        """Ops complete a half-done inspection for the expert (beta #19)."""
+        return self._out(submissions.complete_progress(request.user, self.get_object()))
+
     @action(detail=True, methods=["get"])
     def activity(self, request, pk=None):
         """The booking's timeline, newest first (field keys hidden from this person left out).
@@ -338,6 +298,29 @@ class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
 
         phone = isinstance(request.successful_authenticator, DeviceJWTAuthentication)
         return Response(activity.for_user(self.get_object(), request.user, values=not phone))
+
+    @extend_schema(request=obj("ReviewSave", answers=s_.DictField(), calc=s_.DictField(),
+                               row_version=s_.IntegerField(), sources=s_.DictField()),
+                   responses=obj("Review", open=s_.BooleanField(), version=s_.IntegerField(),
+                                 answers=s_.DictField(), defaults=s_.DictField(),
+                                 overrides=s_.DictField(),
+                                 row_version=s_.IntegerField(), who=s_.DictField(),
+                                 editable_sources=s_.ListField(child=s_.CharField())))
+    @action(detail=True, methods=["get", "patch"])
+    def review(self, request, pk=None):
+        """Ops' Review of a completed booking (never experts: review.fill is not theirs)."""
+        from . import review
+
+        if scope_for(request.user, "bookings.view", request) is None:
+            raise PermissionDenied("Seeing bookings is needed for their Review.")
+        b = self.get_object()
+        if request.method == "PATCH":
+            if "row_version" not in request.data:
+                raise ValidationError({"row_version": "This field is required."})
+            review.save(request.user, b, request.data.get("answers") or {},
+                        request.data.get("calc"), request.data["row_version"],
+                        request.data.get("sources"))
+        return Response(review.read(request.user, b))
 
     @action(detail=True, methods=["get"])
     def inspections(self, request, pk=None):

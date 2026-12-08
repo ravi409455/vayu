@@ -18,15 +18,39 @@ fun payload(jobs: String, forms: String = "{}", time: String = "2026-11-24T05:00
 """).jsonObject
 
 fun job(id: String, stage: String = "assigned", date: String = "2026-11-24", time: String = "15:30",
-        version: Int? = 7, mine: Boolean = true, start: Int? = null, end: Int? = null, code: String = "DEMO-$id") = """
+        version: Int? = 7, mine: Boolean = true, start: Int? = null, end: Int? = null, code: String = "DEMO-$id",
+        takenOver: Boolean = false) = """
     {"id":"$id","booking_id":"$code","stage":"$stage","inspection_type":"pdi",
      "answers":{"customer_name":"Arjun Mehta","customer_phone":"+919876500000","address":"MG Road",
                 "city":"pune","car_make_model":"nexon","inspection_date":"$date","inspection_time":"$time:00"},
-     "assigned_to_me":$mine,"my_draft":null,"versions":{"start":$start,"inspection":$version,"end":$end}}
+     "assigned_to_me":$mine,"my_draft":null,"taken_over":$takenOver,"versions":{"start":$start,"inspection":$version,"end":$end}}
 """
 
 class JobStoreTest {
     private val file = File(Files.createTempDirectory("vayu").toFile(), "jobs.json")
+
+    @Test fun aCancelledLeadKeepsTheDetailsTheDraftCopied() {
+        // the server hides a cancelled booking's details from the expert: answers come empty
+        val store = JobStore(file).apply { apply(payload(job("42", stage = "cancelled").replace(
+            Regex("\"answers\":\\{[^}]*\\}"), "\"answers\":{}")), 0) }
+        assertEquals("", store.jobs().single().customer)
+        val kept = mapOf("42" to mapOf<String, Any?>("customer_name" to "Arjun Mehta", "inspection_date" to "2026-11-24", "inspection_time" to "15:30"))
+        val j = store.jobs(kept).single()
+        assertEquals("Arjun Mehta", j.customer); assertEquals("2026-11-24", j.date); assertEquals("15:30", j.time)
+    }
+
+    @Test fun lateMinutesCountFromTheBookedTimeInIndia() {
+        val b = mapOf("inspection_date" to "2026-12-07", "inspection_time" to "10:00")
+        fun at(s: String) = java.time.OffsetDateTime.parse(s).toInstant()
+        assertEquals(40, lateMinutes(b, at("2026-12-07T10:40:30+05:30")))     // the check-in's rules read this (beta #13)
+        assertEquals(0, lateMinutes(b, at("2026-12-07T09:30:00+05:30")))      // early is not late
+        assertNull(lateMinutes(emptyMap(), at("2026-12-07T10:40:00+05:30")))
+        // as the rule engine compares them: a whole number would never match "> settings.late_grace_minutes"
+        val rule = mapOf(">" to listOf(mapOf("var" to "timing.late_minutes"), mapOf("var" to "settings.late_grace_minutes")))
+        val data = mapOf("timing" to mapOf("late_minutes" to lateMinutes(b, at("2026-12-07T10:40:30+05:30"))?.toDouble()),
+            "settings" to mapOf("late_grace_minutes" to 15.0))
+        assertEquals(true, `in`.carcid.vayu.core.rules.JsonLogic.evaluate(rule, data))
+    }
 
     @Test fun jobsAreReadWithLabelsAndSurviveARestart() {
         JobStore(file).apply(payload(job("2"), forms = """{"7":{"pages":[]}}"""), phoneNow = 0)
@@ -35,6 +59,34 @@ class JobStoreTest {
         assertEquals("Pune", j.city); assertEquals("Tata Nexon", j.car); assertEquals("PDI", j.type)
         assertEquals("15:30", j.time); assertEquals("2026-11-24", j.date)
         assertTrue(JobStore(file).readyOffline(j))
+    }
+
+    @Test fun theLeadHasEveryBookingAnswerTheServerSentInWords() {
+        val sent = Json.parseToJsonElement("""
+            {"server_time":"2026-11-24T05:00:00Z","forms":{},"changes":[],"types":{"pdi":"PDI"},
+             "lists":{"city":[{"key":"pune","label":"Pune"}]},"people":{"4":"Vikrant"},
+             "booking_fields":[
+               {"key":"inspection_type","label":"Type","type":"form_choice","config":{}},
+               {"key":"obd","label":"OBD scanning","type":"single_choice","config":{"options":[{"key":"yes","label":"Yes please"}]}},
+               {"key":"pending","label":"Pending Amount","type":"calc","config":{"money":true}},
+               {"key":"fee","label":"Fee","type":"currency","config":{}},
+               {"key":"km","label":"Distance","type":"number","config":{"unit":"km"}},
+               {"key":"city","label":"City","type":"master_list","config":{"list":"city"}},
+               {"key":"owner","label":"Lead owner","type":"user_picker","config":{}},
+               {"key":"stranger","label":"Stranger","type":"user_picker","config":{}},
+               {"key":"service","label":"Service history","type":"yes_no","config":{}},
+               {"key":"tags","label":"Tags","type":"multi_choice","config":{"options":[{"key":"a","label":"A"}]}},
+               {"key":"made","label":"Made","type":"date","config":{}},
+               {"key":"paid","label":"Paid at","type":"datetime","config":{}},
+               {"key":"empty","label":"Empty","type":"short_text","config":{}}],
+             "jobs":[{"id":"2","booking_id":"B2","stage":"assigned","inspection_type":"pdi","versions":{},"answers":{
+               "inspection_type":"pdi","obd":"yes","pending":0,"fee":1500,"km":12,"city":"pune","owner":4,"stranger":9,
+               "service":false,"tags":["a","typed"],"made":"2026-12-03","paid":"2026-12-03T09:00:00Z","hidden":"x"}}]}""").jsonObject
+        JobStore(file).apply(sent, phoneNow = 0)
+        assertEquals(listOf("Type" to "PDI", "OBD scanning" to "Yes please", "Pending Amount" to "₹0", "Fee" to "₹1,500",
+            "Distance" to "12 km", "City" to "Pune", "Lead owner" to "Vikrant", "Service history" to "No", "Tags" to "A, typed",
+            "Made" to "3 Dec 2026", "Paid at" to "3 Dec 2026, 2:30 PM"),
+            JobStore(file).jobs().single().details.map { it.second to it.third })
     }
 
     @Test fun aCancelledJobKeepsOpsReasonAsItsLabel() {

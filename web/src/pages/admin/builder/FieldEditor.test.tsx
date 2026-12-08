@@ -137,6 +137,35 @@ describe("report support in the field editor", () => {
     await u.click(screen.getByRole("button", { name: "Save field" }));
     expect(onSave.mock.calls[0]![0].config).toEqual({ max_count: 3, issue_photo: true, photo_of: "door" });
   });
+  it("a photo kept alone in the library is read-only, except for the check it shows", async () => {
+    const onSave = vi.fn();
+    const siblings = [{ key: "wiring", label: "Wiring", type: "yes_no" }];
+    const photo = { ...base, key: "wiring_image", label: "Wiring Image", type: "photo", config: { max_count: 1 }, locked: true };
+    const tied = { ...photo, library: { item: 1, revision: 1, update_available: false } };
+    const editor = (f: object, ownLink: boolean) => (
+      <FieldEditor
+        field={f as never}
+        choices={[]}
+        lists={[]}
+        categories={[]}
+        onSave={onSave}
+        readOnly
+        siblings={siblings}
+        ownLink={ownLink}
+      />
+    );
+    const u = userEvent.setup();
+    const { unmount } = render(editor(tied, true));
+    expect(screen.queryByRole("checkbox", { name: /Issue photo/ })).toBeNull(); // the library's to say
+    expect(screen.getByLabelText("Label")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled(); // nothing changed yet
+    await u.selectOptions(screen.getByLabelText("Photo of"), "wiring");
+    await u.click(screen.getByRole("button", { name: "Save" }));
+    expect(onSave.mock.calls[0]![0].config).toEqual({ max_count: 1, photo_of: "wiring" });
+    unmount();
+    render(editor(photo, true)); // a photo of a library section: the library says it
+    expect(screen.queryByLabelText("Photo of")).toBeNull();
+  });
   it("a new photo shows the nearest check above it", async () => {
     const { photoOfDefault } = await import("../../../lib/fieldTypes");
     expect(
@@ -316,5 +345,139 @@ describe("field editor", () => {
     );
     expect(screen.queryByRole("button", { name: "Delete field" })).toBeNull();
     expect(screen.queryByText("Always required")).toBeNull();
+  });
+});
+
+describe("a default on the Logic tab", () => {
+  const editor = async (type: string, kind: string) => {
+    const { render, screen } = await import("@testing-library/react");
+    const userEvent = (await import("@testing-library/user-event")).default;
+    const { FieldEditor } = await import("./FieldEditor");
+    const f = {
+      id: 2,
+      section: 1,
+      key: "when",
+      label: "When",
+      helper_text: "",
+      type,
+      required: false,
+      required_if: null,
+      show_if: null,
+      config: {},
+      visible: true,
+      order: 0,
+      is_system: false,
+      access: {},
+      locked: false,
+      library: null,
+    };
+    const r = render(
+      <FieldEditor
+        field={f as never}
+        choices={[]}
+        lists={[]}
+        categories={[]}
+        onSave={() => {}}
+        onDelete={() => {}}
+        readOnly={false}
+        kind={kind}
+      />,
+    );
+    await userEvent.setup().click(screen.getByRole("tab", { name: "Logic" }));
+    const found = screen.queryByText("Default answer (optional)");
+    r.unmount();
+    return found;
+  };
+  it("may be set on any question with a typed answer, in any form", async () => {
+    expect(await editor("date", "custom")).not.toBeNull();
+    expect(await editor("multi_choice", "booking")).not.toBeNull();
+  });
+  it("is not offered where there is nothing to type (a photo)", async () => {
+    expect(await editor("photo", "custom")).toBeNull();
+  });
+
+  const saved = async (
+    type: string,
+    config: Record<string, unknown>,
+    act: (u: ReturnType<typeof import("@testing-library/user-event").default.setup>) => Promise<void>,
+  ) => {
+    const { render, screen } = await import("@testing-library/react");
+    const userEvent = (await import("@testing-library/user-event")).default;
+    const { FieldEditor } = await import("./FieldEditor");
+    const onSave = vi.fn();
+    const f = {
+      id: 3,
+      section: 1,
+      key: "pay",
+      label: "Pay",
+      helper_text: "",
+      type,
+      required: false,
+      required_if: null,
+      show_if: null,
+      config,
+      visible: true,
+      order: 0,
+      is_system: false,
+      access: {},
+      locked: false,
+      library: null,
+    };
+    const r = render(
+      <FieldEditor
+        field={f as never}
+        choices={[]}
+        lists={[]}
+        categories={[]}
+        onSave={onSave}
+        onDelete={() => {}}
+        readOnly={false}
+        kind="review"
+      />,
+    );
+    const u = userEvent.setup();
+    await u.click(screen.getByRole("tab", { name: "Logic" }));
+    await act(u);
+    await u.click(screen.getByRole("button", { name: "Save field" }));
+    r.unmount();
+    return onSave.mock.calls[0]?.[0].config.default as unknown;
+  };
+  it("is an answer typed with the question's own input: Yes/No, a ₹ box, its options, several for a multi-choice", async () => {
+    const { screen } = await import("@testing-library/react");
+    expect(await saved("yes_no", {}, (u) => u.click(screen.getByRole("radio", { name: "Yes" })))).toBe(true);
+    expect(await saved("currency", {}, (u) => u.type(screen.getByRole("spinbutton", { name: "Default answer" }), "200"))).toBe(200);
+    expect(await saved("short_text", {}, (u) => u.type(screen.getByRole("textbox", { name: "Default answer" }), "Fine"))).toBe("Fine");
+    const options = [
+      { key: "petrol", label: "Petrol" },
+      { key: "diesel", label: "Diesel" },
+    ];
+    expect(
+      await saved("single_choice", { options, display: "buttons" }, (u) => u.click(screen.getByRole("radio", { name: "Diesel" }))),
+    ).toBe("diesel");
+    expect(
+      await saved("multi_choice", { options }, async (u) => {
+        await u.click(screen.getByRole("checkbox", { name: "Petrol" }));
+        await u.click(screen.getByRole("checkbox", { name: "Diesel" }));
+      }),
+    ).toEqual(["petrol", "diesel"]);
+  });
+  it("a saved default shows in its input and can be cleared", async () => {
+    const { screen } = await import("@testing-library/react");
+    expect(
+      await saved("number", { default: 5 }, async (u) => {
+        expect(screen.getByRole("spinbutton", { name: "Default answer" })).toHaveValue(5);
+        await u.click(screen.getByRole("button", { name: "Clear" }));
+      }),
+    ).toBeUndefined();
+  });
+});
+
+describe("a default as stored", () => {
+  it("is the answer itself; empty is none; a date-time is India time", async () => {
+    const { asDefault } = await import("./DefaultBox");
+    expect(asDefault("number", 0)).toBe(0);
+    expect(asDefault("short_text", "")).toBeUndefined();
+    expect(asDefault("multi_choice", [])).toBeUndefined();
+    expect(asDefault("datetime", "2026-12-03T10:30")).toBe("2026-12-03T10:30:00+05:30");
   });
 });

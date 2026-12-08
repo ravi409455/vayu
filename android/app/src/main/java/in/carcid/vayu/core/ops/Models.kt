@@ -32,12 +32,21 @@ data class Report(
     val error: String = "",
     /** The PDF through the server (logged); null until ready. */
     val url: String? = null,
+    /** What changed since, newest first: the "Out of date" sheet (beta round 2). */
+    val changes: List<ReportChange> = emptyList(),
 ) {
     companion object {
         /** The reply as a Report; null when it isn't one. */
         fun from(e: JsonElement?): Report? = (e as? JsonObject)?.let { runCatching { opsJson.decodeFromJsonElement(serializer(), it) }.getOrNull() }
     }
 }
+
+/** One change since the PDF was made, ready to show: old → new, or a note ("file added"). */
+@Serializable
+data class ReportChange(
+    val part: String = "", val label: String = "", val old: String? = null, val new: String? = null,
+    val note: String? = null, val by: String = "", val at: String = "",
+)
 
 /** A note the server keeps on a booking (TYPE_CHANGE_REJECTED, LATE_WORK, …). */
 @Serializable
@@ -80,6 +89,10 @@ data class Booking(
     val alerts: List<Alert> = emptyList(),
     val timing: Timing? = null,
 ) {
+    /** Ops' Review is open from the check-in on, also after a cancel (server review.is_open; a
+     *  conflict still waits, which the server's reply says). */
+    val checkedIn: Boolean get() = arrivedAt != null && stage in setOf("in_progress", "submitted", "completed", "cancelled")
+
     companion object {
         fun from(e: JsonElement?): Booking? = (e as? JsonObject)?.let { runCatching { opsJson.decodeFromJsonElement(serializer(), it) }.getOrNull() }
     }
@@ -101,6 +114,14 @@ data class Inspection(
     @SerialName("form_version") val formVersion: Int? = null,
     @SerialName("start_version") val startVersion: Int? = null,
     @SerialName("end_version") val endVersion: Int? = null,
+    /** When the expert's phone last sent a progress copy (a half-done inspection, beta #19). */
+    @SerialName("progress_at") val progressAt: String? = null,
+    /** How late the phone saw the check-in: the check-in's rules read it (beta #13). */
+    @SerialName("checkin_late_minutes") val checkinLateMinutes: Int? = null,
+    /** Ops took the half-done inspection over (beta #19): only then may Ops change or complete it. */
+    @SerialName("taken_over_at") val takenOverAt: String? = null,
+    /** Settings values its forms' rules read (settings.<key>). */
+    val settings: Map<String, Int> = emptyMap(),
     val answers: JsonObject = JsonObject(emptyMap()),
     val scores: JsonObject = JsonObject(emptyMap()),
     val overrides: JsonObject = JsonObject(emptyMap()),
@@ -223,3 +244,6 @@ data class MediaLinks(val url: String = "", @SerialName("preview_url") val previ
         fun from(e: JsonElement?): MediaLinks? = (e as? JsonObject)?.let { runCatching { opsJson.decodeFromJsonElement(serializer(), it) }.getOrNull() }
     }
 }
+
+/** A half-done inspection the expert may still be working on: Ops change it only after a take-over (beta #19). */
+val Inspection.waitsForTakeOver: Boolean get() = status == "draft" && takenOverAt == null

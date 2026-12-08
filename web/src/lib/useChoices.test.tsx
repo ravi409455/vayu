@@ -21,7 +21,10 @@ const forms = [
 const versions: Record<string, FormVersion> = {
   11: ver(11, "city"),
   21: ver(21, "selfie"),
-  32: ver(32, "door", { key_checks: [{ key: "k", label: "Rust", in_report: true }] } as never),
+  32: ver(32, "door", {
+    key_checks: [{ key: "k", label: "Rust", in_report: true }],
+    rating_config: { categories: [{ key: "body", label: "Body", sections: [] }] },
+  } as never),
 };
 const wrap = ({ children }: { children: ReactNode }) => <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>;
 
@@ -34,17 +37,23 @@ describe("one hook builds the fields of all forms (F-030)", () => {
       if (url.endsWith("/forms")) return json(forms);
       return json(versions[url.split("/").pop()!]);
     });
-  it("a PDF template sees the booking and its own draft, plus its Key Checks; no start when the form skips it", async () => {
+  it("a PDF template sees the booking and its own draft, plus its Key Checks and ratings; no start when the form skips it", async () => {
     serve();
     const { result } = renderHook(() => useRefChoices(3), { wrapper: wrap });
     await waitFor(() => expect(result.current.length).toBeGreaterThan(0));
-    expect(result.current.map((c) => c.value)).toEqual(["booking.city", "inspection.door", "check.k"]);
+    expect(result.current.map((c) => c.value)).toEqual(["booking.city", "inspection.door", "check.k", "rating.body"]);
   });
   it("the builder sees the version being edited plus the other forms' published ones", async () => {
     serve();
     const own = forms[3] as unknown as FormSummary;
     const { result } = renderHook(() => useFieldChoices(own, ver(41, "tyre")), { wrapper: wrap });
-    await waitFor(() => expect(result.current.length).toBe(3));
-    expect(result.current.map((c) => c.label)).toEqual(["inspection: TYRE", "booking: CITY", "start: SELFIE"]);
+    await waitFor(() => expect(result.current.length).toBe(5));
+    expect(result.current.map((c) => c.label)).toEqual([
+      "inspection: TYRE",
+      "booking: CITY",
+      "start: SELFIE",
+      "Settings: Late after (minutes)", // every form may read Settings (owner, 2026-12-07)
+      "Settings: Minimum inspection minutes",
+    ]);
   });
 });

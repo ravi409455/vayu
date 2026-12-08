@@ -64,7 +64,8 @@ def _changes(obj: Field | Section, item: LibraryItem) -> list[dict[str, Any]]:
     """Every setting that accepting the update would change on this linked field / section."""
     d = item.definition
     if isinstance(obj, Field):
-        return _diff_settings(obj.key, obj, _wanted_field(d), FIELD_SETTINGS)
+        wanted = {**_wanted_field(d), "config": library.own_config(obj, d.get("config", {}))}
+        return _diff_settings(obj.key, obj, wanted, FIELD_SETTINGS)
     wanted = {"title": d["title"], "visible": d.get("visible", True),
               "show_if": d.get("show_if"), "access": d.get("access", {})}
     out = _diff_settings(f"section {obj.title}", obj, wanted, SECTION_SETTINGS)

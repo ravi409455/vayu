@@ -23,7 +23,10 @@ Each key has three settings, chosen by the Admin:
   `{"forms": {"booking": ["*"], "pdi": ["door", "odometer"]}}` gives every booking field and two
   fields of the `pdi` inspection form. Reads leave out fields outside the scope; a write that names
   one is refused with `403 OUT_OF_SCOPE` and `keys: [...]`. A form not in the scope at all:
-  `403 OUT_OF_SCOPE`.
+  `403 OUT_OF_SCOPE`. Any form may be in the scope, the Check-in (`start`) and Wrap-up (`end`)
+  forms too; those two are read-only here.
+- **users** (`"scope": {..., "users": true}`, off by default): the key may read the user list,
+  experts' home location and travel rate included.
 - **allow_delete** (off by default): without it `DELETE` answers `403 DELETE_NOT_ALLOWED`.
 - **allowed_actions** (none by default): any of `assign`, `cancel`, `reschedule`, `change_type`.
   Without the flag the action answers `403 ACTION_NOT_ALLOWED`. Creating a booking with
@@ -122,6 +125,51 @@ Each changed booking fires its own webhook.
 - `PATCH /api/v1/ext/bookings/<ref>/inspection` with `{"answers": {...}, "row_version"?}` changes
   the submitted inspection (an Ops-style edit). Not submitted yet: `409 NOT_SUBMITTED`; a stale
   `row_version`: `409 STALE_INSPECTION`.
+
+### Forms and their submissions (read only)
+
+- `GET /api/v1/ext/forms`: the forms in the key's scope, `[{"id", "key", "name", "type",
+  "inspection_type", "is_active"}]`. Use it to find, say, the Check-in form's `id`.
+- `GET /api/v1/ext/forms/<id>/submissions?from=YYYY-MM-DD&to=YYYY-MM-DD[&expert=<user id>]`:
+  the form's submissions on those days (India time, both days included, **at most 31 days**),
+  oldest first, in pages. Bad or missing dates: `400 INVALID_RANGE`.
+
+  | Form type | One row is | Its day |
+  |---|---|---|
+  | `booking` | a booking | when it was created |
+  | `start` (Check-in) | a check-in, whatever happened after it (`draft`, `submitted`, `released`) | the check-in time |
+  | `custom` (an inspection form) | a submitted inspection | when it was submitted |
+  | `end` (Wrap-up) | a submitted inspection's wrap-up | when it was submitted |
+  | `review` (Ops' Review, expert pay) | a booking's Review | the booking's inspection date |
+
+  Each row has `booking` (`id`, `booking_id`, `stage`, `inspection_type`), `expert`
+  (`id`, `name`), `data` (the answers, only the fields in scope) and `files` (each photo, video,
+  file or signature field in scope: links that work for 7 days). Inspection rows add
+  `inspection` (`id`, `status`), `submitted_at` and `unverified_time` (the phone's clock was not
+  trusted). Review rows add `inspection_date`, `last_edited_at` and `form_version`; their
+  `expert` is the booking's expert. Check-in rows add:
+
+  ```json
+  {"checked_in_at": "2026-11-20T04:00:00Z", "day": "2026-11-20", "last_of_day": true,
+   "client_time": "2026-11-20T09:30:00+05:30", "server_time": "2026-11-20T04:00:02Z",
+   "data": {"selfie": ["…"], "checkin_gps": {"lat": 12.97, "lng": 77.59, "accuracy": 8}, "checkin_time": "…"},
+   "files": {"selfie": ["https://…"]}}
+  ```
+
+  - `checked_in_at` is when the expert checked in: the phone's time, never later than when it
+    reached Vayu, and Vayu's time when the phone's clock is not trusted. `day` is its India date.
+  - `last_of_day`: after **9 PM** India time, `true` on the expert's latest check-in of that day
+    and `false` on the others; `null` before 9 PM (not known yet: more leads can come).
+  - **Past days can change.** A late job or a phone that was offline can add a check-in after
+    9 PM, even days later, and `last_of_day` moves to it. Read the whole period again just
+    before you pay.
+
+### Users (read only, needs `users`)
+
+`GET /api/v1/ext/users[?role=expert]`: every user, deactivated ones too (old check-ins still name
+them): `{"id", "name", "role", "phone", "is_active"}`; experts also `"home": {"lat", "lng"} | null`
+and `"travel_rate"` (₹ per km) `| null`. These are the **current** values: save the rate you paid
+with on your side, because a later change applies when older days are read again.
 
 ## Pagination
 

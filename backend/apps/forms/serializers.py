@@ -7,11 +7,13 @@ from rest_framework import serializers
 
 from apps.core.errors import CodedError
 
-from . import library
+from . import formula, library
 from .access import validate_access
 from .fieldtypes import ConfigError, validate_config
 from .models import (
     LIST_KEY_RE,
+    SYSTEM_LISTS,
+    TYPED_LOCKED,
     Field,
     Form,
     FormType,
@@ -36,14 +38,35 @@ def _list_key(value: str) -> str:
 
 
 class MasterListSerializer(serializers.ModelSerializer):
+    # a list the app itself reads by key, and what for ("" for a list an Admin made)
+    system = serializers.SerializerMethodField()
+    used_for = serializers.SerializerMethodField()
+    # why typed answers can never be turned on here ("" when they can)
+    typed_locked = serializers.SerializerMethodField()
+
     class Meta:
         model = MasterList
-        fields = ["id", "key", "name"]
+        fields = ["id", "key", "name", "allow_typed", "system", "used_for", "typed_locked"]
+
+    def get_system(self, obj) -> bool:
+        return obj.key in SYSTEM_LISTS
+
+    def get_used_for(self, obj) -> str:
+        return SYSTEM_LISTS.get(obj.key, "")
+
+    def get_typed_locked(self, obj) -> str:
+        return TYPED_LOCKED.get(obj.key, "")
 
     def validate_key(self, value):
         if self.instance is not None and value != self.instance.key:
             raise serializers.ValidationError("A list's key can never change.")
         return _list_key(value)
+
+    def validate(self, attrs):
+        key = attrs.get("key") or (self.instance.key if self.instance else "")
+        if attrs.get("allow_typed") and key in TYPED_LOCKED:
+            raise serializers.ValidationError({"allow_typed": TYPED_LOCKED[key]})
+        return attrs
 
 
 class MasterListItemSerializer(serializers.ModelSerializer):
@@ -171,9 +194,7 @@ class FieldSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         inst = self.instance
-        if inst is not None and library.locked(inst) and any(
-                k in attrs and attrs[k] != getattr(inst, k)
-                for k in ("label", "helper_text", "config", "type")):
+        if inst is not None and library.locked(inst) and library.content_changed(inst, attrs):
             raise CodedError("LINKED_LOCKED", "This field's content comes from the library; "
                              "unlink it or edit the library item.", 409)
         if inst is not None and inst.is_system and (any(
@@ -188,12 +209,18 @@ class FieldSerializer(serializers.ModelSerializer):
         if inst is None or "config" in attrs:
             type_ = attrs.get("type", inst.type if inst else None)
             config = attrs.get("config", inst.config if inst else {})
+            if isinstance(config, dict):         # trees are read here, never taken as sent
+                config = {k: v for k, v in config.items() if k != "ast"}
+                if "config" in attrs:
+                    attrs["config"] = config
             try:
                 validate_config(type_, config)
             except ConfigError as e:
                 raise CodedError("INVALID_CONFIG", str(e), 400) from e
             if type_ == "derived":
                 _check_rules({"config.rule": config["rule"]}, "config.rule")
+            if type_ == "calc":                 # the tree is always the server's own reading
+                attrs["config"] = {**config, "ast": formula.parse(config["formula"])}
         return attrs
 
 

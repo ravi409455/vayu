@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { FormField, FormPage } from "../api/types";
-import { evaluateTree, missingFields, pageGaps, submittable, visiblePages } from "./formSpec";
+import { parse } from "../rules/formula";
+import { defaultsFor, evaluateTree, missingFields, pageGaps, submittable, visiblePages } from "./formSpec";
 
 let n = 0;
 const field = (key: string, over: Partial<FormField> = {}): FormField => ({
@@ -82,14 +83,9 @@ describe("wizard gap review", () => {
     ]);
     expect(missingFields("inspection", t, { door: "ok", remarks: "fine" })).toEqual([]);
   });
-  it("computed fields (Key Checks, ratings) never count as gaps", () => {
+  it("computed fields (Key Checks) never count as gaps", () => {
     const t = {
-      pages: [
-        page("P", [
-          field("kc", { type: "derived", required: true, config: { rule: { "!!": [1] } } }),
-          field("r", { type: "rating", required: true }),
-        ]),
-      ],
+      pages: [page("P", [field("kc", { type: "derived", required: true, config: { rule: { "!!": [1] } } })])],
       checks: [],
     };
     expect(missingFields("inspection", t, {})).toEqual([]);
@@ -145,5 +141,37 @@ describe("page gate", () => {
     expect(pageGaps("start", t, p1, {}).map((g) => g.key)).toEqual(["gps"]);
     expect(pageGaps("start", t, p2, {}).map((g) => g.key)).toEqual(["door"]);
     expect(pageGaps("start", t, p1, { gps: { lat: 1, lng: 2 } })).toEqual([]);
+  });
+});
+
+describe("defaults (any form): fill a question nobody has answered yet", () => {
+  const withDefault = (key: string, type: string, value: unknown, over: Partial<FormField> = {}) =>
+    field(key, { type, config: { default: value }, ...over });
+  const tree = {
+    pages: [
+      page("P", [
+        withDefault("km", "number", 200),
+        withDefault("ok", "yes_no", true),
+        withDefault("pick", "multi_choice", ["a", "b"]),
+        withDefault("note", "short_text", "Fine"),
+        withDefault("who", "user_picker", 7),
+        withDefault("seen", "short_text", "x", { level: "view" }), // can't answer it: not filled
+        withDefault("photo", "photo", "x"), // nothing to type: never a default
+      ]),
+    ],
+    checks: [],
+  };
+
+  it("each starts with its default", () => {
+    expect(defaultsFor("inspection", tree, {})).toEqual({ km: 200, ok: true, pick: ["a", "b"], note: "Fine", who: 7 });
+  });
+  it("never replaces an answer, nor fills one someone cleared", () => {
+    const got = defaultsFor("inspection", tree, { km: 3, ok: null });
+    expect(got).not.toHaveProperty("km");
+    expect(got).not.toHaveProperty("ok");
+  });
+  it("a list default is a copy: ticking more never changes the form's own", () => {
+    (defaultsFor("inspection", tree, {}).pick as string[]).push("c");
+    expect(defaultsFor("inspection", tree, {}).pick).toEqual(["a", "b"]);
   });
 });

@@ -1,5 +1,6 @@
 package `in`.carcid.vayu.ui.expert
 
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
@@ -10,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
 import `in`.carcid.vayu.core.draft.BOOKING
@@ -155,10 +157,29 @@ class InspectionFlowTest {
         compose.onNodeWithContentDescription("Chassis number").performTextInput("MA3YPKCSKTJ273129")
         compose.onNodeWithContentDescription("Odometer").performTextInput("12450")
         assertEquals(12450.0, model.draft.answer("inspection", "odometer"))   // saved as it is typed
-        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(500); compose.waitForIdle()           // the page is redrawn at a pause in typing
         compose.onNode(hasText("Finish this page first", substring = true)).assertDoesNotExist()  // done: message gone
         compose.onNodeWithText("Next · Exterior").performClick()
         compose.onNodeWithText("Bonnet").assertIsDisplayed()
+    }
+
+    /** Next right after the last letter, before the page is redrawn: judged by the answers as they are. */
+    @Test fun nextRightAfterTypingNeverUsesTheOldAnswers() {
+        show(started = true)
+        compose.onNodeWithText("Car").performClick()
+        compose.onNodeWithText("Next · Vehicle").performClick()
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithContentDescription("Chassis number").performTextInput("MA3YPKCSKTJ273129")
+        compose.onNodeWithContentDescription("Odometer").performTextInput("12.")
+        compose.mainClock.advanceTimeBy(600)
+        compose.onNodeWithContentDescription("Odometer").assert(hasText("12."))          // kept as typed, though stored as 12
+        compose.onNodeWithContentDescription("Odometer").performTextReplacement("125")
+        compose.onNodeWithText("Next · Exterior").performClick()
+        compose.mainClock.autoAdvance = true
+        compose.mainClock.advanceTimeBy(1000); compose.waitForIdle()
+        compose.onNodeWithText("Bonnet").assertIsDisplayed()
+        assertEquals(125.0, model.draft.answer("inspection", "odometer"))
     }
 
     @Test fun aDefectOpensItsFollowUpAndTheLayoutsFollowTheRule() {
@@ -179,12 +200,50 @@ class InspectionFlowTest {
         shot("wizard_page")
     }
 
+    /** An expert's report: after a photo the page jumped to the top. It stays where the photo field was. */
+    @Config(qualifiers = "w390dp-h520dp-xxhdpi")   // a short screen, so the photo field is below the fold
+    @Test fun theCameraComesBackToTheSamePlaceOnThePage() {
+        show(started = true)
+        model.set("start", "travel", "car")
+        model.set("inspection", "chassis_no", "MA3YPKCSKTJ273129"); model.set("inspection", "odometer", 12450.0)
+        model.set("inspection", "door", "minor")
+        model.go(2, model.steps(model.filled()!!)[2])
+        compose.waitForIdle()
+        val top = { compose.onNodeWithText("Bonnet").fetchSemanticsNode().boundsInRoot.top }
+        val unscrolled = top()
+        val take = compose.onNodeWithContentDescription("Take a photo").performScrollTo()
+        val before = take.fetchSemanticsNode().boundsInRoot.top
+        assertTrue("the page was scrolled", top() < unscrolled)
+        take.performClick()
+        compose.onNodeWithContentDescription("Close the camera").performClick()
+        compose.waitForIdle()
+        assertEquals(before, compose.onNodeWithContentDescription("Take a photo").fetchSemanticsNode().boundsInRoot.top)
+    }
+
+    /** Beta #18: Discard clears the inspection pages only; their answers go to Ops first, with the uploaded files only. */
+    @Test fun discardClearsOnlyTheInspectionAndQueuesItsAnswersForOps() {
+        InspectionModel.begin(drafts, jobs.jobs().single(), verified = true)
+        val sent = `in`.carcid.vayu.core.draft.LocalFile("a", "inspection", "door_photos", "photo", "", "image/jpeg", "camera", 1, "", "", serverId = "srv-a", sent = true)
+        val unsent = `in`.carcid.vayu.core.draft.LocalFile("b", "inspection", "door_photos", "photo", "", "image/jpeg", "camera", 1, "", "", serverId = "srv-b")
+        drafts.update(BOOKING) { it.copy(beganAt = "2026-11-24T15:28:00+05:30", files = listOf(sent, unsent),
+            answers = mapOf("start" to mapOf("travel" to "car"), "end" to mapOf("taking_payment" to false),
+                "inspection" to mapOf("odometer" to 12.0, "door_photos" to listOf("a", "b")))) }
+        assertEquals(1, unsentInspectionFiles(drafts.get(BOOKING)!!))
+        model.discardInspection()
+        val d = drafts.get(BOOKING)!!
+        assertEquals(null, d.answers["inspection"])
+        assertEquals(mapOf("travel" to "car"), d.answers["start"]); assertEquals(mapOf("taking_payment" to false), d.answers["end"])
+        assertTrue(d.files.isEmpty())
+        assertEquals(mapOf("odometer" to 12.0, "door_photos" to listOf("srv-a")), d.progressCopy)   // the unsent photo is gone
+    }
+
     @Test fun thePageListShowsTicksAndWhatIsNeeded() {
         show()
         model.set("start", "travel", "car")
         compose.onNodeWithContentDescription("Page 1 of 5, open the page list").performClick()
         compose.onNodeWithText("Pages").assertIsDisplayed()
-        compose.onNodeWithText("Discard draft…").assertIsDisplayed()
+        // Discard clears the inspection pages: offered only once the inspection has started (beta #18)
+        assertEquals(0, compose.onAllNodes(androidx.compose.ui.test.hasText("Discard data")).fetchSemanticsNodes().size)
         // the sheet is its own window: capture the whole screen
         @OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
         com.github.takahirom.roborazzi.captureScreenRoboImage("src/test/screenshots/page_list.png", roborazziOptions = options)

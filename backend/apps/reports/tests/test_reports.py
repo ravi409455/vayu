@@ -43,7 +43,7 @@ DEFN = {
             {"type": "table", "title": "Overall Rating", "look": {"header": True},
              "source": {"kind": "grid", "columns": [{"label": "Engine"}, {"label": "Expert"}],
                         "rows": [{"label": "Rating", "cells": [
-                            {"field": "inspection.engine_rating"},
+                            {"field": "rating.engine"},
                             {"text": "{{ sys.overall }}"}]}]}}]},
         {"title": "Detail", "parts": [
             {"type": "table", "title": "Exterior Body", "source": {"kind": "fields", "rows": [
@@ -77,7 +77,6 @@ def renv(env):
     add("door_photo", "photo", config={"max_count": 2, "photo_of": "door"}, show_if=DENT)
     add("odometer", "number", config={"unit": "km"})
     add("photo_a", "photo", config={"max_count": 2})
-    add("engine_rating", "rating", config={"category": "engine"})
     add("dents", "derived", config={"rule": {"some": [V("_defects"), {"in": [
         V(""), ["inspection.door"]]}]}, "true_label": "Found", "false_label": "Not Found"})
     extra = admin.post(f"/api/v1/pages/{page['id']}/sections", {"title": "Extra"},
@@ -385,6 +384,18 @@ def test_values_tones_and_problems(renv, settings):
     assert fuel.text == "Petrol" and fuel.tone is None               # a fact, not a check
 
 
+def test_a_rating_row_takes_its_label_from_the_ratings_tab(renv, settings):
+    src = source(complete_job(renv, door="scratch", photos=1, settings=settings))
+    d = one_page({"type": "table", "source": {"kind": "fields", "rows": [
+        {"field": "rating.engine"}, {"field": "rating.engine", "label": "Motor"},
+        {"field": "rating.ghost", "fallback": "-"}]}})
+    rows = context.build(src, d)[0]["parts"][0]["rows"]
+    assert [(r["label"], r["text"]) for r in rows] == [("Engine rating", "5/5"), ("Motor", "5/5")]
+    src.insp.scores["ratings"] = {}                      # not scored yet: the row hides
+    assert context.build(src, d) == []
+    assert src.cell("rating.engine").text == ""
+
+
 def test_section_defects_and_grid_sources(renv, settings):
     b = complete_job(renv, door="scratch", photos=1, settings=settings, fuel="petrol")
     src = source(b)
@@ -401,8 +412,7 @@ def test_section_defects_and_grid_sources(renv, settings):
                                               {"label": "blank", "cells": [
                                                   {"field": "inspection.ghost"}]}]}})
     parts = context.build(src, d)[0]["parts"]
-    assert [r["label"] for r in parts[0]["rows"]] == ["Chassis number", "door", "engine_rating",
-                                                     "dents"]
+    assert [r["label"] for r in parts[0]["rows"]] == ["Chassis number", "door", "dents"]
     assert parts[1]["source"]["kind"] == "defects"                   # empty section part dropped
     assert parts[1]["rows"] == [{"section": "Section 1", "label": "door", "text": "Scratch",
                                  "tone": "warn", "problem": True, "empty": False,
@@ -456,11 +466,12 @@ def test_display_formats_every_field_type():
     assert display(f("single_choice", options=CHOICES), "scratch")[1] == "warn"
     assert display(f("currency"), 1500) == ("₹1,500", None, False)
     assert display(f("currency"), 1499.5)[0] == "₹1,499.50"
+    assert display(f("calc", money=True), 670) == ("₹670", None, False)       # a Calculation
+    assert display(f("calc"), 2.5)[0] == "2.5" and display(f("calc"), 3)[0] == "3"
     assert display(f("date"), "2026-10-14")[0] == "14-10-2026"
     assert display(f("datetime"), "2026-10-14T15:29:00+05:30")[0] == "14-10-2026 15:29"
     assert display(f("gps"), {"lat": 28.6, "lng": 77.2})[0] == "28.60000, 77.20000"
     assert display(f("photo"), ["a", "b"]) == ("", None, False)
-    assert display(f("rating"), 4)[0] == "4/5"
     assert display(f("short_text"), "hello")[0] == "hello"
     assert display(f("number"), 7.5)[0] == "7.5" and display(f("number", unit="km"), 7)[0] == "7 km"
     assert display(None, "x") == ("", None, False) and display(f("short_text"), "")[0] == ""
@@ -612,6 +623,29 @@ def test_a_completed_booking_gets_a_pdf_automatically(renv, settings):
     assert sum(len(p.images) for p in reader.pages) >= 4             # cover + 2 grid photos + QR
     for page in reader.pages:                                         # no blank pages
         assert "SA37926" in page.extract_text()
+
+
+def test_the_out_of_date_pop_up_lists_what_changed_since_the_pdf(renv, settings):
+    """Beta round 2, point 1: the report says what changed since it was made (from the
+    activity, newest first), and nothing once it is made again."""
+    set_template(renv)
+    b = complete_job(renv, settings=settings)
+    from apps.bookings.models import Inspection
+
+    info = renv.ops.get(f"/api/v1/bookings/{b['id']}/report").json()
+    assert info["changes"] == []                                    # up to date: nothing
+    insp = Inspection.objects.get(booking_id=b["id"])
+    old = insp.answers["inspection"].get("odometer")
+    assert renv.ops.patch(f"/api/v1/inspections/{insp.id}", {
+        "answers": {"inspection": {"odometer": 99}}, "row_version": 0},
+        format="json").status_code == 200
+    got = renv.ops.get(f"/api/v1/bookings/{b['id']}/report").json()["changes"]
+    assert [(c["part"], c["label"], c["new"]) for c in got] == [("Inspection", "odometer",
+                                                                  "99 km")]
+    assert got[0]["old"] == (f"{old} km" if old is not None else None)
+    assert got[0]["by"] and got[0]["at"]
+    assert renv.ops.post(f"/api/v1/bookings/{b['id']}/report/regenerate").status_code == 202
+    assert renv.ops.get(f"/api/v1/bookings/{b['id']}/report").json()["changes"] == []
 
 
 def test_no_template_means_no_report_but_the_booking_still_completes(env, settings):
@@ -939,7 +973,7 @@ def test_columns_contents_big_numbers_and_header_slots(renv, settings):
                 {"type": "columns", "columns": [{"parts": []}, {"parts": []}]},     # dropped
                 {"type": "table", "look": {"emphasis": True, "header": False}, "source": {
                     "kind": "grid", "columns": [{"label": "Engine"}, {"label": "Word"}],
-                    "rows": [{"label": "", "cells": [{"field": "inspection.engine_rating"},
+                    "rows": [{"label": "", "cells": [{"field": "rating.engine"},
                                                      {"text": "{{ sys.checks }}"}]}]}}]},
             {"title": "Two", "parts": [{"type": "spacer"}]}]})
     assert definition.referenced_fields(d) >= {("inspection", "door_photo")}

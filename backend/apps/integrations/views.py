@@ -228,16 +228,19 @@ class Resend(APIView):
 # ------------------------------------------------------------------ API keys
 
 def _clean_scope(scope: Any) -> dict[str, Any]:
-    """{"forms": {form key: [field keys] or ["*"]}} where every name really exists."""
+    """{"forms": {form key: [field keys] or ["*"]}, "users": true?} where every name really
+    exists. "users": the key may read the user list (experts' home and travel rate too)."""
+    users = scope.get("users", False) if isinstance(scope, dict) else None
     if not isinstance(scope, dict) or not isinstance(scope.get("forms"), dict) \
-            or not scope["forms"] or set(scope) - {"forms"}:
-        raise fail("INVALID_SCOPE", 'scope must look like {"forms": {"<form key>": ["<field>"]}}.')
+            or not isinstance(users, bool) or not (scope["forms"] or users) \
+            or set(scope) - {"forms", "users"}:
+        raise fail("INVALID_SCOPE", 'scope must look like {"forms": {"<form key>": ["<field>"]}, '
+                   '"users": false}.')
     out: dict[str, Any] = {}
     for key, fields in scope["forms"].items():
-        form = Form.objects.filter(key=key, type__in=[FormType.BOOKING, FormType.CUSTOM],
-                                   is_active=True).first()
+        form = Form.objects.filter(key=key, is_active=True).first()
         if form is None:
-            raise fail("INVALID_SCOPE", f"'{key}' is not an active booking or inspection form.")
+            raise fail("INVALID_SCOPE", f"'{key}' is not an active form.")
         if fields == ["*"]:
             out[key] = ["*"]
             continue
@@ -250,7 +253,7 @@ def _clean_scope(scope: Any) -> dict[str, Any]:
             raise fail("INVALID_SCOPE", f"Unknown fields for '{key}': "
                        f"{', '.join(sorted(set(fields) - known))}.")
         out[key] = sorted(set(fields))
-    return {"forms": out}
+    return {"forms": out, **({"users": True} if users else {})}
 
 
 KEY_ACTIONS = ("assign", "cancel", "reschedule", "change_type")

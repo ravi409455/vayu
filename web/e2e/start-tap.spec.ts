@@ -11,7 +11,7 @@ const istLocal = (d: Date) => new Date(d.getTime() + 5.5 * 3600_000).toISOString
 test("a checked-in booking waits as 'Checked in' until the expert taps Start inspection", async ({ page }) => {
   const id = await submittedJob({ bookingId: "E2E-CI1", stopAt: "checked_in" });
   await signIn(page, "ops");
-  await page.goto("/bookings?view=checked_in&all=1");
+  await page.goto("/bookings?view=checked_in&when=any&all=1");
   const row = page.getByRole("row", { name: /E2E-CI1/ });
   await expect(row).toContainText("Checked in");
   await page.goto(`/booking/${id}`);
@@ -21,7 +21,7 @@ test("a checked-in booking waits as 'Checked in' until the expert taps Start ins
 
   const expert = await apiAs("expert");
   await json(await expert.post(`bookings/${id}/begin`, { data: {} })); // the Start tap
-  await page.goto("/bookings?view=in_progress&all=1");
+  await page.goto("/bookings?view=in_progress&when=any&all=1");
   await expect(page.getByRole("row", { name: /E2E-CI1/ })).toContainText("In progress");
 });
 

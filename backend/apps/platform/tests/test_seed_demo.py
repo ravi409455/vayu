@@ -2,7 +2,7 @@ import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
 
-from apps.accounts.models import User
+from apps.accounts.models import Role, User
 from apps.bookings.models import Booking
 from apps.media.tests.conftest import s3  # noqa: F401  (in-memory S3 for the PDF)
 from apps.reports.models import Report
@@ -81,6 +81,13 @@ def test_the_demo_seed_can_be_told_to_leave_existing_data_alone():
     assert User.objects.filter(username="admin").count() == 1
 
 
+def test_if_empty_leaves_data_seeded_another_way_alone():
+    """scripts/local.sh up after the test-data seed (users nitish, vikrant…, no "admin")."""
+    User.objects.create_user(username="nitish", password="x", role=Role.ADMIN)
+    call_command("seed_demo", "--no-today", "--if-empty")
+    assert not User.objects.filter(username="admin").exists()
+
+
 def test_the_demo_forms_are_large_and_the_library_is_not_empty():
     from apps.forms.models import Field, Form, LibraryItem, Page, Section
 
@@ -93,7 +100,7 @@ def test_the_demo_forms_are_large_and_the_library_is_not_empty():
         assert Section.objects.filter(version=v).count() >= 10
         assert v.rating_config["categories"]
     assert LibraryItem.objects.count() >= 7
-    assert Page.objects.filter(version__form__key="pdi", gate=True).exists()
+    assert not Page.objects.filter(version__form__key="pdi", gate=True).exists()   # pages open freely
     assert Section.objects.filter(version__form__key="used_car", library_item__isnull=False).exists()
 
 

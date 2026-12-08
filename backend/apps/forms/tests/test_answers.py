@@ -117,6 +117,11 @@ def test_currency():
     ok(f("currency"), "1499.50", 1499.5)
     bad(f("currency"), -1, "OUT_OF_RANGE")
     bad(f("currency"), 10.555, "TOO_MANY_DECIMALS")
+    # its own smallest and largest (owner, 2026-12-03); never below 0 whatever the minimum says
+    ok(f("currency", min=500, max=5000), 500, 500)
+    bad(f("currency", min=500), 499.99, "OUT_OF_RANGE")
+    bad(f("currency", max=5000), 5000.5, "OUT_OF_RANGE")
+    bad(f("currency", min=-10), -1, "OUT_OF_RANGE")
 
 
 @pytest.mark.parametrize("raw", ["9876543210", "+91 98765 43210", "+919876543210",
@@ -172,11 +177,48 @@ def test_media_counts_and_ids():
 
 def test_system_filled_fields_reject_normal_writes_but_accept_overrides():
     derived = f("derived", rule={"var": "x"}, true_label="Found", false_label="Not Found")
-    rating = f("rating", category="engine")
     bad(derived, True, "SYSTEM_FILLED")
-    bad(rating, 4, "SYSTEM_FILLED")
     ok(derived, False, override=True)
-    ok(rating, 4, override=True)
-    bad(rating, 6, "OUT_OF_RANGE", override=True)
-    bad(rating, 0, "OUT_OF_RANGE", override=True)
     bad(derived, "maybe", "INVALID_TYPE", override=True)
+
+
+# ---------------------------------------------------------------- typed answers (2026-12-02)
+
+def test_typed_answers_only_where_the_field_allows_them():
+    bad(f("single_choice", options=OPTS), "Door handle loose", "INVALID_OPTION")
+    typed = f("single_choice", options=OPTS, allow_typed=True)
+    ok(typed, "  Door   handle loose ", "Door handle loose")      # spaces tidied
+    ok(typed, "DENT", "dent")                                       # a label in any case: the option
+    ok(typed, "ok")                                                 # keys still work
+    bad(typed, "x" * 101, "TOO_LONG")
+    ok(typed, "x" * 100)
+
+
+def test_typed_answers_in_multi_choice():
+    typed = f("multi_choice", options=OPTS, allow_typed=True)
+    ok(typed, ["ok", "Handle loose", "Hinge noise"])
+    ok(typed, ["Dent", "ok"], ["dent", "ok"])
+    bad(typed, ["dent", "Dent"], "DUPLICATE_OPTION")                # the same answer twice
+    bad(typed, ["Mats", "mats"], "DUPLICATE_OPTION")
+    bad(f("multi_choice", options=OPTS), ["ok", "Handle loose"], "INVALID_OPTION")
+
+
+def test_typed_answers_on_a_master_list_follow_the_list():
+    lst = MasterList.objects.create(key="car_make_model", name="Car")
+    MasterListItem.objects.create(list=lst, key="swift", label="Maruti Swift")
+    MasterListItem.objects.create(list=lst, key="old", label="Old Car", archived=True)
+    field = f("master_list", list="car_make_model")
+    bad(field, "Kia Carens", "INVALID_OPTION")
+    lst.allow_typed = True
+    lst.save()
+    ok(field, "Kia Carens")
+    ok(field, "maruti swift", "swift")
+    ok(field, "Old Car")                       # an archived item's name is just typed text
+    bad(field, "old", "ARCHIVED_OPTION")
+
+
+def test_config_allow_typed_must_be_a_boolean():
+    from apps.forms.fieldtypes import ConfigError, validate_config
+    validate_config("single_choice", {"options": OPTS, "allow_typed": True})
+    with pytest.raises(ConfigError):
+        validate_config("multi_choice", {"options": OPTS, "allow_typed": "yes"})

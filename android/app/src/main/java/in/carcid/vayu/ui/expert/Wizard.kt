@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -67,6 +68,7 @@ import `in`.carcid.vayu.core.draft.Draft
 import `in`.carcid.vayu.core.draft.DraftStore
 import `in`.carcid.vayu.core.draft.LocalFile
 import `in`.carcid.vayu.core.forms.Field
+import `in`.carcid.vayu.core.forms.PARTS
 import `in`.carcid.vayu.core.forms.Filled
 import `in`.carcid.vayu.core.forms.refusalText
 import `in`.carcid.vayu.core.media.Locator
@@ -81,6 +83,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import kotlinx.coroutines.flow.collectLatest
 import java.time.Instant
 
 /** Which full-screen tool is open over the wizard. */
@@ -89,6 +92,8 @@ private sealed interface Tool {
     data class Sign(val part: String, val field: Field) : Tool
     data class Scan(val part: String, val field: Field) : Tool
     data class Review(val part: String, val field: Field, val file: LocalFile) : Tool
+    /** another question's file, shown by Show answer: looked at only */
+    data class View(val field: Field, val file: LocalFile) : Tool
 }
 
 /** What the inspection screens need from the app around them. */
@@ -103,21 +108,51 @@ class InspectionEnv(
     val asset: suspend (String) -> ImageBitmap?,
     /** Ops changed something on this job since the expert last looked ("old -> new"). */
     val opsChanges: List<String> = emptyList(),
+    /** Master lists that take typed answers too. */
+    val typedList: (String) -> Boolean = { false },
     /** Backup copies outside the app, and whether "All files access" is on (docs/plan-media-backup.md). */
     val backup: `in`.carcid.vayu.core.backup.BackupCopies? = null,
     val fileAccess: () -> Boolean = { true },
     /** The lead (booked time, phone) for the Ready to start screen; null in tests that don't need it. */
     val job: `in`.carcid.vayu.core.sync.Job? = null,
+    /** The lead's stage as the phone last heard it, and a way to ask the server again. */
+    val stage: () -> String? = { null },
+    /** Ops took it over (beta #19), as the phone last heard it. */
+    val takenOver: () -> Boolean = { false },
+    val refresh: () -> Unit = {},
 )
+
+/**
+ * Redraw count of the drafts. While letters are typed it waits for a short pause: the letters show
+ * at once (TextInput) and are in the draft at once, but the page's rules, counts and the lead list
+ * are worked out once per pause, not once per letter.
+ */
+@Composable
+fun rememberTick(drafts: DraftStore): androidx.compose.runtime.State<Long> =
+    androidx.compose.runtime.produceState(0L, drafts) {
+        drafts.changes.collectLatest { if (drafts.typing) kotlinx.coroutines.delay(TYPING_PAUSE_MS); value = it }
+    }
+
+private const val TYPING_PAUSE_MS = 400L
+private const val COMPLETED_CHECK_MS = 8_000L
 
 /** [startNow]: the expert already said "Start now" on the lead (a type with no check-in form). */
 @Composable
 fun InspectionScreen(env: InspectionEnv, onClose: () -> Unit, startNow: Boolean = false) {
     if (startNow) LaunchedEffect(Unit) { env.model.startNow() }
-    val tick by env.drafts.changes.collectAsState()
+    val tick by rememberTick(env.drafts)
     // the draft can leave the phone while this is open (finished work pruned after a sync)
     val draft = remember(tick) { env.drafts.get(env.model.bookingId) }
-    if (draft == null) { LaunchedEffect(Unit) { onClose() }; return }
+    // finished work leaves the phone at the sync that says the lead is completed: the Submitted
+    // screen then stays, with its last step ticked, until the expert closes it
+    val sent = remember { arrayOfNulls<Draft>(1) }
+    if (draft?.locked == true) sent[0] = draft
+    if (draft == null) {
+        val was = sent[0]
+        if (was != null && env.stage() == "completed") SubmittedScreen(was, onClose, completed = { true })
+        else LaunchedEffect(Unit) { onClose() }
+        return
+    }
     val filled = remember(tick) { env.model.filled(draft) }
     if (filled == null) {
         Column(Modifier.fillMaxSize().background(Vayu.colors.bg).safeDrawingPadding().padding(20.dp)) {
@@ -126,7 +161,11 @@ fun InspectionScreen(env: InspectionEnv, onClose: () -> Unit, startNow: Boolean 
         }
         return
     }
-    if (draft.locked) { SubmittedScreen(draft, onClose); return }
+    // questions never answered take their default (an answer, cleared or not, is never replaced)
+    LaunchedEffect(tick) {
+        if (!draft.locked) PARTS.forEach { part -> filled.defaults(part).forEach { (k, v) -> env.model.set(part, k, v) } }
+    }
+    if (draft.locked) { SubmittedScreen(draft, onClose, completed = { env.stage() == "completed" }, onCheck = env.refresh); return }
     // checked in (or no check-in form), not started: the inspection pages wait for the Start tap
     val noCheckIn = filled.visiblePages("start").isEmpty()
     if (draft.beganAt == null && (draft.startedAt != null || noCheckIn) && !(startNow && noCheckIn)) {
@@ -144,6 +183,7 @@ fun InspectionScreen(env: InspectionEnv, onClose: () -> Unit, startNow: Boolean 
 @Composable
 private fun Wizard(env: InspectionEnv, draft: Draft, filled: Filled, onClose: () -> Unit) {
     val model = env.model
+    val byOps = completedByOps(env.stage(), draft, env.takenOver())   // Ops took it over or completed it: view only (beta #19)
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val steps = model.steps(filled)
@@ -203,6 +243,9 @@ private fun Wizard(env: InspectionEnv, draft: Draft, filled: Filled, onClose: ()
         }
     }
 
+    // kept out here: the camera (and the other tools) take the page off screen, and a scroll made
+    // inside the page would start again at the top when it comes back. A new page starts at the top.
+    val scroll = rememberSaveable(step.id, saver = ScrollState.Saver) { ScrollState(0) }
     when (val t = tool) {
         is Tool.Camera -> {
             CameraScreen(t.field, (draft.answer(t.part, t.field.key) as? List<*>)?.size ?: 0, draft.code, env.expertName, env.now,
@@ -221,6 +264,10 @@ private fun Wizard(env: InspectionEnv, draft: Draft, filled: Filled, onClose: ()
             ScanScreen(t.field, draft.answer(t.part, t.field.key) as? String, onUse = { model.set(t.part, t.field.key, it); tool = null },
                 onClose = { tool = null })
             return
+        }
+        is Tool.View -> {
+            val live = files[t.file.id] ?: run { tool = null; return }
+            FileReview(t.field, live, 1, 1, locked = true, onDelete = {}, onRetake = {}, onClose = { tool = null })
         }
         is Tool.Review -> {
             val ids = (draft.answer(t.part, t.field.key) as? List<*>)?.filterIsInstance<String>() ?: listOfNotNull(draft.answer(t.part, t.field.key) as? String)
@@ -267,11 +314,11 @@ private fun Wizard(env: InspectionEnv, draft: Draft, filled: Filled, onClose: ()
         val full by env.drafts.writeFailed.collectAsState()
         if (full) Text("The phone is full, so the last answers are not saved yet. Free up space (Uploads → Phone storage).",
             color = Vayu.colors.bad, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-        if (step.isReview) ReviewPage(draft, filled, steps, missingOn, { go(it) }, Modifier.weight(1f), onSubmit = {
+        if (byOps) Banner(byOpsText(env.stage()), Tone.OK, null, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+        if (step.isReview) ReviewPage(draft, filled, steps, missingOn, { go(it) }, Modifier.weight(1f), canSubmit = !byOps, onSubmit = {
             val notOpened = steps.filter { !it.isReview && it.id !in draft.visited }
             if (notOpened.isNotEmpty()) confirm = "submit" else model.submit()
         }) else {
-            val scroll = rememberScrollState()
             val requesters = remember(step.id) { HashMap<String, BringIntoViewRequester>() }
             val part = step.part!!
             val gaps = filled.pageGaps(part, step.page!!)
@@ -297,22 +344,27 @@ private fun Wizard(env: InspectionEnv, draft: Draft, filled: Filled, onClose: ()
                         // one per question for this page, made once (remember), kept by key for "go to the next gap"
                         val r = remember(step.id, f.key) { requesters.getOrPut(f.key) { BringIntoViewRequester() } }
                         Box(Modifier.bringIntoViewRequester(r)) {
-                            val v = draft.answer(part, f.key)
+                            val v = when (f.fieldType.kind) {
+                                `in`.carcid.vayu.core.forms.Kind.CALC -> filled.calcShown(part, f)
+                                `in`.carcid.vayu.core.forms.Kind.SHOW -> filled.shown(f)          // live: the draft as it is now
+                                else -> draft.answer(part, f.key)
+                            }
                             Question(f, v, filled.required(part, f.key),
                                 missing = blocked.isNotEmpty() && gaps.any { it.key == f.key },
                                 // what the server refused, or what its rules would refuse, right under the answer
                                 error = draft.fieldErrors[f.key]?.let(::refusalText) ?: `in`.carcid.vayu.core.forms.answerProblem(f, v) ?: filled.checkMessage(part, f.key),
                                 nested = f.showIf != null, env = FieldEnv(
-                                    locked = draft.locked, list = env.list, types = env.types, files = files, now = env.now,
+                                    locked = draft.locked || byOps, list = env.list, typedList = env.typedList, types = env.types, files = files, now = env.now,
                                     onCamera = { tool = Tool.Camera(part, it) },
                                     onGallery = { pickingKey = "$part|${it.key}"; gallery.launch(PickVisualMediaRequest(
                                         if (it.type == "video") ActivityResultContracts.PickVisualMedia.VideoOnly else ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                                     onPickFile = { pickingKey = "$part|${it.key}"; document.launch(arrayOf("image/jpeg", "image/png", "application/pdf")) },
                                     onSign = { tool = Tool.Sign(part, it) }, onScan = { tool = Tool.Scan(part, it) },
                                     onOpenFile = { fld, file -> tool = Tool.Review(part, fld, file) },
+                                    onViewFile = { fld, file -> tool = Tool.View(fld, file) },
                                     onLocate = { _, done -> scope.launch { done(Locator.fix(ctx)?.let(Locator::answer)) } },
                                     asset = env.asset)) { v ->
-                                model.set(part, f.key, v)
+                                model.set(part, f.key, v, typed = f.isTyped)
                                 // a tap answer moves the eye to the next question still open on this page
                                 if (f.type in setOf("single_choice", "yes_no") && v != null) {
                                     val after = shown.dropWhile { it.key != f.key }.drop(1)
@@ -342,6 +394,8 @@ private fun Wizard(env: InspectionEnv, draft: Draft, filled: Filled, onClose: ()
                     // the last check-in page sends the check-in (the arrival) instead of going on
                     val sends = shut && index + 1 == firstInspection
                     PrimaryButton(if (sends) "Send check-in" else "Next · ${steps[index + 1].title}", {
+                        // as answered now: the last letters typed may not be drawn yet
+                        val gaps = (model.filled() ?: filled).pageGaps(part, step.page)
                         if ((step.page.gate || sends) && gaps.isNotEmpty()) {
                             blocked = listOf("Finish this page first: " + gaps.joinToString(", ") { it.label })
                             scope.launch { requesters[gaps.first().key]?.bringIntoView() }
@@ -392,8 +446,9 @@ private fun Wizard(env: InspectionEnv, draft: Draft, filled: Filled, onClose: ()
                     }
                 }
             }
-            item {
-                Text("Discard draft…", color = Vayu.colors.bad, fontWeight = FontWeight.SemiBold, modifier = Modifier
+            // only once the inspection has started; clears the inspection pages only (beta #18)
+            if (draft.beganAt != null && !byOps) item {
+                Text("Discard data", color = Vayu.colors.bad, fontWeight = FontWeight.SemiBold, modifier = Modifier
                     .clickable(role = Role.Button) { pages = false; confirm = "discard" }.padding(horizontal = 20.dp, vertical = 16.dp))
                 Spacer(Modifier.height(16.dp))
             }
@@ -401,11 +456,9 @@ private fun Wizard(env: InspectionEnv, draft: Draft, filled: Filled, onClose: ()
     }
 
     when (confirm) {
-        "discard" -> AlertDialog(onDismissRequest = { confirm = null },
-            title = { Text("Start this inspection again?") },
-            text = { Text("Every answer and photo saved on this phone for ${draft.code} is cleared, including photos not sent yet. This cannot be undone.") },
-            confirmButton = { TextButton({ confirm = null; model.discard(); onClose() }) { Text("Discard draft", color = Vayu.colors.bad) } },
-            dismissButton = { TextButton({ confirm = null }) { Text("Keep it") } })
+        "discard" -> DiscardDialog(draft,
+            onDiscard = { confirm = null; model.discardInspection(); if (firstInspection >= 0) go(firstInspection) },
+            onKeep = { confirm = null })
         "submit" -> {
             val notOpened = steps.filter { !it.isReview && it.id !in draft.visited }
             AlertDialog(onDismissRequest = { confirm = null },
@@ -417,9 +470,20 @@ private fun Wizard(env: InspectionEnv, draft: Draft, filled: Filled, onClose: ()
     }
 }
 
+/** Discard's one question, in the fewest words (owner: experts need no detail on what stays). */
+@Composable
+fun DiscardDialog(draft: Draft, onDiscard: () -> Unit, onKeep: () -> Unit) {
+    val unsent = unsentInspectionFiles(draft)
+    AlertDialog(onDismissRequest = onKeep,
+        title = { Text("Discard data?") },
+        text = if (unsent == 0) null else { { Text("$unsent photo${if (unsent == 1) "" else "s"} not sent yet will be lost.", color = Vayu.colors.bad) } },
+        confirmButton = { TextButton(onDiscard) { Text("Discard", color = Vayu.colors.bad) } },
+        dismissButton = { TextButton(onKeep) { Text("Keep") } })
+}
+
 private fun problemText(d: Draft) = when (d.problemCode) {
     "NOT_ASSIGNED" -> "This lead was given to another expert. You can still submit what you did, or discard it."
-    "INVALID_STAGE" -> "This lead was cancelled. Your draft is still sent to Ops if you submit."
+    "INVALID_STAGE" -> "Lead cancelled. If you send, Ops still get it."
     "APP_TOO_OLD" -> "Update the app to start new leads."
     else -> d.problem ?: ""
 }
@@ -432,7 +496,7 @@ private fun label(f: Field, d: Draft, part: String): String {
 
 @Composable
 private fun ReviewPage(draft: Draft, filled: Filled, steps: List<Step>, missingOn: (Step) -> Int, go: (Int) -> Unit,
-                       modifier: Modifier, onSubmit: () -> Unit) {
+                       modifier: Modifier, canSubmit: Boolean = true, onSubmit: () -> Unit) {
     val refused = draft.fieldErrors.keys
     val gaps = filled.allGaps().let { g -> g + steps.mapNotNull { it.page }.flatMap { p -> p.fields }.filter { it.key in refused && g.none { x -> x.key == it.key } }
         .map { f -> `in`.carcid.vayu.core.forms.Gap("", f.key, f.label, steps.first { s -> s.page?.fields?.any { it.key == f.key } == true }.page!!.id,
@@ -460,11 +524,10 @@ private fun ReviewPage(draft: Draft, filled: Filled, steps: List<Step>, missingO
                 Text("NOT OPENED YET", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Vayu.colors.muted, modifier = Modifier.padding(top = 20.dp, bottom = 4.dp))
                 notOpened.forEach { s -> ReviewRow(s.title, null) { go(steps.indexOf(s)) } }
             }
-            Text((if (draft.files.isNotEmpty()) "$sent of ${draft.files.size} files sent; the rest keep sending after you submit. " else "") +
-                "Once submitted, only Ops can change answers.", color = Vayu.colors.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 20.dp))
+            Text(filesLine(sent, draft.files.size) + "Once submitted, only Ops can change answers.", color = Vayu.colors.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 20.dp))
         }
         Box(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp)) {
-            PrimaryButton("Submit inspection", onSubmit, enabled = gaps.isEmpty())
+            if (canSubmit) PrimaryButton("Submit inspection", onSubmit, enabled = gaps.isEmpty())
         }
     }
 }
@@ -483,12 +546,31 @@ private fun ReviewRow(title: String, sub: String?, onClick: () -> Unit) {
     HorizontalDivider(color = Vayu.colors.line)
 }
 
+/** The Review page's word on the files: "the rest keep sending" only while some are left. */
+internal fun filesLine(sent: Int, total: Int): String = when {
+    total == 0 -> ""
+    sent >= total -> (if (total == 1) "The file is sent. " else "All $total files are sent. ")
+    else -> "$sent of $total files sent; the rest keep sending after you submit. "
+}
+
 /** After Submit: answers are locked; files keep sending in the background. */
 @Composable
-fun SubmittedScreen(draft: Draft, onClose: () -> Unit) {
+fun SubmittedScreen(draft: Draft, onClose: () -> Unit,
+                    /** has the server completed the lead (as the phone last heard)? [onCheck] asks it again */
+                    completed: () -> Boolean = { false }, onCheck: () -> Unit = {}) {
     BackHandler(onBack = onClose)
     val sent = draft.files.count { it.sent }
     val total = draft.files.size
+    // the server completes the lead once it has checked every file: asked now and then while this
+    // screen is open, so the last step ticks by itself
+    var done by remember { mutableStateOf(completed()) }
+    val arrived = draft.submitSent && sent == total
+    LaunchedEffect(arrived) {
+        while (arrived && !done) {
+            onCheck(); kotlinx.coroutines.delay(COMPLETED_CHECK_MS)
+            done = completed()
+        }
+    }
     Column(Modifier.fillMaxSize().background(Vayu.colors.bg).safeDrawingPadding()) {
         IconButtonBack(onClose)
         Column(Modifier.padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -513,7 +595,7 @@ fun SubmittedScreen(draft: Draft, onClose: () -> Unit) {
             Column(Modifier.fillMaxWidth().padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 StepLine(1, if (draft.submitSent) "Answers sent and locked" else "Answers locked; sending when there is signal", draft.submitSent)
                 if (total > 0) StepLine(2, if (sent == total) "Files arrived" else "Files arriving · ${total - sent} left", sent == total)
-                StepLine(if (total > 0) 3 else 2, "Completed", false)
+                StepLine(if (total > 0) 3 else 2, if (done) "Completed" else "Waiting to be completed", done)
             }
             if (draft.problem != null) Text(problemText(draft), color = Vayu.colors.bad, modifier = Modifier.padding(top = 16.dp))
         }

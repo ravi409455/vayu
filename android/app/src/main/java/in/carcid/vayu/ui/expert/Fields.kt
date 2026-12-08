@@ -28,11 +28,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccessTime
 import androidx.compose.material.icons.outlined.AttachFile
+import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
@@ -72,6 +75,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -79,11 +83,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import `in`.carcid.vayu.core.draft.LocalFile
 import `in`.carcid.vayu.core.forms.Field
+import `in`.carcid.vayu.core.forms.Shown
 import `in`.carcid.vayu.core.forms.Option
 import `in`.carcid.vayu.core.rules.FormRules
 import `in`.carcid.vayu.ui.components.ChoiceRow
 import `in`.carcid.vayu.ui.components.StackedOption
 import `in`.carcid.vayu.ui.components.ToggleChip
+import `in`.carcid.vayu.ui.components.wholeAboveKeyboard
 import `in`.carcid.vayu.ui.theme.Vayu
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -117,12 +123,20 @@ class FieldEnv(
     val asset: suspend (String) -> ImageBitmap?,
     /** People for "pick a user" fields (Ops): id, name, role. Empty on the expert's phone. */
     val people: List<Triple<String, String, String>> = emptyList(),
-)
+    /** Does this master list take typed answers too (Admin's "Allow typed answers")? */
+    val typedList: (String) -> Boolean = { false },
+    /** Open a file only to look at it (a Show answer question's): no delete, no retake. */
+    val onViewFile: (Field, LocalFile) -> Unit = { _, _ -> },
+) {
+    /** The same, but opening a file only shows it. */
+    fun viewing() = FieldEnv(locked, list, types, files, now, onCamera, onGallery, onPickFile, onSign, onScan,
+        onViewFile, onLocate, asset, people, typedList, onViewFile)
+}
 
 /** One question: label (with * when needed), its input, help or what is missing. */
 @Composable
 fun Question(f: Field, value: Any?, required: Boolean, missing: Boolean, error: String?, nested: Boolean,
-             env: FieldEnv, onChange: (Any?) -> Unit) {
+             env: FieldEnv, note: (@Composable () -> Unit)? = null, onChange: (Any?) -> Unit) {
     val readOnly = env.locked || !f.editable
     val bar = Vayu.colors.warn
     Column(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
@@ -147,6 +161,7 @@ fun Question(f: Field, value: Any?, required: Boolean, missing: Boolean, error: 
                 missing -> Note("Needed" + (if (f.help.isNotBlank()) ": ${f.help}" else ""), Vayu.colors.bad)
                 f.help.isNotBlank() -> Note(f.help, Vayu.colors.muted)
             }
+            note?.invoke()                       // Ops: "Saved", "Suggested", under the answer
         }
     }
     HorizontalDivider(color = Vayu.colors.line)
@@ -161,17 +176,18 @@ private fun Input(f: Field, value: Any?, missing: Boolean, readOnly: Boolean, en
     when (f.fieldType.kind) {
         Kind.TEXT -> TextInput(f, value as? String ?: "", missing, readOnly, env,
             keyboard = if (f.type == "phone") KeyboardType.Phone else KeyboardType.Text) { onChange(it.ifEmpty { null }) }
-        Kind.NUMBER -> TextInput(f, (value as? Double)?.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() } ?: (value as? String ?: ""),
-            missing, readOnly, env, keyboard = KeyboardType.Decimal) { t -> onChange(t.toDoubleOrNull() ?: if (t.isEmpty()) null else t) }
+        Kind.NUMBER -> TextInput(f, (value as? Double)?.let(::numberText) ?: (value as? String ?: ""),
+            missing, readOnly, env, keyboard = KeyboardType.Decimal, stored = { it.toDoubleOrNull()?.let(::numberText) ?: it }) { t -> onChange(t.toDoubleOrNull() ?: if (t.isEmpty()) null else t) }
         Kind.WHEN -> DateInput(f, value as? String, readOnly, env, onChange)
         Kind.YES_NO -> {
             val sel = when (value) { true -> "Yes"; false -> "No"; else -> null }
             ChoiceRow(listOf("Yes" to false, "No" to false), sel) { if (!readOnly) onChange(if (it == sel) null else it == "Yes") }
         }
-        Kind.CHOICE -> SingleChoice(f.label, f.options, value as? String, readOnly, onChange)
-        Kind.MULTI -> MultiChoice(f.options, (value as? List<*>)?.filterIsInstance<String>().orEmpty(), readOnly, onChange)
+        Kind.CHOICE -> SingleChoice(f.label, f.options, value as? String, readOnly, onChange, typed = f.config["allow_typed"] == true)
+        Kind.MULTI -> MultiChoice(f.label, f.options, (value as? List<*>)?.filterIsInstance<String>().orEmpty(), readOnly,
+            f.config["allow_typed"] == true, onChange)
         Kind.LIST -> SingleChoice(f.label, env.list(f.config["list"] as? String ?: "").map { Option(it.first, it.second, false, null) },
-            value as? String, readOnly, onChange, forceList = true)
+            value as? String, readOnly, onChange, forceList = true, typed = env.typedList(f.config["list"] as? String ?: ""))
         Kind.FORM_CHOICE -> SingleChoice(f.label, env.types.map { Option(it.first, it.second, false, null) }, value as? String, readOnly, onChange, forceList = true)
         Kind.USER -> if (env.people.isEmpty()) Text(if (value == null) "—" else "Set by Ops", color = Vayu.colors.muted)
             else SingleChoice(f.label, env.people.filter { it.third == (f.config["role"] as? String ?: "expert") }.map { Option(it.first, it.second, false, null) },
@@ -181,19 +197,72 @@ private fun Input(f: Field, value: Any?, missing: Boolean, readOnly: Boolean, en
         Kind.SIGNATURE -> Signature(f, value as? String, readOnly, env)
         Kind.IMAGE -> FormImage(f, env)
         Kind.SYSTEM -> Text(value?.toString() ?: "—", color = Vayu.colors.muted)
+        Kind.CALC -> CalcValue(f, value)
+        Kind.SHOW -> ShownAnswer(value as? Shown, env)
     }
+}
+
+private fun numberText(n: Double) = if (n % 1.0 == 0.0) n.toLong().toString() else n.toString()
+
+/** A Calculation: its number large, or a quiet line while it waits (never the formula). [value] is
+ *  what Filled.calcShown gives while filling, or the stored number when reading. */
+@Composable
+private fun CalcValue(f: Field, value: Any?) {
+    val shown = value as? `in`.carcid.vayu.core.forms.CalcShown
+        ?: (value as? Number)?.let { `in`.carcid.vayu.core.forms.CalcShown(`in`.carcid.vayu.core.forms.CalcShown.number(f, it.toDouble()), true) }
+        ?: `in`.carcid.vayu.core.forms.CalcShown("Not worked out yet", false)
+    if (shown.ready) Text(shown.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Vayu.colors.ink)
+    else Text(shown.text, fontSize = 14.sp, color = Vayu.colors.warn, fontWeight = FontWeight.Medium)
+}
+
+/** Another question's answer, read-only, as it is now: photos and videos from the phone (offline
+ *  too), anything else in words. Its source isn't in these forms, or is hidden: said so. */
+@Composable
+private fun ShownAnswer(shown: Shown?, env: FieldEnv) {
+    val source = shown?.source
+    val value = shown?.value
+    when {
+        shown == null || (source == null && !shown.fromBooking) ->
+            Text("This question isn't in this inspection's forms.", color = Vayu.colors.muted)
+        FormRules.isEmpty(value) -> Text("Not answered yet", color = Vayu.colors.muted)
+        source != null && source.isMedia -> MediaTiles(source, value, readOnly = true, env = env.viewing())
+        else -> Text(shownText(source, value, env), color = Vayu.colors.ink)
+    }
+}
+
+/** An answer in the words the expert chose it by: option labels, list items, Yes/No, ₹. */
+internal fun shownText(f: Field?, v: Any?, env: FieldEnv): String {
+    fun one(x: Any?): String = when {
+        x == null -> ""
+        x is Boolean -> if (x) "Yes" else "No"
+        f != null && f.options.isNotEmpty() -> f.options.firstOrNull { it.key == x }?.label ?: x.toString()
+        f?.type == "master_list" -> env.list(f.config["list"] as? String ?: "").firstOrNull { it.first == x }?.second ?: x.toString()
+        f?.type == "form_choice" -> env.types.firstOrNull { it.first == x }?.second ?: x.toString()
+        x is Map<*, *> -> listOf(x["lat"], x["lng"]).joinToString(", ")
+        // no comma under 10,000, so a year reads 2022 (as on the Ops phone)
+        x is Number -> (if (x.toDouble() % 1.0 != 0.0) x.toString()
+            else if (kotlin.math.abs(x.toDouble()) < 10_000) x.toLong().toString() else "%,d".format(x.toLong()))
+            .let { if (f?.type == "currency") "₹$it" else it + ((f?.config?.get("unit") as? String)?.let { u -> " $u" } ?: "") }
+        else -> x.toString()
+    }
+    return if (v is List<*>) v.joinToString(", ") { one(it) } else one(v)
 }
 
 @Composable
 private fun TextInput(f: Field, value: String, missing: Boolean, readOnly: Boolean, env: FieldEnv,
-                      keyboard: KeyboardType, onChange: (String) -> Unit) {
+                      keyboard: KeyboardType, stored: (String) -> String = { it }, onChange: (String) -> Unit) {
+    // the letters as typed, shown at once; the answer they make may come back later, or written
+    // another way ("12." is kept as 12), and replaces them only when it says something else
+    var text by remember { mutableStateOf(value) }
+    var seen by remember { mutableStateOf(value) }
+    if (value != seen) { seen = value; if (stored(text) != value) text = value }
     val scan = f.type == "short_text" && f.config["scan"] == true && !readOnly
     val long = f.type == "long_text"
-    Row(Modifier.fillMaxWidth().heightIn(min = if (long) 96.dp else 52.dp).clip(RoundedCornerShape(12.dp)).background(Vayu.colors.soft)
+    Row(Modifier.fillMaxWidth().wholeAboveKeyboard().heightIn(min = if (long) 96.dp else 52.dp).clip(RoundedCornerShape(12.dp)).background(Vayu.colors.soft)
         .let { if (missing) it.border(2.dp, Vayu.colors.bad, RoundedCornerShape(12.dp)) else it }
         .padding(start = 14.dp, end = 6.dp), verticalAlignment = if (long) Alignment.Top else Alignment.CenterVertically) {
         if (f.type == "currency") Text("₹ ", color = Vayu.colors.muted)
-        BasicTextField(value, onChange, readOnly = readOnly, singleLine = !long,
+        BasicTextField(text, { text = it; onChange(it) }, readOnly = readOnly, singleLine = !long,
             keyboardOptions = KeyboardOptions(keyboardType = keyboard),
             textStyle = MaterialTheme.typography.bodyLarge.copy(color = Vayu.colors.ink,
                 fontFamily = if (scan) FontFamily.Monospace else FontFamily.Default),
@@ -251,22 +320,42 @@ private fun DateInput(f: Field, value: String?, readOnly: Boolean, env: FieldEnv
 private fun severityLabel(o: Option) = if (!o.isDefect) null
     else (o.severity ?: "minor").replaceFirstChar { it.uppercase() }
 
+/** The option a typed text spells (any case), or the text itself, tidied: the server does the same. */
+fun typedKey(options: List<Option>, text: String): String {
+    val t = text.trim().replace(Regex("\\s+"), " ")
+    return options.firstOrNull { it.label.trim().equals(t, ignoreCase = true) }?.key ?: t
+}
+
+/** Options whose name holds [q] (any case), names that start with it first. */
+fun searchOptions(options: List<Option>, q: String): List<Option> {
+    val t = q.trim()
+    if (t.isEmpty()) return options
+    val hit = options.filter { it.label.contains(t, ignoreCase = true) }
+    return hit.filter { it.label.startsWith(t, ignoreCase = true) } + hit.filterNot { it.label.startsWith(t, ignoreCase = true) }
+}
+
+/** Answers that are not options (typed by the expert) shown as options of their own. */
+private fun withTyped(options: List<Option>, chosen: List<String>) =
+    chosen.filter { c -> options.none { it.key == c } }.map { Option(it, it, false, null) } + options
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SingleChoice(label: String, options: List<Option>, value: String?, readOnly: Boolean, onChange: (Any?) -> Unit,
-                 forceList: Boolean = false) {
+                 forceList: Boolean = false, typed: Boolean = false) {
     val layout = if (forceList && options.size > 8) ChoiceLayout.LIST else choiceLayout(options.map { it.label })
     val pick = { key: String -> if (!readOnly) onChange(if (key == value) null else key) }
+    var open by remember { mutableStateOf(false) }
+    // a typed answer shows as one more (chosen) option next to the list's own
+    val shown = withTyped(options, listOfNotNull(value))
     when (layout) {
-        ChoiceLayout.ROW -> {
-            val byLabel = options.associateBy { it.label }
-            ChoiceRow(options.map { it.label to it.isDefect }, options.firstOrNull { it.key == value }?.label) { l -> byLabel[l]?.let { pick(it.key) } }
-        }
-        ChoiceLayout.STACK -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            options.forEach { o -> StackedOption(o.label, o.key == value, severityLabel(o)) { pick(o.key) } }
+        ChoiceLayout.ROW, ChoiceLayout.STACK -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (layout == ChoiceLayout.ROW && shown.size == options.size) {
+                val byLabel = options.associateBy { it.label }
+                ChoiceRow(options.map { it.label to it.isDefect }, options.firstOrNull { it.key == value }?.label) { l -> byLabel[l]?.let { pick(it.key) } }
+            } else shown.forEach { o -> StackedOption(o.label, o.key == value, severityLabel(o)) { pick(o.key) } }
+            if (typed && !readOnly) TypeOwnChip { open = true }
         }
         ChoiceLayout.LIST -> {
-            var open by remember { mutableStateOf(false) }
             Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(12.dp)).background(Vayu.colors.soft)
                 .clickable(enabled = !readOnly, role = Role.Button) { open = true }.padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically) {
@@ -274,46 +363,141 @@ fun SingleChoice(label: String, options: List<Option>, value: String?, readOnly:
                     color = if (value == null) Vayu.colors.muted else Vayu.colors.ink, modifier = Modifier.weight(1f))
                 Icon(Icons.Outlined.ExpandMore, contentDescription = null, tint = Vayu.colors.muted)
             }
-            if (open) VayuSheet({ open = false }) {
-                Text(label, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Vayu.colors.ink,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp)) {
-                    items(options, key = { it.key }) { o ->
-                        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Button) { pick(o.key); open = false }
-                            .padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(o.label, color = Vayu.colors.ink, modifier = Modifier.weight(1f),
-                                fontWeight = if (o.key == value) FontWeight.SemiBold else FontWeight.Normal)
-                            if (o.key == value) Icon(Icons.Outlined.Check, contentDescription = "Chosen", tint = Vayu.colors.ink)
-                        }
-                    }
-                }
-                Spacer(Modifier.height(24.dp))
-            }
         }
+    }
+    if (open) PickSheet(label, options, listOfNotNull(value), multi = false, typed = typed, search = options.size > 8 || typed,
+        onPick = { k -> pick(k); open = false }, onClose = { open = false })
+}
+
+/** "+ Type your own" under a short list that takes typed answers: opens the pick sheet. */
+@Composable
+private fun TypeOwnChip(onClick: () -> Unit) {
+    Box(Modifier.heightIn(min = 42.dp).clip(RoundedCornerShape(21.dp))
+        .border(1.dp, Vayu.colors.line2, RoundedCornerShape(21.dp))
+        .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+        Text("+ Type your own", color = Vayu.colors.muted)
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/** The one sheet every list opens (owner, 2026-12-02): a search box when the list is long or takes
+ *  typed answers, the matching options (names that start with the text first), and, when the list
+ *  takes typed answers, "+ Use as is" at the bottom unless the text is exactly an option. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MultiChoice(options: List<Option>, chosen: List<String>, readOnly: Boolean, onChange: (Any?) -> Unit) {
-    val toggle = { key: String, on: Boolean ->
-        if (!readOnly) onChange((if (on) chosen + key else chosen - key).ifEmpty { null })
-    }
-    if (options.size <= 8) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        options.forEach { o -> ToggleChip(o.label, o.key in chosen) { toggle(o.key, it) } }
-    } else Column {
-        options.forEach { o ->
-            val on = o.key in chosen
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Checkbox) { toggle(o.key, !on) },
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)).background(if (on) Vayu.colors.primary else Vayu.colors.soft),
-                    contentAlignment = Alignment.Center) {
-                    if (on) Icon(Icons.Outlined.Check, contentDescription = null, tint = Vayu.colors.onPrimary, modifier = Modifier.size(16.dp))
-                }
-                Text(o.label, color = Vayu.colors.ink)
+private fun PickSheet(title: String, options: List<Option>, chosen: List<String>, multi: Boolean, typed: Boolean,
+                      search: Boolean, onPick: (String) -> Unit, onClose: () -> Unit) {
+    var q by remember { mutableStateOf("") }
+    val all = withTyped(options, chosen)
+    val text = q.trim().replace(Regex("\\s+"), " ")
+    val useAsIs = typed && text.isNotEmpty() && all.none { it.label.equals(text, ignoreCase = true) }
+    VayuSheet(onClose, footer = if (!useAsIs) null else { {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button) { onPick(typedKey(options, text)); q = "" }
+            .padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.size(22.dp).border(1.5.dp, Vayu.colors.info, RoundedCornerShape(6.dp)), contentAlignment = Alignment.Center) {
+                Text("+", color = Vayu.colors.info, fontWeight = FontWeight.Bold)
+            }
+            Text(androidx.compose.ui.text.buildAnnotatedString {
+                append("Use as is: ")
+                withStyle(androidx.compose.ui.text.SpanStyle(color = Vayu.colors.ink, fontWeight = FontWeight.Medium)) { append("“$text”") }
+            }, color = Vayu.colors.info, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(8.dp))
+    } }) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Vayu.colors.ink, modifier = Modifier.weight(1f))
+            if (multi) Box(Modifier.clip(RoundedCornerShape(10.dp)).background(Vayu.colors.primary)
+                .clickable(role = Role.Button, onClick = onClose).padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Text("Done", color = Vayu.colors.onPrimary, fontWeight = FontWeight.Medium)
             }
         }
+        if (search) {
+            val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+            Row(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(48.dp).clip(RoundedCornerShape(12.dp))
+                .background(Vayu.colors.soft).padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    if (q.isEmpty()) Text(if (typed) "Search or type your own" else "Search", color = Vayu.colors.muted)
+                    BasicTextField(q, { q = it.take(TYPED_MAX) }, singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = Vayu.colors.ink),
+                        cursorBrush = SolidColor(Vayu.colors.ink),
+                        modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = "Search $title" })
+                }
+                if (q.isNotEmpty()) IconButton(onClick = { q = "" }) {
+                    Icon(Icons.Outlined.Close, contentDescription = "Clear the search", tint = Vayu.colors.muted)
+                }
+            }
+            // a list you can type into opens ready to type
+            if (typed) LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+            Spacer(Modifier.height(4.dp))
+        }
+        val shown = searchOptions(all, q)
+        if (shown.isEmpty()) Text("No match for “$text”." + if (typed) "" else " Try another spelling.",
+            color = Vayu.colors.muted, modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp))
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp)) {
+            items(shown, key = { it.key }) { o ->
+                val on = o.key in chosen
+                Row(Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                    .let { m -> if (multi) m.toggleable(on, role = Role.Checkbox) { onPick(o.key) } else m.clickable(role = Role.Button) { onPick(o.key) } }
+                    .padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (multi) CheckBox(on)
+                    Text(boldMatch(o.label, q), color = Vayu.colors.ink, modifier = Modifier.weight(1f),
+                        fontWeight = if (on && !multi) FontWeight.SemiBold else FontWeight.Normal)
+                    if (on && !multi) Icon(Icons.Outlined.Check, contentDescription = "Chosen", tint = Vayu.colors.ink)
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
     }
+}
+
+/** [label] with the searched text in bold, so the eye finds why it matched. */
+private fun boldMatch(label: String, q: String) = androidx.compose.ui.text.buildAnnotatedString {
+    val t = q.trim(); val i = if (t.isEmpty()) -1 else label.indexOf(t, ignoreCase = true)
+    if (i < 0) { append(label); return@buildAnnotatedString }
+    append(label.substring(0, i))
+    withStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold)) { append(label.substring(i, i + t.length)) }
+    append(label.substring(i + t.length))
+}
+
+@Composable
+private fun CheckBox(on: Boolean) =
+    Box(Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)).background(if (on) Vayu.colors.primary else Vayu.colors.soft),
+        contentAlignment = Alignment.Center) {
+        if (on) Icon(Icons.Outlined.Check, contentDescription = null, tint = Vayu.colors.onPrimary, modifier = Modifier.size(16.dp))
+    }
+
+/** A typed list answer, in characters (the server's limit). */
+const val TYPED_MAX = 100
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MultiChoice(label: String, options: List<Option>, chosen: List<String>, readOnly: Boolean, typed: Boolean,
+                        onChange: (Any?) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val toggle = { key: String ->
+        if (!readOnly) onChange((if (key in chosen) chosen - key else chosen + key).ifEmpty { null })
+    }
+    if (options.size <= 8) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        withTyped(options, chosen).forEach { o -> ToggleChip(o.label, o.key in chosen) { toggle(o.key) } }
+        if (typed && !readOnly) TypeOwnChip { open = true }
+    } else {
+        // a long list: the chosen answers on the field; the sheet to search, tick and type (as single choice)
+        val labels = chosen.map { c -> options.firstOrNull { it.key == c }?.label ?: c }
+        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(12.dp)).background(Vayu.colors.soft)
+            .clickable(enabled = !readOnly, role = Role.Button) { open = true }.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(if (labels.isEmpty()) "Choose one or more…" else labels.joinToString(", "),
+                color = if (labels.isEmpty()) Vayu.colors.muted else Vayu.colors.ink, modifier = Modifier.weight(1f))
+            Icon(Icons.Outlined.ExpandMore, contentDescription = null, tint = Vayu.colors.muted)
+        }
+    }
+    if (open) PickSheet(label, options, chosen, multi = true, typed = typed, search = options.size > 8 || typed,
+        onPick = { k ->
+            // a typed answer that matches one already chosen (any case) is not added twice
+            if (k in chosen || chosen.none { it.equals(k, ignoreCase = true) }) toggle(k)
+        }, onClose = { open = false })
 }
 
 @Composable
@@ -402,13 +586,15 @@ fun rememberThumb(path: String, size: Int = 160): ImageBitmap? = produceState<Im
 
 @Composable
 private fun Tile(f: Field, file: LocalFile, env: FieldEnv) {
-    val thumb = if (file.contentType.startsWith("image/")) rememberThumb(file.path) else null
+    val thumb = if (file.contentType.startsWith("image/") || file.kind == "video") rememberThumb(file.path) else null
     val status = when { file.sent -> "sent"; file.error != null -> "not sent"; file.progress > 0f -> "sending"; else -> "waiting to send" }
     Box(Modifier.size(76.dp).clip(RoundedCornerShape(12.dp)).background(Vayu.colors.illo)
         .clickable(role = Role.Button) { env.onOpenFile(f, file) }.semantics { contentDescription = "${file.label}, $status" },
         contentAlignment = Alignment.Center) {
         if (thumb != null) Image(thumb, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        else Icon(when { file.kind == "video" -> Icons.Outlined.Videocam; file.contentType == "application/pdf" -> Icons.Outlined.PictureAsPdf; else -> Icons.Outlined.Image },
+        if (thumb != null && file.kind == "video") Icon(Icons.Outlined.PlayCircle, null, tint = androidx.compose.ui.graphics.Color.White,
+            modifier = Modifier.size(30.dp))
+        if (thumb == null) Icon(when { file.kind == "video" -> Icons.Outlined.Videocam; file.contentType == "application/pdf" -> Icons.Outlined.PictureAsPdf; else -> Icons.Outlined.Image },
             contentDescription = null, tint = Vayu.colors.muted)
         when {
             file.sent -> Box(Modifier.align(Alignment.BottomEnd).padding(5.dp).size(18.dp).clip(CircleShape).background(Vayu.colors.ok),

@@ -44,7 +44,6 @@ def _same_origin(request) -> None:
     Origin on every cross-site POST; an app or a script sends none."""
     from urllib.parse import urlparse
 
-    from django.conf import settings
 
     origin = request.headers.get("Origin")
     if origin and urlparse(origin).netloc != request.get_host() and origin not in getattr(
@@ -221,8 +220,10 @@ class HeartbeatView(APIView):
         if isinstance(version, str) and version.strip():      # optional; kept for metrics (F-247)
             seen["app_version"] = version.strip()[:32]
         Device.objects.filter(pk=device_id).update(**seen)
+        from apps.notify.models import min_app_version
+
         return Response({"server_time": timezone.now(),
-                         "min_app_version": settings.MIN_APP_VERSION})
+                         "min_app_version": min_app_version()})
 
 
 class ChangePasswordView(APIView):
@@ -252,6 +253,14 @@ def _admin_only(request, *roles) -> None:
     """Only an Admin may create, change, reset or sign out an Admin user (no escalation)."""
     if request.user.role != Role.ADMIN and Role.ADMIN in roles:
         raise CodedError("ADMIN_ONLY", "Only an Admin can manage Admin users.", 403)
+
+
+def _travel_audit(request, user, before: dict) -> None:
+    """An expert's home or rate changed (or was cleared by a role change): who and when, never
+    the values."""
+    if any(getattr(user, k) != v for k, v in before.items()):
+        audit.record(request.user, "user.travel_change", "user", user.id,
+                     f"Changed the home or travel rate of {user.username}")
 
 
 class UserViewSet(viewsets.ModelViewSet):
@@ -284,6 +293,7 @@ class UserViewSet(viewsets.ModelViewSet):
         user = serializer.save()
         audit.record(self.request.user, "user.create", "user", user.id,
                      f"Created user {user.username} ({user.role})")
+        _travel_audit(self.request, user, dict.fromkeys(services.TRAVEL))
 
     @transaction.atomic
     def perform_update(self, serializer):
@@ -299,7 +309,9 @@ class UserViewSet(viewsets.ModelViewSet):
             if not [a for a in admins if a.pk != user.pk]:
                 raise CodedError("LAST_ADMIN", "There must always be one active admin.", 400)
         was_role = user.role
+        travel = {k: getattr(user, k) for k in services.TRAVEL}
         user = serializer.save()
+        _travel_audit(self.request, user, travel)
         if user.role != was_role:            # the app's tokens carry the old role (F-056)
             services.revoke_devices(user)
         if was_active and not user.is_active:

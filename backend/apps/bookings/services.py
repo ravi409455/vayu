@@ -115,6 +115,9 @@ def edit(actor: Any, b: Booking, new_answers: dict[str, Any], row_version: int) 
     b = Booking.objects.select_for_update().get(pk=b.pk)
     check_row_version(b, row_version, "STALE_BOOKING",
                       "Someone changed this booking since you opened it.", who=True)
+    if b.stage == "in_progress":       # owner, 2026-12-07: before check-in or after the inspection
+        raise fail("BOOKING_LOCKED", "Booking details can't be changed while the inspection is in "
+                   "progress.", 409)
     forbidden = [k for k in new_answers if k in ACTION_ONLY]
     if forbidden:
         raise fail("USE_ACTION", f"{', '.join(forbidden)} change through their own actions.")
@@ -141,6 +144,9 @@ def edit(actor: Any, b: Booking, new_answers: dict[str, Any], row_version: int) 
     sync_columns(b)
     _touch(b, actor, sorted(changes))
     _save(b)
+    from .submissions import recalc_booking  # a Calculation of its inspection may use them
+
+    recalc_booking(b)
     activity.log(b, actor, "edited", changes)
     events.emit("booking.updated", booking=str(b.id), booking_id=b.booking_id, changes=changes,
                 by=actor.pk)
@@ -154,6 +160,9 @@ def _lock(b: Booking) -> Booking:
 def _changed(actor: Any, b: Booking, changes: dict[str, Any]) -> None:
     _touch(b, actor, sorted(changes))
     _save(b)
+    from .submissions import recalc_booking  # a Calculation of its inspection may use them
+
+    recalc_booking(b)
     activity.log(b, actor, "changed", changes)
     events.emit("booking.updated", booking=str(b.id), booking_id=b.booking_id, changes=changes,
                 by=actor.pk)
@@ -226,8 +235,12 @@ def force_release(actor: Any, b: Booking) -> Booking:
     b.late_reviewed_by = b.late_reviewed_at = None     # the next start is judged afresh
     b.released_by, b.released_at, b.released_draft_expected = actor, timezone.now(), True
     # the expert's draft is closed: a new start opens a new one; the old one may still arrive
+    # (a take-over ends with it: beta #19)
     Inspection.objects.filter(booking=b, expert_id=b.assigned_expert_id, status="draft").update(
-        status="released")
+        status="released", taken_over_by=None, taken_over_at=None)
+    from . import review
+
+    review.clear(actor, b)               # the Review was about this expert: start again (owner)
     audit.record(actor, "booking.force_release", "booking", b.id,
                  f"Force-released {b.booking_id} from expert {b.assigned_expert_id}")
     _changed(actor, b, {"stage": ["in_progress", "assigned"]})

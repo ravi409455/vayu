@@ -44,8 +44,8 @@ def default_level(role: str, stage: str, kind: str, ftype: str) -> str:
         return "edit"
     if role == "ops":
         return "view" if system_filled else "edit"
-    if system_filled:
-        return "hidden"                      # experts never see ratings or Key Checks
+    if system_filled or kind == "review":
+        return "hidden"                      # experts never see ratings, Key Checks or the review
     if kind == "booking":
         seen = stage in ("assigned", "in_progress", "submitted", "completed")
         return "view" if seen else "hidden"
@@ -70,7 +70,8 @@ def _levels(rows: list[tuple[str, str, dict, dict, dict]], kind: str, role: str,
     out = {}
     for key, ftype, f_access, s_access, p_access in rows:
         level = resolve(role, stage, f_access, s_access, p_access)
-        if level is None or (role == "expert" and ftype in SYSTEM_FILLED):
+        # experts never see ratings, Key Checks or the review, whatever a layer says
+        if level is None or (role == "expert" and (ftype in SYSTEM_FILLED or kind == "review")):
             level = default_level(role, stage, kind, ftype)
         out[key] = level
     return out
@@ -79,6 +80,8 @@ def _levels(rows: list[tuple[str, str, dict, dict, dict]], kind: str, role: str,
 def levels_for(version, role: str, stage: str) -> dict[str, str]:
     """{field key: hidden|view|edit} for a role at a stage. Experts never get write access to
     system-filled fields, even if a layer says so."""
+    if version.status == "published" and stage in STAGES:
+        return dict(levels_by_stage(version, role)[stage])
     return _levels(_rows(version.id), version.form.type, role, stage)
 
 

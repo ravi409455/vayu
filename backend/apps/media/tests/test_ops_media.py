@@ -4,7 +4,8 @@ from unittest import mock
 
 import pytest
 
-from apps.bookings.models import BookingActivity, Inspection
+from apps.bookings.models import Booking, BookingActivity, Inspection
+from apps.forms import access, rules
 from apps.forms.models import Field
 from apps.media.models import MediaAsset, MediaZip
 from apps.media.tests.conftest import initiate_body, jpeg, upload
@@ -81,6 +82,15 @@ def test_ops_cannot_upload_before_the_expert_submits(job):
     env, b = job
     r = env.ops.post("/api/v1/media/initiate", initiate_body(b["id"], jpeg()), format="json")
     assert r.status_code == 409 and r.json()["code"] == "NOT_SUBMITTED"
+
+
+def test_ops_add_a_missing_photo_once_they_took_it_over(job, settings):
+    env, b = job                     # beta #19: the phone never sent a required photo
+    assert env.ops.post(f"/api/v1/bookings/{b['id']}/take-over").status_code == 200
+    new = ops_upload(env, b, settings).json()["id"]
+    assert env.ops.post(f"/api/v1/media/{new}/attach", {}, format="json").status_code == 204
+    assert photos(b) == [new]
+    assert Inspection.objects.get(booking_id=b["id"]).status == "draft"
 
 
 def test_ops_cannot_add_files_while_a_conflict_is_open(job, settings):
@@ -297,3 +307,67 @@ def test_an_inspection_edit_adds_only_own_files_on_unblocked_fields(job, setting
                       "answers": {"inspection": {"photo_a": [a, mine]}}}, format="json")
     assert r.status_code == 403 and r.json()["code"] == "OPS_UPLOAD_BLOCKED"
     assert photos(b) == [a]
+
+
+@pytest.mark.django_db(transaction=True, serialized_rollback=True)
+def test_an_answer_and_the_photo_it_needs_are_saved_together(job, settings):
+    """Ops, 2026-12-03: an answer that makes a photo needed is refused alone and taken with it."""
+    env, b = job
+    submitted(env, b, settings)
+    f = Field.objects.get(key="photo_a")
+    insp = Inspection.objects.get(booking_id=b["id"])
+    rule = {"!!": [{"var": "inspection.ops_says"}]}
+    Field.objects.bulk_create([Field(version=f.version, section=f.section, key="ops_says",  # behind
+                                     label="Ops says", type="yes_no", order=99, config={})])   # the guard
+    Field.objects.filter(pk=f.pk).update(required=False, show_if=rule, required_if=rule)
+    rules._published_spec.cache_clear()
+    access._published_levels.cache_clear()
+    rest = {k: v for k, v in insp.answers["inspection"].items() if k != "photo_a"}
+    Inspection.objects.filter(pk=insp.pk).update(answers={**insp.answers, "inspection": rest})
+    MediaZip.objects.create(booking_id=b["id"], kind="image", status="ready", key="z.zip")
+
+    def save(**answers):
+        return env.ops.patch(f"/api/v1/inspections/{insp.id}", {"row_version": insp.row_version,
+                             "answers": {"inspection": answers}}, format="json")
+    r = save(ops_says=True)
+    assert r.status_code == 400 and r.json()["errors"] == {"photo_a": "required"}
+    new = ops_upload(env, b, settings).json()["id"]
+    MediaAsset.objects.filter(pk=new).update(status="pending")
+    r = save(ops_says=True, photo_a=[new])
+    assert r.status_code == 409 and r.json()["code"] == "UPLOAD_NOT_FINISHED"
+    MediaAsset.objects.filter(pk=new).update(status="uploaded")
+    Booking.objects.filter(pk=b["id"]).update(conflict="TWO_EXPERTS")
+    r = save(ops_says=True, photo_a=[new])
+    assert r.status_code == 409 and r.json()["code"] == "CONFLICT_OPEN"
+    Booking.objects.filter(pk=b["id"]).update(conflict="")
+    assert save(ops_says=True, photo_a=[new]).status_code == 200
+    assert photos(b) == [new]
+    assert not MediaZip.objects.exists()                          # it no longer matches
+
+
+@pytest.mark.django_db(transaction=True, serialized_rollback=True)   # real commits, as above
+def test_a_file_added_on_the_review_goes_into_the_answer_it_shows(job, settings):
+    """Beta round 2: a shown photo set "Can be edited here" takes Ops' upload on the Review; it
+    is put into the original answer with the other changes, as an inspection edit would."""
+    from apps.bookings.tests.test_scoring import publish_form
+    from apps.forms.models import Form
+
+    env, b = job
+    [a] = submitted(env, b, settings)
+    review = Form.objects.get(type="review")
+    v = review.versions.get(status="draft").id
+    sec = env.admin.get(f"/api/v1/form-versions/{v}").json()["pages"][0]["sections"][0]["id"]
+    assert env.admin.post(f"/api/v1/sections/{sec}/fields", {
+        "key": "photo_shown", "label": "Photo", "type": "show_answer",
+        "config": {"source": "inspection.photo_a", "editable": True}}, format="json").status_code == 201
+    publish_form(env.admin, review.id)
+    Booking.objects.filter(pk=b["id"]).update(stage="completed")
+    new = ops_upload(env, b, settings).json()["id"]
+    got = env.ops.get(f"/api/v1/bookings/{b['id']}/review").json()
+    assert "inspection.photo_a" in got["editable_sources"]
+    r = env.ops.patch(f"/api/v1/bookings/{b['id']}/review", {
+        "answers": {}, "row_version": got["row_version"],
+        "sources": {"inspection.photo_a": [[a], [a, new]]}}, format="json")
+    assert r.status_code == 200, r.json()
+    assert photos(b) == [a, new]
+    assert BookingActivity.objects.filter(kind="inspection_edited").exists()

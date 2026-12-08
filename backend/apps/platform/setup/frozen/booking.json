@@ -19,17 +19,6 @@
         "type": "short_text"
        },
        {
-        "key": "assigned_expert",
-        "label": "Expert ID",
-        "config": {
-         "display": "dropdown"
-        },
-        "required": true,
-        "helper_text": "",
-        "clappia": "assignedexpert_id",
-        "type": "user_picker"
-       },
-       {
         "key": "customer_name",
         "label": "Customer Name",
         "config": {},
@@ -95,15 +84,11 @@
          "options": [
           {
            "key": "yes",
-           "label": "Yes",
-           "tone": "ok"
+           "label": "Yes"
           },
           {
            "key": "no",
-           "label": "No",
-           "tone": "bad",
-           "is_defect": true,
-           "severity": "major"
+           "label": "No"
           }
          ]
         },
@@ -111,25 +96,6 @@
         "helper_text": "",
         "clappia": "obd_scanni",
         "type": "single_choice"
-       },
-       {
-        "key": "obd_amount",
-        "label": "OBD Amount",
-        "config": {
-         "max": 800
-        },
-        "required": true,
-        "helper_text": "",
-        "clappia": "obd_amount",
-        "type": "number",
-        "show_if": {
-         "==": [
-          {
-           "var": "booking.obd_scanning"
-          },
-          "yes"
-         ]
-        }
        },
        {
         "key": "car_make_model",
@@ -146,6 +112,16 @@
         "config": {},
         "required": true,
         "helper_text": "",
+        "access": {
+         "expert": {
+          "draft": "hidden",
+          "assigned": "hidden",
+          "in_progress": "hidden",
+          "submitted": "hidden",
+          "completed": "hidden",
+          "cancelled": "hidden"
+         }
+        },
         "clappia": "final_amou",
         "type": "currency"
        },
@@ -155,8 +131,29 @@
         "config": {},
         "required": true,
         "helper_text": "",
+        "access": {
+         "expert": {
+          "draft": "hidden",
+          "assigned": "hidden",
+          "in_progress": "hidden",
+          "submitted": "hidden",
+          "completed": "hidden",
+          "cancelled": "hidden"
+         }
+        },
         "clappia": "advance_am",
         "type": "currency"
+       },
+       {
+        "key": "pending_amount",
+        "label": "Pending Amount",
+        "config": {
+         "formula": "{booking.final_amount} - {booking.advance_amount}",
+         "money": true
+        },
+        "required": false,
+        "helper_text": "",
+        "type": "calc"
        },
        {
         "key": "city",
@@ -176,15 +173,11 @@
          "options": [
           {
            "key": "yes",
-           "label": "Yes",
-           "tone": "ok"
+           "label": "Yes"
           },
           {
            "key": "no",
-           "label": "No",
-           "tone": "bad",
-           "is_defect": true,
-           "severity": "major"
+           "label": "No"
           }
          ]
         },
@@ -202,45 +195,12 @@
         }
        },
        {
-        "key": "any_offer_given",
-        "label": "Any Offer Given",
-        "config": {
-         "options": [
-          {
-           "key": "yes",
-           "label": "Yes",
-           "tone": "ok"
-          },
-          {
-           "key": "no",
-           "label": "No",
-           "tone": "bad",
-           "is_defect": true,
-           "severity": "major"
-          }
-         ]
-        },
-        "required": true,
-        "helper_text": "",
-        "clappia": "any_offer_",
-        "type": "single_choice"
-       },
-       {
-        "key": "why_was_the_offer_given",
-        "label": "Why was the offer given?",
+        "key": "lead_owner",
+        "label": "Lead owner",
         "config": {},
         "required": true,
         "helper_text": "",
-        "clappia": "why_offer_",
-        "type": "short_text",
-        "show_if": {
-         "==": [
-          {
-           "var": "booking.any_offer_given"
-          },
-          "yes"
-         ]
-        }
+        "type": "user_picker"
        }
       ]
      }

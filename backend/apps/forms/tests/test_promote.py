@@ -54,7 +54,7 @@ def staging(admin):
         access={"expert": {"in_progress": "edit"}})
     add(s1, "yard_pick", "master_list", config={"list": "yard"},
         show_if={"==": [V("inspection.door"), "dent"]}, helper_text="Where it is parked")
-    add(s1, "grade", "rating", config={"category": "engine"})
+    add(s1, "grade", "derived", config={"rule": {"!!": [{"var": "_defects"}]}, "true_label": "Y", "false_label": "N"})
     # a linked library field and a linked library section
     lf = admin.post("/api/v1/library", {"kind": "field", "key": "tyre_depth", "definition": {
         "key": "tyre_depth", "label": "Tyre depth", "type": "number",
@@ -110,7 +110,7 @@ def test_export_is_self_contained_and_has_no_environment_ids(admin, staging):
     assert fields["tyre_depth"]["library"] == {"key": "tyre_depth", "revision": 1}
     assert sections["Brakes"]["library"] == {"key": "brakes", "revision": 1}
     assert fields["door"]["access"] == {"expert": {"in_progress": "edit"}}
-    assert fields["chassis_no"]["is_system"] is True
+    assert not any(f["is_system"] for f in fields.values())     # an inspection form has none
     assert {(i["kind"], i["key"]) for i in b["library"]} == {("field", "tyre_depth"),
                                                              ("section", "brakes")}
     assert [m["key"] for m in b["master_lists"]] == ["yard"]
@@ -222,7 +222,7 @@ def test_imported_structure_and_details_match(admin, staging):
     assert door.required and door.access == {"expert": {"in_progress": "edit"}}
     yard = Field.objects.get(version=v, key="yard_pick")
     assert yard.show_if == {"==": [V("inspection.door"), "dent"]} and yard.helper_text
-    assert Field.objects.get(version=v, key="chassis_no").is_system is True
+    assert not Field.objects.filter(version=v, is_system=True).exists()
     assert v.rating_config["categories"][0]["key"] == "engine"
     assert v.versions if False else True
     tpl = PdfTemplate.objects.get(form__key="pdi")

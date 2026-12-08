@@ -210,6 +210,14 @@ def library_items(admin):
                             {"key": "tail_r", "label": "Right tail light", "type": "single_choice", "config": CONDITION}]})
 
 
+def ask_chassis(v) -> Field:
+    """The chassis number, first in the form's first section, as the seeded forms ask it: an
+    ordinary question with the scan button (no longer one every form gets, owner 2026-12-08)."""
+    sec = Section.objects.filter(version=v).order_by("page__order", "order")[0]
+    return Field.objects.create(version=v, section=sec, key="chassis_no", label="Chassis number",
+                                type="short_text", required=True, order=0, config={"scan": True})
+
+
 def build_inspection(admin, *, key, name, itype, pages):
     """Create, fill and publish one inspection form; returns (form, {section: [field keys]})."""
     from apps.forms.models import LibraryItem
@@ -217,12 +225,12 @@ def build_inspection(admin, *, key, name, itype, pages):
     form = form_services.create_form(admin, key=key, name=name, inspection_type=itype)
     v = form.versions.get(status="draft")
     first = Page.objects.get(version=v)
-    chassis = Field.objects.get(version=v, key="chassis_no")
+    chassis = ask_chassis(v)
     section_keys: dict[str, list[str]] = {}
     for n, (title, sections) in enumerate(pages):
         page = first if n == 0 else Page.objects.create(version=v, title=title, order=n)
         page.title = title
-        page.gate = n == 0
+        page.gate = False                  # every page opens freely (owner, 2026-12-07)
         page.save()
         for m, (stitle, items) in enumerate(sections):
             if isinstance(items, str):                            # linked from the library
@@ -242,11 +250,7 @@ def build_inspection(admin, *, key, name, itype, pages):
             for item in items:
                 keys += _add(v, sec, item)
             section_keys[stitle] = keys
-    summary = Section.objects.get(version=v, title="Summary")
     cats = CATEGORIES[itype]
-    for ckey, clabel, _ in cats:
-        Field.objects.create(version=v, section=summary, key=f"rating_{ckey}", label=f"{clabel} rating",
-                             type="rating", order=summary.fields.count(), config={"category": ckey})
     frame = [f"inspection.{k}" for k in ("frame", "underbody_rust") if k in
              {f for ks in section_keys.values() for f in ks}]
     v.key_checks = [
@@ -332,7 +336,7 @@ def build_field_tour(admin, picture_id: str):
     opts = lambda *labels: [{"key": lb.lower().replace(" ", "_").replace(",", "")[:40], "label": lb} for lb in labels]  # noqa: E731
 
     car = section(page("Car", 0, gate=True), "Identity", first=True)
-    Field.objects.filter(version=v, key="chassis_no").update(config={"scan": True}, order=0)
+    ask_chassis(v)
     field(car, "registration_no", "Registration number", "short_text", required=True,
           helper_text="Tap the scan button to read the number plate.", config={"scan": True})
     field(car, "odometer", "Odometer", "number", required=True, config={"unit": "km", "min": 0, "max": 999999})
@@ -377,7 +381,6 @@ def build_field_tour(admin, picture_id: str):
     field(media, "documents", "Documents", "file", config={"max_count": 3})
     field(media, "car_location", "Where the car is parked", "gps", config={"auto": False})
     field(media, "customer_sign", "Customer signature", "signature")
-    field(media, "rating_body", "Body rating", "rating", config={"category": "body"})
 
     v.rating_config = {"categories": [{"key": "body", "label": "Body", "sections": ["Body"]}]}
     v.key_checks = [{"key": "any_defect", "label": "Any defect found", "type": "rule",
@@ -402,7 +405,7 @@ QUICK_PDI = [("Exterior", [("front", "Front view", "photo"), ("bonnet", "Bonnet"
 def build_quick_pdi(admin):
     """A 10-question inspection for testers: two pages of five car checks each (a photo and four
     conditions), with its own report. A whole inspection in a couple of minutes. The first page
-    also carries the chassis number every inspection form starts with."""
+    also asks the chassis number, as the seeded forms do."""
     from apps.reports import service as reports
 
     form = form_services.create_form(admin, key="quick_pdi", name="Quick PDI",
@@ -418,6 +421,8 @@ def build_quick_pdi(admin):
             sec = Section.objects.create(version=v, page=page, title=title, order=0)
         sec.title = title
         sec.save()
+        if n == 0:
+            ask_chassis(v)
         for m, (key, label, kind) in enumerate(items, start=1):
             Field.objects.create(
                 version=v, section=sec, key=key, label=label, order=m, required=True,

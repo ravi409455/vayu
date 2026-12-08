@@ -4,10 +4,23 @@ import type { Access, Check as Validation, FormField, Option } from "../../../ap
 import { uploadFile } from "../../../api/client";
 import { AccessEditor } from "../../../ui/AccessEditor";
 import { ConditionBuilder, type FieldChoice } from "../../../ui/ConditionBuilder";
+import { CalcEditor } from "./CalcEditor";
+import { DefaultBox } from "./DefaultBox";
+import { useReportDirty } from "./useUnsaved";
 import { Check, Field, Pill, Tabs, useToast } from "../../../ui/kit";
 import { InfoTip } from "../../../ui/InfoTip";
 import { MoreMenu } from "../../../ui/Menu";
-import { CHOICE_TYPES, iconFor, NO_TEXT_TYPES, slugKey, typeLabel, UPLOAD_TYPES } from "../../../lib/fieldTypes";
+import {
+  CHOICE_TYPES,
+  DEFAULT_TYPES,
+  iconFor,
+  NO_TEXT_TYPES,
+  NOT_ASKED_TYPES,
+  slugKey,
+  typeLabel,
+  UPLOAD_TYPES,
+  WORKED_OUT_TYPES,
+} from "../../../lib/fieldTypes";
 
 export type FieldDraft = Pick<
   FormField,
@@ -33,6 +46,8 @@ export function FieldEditor({
   outside,
   siblings,
   checks,
+  ownLink,
+  onDirty,
 }: {
   field: FormField;
   choices: FieldChoice[];
@@ -40,8 +55,12 @@ export function FieldEditor({
   categories: string[];
   /** the other fields of this field's section (a photo can show one of them) */
   siblings?: { key: string; label: string; type: string }[];
+  /** a read-only library photo may still say here which check of this form it shows */
+  ownLink?: boolean;
   onSave: (d: FieldDraft, validations?: ValidationDraft[]) => void;
   onDelete?: () => void;
+  /** told whether there are changes not saved yet */
+  onDirty?: (dirty: boolean) => void;
   readOnly: boolean;
   kind?: string;
   /** this field's validations (answer rules that point at it); given: the Logic tab edits them */
@@ -55,18 +74,37 @@ export function FieldEditor({
   const { fail } = useToast();
   const savedVals = (checks ?? []).map(({ id, rule, message, fields }) => ({ id, rule, message, fields }));
   const [vals, setVals] = useState<ValidationDraft[]>(savedVals);
-  useEffect(() => setD(field), [field]);
+  useEffect(() => setD(field), [JSON.stringify(field)]); // eslint-disable-line react-hooks/exhaustive-deps -- by value: a parent that builds the field anew each render (the library editor) must not wipe what is being typed
   useEffect(() => setVals(savedVals), [JSON.stringify(savedVals)]); // eslint-disable-line react-hooks/exhaustive-deps -- compares the checks by value; the list is a new array each render
   const set = (p: Partial<FieldDraft>) => setD({ ...d, ...p });
   const cfg = d.config as Record<string, unknown>;
   const setCfg = (p: Record<string, unknown>) => set({ config: { ...cfg, ...p } });
   const valsDirty = JSON.stringify(vals) !== JSON.stringify(savedVals);
   const dirty = JSON.stringify(d) !== JSON.stringify({ ...field, level: undefined }) || valsDirty;
+  useReportDirty(dirty, onDirty);
   const ref = `${kind === "custom" ? "inspection" : kind}.${field.key}`;
   const type = typeLabel(field.type);
   const locked = field.locked || field.is_system;
   const Icon = iconFor(field.type);
   const media = field.type === "photo" || field.type === "video";
+
+  const photoOf = siblings && (
+    <Field
+      label="Photo of"
+      tip="The check this photo shows. The report can caption it with that check and its answer, and counts it as an issue photo when the answer is a problem. The photo is asked only while that check is."
+    >
+      <select aria-label="Photo of" value={String(cfg.photo_of ?? "")} onChange={(e) => setCfg({ photo_of: e.target.value || undefined })}>
+        <option value="">No particular check</option>
+        {siblings
+          .filter((x) => !NO_TEXT_TYPES.includes(x.type))
+          .map((x) => (
+            <option key={x.key} value={x.key}>
+              {x.label || x.key}
+            </option>
+          ))}
+      </select>
+    </Field>
+  );
 
   return (
     <div>
@@ -117,19 +155,22 @@ export function FieldEditor({
             </Field>
             {!field.is_system && (
               <div className="switch-list">
-                <label className="switch-row">
-                  <span className="grow">
-                    Required <InfoTip label="About Required">It must be answered before the form can be submitted.</InfoTip>
-                  </span>
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    className="switch"
-                    checked={d.required}
-                    onChange={(e) => set({ required: e.target.checked })}
-                    aria-label="Required"
-                  />
-                </label>
+                {!WORKED_OUT_TYPES.includes(field.type) &&
+                  !NOT_ASKED_TYPES.includes(field.type) && ( // never answered: nothing to require
+                    <label className="switch-row">
+                      <span className="grow">
+                        Required <InfoTip label="About Required">It must be answered before the form can be submitted.</InfoTip>
+                      </span>
+                      <input
+                        type="checkbox"
+                        role="switch"
+                        className="switch"
+                        checked={d.required}
+                        onChange={(e) => set({ required: e.target.checked })}
+                        aria-label="Required"
+                      />
+                    </label>
+                  )}
                 <label className="switch-row">
                   <span className="grow">
                     Visible <InfoTip label="About Visible">Turned off, the field is hidden everywhere, for everyone.</InfoTip>
@@ -206,6 +247,14 @@ export function FieldEditor({
                 onDisplay={(display) => setCfg({ display })}
               />
             )}
+            {!field.locked && CHOICE_TYPES.includes(field.type) && (
+              <Check
+                label="Allow typed answers"
+                checked={cfg.allow_typed === true}
+                onChange={(e) => setCfg({ allow_typed: e.target.checked ? true : undefined })}
+                tip="Experts can type an answer that is not in the list."
+              />
+            )}
             {!locked && field.type === "master_list" && (
               <Field label="List" tip="The master list whose items this field offers (cities, car models...).">
                 <select value={String(cfg.list ?? "")} onChange={(e) => setCfg({ list: e.target.value })}>
@@ -227,11 +276,13 @@ export function FieldEditor({
                 </select>
               </Field>
             )}
-            {!locked && field.type === "number" && (
+            {!locked && (field.type === "number" || field.type === "currency") && (
               <div className="grid2">
-                <Field label="Unit">
-                  <input value={String(cfg.unit ?? "")} onChange={(e) => setCfg({ unit: e.target.value || undefined })} />
-                </Field>
+                {field.type === "number" && (
+                  <Field label="Unit">
+                    <input value={String(cfg.unit ?? "")} onChange={(e) => setCfg({ unit: e.target.value || undefined })} />
+                  </Field>
+                )}
                 <Field label="Smallest">
                   <input
                     type="number"
@@ -330,40 +381,8 @@ export function FieldEditor({
                   onChange={(e) => setCfg({ issue_photo: e.target.checked || undefined })}
                   tip="Counts as a photo of a problem whenever it is taken. The report can show only these."
                 />
-                {siblings && (
-                  <Field
-                    label="Photo of"
-                    tip="The check this photo shows. The report can caption it with that check and its answer, and counts it as an issue photo when the answer is a problem."
-                  >
-                    <select
-                      aria-label="Photo of"
-                      value={String(cfg.photo_of ?? "")}
-                      onChange={(e) => setCfg({ photo_of: e.target.value || undefined })}
-                    >
-                      <option value="">No particular check</option>
-                      {siblings
-                        .filter((x) => !NO_TEXT_TYPES.includes(x.type))
-                        .map((x) => (
-                          <option key={x.key} value={x.key}>
-                            {x.label || x.key}
-                          </option>
-                        ))}
-                    </select>
-                  </Field>
-                )}
+                {photoOf}
               </>
-            )}
-            {!locked && field.type === "rating" && (
-              <Field label="Rating category" tip="Which category's rating this field shows. Categories are set on the Ratings tab.">
-                <select value={String(cfg.category ?? "")} onChange={(e) => setCfg({ category: e.target.value })}>
-                  <option value="">Choose…</option>
-                  {categories.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
-              </Field>
             )}
             {!locked && field.type === "derived" && (
               <>
@@ -383,11 +402,74 @@ export function FieldEditor({
                 </div>
               </>
             )}
+            {!locked && field.type === "calc" && (
+              <CalcEditor
+                key={field.id}
+                cfg={cfg}
+                setCfg={setCfg}
+                choices={choices}
+                own={kind === "custom" ? "inspection" : kind}
+                fieldKey={field.key}
+              />
+            )}
+            {!locked && field.type === "show_answer" && (
+              <Field
+                label="Show the answer of"
+                tip="Any question of the booking, check-in, inspection or wrap-up (this form's own too). It shows here read-only, photos and videos too, live on the expert's phone; an empty one reads “Not answered yet”."
+              >
+                <select
+                  aria-label="Show the answer of"
+                  value={String(cfg.source ?? "")}
+                  onChange={(e) => setCfg({ source: e.target.value })}
+                >
+                  <option value="">Choose a question…</option>
+                  {choices
+                    .filter(
+                      (c) =>
+                        /^(booking|start|inspection|end)\./.test(c.value) &&
+                        c.value !== `${kind === "custom" ? "inspection" : kind}.${field.key}`,
+                    )
+                    .map((c) => (
+                      <option key={c.value} value={c.value}>
+                        {c.label}
+                      </option>
+                    ))}
+                </select>
+              </Field>
+            )}
+            {!locked && field.type === "show_answer" && kind === "review" && (
+              <label className="switch-row">
+                <span className="grow">
+                  Can be edited here{" "}
+                  <InfoTip label="About Can be edited here">
+                    People who may change the original answer can change it here too. The change is saved to the original answer, logged,
+                    and the report goes out of date. Photos and videos stay view only.
+                  </InfoTip>
+                </span>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  className="switch"
+                  checked={cfg.editable === true}
+                  onChange={(e) => setCfg({ editable: e.target.checked })}
+                  aria-label="Can be edited here"
+                />
+              </label>
+            )}
             {extra}
           </>
         )}
         {pane === "logic" && (
           <>
+            {!locked &&
+              DEFAULT_TYPES.includes(field.type) && ( // any form: filled in until someone answers
+                <DefaultBox
+                  key={`default-${field.id}`}
+                  field={{ ...field, ...d, config: cfg }}
+                  value={cfg.default}
+                  onChange={(v) => setCfg({ default: v })}
+                />
+              )}
             {field.is_system ? (
               <p className="muted small">
                 System fields are always shown and always required: the platform relies on them. They can still have validations.
@@ -459,6 +541,16 @@ export function FieldEditor({
           <AccessEditor value={d.access} onChange={(a) => set({ access: a })} kind={kind} ftype={field.type} parents={parents} />
         )}
       </fieldset>
+      {/* a photo kept alone in the library: everything is the library's, except the check it shows,
+          which lives in this form */}
+      {ownLink && field.type === "photo" && field.library && photoOf && (
+        <div style={{ marginTop: 12 }}>
+          {photoOf}
+          <button className="primary" disabled={!dirty} onClick={() => onSave(d)}>
+            Save
+          </button>
+        </div>
+      )}
       {outside}
       {!readOnly && (
         <div className="insp-foot">

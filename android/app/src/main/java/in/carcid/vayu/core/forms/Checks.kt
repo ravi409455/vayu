@@ -16,7 +16,7 @@ fun answerCode(f: Field, v: Any?): String? {
     return when (check) {
         Check.PHONE -> if (v !is String) "INVALID_TYPE" else if (indianMobile(v) == null) "INVALID_PHONE" else null
         Check.NUMBER -> numberCode(v, (c["decimals"] as? Number)?.toInt() ?: 0, c["min"] as? Number, c["max"] as? Number)
-        Check.CURRENCY -> numberCode(v, 2, 0, null)
+        Check.CURRENCY -> numberCode(v, 2, moneyMin(c), c["max"] as? Number)
         Check.SHORT_TEXT, Check.LONG_TEXT -> {
             val text = (v as? String)?.let { if (check == Check.SHORT_TEXT) it.trim() else it } ?: return "INVALID_TYPE"
             val max = (c["max_length"] as? Number)?.toInt() ?: if (check == Check.SHORT_TEXT) 200 else 5000
@@ -32,6 +32,9 @@ fun answerCode(f: Field, v: Any?): String? {
     }
 }
 
+/** The smallest amount a money field takes: its own minimum, never below 0 (as the server). */
+private fun moneyMin(c: Map<String, Any?>): Number = maxOf(0.0, (c["min"] as? Number)?.toDouble() ?: 0.0)
+
 /** What to fix, in words, or null when the answer is fine (what the expert sees under the field). */
 fun answerProblem(f: Field, v: Any?): String? {
     val c = f.config
@@ -43,8 +46,8 @@ fun answerProblem(f: Field, v: Any?): String? {
         "TOO_MANY_DECIMALS" -> (if (f.type == "currency") 2 else (c["decimals"] as? Number)?.toInt() ?: 0)
             .let { d -> if (d == 0) "Enter a whole number." else "Use at most $d decimal places." }
         "OUT_OF_RANGE" -> {
-            val lo = if (f.type == "currency") 0 else c["min"] as? Number
-            val hi = if (f.type == "currency") null else c["max"] as? Number
+            val lo = if (f.type == "currency") moneyMin(c) else c["min"] as? Number
+            val hi = c["max"] as? Number
             when {
                 lo != null && hi != null -> "Must be between ${plain(lo)} and ${plain(hi)}."
                 lo != null -> "Must be at least ${plain(lo)}."

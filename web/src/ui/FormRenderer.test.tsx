@@ -46,7 +46,6 @@ describe("form renderer", () => {
       pageOf([
         fld("door", "short_text"),
         fld("kc", "derived", { config: { rule: { "!!": [1] }, true_label: "Found" } }),
-        fld("engine", "rating"),
         fld("view_only", "short_text", { level: "view" }),
       ]),
     ],
@@ -87,16 +86,14 @@ describe("form renderer", () => {
     ]);
     expect(picked.some((b) => b.className.includes("primary"))).toBe(false);
   });
-  it("never shows ratings or Key Checks to an expert", () => {
+  it("never shows Key Checks to an expert", () => {
     show("expert");
     expect(screen.getByLabelText("door")).toBeInTheDocument();
     expect(screen.queryByText("Found")).toBeNull();
-    expect(screen.queryByText(/Calculated from the defects/)).toBeNull();
   });
   it("shows them to Ops, read-only", () => {
     show("ops");
     expect(screen.getByText("Found")).toBeInTheDocument();
-    expect(screen.getByText(/Calculated from the defects/)).toBeInTheDocument();
   });
   it("a field the server marks view-only cannot be typed in", () => {
     show("ops");
@@ -303,5 +300,19 @@ describe("picture, automatic and manual fields", () => {
     expect(nowAs("date", d)).toBe("2026-11-23");
     expect(nowAs("time", d)).toBe("09:05");
     expect(nowAs("datetime", d)).toMatch(/^2026-11-23T09:05:07[+-]\d\d:\d\d$/);
+  });
+});
+
+describe("defaults on a new fill", () => {
+  it("hands back the defaults of questions never answered, never over an answer", async () => {
+    const yes = { default: true };
+    const tree = { pages: [pageOf([fld("ok", "yes_no", { config: yes }), fld("kept", "yes_no", { config: yes })])], checks: [] };
+    const onDefaults = vi.fn();
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <FormRenderer kind="inspection" tree={tree} values={{ kept: false }} onChange={() => {}} onDefaults={onDefaults} />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(onDefaults).toHaveBeenCalledWith({ ok: true }));
   });
 });

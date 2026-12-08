@@ -35,6 +35,7 @@ INSTALLED_APPS = [
     "apps.reports",
     "apps.integrations",
     "apps.notify",
+    "apps.exports",
     "apps.platform",          # setup, demo and test data: on top of every other app (F-003)
     "drf_spectacular",
 ]
@@ -159,6 +160,7 @@ CELERY_BEAT_SCHEDULE = {
     "stuck-uploads": {"task": "apps.media.tasks.flag_stuck_uploads", "schedule": 3600.0},
     "recheck-uploads": {"task": "apps.media.tasks.recheck_uploads", "schedule": 900.0},
     "late-starts": {"task": "apps.notify.tasks.late_starts", "schedule": 300.0},
+    "notice-pushes": {"task": "apps.notify.tasks.notice_pushes", "schedule": 60.0},
     "heartbeat": {"task": "apps.platform.tasks.heartbeat", "schedule": 300.0},
 }
 # The uptime checker's "workers alive" address: beat queues the heartbeat, a worker pings it. If

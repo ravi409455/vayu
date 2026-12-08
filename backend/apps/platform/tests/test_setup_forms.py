@@ -2,7 +2,7 @@
 import pytest
 
 from apps.accounts.models import Role, User
-from apps.forms.models import Field, Form
+from apps.forms.models import Field, Form, Section
 from apps.media.tests.conftest import s3  # noqa: F401  (in-memory storage for the logo)
 from apps.platform.setup import build, forms, lists
 
@@ -109,7 +109,9 @@ def test_shared_questions_are_one_library_item_and_own_ones_stay_per_form(admin)
         assert labels(f["stepney_tyre_shape"]) == ["Ok", "Damaged", "Not Applicable",
                                                    "Not Able to Check"]
         assert f["axle_rotating_video"].section.title == "Axle"     # was Used Car only
-        assert f["chassis_no"].section.library_item_id is None      # built in, not library
+        # an ordinary question in the shared Car Details section (owner, 2026-12-08)
+        assert f["chassis_no"].section.title == "Car Details" and not f["chassis_no"].is_system
+        assert f["chassis_no"].section.library_item_id is not None
     # fuel-car questions are shared by PDI and Used Car; EV has its own
     fuel = LibraryItem.objects.get(kind="section", key="fuel_filler_flap")
     assert sorted(Section.objects.filter(library_item=fuel, version__status="published")
@@ -140,13 +142,13 @@ def test_ops_own_page_comes_first_and_experts_never_see_it(admin):
         pages = list(Page.objects.filter(version=v).order_by("order"))
         assert pages[0].title == "Additional Checks" and not pages[0].gate
         first = next(p for p in pages if p.title == "Car Details")
-        assert first.gate                        # the car's details open the rest of the form
+        assert not first.gate                    # every page opens freely (owner, 2026-12-07)
         assert [s.title for s in pages[0].sections.order_by("order")] == [
             "Expert Comments", "Additional Details", "Key Checks"]
         mine = ["expert_comments", "manufacturing_date", "price_estimate"] + [
             f"key_check_{n}_{x}" for n in range(1, 6) for x in ("label", "value")]
         if key == "used_car":             # its own Ops-only page of service history comes next
-            assert pages[1].title == "Service History Details"
+            assert pages[1].title == "Service History"
             mine += ["last_service_date", "total_services", "service_history_analysis"]
         for stage in STAGES:
             levels = levels_for(v, "expert", stage)
@@ -188,6 +190,33 @@ def test_body_frame_photos_follow_the_inspection_type(admin):
             r = evaluate_form(spec, {"booking": {"inspection_type": key},
                                      "inspection": {"driver_side_a_pillar": answer}}, today)
             assert (r.visible[photo], r.required[photo]) == (shown, shown), (key, answer)
+
+
+def test_photos_say_which_check_they_show():
+    """Owner, 2026-11-30: a body frame, OBD, tyre depth, shocker and number plate photo is the
+    photo of its check (an issue photo when that fails, asked only while that is); a paint gauge
+    reading is not. A frame part takes up to 5 pictures."""
+    for key, *_ in forms.INSPECTIONS:
+        sections = [s for p in forms.load(key)[0]["pages"] for s in p["sections"]]
+        photos = {f["key"]: (s, f) for s in sections for f in s["fields"] if f["type"] == "photo"}
+        for s, f in photos.values():
+            of = f["config"].get("photo_of")
+            if of:      # a check of its own section, as a form is published under
+                assert any(c["key"] == of and c["type"] != "photo" for c in s["fields"]), f["key"]
+        frame = [f for s, f in photos.values() if s["title"] == "Body Frame"]
+        assert len(frame) == 19 and all(
+            f["config"]["max_count"] == 5 and f["config"]["photo_of"] + "_" in f["key"] + "_"
+            or f["key"] == "passenger_side_running_board_image" for f in frame), key
+        of = {k: f["config"].get("photo_of") for k, (_, f) in photos.items()}
+        assert of["driver_front_tyre_tread_depth"] == "driver_front_tyre_depth_check"
+        assert of["driver_side_rear_shocker_photo"] == "driver_side_shocker_leakage"
+        assert of["rear_number_plate_photos"] == "rear_number_plate"
+        assert of.get("obd_scan_photo", "any_fault_codes_present") == "any_fault_codes_present"
+        assert not [k for k in of if "paint_gauge" in k and of[k]], key
+    for item in forms.library()["sections"].values():   # the library says it, the forms follow
+        if item["definition"]["title"] == "Body Frame":
+            assert all(f["config"].get("photo_of") for f in item["definition"]["fields"]
+                       if f["type"] == "photo")
 
 
 def test_paint_gauge_gear_panel_and_wiper_questions(admin):
@@ -274,20 +303,22 @@ def test_a_late_start_is_a_library_page_of_every_inspection_form_after_ops_pages
     from apps.forms.rules import evaluate_form, spec_from_version
 
     put_all(admin)
-    assert set(live_fields("start")) == {"selfie", "checkin_gps", "checkin_time"}
+    start = live_fields("start")                  # all of it required (owner, 2026-11-29)
+    assert set(start) == {"selfie", "checkin_gps", "checkin_time", "late_reason", "late_known"}
+    assert all(f.required for f in start.values())
     paying = ("delay_amount", "delay_payment_mode", "delay_pay_qr", "delay_payment_screenshot")
     for key in ("pdi", "used_car", "ev"):
         v = Form.objects.get(key=key).versions.get(status="published")
         titles = [p.title for p in Page.objects.filter(version=v).order_by("order")]
         at = titles.index("Inspection Delay")
-        assert titles[at - 1] == ("Service History Details" if key == "used_car"
+        assert titles[at - 1] == ("Service History" if key == "used_car"
                                   else "Additional Checks")
         assert titles[at + 1] == "Car Details"
         mine = live_fields(key)
         sec = mine["inspection_45_minutes_delayed"].section
         assert sec.library_item is not None and not sec.access
         assert mine["delay_amount"].label == "Amount (Pending + 500)"
-        assert mine["delay_amount"].type == "number" and mine["delay_amount"].config == {
+        assert mine["delay_amount"].type == "currency" and mine["delay_amount"].config == {
             "min": 500}
         assert [o["label"] for o in mine["delay_payment_mode"].config["options"]] == [
             "Cash", "UPI"]
@@ -318,7 +349,7 @@ def test_a_late_start_is_a_library_page_of_every_inspection_form_after_ops_pages
 def test_system_fields_take_clappias_place_and_rules_point_at_our_keys(admin):
     put_all(admin)
     start, end, booking = live_fields("start"), live_fields("end"), live_fields("booking")
-    assert start["selfie"].label == "Your photo with car's number plate"
+    assert start["selfie"].label == "Your selfie"
     assert [o["label"] for o in end["payment_mode"].config["options"]] == ["Cash", "UPI"]
     from apps.forms.models import FormAsset
 
@@ -349,15 +380,15 @@ def test_each_inspection_gets_its_report_in_the_pdi_design(admin, s3):  # noqa: 
     # the issues have a page to themselves; Key Checks, Ops' own and the comment share the next
     assert titles[:4] == ["Cover", "Key checks", "Issues found", "Detailed report"]
     # two small sections share a page (each keeps its heading); every other section has its own
-    assert "Transmission and Clutch Pedal and Axle" in titles and "Axle" not in titles
+    assert "Transmission & Clutch and Axle" in titles and "Axle" not in titles
     assert "Battery and Charging and OBD Scan" in titles and "OBD Scan" not in titles
     issues = next(p for p in d["pages"] if p["title"] == "Issues found")
     assert "style_rules" not in issues["parts"][1]          # no row is highlighted
     assert "Exterior Body" in titles and "Fuel Filler Flap" not in titles    # prints with its parent
     assert not {"Expert Comments", "Additional Checks"} & set(titles)        # Ops' page: no page
-    assert d["filename"].endswith("PPI.pdf") and "Battery, Charger and Hood" not in titles
+    assert d["filename"].endswith("PPI.pdf") and "Battery & Charger" not in titles
     ev = latest("ev")
-    assert "Battery, Charger and Hood" in [p["title"] for p in ev["pages"]]
+    assert "Battery & Charger" in [p["title"] for p in ev["pages"]]
 
 
 def test_the_production_setup_never_imports_demo_code():
@@ -374,3 +405,136 @@ def test_the_production_setup_never_imports_demo_code():
                      else [])
             module = getattr(node, "module", "") or ""
             assert not any("demo" in n for n in [module, *names]), path.name
+
+
+def test_booking_check_in_and_wrap_up_are_plain_information(admin):
+    """Owner, 2026-11-29: no answer on these three forms is a defect; the booking form asks no
+    OBD amount and nothing about offers."""
+    put_all(admin)
+    for key in ("booking", "start", "end"):
+        for f in live_fields(key).values():
+            assert not any(o.get("is_defect") or o.get("severity") or o.get("tone")
+                           for o in f.config.get("options", [])), (key, f.key)
+    assert not {"obd_amount", "any_offer_given", "why_was_the_offer_given"} & set(
+        live_fields("booking"))
+
+
+def test_experts_see_the_pending_amount_only_and_a_booking_needs_its_lead_owner(admin):
+    """Owner, 2026-12-03: Pending = Final - Advance; the two amounts are Ops' own."""
+    from apps.forms.access import levels_for
+    from apps.forms.rules import validate_answers
+
+    live = live_fields("booking")
+    assert live["lead_owner"].required and live["lead_owner"].is_system
+    version = live["pending_amount"].version
+    seen = levels_for(version, "expert", "assigned")
+    assert (seen["final_amount"], seen["advance_amount"], seen["pending_amount"]) == (
+        "hidden", "hidden", "view")
+    cleaned, errors = validate_answers(
+        version, {"booking": {"final_amount": 2500, "advance_amount": 500}}, "2026-12-03")
+    assert cleaned["pending_amount"] == 2000 and errors["lead_owner"] == "required"
+
+
+def test_the_review_form_is_live_and_the_payout_report_reads_it_once(admin):
+    from apps.exports.models import ReportTemplate
+    from apps.platform.setup import review
+
+    assert review.publish(admin) == "published v1"
+    assert review.payout_report(admin) == "made with 14 columns"       # every column was found
+    live = live_fields_of_review()
+    assert live["conveyance"].type == "currency" and live["total_fee"].type == "calc"
+    assert live["total_fee"].config["money"] is True
+    assert live["delay_amount_shown"].config == {"source": "inspection.delay_amount"}
+    # the review bonus is judged in its own section, beside what the expert sent at wrap-up
+    asked = [(f.key, f.config.get("source")) for f in sorted(
+        (f for f in live.values() if f.section.title == "Google review"), key=lambda f: f.order)]
+    assert asked == [("review_taken_shown", "end.taking_google_review"),
+                     ("review_screenshot_shown", "end.review_screenshot"), ("google_review", None)]
+    titles = list(Section.objects.filter(version=live["tshirt"].version).order_by("order")
+                  .values_list("title", flat=True))
+    assert titles == ["Visit", "Expert conduct", "Google review", "Payment", "Expert pay",
+                      "Approval"]
+    payout = ReportTemplate.objects.get(name="Expert payout")
+    assert payout.filters == {"stage": "completed,cancelled"}      # a paid cancel counts too
+    assert [c["ref"] for c in payout.columns] == [ref for ref, _ in review.PAYOUT_COLUMNS]
+    # a second run leaves the Admin's own work alone
+    ReportTemplate.objects.filter(pk=payout.pk).update(columns=payout.columns[:2])
+    assert (review.publish(admin), review.payout_report(admin)) == ("unchanged", "unchanged")
+    assert len(ReportTemplate.objects.get(name="Expert payout").columns) == 2
+
+
+def test_a_review_form_live_before_the_visit_questions_gets_them_once(admin):
+    """Servers set up before 2026-12-07: the questions on top, the starter fee worked out by them;
+    the old payout filter takes in cancelled bookings. An Admin's own formula stays theirs."""
+    from apps.exports.models import ReportTemplate
+    from apps.forms.formula import parse
+    from apps.forms.models import VersionStatus
+    from apps.forms.system_fields import PAY, PAY_V1
+    from apps.platform.setup import review
+
+    draft = Form.objects.get(type="review").versions.get(status=VersionStatus.DRAFT)
+    Field.objects.filter(version=draft, key__in=["outcome", "waited_hour"]).delete()
+    fee = Field.objects.get(version=draft, key="total_fee")
+    Field.objects.filter(pk=fee.pk).update(config={**fee.config, "formula": PAY_V1,
+                                                        "ast": parse(PAY_V1)})
+    review.publish(admin)
+    review.payout_report(admin)
+    ReportTemplate.objects.filter(name="Expert payout").update(filters={"stage": "completed"})
+    assert review.visit_questions(admin) == "published v2"
+    live = live_fields_of_review()
+    assert live["outcome"].section.title == "Visit" and live["outcome"].section.order == 0
+    assert live["waited_hour"].type == "yes_no" and live["total_fee"].config["formula"] == PAY
+    assert review.visit_questions(admin) == "unchanged"
+    assert review.payout_report(admin) == "now counts cancelled bookings too"
+    assert review.payout_report(admin) == "unchanged"
+
+
+def test_the_visit_questions_leave_an_admins_formula_and_open_draft_alone(admin):
+    from apps.forms import services as form_services
+    from apps.forms.formula import parse
+    from apps.forms.models import VersionStatus
+    from apps.platform.setup import review
+
+    draft = Form.objects.get(type="review").versions.get(status=VersionStatus.DRAFT)
+    Field.objects.filter(version=draft, key__in=["outcome", "waited_hour"]).delete()
+    fee = Field.objects.get(version=draft, key="total_fee")
+    Field.objects.filter(pk=fee.pk).update(config={**fee.config, "formula": "500 + 1",
+                                                        "ast": parse("500 + 1")})
+    review.publish(admin)
+    form_services.create_draft(admin, Form.objects.get(type="review"))
+    assert review.visit_questions(admin).startswith("skipped")
+    form_services.discard_draft(admin, Form.objects.get(type="review"))
+    assert review.visit_questions(admin).startswith("published v")
+    assert live_fields_of_review()["total_fee"].config["formula"] == "500 + 1"
+
+
+def live_fields_of_review():
+    v = Form.objects.get(type="review").versions.filter(status="published").order_by("-number")[0]
+    return {f.key: f for f in Field.objects.filter(version=v)}
+
+
+def test_the_chassis_row_of_a_report_shows_even_when_empty(admin, s3):  # noqa: F811
+    """Owner, 2026-12-08: a report has the chassis number only because its form asks it, and an
+    empty answer prints as an empty value instead of dropping the row; other details still drop."""
+    from apps.platform.setup import reports
+    from apps.reports.models import PdfTemplate
+
+    put_all(admin)
+    reports.apply(admin, "pdi")
+    d = PdfTemplate.objects.get(form__key="pdi").versions.filter(status="published") \
+        .order_by("-number")[0].definition
+    rows: list = []
+
+    def walk(x):                         # every grid row, however deep the layout puts it
+        if isinstance(x, dict):
+            if x.get("source", {}).get("kind") == "grid":
+                rows.extend(x["source"]["rows"])
+            for v in x.values():
+                walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+    walk(d)
+    by_field = {r["cells"][0].get("field"): r for r in rows if r.get("cells")}
+    assert "show_if" not in by_field["inspection.chassis_no"]
+    assert any("show_if" in r for f, r in by_field.items() if f and f != "inspection.chassis_no")

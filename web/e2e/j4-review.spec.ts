@@ -9,8 +9,8 @@ test("J4: Ops review a completed inspection", async ({ page }) => {
   await signIn(page, "ops");
   await page.goto(`/booking/${id}`);
 
-  // override the Exterior rating, then edit an answer: the override stays
-  await page.getByRole("tab", { name: "Review" }).click();
+  // override the Exterior rating (Ratings tab), then edit an answer: the override stays
+  await page.getByRole("tab", { name: "Ratings" }).click();
   await expect(page.getByText("Suggested").first()).toBeVisible();
   await page.getByRole("radiogroup", { name: "Exterior rating" }).getByRole("radio", { name: "2", exact: true }).click();
   await expect(page.getByText("Overridden").first()).toBeVisible();
@@ -19,7 +19,7 @@ test("J4: Ops review a completed inspection", async ({ page }) => {
   await page.getByLabel("Odometer").fill("150");
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByRole("status").filter({ hasText: "recalculated" })).toBeVisible();
-  await page.getByRole("tab", { name: "Review" }).click();
+  await page.getByRole("tab", { name: "Ratings" }).click();
   await expect(page.getByRole("radiogroup", { name: "Exterior rating" }).getByRole("radio", { name: "2", exact: true })).toHaveAttribute(
     "aria-checked",
     "true",
@@ -32,14 +32,16 @@ test("J4: Ops review a completed inspection", async ({ page }) => {
   expect(stale.out_of_date).toBe(true);
   await expect(page.getByText("PDF out of date")).toBeVisible();
   await page.getByRole("tab", { name: "Report" }).click();
-  await expect(page.getByText(/Out of date: changes since this PDF/)).toBeVisible();
+  await page.getByRole("button", { name: /^Out of date/ }).click();
+  await expect(page.getByRole("dialog", { name: /since this PDF/ })).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
   await expect(page.getByText(/Revision 1/)).toBeVisible();
 
   // Regenerate (one press, one request) makes revision 2, and it is no longer out of date
   await page.getByRole("button", { name: "Regenerate" }).click();
   await expect.poll(async () => (await json(await ops.get(`bookings/${id}/report`))).revision, { timeout: 30_000 }).toBe(2);
   await expect(page.getByText(/Revision 2/)).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByText(/Out of date: changes since this PDF/)).toBeHidden();
+  await expect(page.getByRole("button", { name: /^Out of date/ })).toBeHidden();
   expect((await json(await ops.get(`bookings/${id}/report`))).out_of_date).toBe(false);
   await expect(page.getByRole("link", { name: /Download PDF/ })).toBeVisible();
   const pdf = await page.request.get((await waitForReport(id)).url);

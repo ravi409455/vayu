@@ -10,6 +10,8 @@ import { opsMayEdit } from "../../../lib/actions";
 import type { Trees } from "./parts";
 
 const WORDS = ["excellent", "good", "average", "bad"];
+/** A rating word as people read it: "good" -> "Good"; nothing yet -> a dash. */
+const cap = (w?: string | null) => (w ? w[0]!.toUpperCase() + w.slice(1) : "—");
 
 /** Ops review a booking: Key Checks (their own text wins), the overall word and category ratings. */
 export function ReviewTab({ booking, insp, trees, onSaved }: { booking: Booking; insp?: Inspection; trees: Trees; onSaved: () => void }) {
@@ -75,9 +77,9 @@ export function ReviewTab({ booking, insp, trees, onSaved }: { booking: Booking;
       <section className="card">
         <div className="sheet-head">
           <h3>Overall</h3>
-          <span className="pill">{s?.overall?.word ?? "—"}</span>
+          <span className="pill">{cap(s?.overall?.word)}</span>
           <span className="muted small">
-            average {s?.overall?.average ?? "—"} · suggested {s?.overall?.suggested_word ?? "—"}
+            Average {s?.overall?.average ?? "—"} · Suggested {cap(s?.overall?.suggested_word)}
           </span>
           {s?.overall?.overridden && <Pill tone="warn">Overridden</Pill>}
         </div>
@@ -85,7 +87,7 @@ export function ReviewTab({ booking, insp, trees, onSaved }: { booking: Booking;
           label="Overall word"
           value={s?.overall?.overridden ? s.overall.word : null}
           suggested={s?.overall?.suggested_word}
-          options={WORDS.map((w) => ({ v: w, label: w[0]!.toUpperCase() + w.slice(1) }))}
+          options={WORDS.map((w) => ({ v: w, label: cap(w) }))}
           disabled={!edit}
           onPick={(v) => send({ overall: v })}
         />

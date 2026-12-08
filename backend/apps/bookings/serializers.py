@@ -4,6 +4,7 @@ from rest_framework import serializers
 
 from apps.accounts.permissions import scope_for
 from apps.forms.access import hidden_inspection_forms, levels_by_stage, visible_answers
+from apps.forms.rules import settings_facts
 
 from . import timing
 from .models import Booking, Inspection, RescheduleLog
@@ -42,6 +43,8 @@ class BookingSerializer(serializers.ModelSerializer):
         if request is not None:
             cache = self.context.setdefault("_levels", {})
             role = request.user.role
+            if role == "expert":           # why Ops cancelled: Ops and Admin only (beta #11)
+                data.pop("cancel_reason", None)
             if "version" not in cache:
                 from .services import booking_form_version
 
@@ -64,12 +67,22 @@ class InspectionSerializer(serializers.ModelSerializer):
     start_version = serializers.IntegerField(source="start_version_id", allow_null=True)
     end_version = serializers.IntegerField(source="end_version_id", allow_null=True)
     booking = serializers.UUIDField(source="booking_id")
+    # what its forms' rules read as settings.<key> (beta #13): the check-in shows as on the phone
+    settings = serializers.SerializerMethodField()
 
     class Meta:
         model = Inspection
         fields = ["id", "booking", "expert", "status", "answers", "scores", "overrides",
                   "row_version", "form_version", "start_version", "end_version", "submitted_at",
-                  "last_edited_by", "last_edited_at", "created_at", "unverified_time"]
+                  "last_edited_by", "last_edited_at", "created_at", "unverified_time",
+                  "progress_at", "checkin_late_minutes", "taken_over_by", "taken_over_at",
+                  "settings"]
+
+    def get_settings(self, obj) -> dict:
+        cache = self.context.setdefault("_settings", {})
+        if "facts" not in cache:
+            cache["facts"] = settings_facts()
+        return cache["facts"]
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
@@ -88,6 +101,11 @@ class InspectionSerializer(serializers.ModelSerializer):
             if "scores" in data and role != "admin":
                 self._hide_scores(data["scores"], self._levels(instance.form_version, role, stage))
             for part, version in instance.pinned().items():
+                calc = (data.get("overrides") or {}).get("calc") or {}
+                if part in calc and role != "admin":      # typed-over values follow access too
+                    shown = self._levels(version, role, stage) if version is not None else {}
+                    calc[part] = {k: v for k, v in calc[part].items()
+                                  if shown.get(k, "hidden") != "hidden"}
                 if part not in data["answers"]:
                     continue
                 if version is not None:
@@ -106,12 +124,11 @@ class InspectionSerializer(serializers.ModelSerializer):
 
     @staticmethod
     def _hide_scores(scores: dict, levels: dict) -> None:
-        """Key Checks and rating fields follow the same field access as answers."""
+        """Key Checks follow the same field access as answers."""
 
         def shown(key: str) -> bool:
             return levels.get(key, "hidden") != "hidden"
 
-        for group in ("derived", "fields"):
-            scores[group] = {k: v for k, v in scores.get(group, {}).items() if shown(k)}
+        scores["derived"] = {k: v for k, v in scores.get("derived", {}).items() if shown(k)}
         scores["defects"] = [d for d in scores.get("defects", [])
                              if shown(d.split(".", 1)[-1])]

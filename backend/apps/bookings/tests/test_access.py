@@ -29,7 +29,7 @@ def v2(env):
     add("plain_note")
     add("flag", type="derived", config={"rule": {"!!": [{"var": "_defects"}]},
                                         "true_label": "Y", "false_label": "N"})
-    add("grade", type="rating", config={"category": "engine"})
+    add("grade", type="derived", config={"rule": {"!!": [{"var": "_defects"}]}, "true_label": "Y", "false_label": "N"})
     admin.patch(f"/api/v1/form-versions/{d}/rating-config", {"config": {"categories": [
         {"key": "engine", "label": "E", "sections": ["Section 1"]}]}}, format="json")
     rv = admin.get(f"/api/v1/form-versions/{d}").json()["row_version"]

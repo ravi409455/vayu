@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { AlertCircle, Download, FileArchive, Film, Images } from "lucide-react";
+import { useParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import { fmtDay, fmtStamp } from "../lib/format";
 
@@ -19,16 +20,6 @@ function BrandLogo() {
 /** A report or ZIP token as the server makes them. Anything else never reaches the API (F-063). */
 const TOKEN = /^[A-Za-z0-9_:-]{1,200}$/; // report: url-safe base64; ZIP: signed "id:time:signature"
 export const validToken = (t: string | undefined): t is string => !!t && TOKEN.test(t);
-/** Only a download on https (or plain http while the page itself is, on a test server) is followed. */
-export function safeDownload(url: string | undefined, here = window.location): string | null {
-  if (!url) return null;
-  try {
-    const u = new URL(url, here.href);
-    return u.protocol === "https:" || (u.protocol === "http:" && here.protocol === "http:") ? u.href : null;
-  } catch {
-    return null;
-  }
-}
 const notFound = (e: unknown) => e instanceof ApiError && (e.status === 404 || e.status === 410);
 
 type Verify = {
@@ -109,7 +100,7 @@ export function VerifyPage() {
 
 type ZipState = { status: string; progress: number; url?: string };
 
-/** Polls a ZIP link until it is ready, then starts the download. `path` null: not known yet.
+/** Polls a ZIP link until it is ready; the customer then taps Download. `path` null: not known yet.
  *  It slows down as it waits (1.5 s up to 5 s, so two tabs stay under the server's limit), keeps
  *  going through a busy or failing server, and stops only when the link does not exist (F-176). */
 export function useZip(path: string | null): { state: ZipState | null; gone: boolean; slow: boolean } {
@@ -130,11 +121,7 @@ export function useZip(path: string | null): { state: ZipState | null; gone: boo
         if (stop) return;
         setState(r);
         setSlow(false);
-        const url = r.status === "ready" ? safeDownload(r.url) : null;
-        if (url) {
-          window.location.assign(url);
-          return;
-        }
+        if (r.status === "ready") return;
         wait = Math.min(5000, wait * 1.5);
         again(wait);
       } catch (e) {
@@ -157,54 +144,81 @@ export function useZip(path: string | null): { state: ZipState | null; gone: boo
   return { state, gone, slow };
 }
 
-function Progress({ state, note, slow }: { state: ZipState | null; note: string; slow: boolean }) {
+/** One standard download card: what the file is, then a progress bar, then a Download button.
+ *  The download also starts by itself when ready; the button is there if it does not. */
+function DownloadCard({
+  kind,
+  title,
+  sub,
+  zip,
+  state,
+  slow,
+  problem,
+}: {
+  kind: "photos" | "videos" | "file";
+  title: string;
+  sub?: string;
+  zip: string | null;
+  state: ZipState | null;
+  slow: boolean;
+  problem: string | null;
+}) {
   const pct = state?.progress ?? 0;
-  const url = state?.status === "ready" ? safeDownload(state.url) : null;
-  return url ? (
-    <p className="ok">
-      <strong>Ready.</strong> Your download is starting…{" "}
-      <a className="text-link" href={url}>
-        Click or tap here if it does not start.
-      </a>
-    </p>
-  ) : (
-    <>
-      <p>
-        <strong>Preparing… {pct}%</strong>
-      </p>
-      <div
-        className="progress"
-        role="progressbar"
-        aria-label="Preparing the download"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={pct}
-      >
-        <div style={{ width: `${pct}%` }} />
+  // the server's own ZIP address: it hands out a fresh file link at every tap, so a late tap still works
+  const url = zip && state?.status === "ready" ? `/api/v1/${zip}` : null;
+  const Icon = problem ? AlertCircle : kind === "photos" ? Images : kind === "videos" ? Film : FileArchive;
+  return (
+    <main className="public-page download-page">
+      <BrandLogo />
+      <div className="card download-card">
+        <span className={`download-icon${problem ? " bad" : ""}`}>
+          <Icon size={28} aria-hidden />
+        </span>
+        <h1>{title}</h1>
+        {sub && !problem && <p className="muted">{sub}</p>}
+        {problem ? (
+          <p role="alert">{problem}</p>
+        ) : url ? (
+          <div role="status">
+            <a className="btn primary download-btn" href={url}>
+              <Download size={18} aria-hidden /> Download
+            </a>
+          </div>
+        ) : (
+          <div role="status">
+            <div
+              className="progress"
+              role="progressbar"
+              aria-label="Preparing the download"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={pct}
+            >
+              <div style={{ width: `${pct}%` }} />
+            </div>
+            <p className="muted small">{slow ? "Still preparing. Keep this page open." : `Preparing… ${pct}%`}</p>
+          </div>
+        )}
       </div>
-      <p className="muted small">{slow ? "Still working on it. Keep this page open." : note}</p>
-    </>
+    </main>
   );
 }
 
-/** "Preparing… x%" and then the download starts by itself. */
+/** A ZIP link: prepares the file, then the download starts by itself. */
 export function ZipPage() {
   const { token } = useParams();
-  const { state, gone, slow } = useZip(validToken(token) ? `zips/${encodeURIComponent(token)}` : null);
+  const zip = validToken(token) ? `zips/${encodeURIComponent(token)}` : null;
+  const { state, gone, slow } = useZip(zip);
   return (
-    <main className="public-page">
-      <BrandLogo />
-      <h1 style={{ fontSize: 22 }}>Download</h1>
-      {gone || !validToken(token) ? (
-        <div className="card" role="alert">
-          <strong>This download link is invalid, expired or has nothing in it.</strong>
-        </div>
-      ) : (
-        <div className="card" role="status">
-          <Progress state={state} slow={slow} note="This takes a moment the first time. The file is kept for 7 days." />
-        </div>
-      )}
-    </main>
+    <DownloadCard
+      kind="file"
+      zip={zip}
+      title="Your download"
+      sub="ZIP file"
+      state={state}
+      slow={slow}
+      problem={gone || !validToken(token) ? "This download link is invalid or has expired." : null}
+    />
   );
 }
 
@@ -215,64 +229,40 @@ type ReportMedia = { booking_id: string; link: "photos" | "videos"; count: numbe
 export function ReportMediaPage() {
   const { token, link } = useParams();
   const ok = validToken(token) && (link === "photos" || link === "videos");
+  const what = link === "videos" ? "videos" : "photos";
   const [info, setInfo] = useState<ReportMedia | null>(null);
-  const [bad, setBad] = useState<string | null>(ok ? null : "We could not find this report. The link may be wrong.");
+  const [bad, setBad] = useState<string | null>(ok ? null : "This link is not valid.");
   useEffect(() => {
     if (!ok) return;
     api<ReportMedia>(`verify/${encodeURIComponent(token)}/${link}`)
       .then(setInfo)
-      .catch((e) =>
+      .catch((e) => {
+        const code = e instanceof ApiError ? e.code : null;
         setBad(
-          e instanceof ApiError && e.code === "NO_MEDIA"
-            ? `This report has no ${link}.`
-            : e instanceof ApiError && e.code === "LINK_EXPIRED"
-              ? "This link has expired. Photo and video links work for 30 days after the report is made. Ask Car C.I.D. for a new report."
-              : e instanceof ApiError && e.code === "MEDIA_REMOVED"
-                ? `These ${link} are no longer available. Files are kept on our server for a limited time after the inspection.`
+          code === "NO_MEDIA"
+            ? `This report has no ${what}.`
+            : code === "LINK_EXPIRED"
+              ? "This link has expired. Ask Car C.I.D. for a new one."
+              : code === "MEDIA_REMOVED"
+                ? `These ${what} are no longer available.`
                 : notFound(e)
-                  ? "We could not find this report. The link may be wrong."
-                  : "We could not get the download ready right now. Please try again in a moment.",
-        ),
-      );
-  }, [token, link, ok]);
+                  ? "This link is not valid."
+                  : "We couldn't prepare your download. Please try again in a moment.",
+        );
+      });
+  }, [token, link, ok, what]);
   // the server's own ZIP path only: a "zips/<token>" link it gave, nothing else
   const zip = info && /^zips\/[A-Za-z0-9_:-]{1,200}$/.test(info.zip) ? info.zip : null;
   const { state, gone, slow } = useZip(zip);
-  const what = link === "videos" ? "videos" : "photos";
   return (
-    <main className="public-page">
-      <BrandLogo />
-      <h1 style={{ fontSize: 22 }}>{info ? `${info.count} ${info.count === 1 ? what.slice(0, -1) : what}` : `Inspection ${what}`}</h1>
-      {info && (
-        <p className="muted">
-          From the Car C.I.D. inspection, booking {info.booking_id}. They download as one ZIP file, in a folder for each part of the car.
-        </p>
-      )}
-      {bad || gone ? (
-        <div className="card" role="alert">
-          <strong>{bad ?? "This download is not available any more."}</strong>
-        </div>
-      ) : (
-        <div className="card" role="status">
-          <Progress
-            state={state}
-            slow={slow}
-            note={
-              what === "videos"
-                ? "Videos are large: use Wi-Fi if you can. This takes a moment the first time."
-                : "This takes a moment the first time."
-            }
-          />
-          <p className="muted small">On a phone, open the file from your Downloads or Files app to see them.</p>
-        </div>
-      )}
-      {validToken(token) && (
-        <p className="small">
-          <Link className="text-link" to={`/report/verify/${encodeURIComponent(token)}`}>
-            Check this report is genuine
-          </Link>
-        </p>
-      )}
-    </main>
+    <DownloadCard
+      kind={what}
+      zip={zip}
+      title={`Inspection ${what}`}
+      sub={info ? `Booking ${info.booking_id} · ${info.count} ${info.count === 1 ? what.slice(0, -1) : what}` : undefined}
+      state={state}
+      slow={slow}
+      problem={bad ?? (gone ? `These ${what} are no longer available.` : null)}
+    />
   );
 }

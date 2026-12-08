@@ -14,6 +14,8 @@ from apps.media.models import MediaAsset, MediaZip
 
 from .conftest import create, initiate_body, jpeg, put_parts, sha, upload
 
+AT = {"checkin_gps": {"lat": 28.6139, "lng": 77.209}}      # a check-in needs the place
+
 pytestmark = pytest.mark.django_db
 
 
@@ -557,20 +559,20 @@ def test_start_form_media_is_validated_and_awaited_for_completion(menv, settings
     assign(menv, b)
     env = menv
     sid = upload(env.expert, b["id"], jpeg(), settings, field_key="selfie").json()["id"]   # taken before the job starts
-    assert start(env.expert, b, start_answers={"selfie": [sid]}).status_code == 200
+    assert start(env.expert, b, start_answers={"selfie": [sid], **AT}).status_code == 200
     body = {"client_submission_uuid": str(uuid.uuid4()), "answers": {
         "inspection": {"chassis_no": "MA3YPKCSKTJ273129"},
-        "start": {"selfie": [sid]}, "end": {"taking_payment": False}}}
+        "start": {"selfie": [sid], **AT}, "end": {"taking_payment": False}}}
     assert env.expert.post(f"/api/v1/bookings/{b['id']}/submit", body, format="json"
                            ).status_code == 200
     assert stage(b) == "completed"
     bad = {"client_submission_uuid": str(uuid.uuid4()), "answers": {
         "inspection": {"chassis_no": "MA3YPKCSKTJ273129"},
-        "start": {"selfie": [str(uuid.uuid4())]}, "end": {"taking_payment": False}}}
+        "start": {"selfie": [str(uuid.uuid4())], **AT}, "end": {"taking_payment": False}}}
     other = create(env.ops, booking_id="MD3").json()
     assign(env, other)
     other_selfie = upload(env.expert, other["id"], jpeg(), settings, field_key="selfie").json()["id"]
-    start(env.expert, other, start_answers={"selfie": [other_selfie]})
+    start(env.expert, other, start_answers={"selfie": [other_selfie], **AT})
     r = env.expert.post(f"/api/v1/bookings/{other['id']}/submit", bad, format="json")
     assert r.status_code == 400 and r.json()["errors"] == {"selfie": "UNKNOWN_MEDIA"}
 
@@ -609,9 +611,11 @@ def test_the_expert_can_list_the_files_on_the_booking_and_others_cannot(job, set
     other = APIClient()
     other.force_authenticate(user=env.make_user("expert", username="e7"))
     assert other.get(f"/api/v1/bookings/{b['id']}/media").status_code == 404
+    from apps.forms import access
     from apps.forms.models import Field
 
     Field.objects.filter(key="photo_a").update(access={"expert": {"in_progress": "hidden"}})
+    access._published_levels.cache_clear()       # a live version changed behind the cache
     assert env.expert.get(f"/api/v1/bookings/{b['id']}/media").json() == []
 
 

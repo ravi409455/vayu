@@ -28,6 +28,13 @@ class ApiError(val code: String, override val message: String, val status: Int,
                val extra: JsonObject = JsonObject(emptyMap())) : Exception(message) {
     companion object {
         const val NETWORK = "NETWORK"
+        /** Set by the app: true when Android says the phone's Wi-Fi or data reaches the internet. */
+        @Volatile var phoneOnline: () -> Boolean = { false }
+        /** The server didn't answer. With working internet that is the server, not the signal. */
+        fun network() = ApiError(NETWORK, if (phoneOnline()) "Can't reach the Vayu server right now. Try again in a minute."
+            else "No connection. Check your signal and try again.", 0)
+        /** Start of a sentence about working from the saved copy: "No signal" or the server. */
+        fun offline() = if (phoneOnline()) "Can't reach the Vayu server" else "No signal"
         /** The sign-in could not be renewed (60 days, or ended elsewhere): sign in again; drafts stay. */
         const val SESSION_EXPIRED = "SESSION_EXPIRED"
     }
@@ -83,6 +90,14 @@ class Api(private val baseUrl: String, private val tokens: TokenStore,
     /** This phone's Firebase token, so the server can push to it. */
     suspend fun pushToken(token: String) { call("POST", "devices/push-token", buildJsonObject { put("token", token) }) }
 
+    /** Notices Admin wrote for this person: live ones first, then ones ended lately. */
+    suspend fun notices(): JsonObject = call("GET", "notices")
+
+    /** The notice was first shown ([done] false), or closed / Got it ([done] true). */
+    suspend fun noticeMark(id: Long, done: Boolean) {
+        if (done) call("POST", "notices/$id/done") else call("POST", "notices/$id/seen")
+    }
+
     /** The bell: latest notifications and how many are unread. */
     suspend fun notifications(): JsonObject = call("GET", "notifications")
 
@@ -96,7 +111,9 @@ class Api(private val baseUrl: String, private val tokens: TokenStore,
 
     /** Tells the server what this phone still holds; returns the minimum app version it accepts. */
     suspend fun heartbeat(drafts: Int, files: Int): Int =
-        call("POST", "devices/heartbeat", buildJsonObject { put("drafts", drafts); put("files", files) })
+        // the build number: an update push goes only to phones below a new build
+        call("POST", "devices/heartbeat", buildJsonObject { put("drafts", drafts); put("files", files)
+            put("app_version", `in`.carcid.vayu.BuildConfig.VERSION_CODE.toString()) })
             .getValue("min_app_version").jsonPrimitive.intOrNull ?: 0
 
     /**
@@ -120,10 +137,13 @@ class Api(private val baseUrl: String, private val tokens: TokenStore,
     suspend fun start(bookingId: String, clientUuid: String, startedAt: String?, inspectionType: String,
                       startAnswers: JsonObject, appVersion: Int, versions: Map<String, Int?> = emptyMap(),
                       /** The phone's clock wasn't checked against the server that day (requirement 9). */
-                      unverifiedTime: Boolean = false): JsonObject =
+                      unverifiedTime: Boolean = false,
+                      /** How late the check-in was by the booked time, as the phone's rules saw it (beta #13). */
+                      lateMinutes: Int? = null): JsonObject =
         call("POST", "bookings/$bookingId/start", buildJsonObject {
             put("client_uuid", clientUuid); put("inspection_type", inspectionType)
             put("unverified_time", unverifiedTime)
+            if (lateMinutes != null) put("late_minutes", lateMinutes)
             if (startedAt != null) put("client_started_at", startedAt)
             versions["inspection"]?.let { put("form_version", it) }
             versions["start"]?.let { put("start_version", it) }
@@ -139,6 +159,10 @@ class Api(private val baseUrl: String, private val tokens: TokenStore,
         call("POST", "bookings/$bookingId/begin", buildJsonObject {
             put("client_began_at", beganAt); put("unverified_time", unverifiedTime)
         })
+
+    /** A progress copy of the inspection answers before submit (beta #19); the server keeps the last. */
+    suspend fun progress(bookingId: String, answers: JsonObject): JsonObject =
+        call("POST", "bookings/$bookingId/progress", buildJsonObject { put("answers", answers) })
 
     /** Submit the answers (idempotent by [submissionUuid]). */
     suspend fun submit(bookingId: String, submissionUuid: String, formVersion: Int?, answers: JsonObject,
@@ -182,7 +206,7 @@ class Api(private val baseUrl: String, private val tokens: TokenStore,
                 etag
             }
         } catch (e: IOException) {
-            throw ApiError(ApiError.NETWORK, "No connection. Check your signal and try again.", 0)
+            throw ApiError.network()
         }
     }
 
@@ -196,7 +220,7 @@ class Api(private val baseUrl: String, private val tokens: TokenStore,
                 r.body!!.bytes()
             }
         } catch (e: IOException) {
-            throw ApiError(ApiError.NETWORK, "No connection.", 0)
+            throw ApiError.network()
         }
     }
 
@@ -214,7 +238,7 @@ class Api(private val baseUrl: String, private val tokens: TokenStore,
         try {
             http.newCall(Request.Builder().url(u).build()).execute().use { r -> capped(r, maxBytes) }
         } catch (e: IOException) {
-            throw ApiError(ApiError.NETWORK, "No connection. Check your signal and try again.", 0)
+            throw ApiError.network()
         }
     }
 
@@ -233,7 +257,7 @@ class Api(private val baseUrl: String, private val tokens: TokenStore,
             if (r.code == 401) { r.close(); if (renewed(sentWith)) r = get() }
             r.use { capped(it, maxBytes) }
         } catch (e: IOException) {
-            throw ApiError(ApiError.NETWORK, "No connection. Check your signal and try again.", 0)
+            throw ApiError.network()
         }
     }
 
@@ -325,7 +349,7 @@ class Api(private val baseUrl: String, private val tokens: TokenStore,
                 Res(r.code, (parsed as? JsonObject) ?: JsonObject(emptyMap()), parsed)
             }
         } catch (e: IOException) {
-            throw ApiError(ApiError.NETWORK, "No connection. Check your signal and try again.", 0)
+            throw ApiError.network()
         }
     }
 
@@ -360,3 +384,7 @@ fun ApiError.answerErrors(): Map<String, String> {
             ?: (v as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull.orEmpty()
     }
 }
+
+/** The questions a FIELD_ACCESS refusal names. */
+fun ApiError.lockedKeys(): List<String> = (extra["keys"] as? kotlinx.serialization.json.JsonArray).orEmpty()
+    .mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull }

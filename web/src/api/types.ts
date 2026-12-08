@@ -23,6 +23,12 @@ export type User = {
   must_change_password: boolean;
   avatar_url?: string | null;
   last_login?: string | null;
+  /** the cities they work in (City list keys), set by an Admin: city notices reach them */
+  cities?: string[];
+  /** experts only, and only for someone with users.travel (else absent): decimals as text */
+  home_lat?: string | null;
+  home_lng?: string | null;
+  travel_rate?: string | null;
 };
 export type Access = Record<string, Record<string, "hidden" | "view" | "edit">>;
 /** tone: the colour of this answer in the PDF report (green, amber, red, grey); unset = from the meaning. */
@@ -107,7 +113,7 @@ export type RatingConfig = {
   thresholds?: Record<string, number>;
 };
 /** booking, start and end always exist once (Admins name them); custom forms are what Admins build. */
-export type FormType = "booking" | "start" | "end" | "custom";
+export type FormType = "booking" | "start" | "end" | "review" | "custom";
 export type FormSummary = {
   id: number;
   key: string;
@@ -119,7 +125,18 @@ export type FormSummary = {
   draft_version: { id: number; number: number; use_start?: boolean; use_end?: boolean } | null;
   published_version: { id: number; number: number; use_start?: boolean; use_end?: boolean } | null;
 };
-export type MasterList = { id: number; key: string; name: string; items?: MasterListItem[] };
+export type MasterList = {
+  id: number;
+  key: string;
+  name: string;
+  allow_typed?: boolean;
+  /** the app itself reads this list by key; `used_for` says what for */
+  system?: boolean;
+  used_for?: string;
+  /** why typed answers can never be turned on here ("" when they can) */
+  typed_locked?: string;
+  items?: MasterListItem[];
+};
 export type MasterListItem = { id: number; key: string; label: string; order: number; archived: boolean };
 export type Booking = {
   id: string;
@@ -167,6 +184,15 @@ export type Inspection = {
   expert: number;
   status: string;
   unverified_time?: boolean;
+  /** when the expert's phone last sent its answers before submit (beta #19); null otherwise */
+  progress_at?: string | null;
+  /** how late the phone saw the check-in, in minutes (its late question reads it, beta #13) */
+  checkin_late_minutes?: number | null;
+  /** Ops took the half-done inspection over (beta #19): only then may they change or complete it */
+  taken_over_by?: number | null;
+  taken_over_at?: string | null;
+  /** Settings values its forms' rules read (settings.<key>) */
+  settings?: Record<string, number>;
   answers: { inspection?: Record<string, unknown>; start?: Record<string, unknown>; end?: Record<string, unknown> };
   scores?: Scores;
   overrides?: Record<string, unknown>;
@@ -223,7 +249,8 @@ export type ApiKeyRow = {
   id: string;
   name: string;
   prefix: string;
-  scope: { forms: Record<string, string[]> };
+  /** users: may read the user list (experts' home and travel rate too) */
+  scope: { forms: Record<string, string[]>; users?: boolean };
   allow_delete: boolean;
   allowed_actions: KeyAction[];
   revoked_at: string | null;

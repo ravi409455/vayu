@@ -3,6 +3,14 @@ package `in`.carcid.vayu.ui.ops
 
 
 import `in`.carcid.vayu.core.ops.Report
+import `in`.carcid.vayu.core.ops.ReportChange
+import `in`.carcid.vayu.ui.components.PrimaryButton
+import `in`.carcid.vayu.ui.components.VayuSheet
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withStyle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.style.TextOverflow
@@ -104,6 +112,12 @@ fun ReportCard(env: OpsEnv, id: String, b: Bk) {
     suspend fun logShared(): Boolean = try {
         env.data.act("POST", "bookings/$id/report/shared", buildJsonObject { put("how", "pdf") }); true
     } catch (e: ApiError) { env.say("Couldn't record the share. Check the signal and try again."); false }
+    fun regenerate() {
+        sending = true
+        env.actions.send("POST", "bookings/$id/report/regenerate", refused = { e -> env.say(e.message); sending = false }) {
+            scope.launch { try { rep = Report.from(env.data.api.get("bookings/$id/report")) ?: rep } catch (e: ApiError) { } finally { sending = false } }
+        }
+    }
     Column(Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Vayu.colors.soft).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val failed = rep?.status == "failed"
@@ -111,14 +125,21 @@ fun ReportCard(env: OpsEnv, id: String, b: Bk) {
         val done = b.stage == "completed"
         // completed with no report at all (its first render was lost or had no layout): Ops make it (H-5)
         val missing = rep == null && r.error != null && b.stage == "completed" && b.conflict.isEmpty()
-        Text(when {
+        var showChanges by remember { mutableStateOf(false) }
+        val made = rep?.generatedAt?.takeIf { it.isNotBlank() }?.let { " · made ${whenStamp(it, env.today()).replaceFirstChar { c -> c.lowercase() }}" } ?: ""
+        // out of date: the words are a button that shows what changed since (beta round 2)
+        if (outOfDate && done && rep?.status == "ready" && !updating && !sending && b.conflict.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Out of date ›", fontWeight = FontWeight.SemiBold, color = Vayu.colors.warn,
+                modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button) { showChanges = true })
+            Text(made, fontWeight = FontWeight.SemiBold, color = Vayu.colors.ink)
+        } else Text(when {
             b.conflict.isNotEmpty() -> "Waits for your choice above"
             missing -> "Not made yet"
             b.stage != "completed" -> "No report yet"
             rep == null -> "Making the PDF…"
             updating || sending -> "Updating the PDF…"
             failed -> "Couldn't be made · tried again by itself"
-            rep!!.status == "ready" -> (if (outOfDate) "Out of date" else "Ready") + (rep!!.generatedAt?.takeIf { it.isNotBlank() }?.let { " · made ${whenStamp(it, env.today()).replaceFirstChar { c -> c.lowercase() }}" } ?: "")
+            rep!!.status == "ready" -> (if (outOfDate) "Out of date" else "Ready") + made
             else -> "Making the PDF…"
         }, fontWeight = FontWeight.SemiBold, color = Vayu.colors.ink)
         // a PDF is on its way (about 7 s): an estimated bar above the buttons
@@ -126,7 +147,6 @@ fun ReportCard(env: OpsEnv, id: String, b: Bk) {
         if (making) PdfProgress()
         if (failed && rep?.error?.isNotBlank() == true) Note(reportError(rep!!.error), Vayu.colors.badTint)
         if (missing) Note("The booking is completed but its PDF was not made. Make it now.", Vayu.colors.warnTint)
-        if (outOfDate && !updating && done) Note("Something it shows changed since it was made. Regenerate it when you're done.", Vayu.colors.warnTint)
         // one row, to save space: Open · Share · Regenerate (each only when it applies)
         val hasFile = rep?.url?.isNotBlank() == true
         val canRegenerate = (rep != null || missing) && env.can("submissions.edit")
@@ -141,14 +161,41 @@ fun ReportCard(env: OpsEnv, id: String, b: Bk) {
                 } ?: env.say("Couldn't download the report.")
             } }
             // F-219: reports are made again only when Ops press Regenerate (one tap, one request)
-            if (canRegenerate) CardButton(if (sending || updating) "Making" else if (missing) "Make the PDF" else "Regenerate", Modifier.weight(1f), online && allowed && !sending && !updating) {
-                sending = true
-                env.actions.send("POST", "bookings/$id/report/regenerate", refused = { e -> env.say(e.message); sending = false }) {
-                    scope.launch { try { rep = Report.from(env.data.api.get("bookings/$id/report")) ?: rep } catch (e: ApiError) { } finally { sending = false } }
-                }
-            }
+            if (canRegenerate) CardButton(if (sending || updating) "Making" else if (missing) "Make the PDF" else "Regenerate", Modifier.weight(1f), online && allowed && !sending && !updating) { regenerate() }
         }
         if (done && canRegenerate && !allowed && regen?.reason?.isNotBlank() == true) Text(regen.reason, fontSize = 13.sp, color = Vayu.colors.muted)
+        if (showChanges) ChangesSheet(env, rep?.changes.orEmpty(), (online && allowed && canRegenerate).takeIf { it }?.let { { showChanges = false; regenerate() } }) { showChanges = false }
+    }
+}
+
+/** What changed since the PDF was made, newest first (web: OutOfDate). [onRegenerate]: null when
+ *  this person can't make it again now. */
+@Composable
+private fun ChangesSheet(env: OpsEnv, changes: List<ReportChange>, onRegenerate: (() -> Unit)?, onClose: () -> Unit) {
+    VayuSheet(onClose, footer = {
+        Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CardButton("Close", Modifier.weight(1f)) { onClose() }
+            if (onRegenerate != null) PrimaryButton("Regenerate", { onRegenerate() }, Modifier.weight(1f))
+        }
+    }) {
+        val n = changes.size
+        Text(if (n == 0) "Changed since it was made" else "$n change${if (n == 1) "" else "s"} since it was made",
+            fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Vayu.colors.ink, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        if (n == 0) Text("Something it shows changed, like a file that arrived late. Regenerate to make a new one.",
+            color = Vayu.colors.muted, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        changes.forEach { c ->
+            HorizontalDivider(color = Vayu.colors.line, modifier = Modifier.padding(horizontal = 16.dp))
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                Text(c.label, fontWeight = FontWeight.Medium, color = Vayu.colors.ink)
+                Text(buildAnnotatedString {
+                    if (c.note != null) append(c.note) else {
+                        if (c.old != null) { withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough, color = Vayu.colors.muted)) { append(c.old) }; append(" → ") }
+                        append(c.new ?: "empty")
+                    }
+                }, color = Vayu.colors.ink)
+                Text("${c.part} · ${c.by}, ${whenStamp(c.at, env.today()).replaceFirstChar { it.lowercase() }}", fontSize = 13.sp, color = Vayu.colors.muted)
+            }
+        }
     }
 }
 

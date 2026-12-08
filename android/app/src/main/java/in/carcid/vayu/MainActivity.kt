@@ -65,9 +65,10 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** A tapped notice opens its lead or booking. */
+/** A tapped notice opens its lead or booking, or (an update notice) the update screen. */
 private fun opened(intent: android.content.Intent?, vm: AppViewModel) {
     intent?.getStringExtra(Notices.EXTRA_BOOKING)?.let { vm.opening.value = it; intent.removeExtra(Notices.EXTRA_BOOKING) }
+    if (intent?.getBooleanExtra(Notices.EXTRA_UPDATE, false) == true) { vm.openUpdate(); intent.removeExtra(Notices.EXTRA_UPDATE) }
 }
 
 fun themeOf(s: Screen): ThemeMode = when ((s as? Screen.Home)?.me?.theme ?: (s as? Screen.Profile)?.me?.theme) {
@@ -81,6 +82,11 @@ fun AppRoot(vm: AppViewModel) {
     val screen by vm.screen.collectAsState()
     val update by vm.update.collectAsState()
     val showUpdate by vm.showUpdate.collectAsState()
+    val newest by vm.newest.collectAsState()
+    val ctx = LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(newest) {
+        if (newest) { android.widget.Toast.makeText(ctx, "You have the newest Vayu.", android.widget.Toast.LENGTH_SHORT).show(); vm.newest.value = false }
+    }
     VayuTheme(themeOf(screen)) {
         // status bar icons follow the app's own light / dark look, not the phone's setting
         val activity = androidx.activity.compose.LocalActivity.current as? ComponentActivity
@@ -93,9 +99,9 @@ fun AppRoot(vm: AppViewModel) {
         }
         val u = update
         if (u != null && showUpdate && (screen is Screen.Home || screen is Screen.Profile)) {
-            BackHandler { vm.showUpdate.value = false }
+            BackHandler { vm.later() }
             val dl by vm.updateDownload.collectAsState()
-            `in`.carcid.vayu.ui.UpdateScreen(u, onLater = { vm.showUpdate.value = false }, state = dl, onDownload = { f -> vm.downloadUpdate(u, f) })
+            `in`.carcid.vayu.ui.UpdateScreen(u, onLater = vm::later, state = dl, onDownload = { f -> vm.downloadUpdate(u, f) })
             return@VayuTheme
         }
         when (val s = screen) {
@@ -113,8 +119,8 @@ fun AppRoot(vm: AppViewModel) {
             } else {
                 val bell by vm.bell.state.collectAsState()
                 `in`.carcid.vayu.ui.ops.OpsHome(s.me, remember(s.me.id) { vm.graph.ops(s.me.id) }, vm.jobs::today, vm::openProfile,
-                    bell = bell, onRead = vm.bell::read, onBell = vm.bell::refresh,
-                    opening = vm.opening.collectAsState().value, onOpened = { vm.opening.value = null })
+                    bell = bell, onRead = vm.bell::read, onBell = vm.bell::refresh, onNotice = vm.bell::notice,
+                    onUpdate = vm::openUpdate, opening = vm.opening.collectAsState().value, onOpened = { vm.opening.value = null })
             }
             }
             is Screen.Profile -> {
@@ -147,7 +153,7 @@ private fun expertExtras(vm: AppViewModel, me: `in`.carcid.vayu.core.api.Me): Ex
     val ctx = LocalContext.current
     val drafts = vm.graph.drafts(me.id)
     val store = vm.graph.jobs(me.id)
-    val tick by drafts.changes.collectAsState()
+    val tick by `in`.carcid.vayu.ui.expert.rememberTick(drafts)
     val jobs by vm.jobs.state.collectAsState()
     val bell by vm.bell.state.collectAsState()
     val opening by vm.opening.collectAsState()
@@ -157,6 +163,7 @@ private fun expertExtras(vm: AppViewModel, me: `in`.carcid.vayu.core.api.Me): Ex
             drafts = drafts.all().associateBy { it.bookingId },
             notices = vm.jobs.notices(),
             updateNeeded = BuildConfig.VERSION_CODE < vm.minAppVersion,
+            onUpdate = vm::openUpdate,
             freeBytes = runCatching { StatFs(ctx.filesDir.path).availableBytes }.getOrDefault(Long.MAX_VALUE),
             sentBytes = drafts.sentBytes(),
             inspection = { job ->
@@ -169,15 +176,20 @@ private fun expertExtras(vm: AppViewModel, me: `in`.carcid.vayu.core.api.Me): Ex
                     verified, vm.jobs::now, store::list, store.types(),
                     asset = { id -> loadAsset(ctx.cacheDir, id, vm.graph.api::formAsset) },
                     opsChanges = vm.jobs.notices().filter { it.first == job.id }.map { it.second },
-                    backup = vm.graph.backup, fileAccess = ::hasFileAccess, job = job)
+                    typedList = store::typedList,
+                    backup = vm.graph.backup, fileAccess = ::hasFileAccess, job = job,
+                    stage = { store.jobs().firstOrNull { it.id == job.id }?.stage },
+                    takenOver = { store.jobs().firstOrNull { it.id == job.id }?.takenOver == true }, refresh = vm.jobs::sync)
             },
             onDiscard = { drafts.discard(it); vm.graph.backup?.dropBooking(it) },
+            onDiscardInspection = { InspectionModel(drafts, store, it, vm.jobs::now, vm.graph.kick, backup = vm.graph.backup).discardInspection() },
+            onCancelSeen = { id -> drafts.update(id) { it.copy(cancelSeen = true) } },
             onClearSent = { drafts.clearSentCopies() },
             listed = jobs.jobs.map { it.id }.toSet(),
             onSend = { id -> InspectionModel(drafts, store, id, vm.jobs::now, vm.graph.kick).submit() },
             onRemoveFile = { d, f -> InspectionModel(drafts, store, d.bookingId, vm.jobs::now, vm.graph.kick, backup = vm.graph.backup).removeFile(f.part, f.field, f.id) },
             phones = jobs.jobs.associate { it.id to it.phone },
-            bell = bell, onBell = vm.bell::refresh, onRead = vm.bell::read,
+            bell = bell, onBell = vm.bell::refresh, onRead = vm.bell::read, onNotice = vm.bell::notice,
             opening = vm.opening.value, onOpened = { vm.opening.value = null },
             found = found,
             onDeleteFound = { Thread { vm.graph.backup?.dropFound() }.start() },

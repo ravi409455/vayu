@@ -17,6 +17,8 @@ import kotlinx.serialization.json.put
 import java.io.File
 import `in`.carcid.vayu.core.forms.Filled
 import `in`.carcid.vayu.core.forms.FormTree
+import `in`.carcid.vayu.core.forms.CalcShown
+import `in`.carcid.vayu.core.forms.Field
 import `in`.carcid.vayu.core.forms.PARTS
 import `in`.carcid.vayu.core.rules.JsonLogic
 import `in`.carcid.vayu.core.writeAtomically
@@ -25,6 +27,9 @@ import java.time.OffsetDateTime
 /** Booking dates and times are India time (the server's zone), whatever zone the phone is set to. */
 val IST: java.time.ZoneId = java.time.ZoneId.of("Asia/Kolkata")
 
+private val DAY = java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.ENGLISH)
+private val DAY_TIME = java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy, h:mm a", java.util.Locale.ENGLISH)
+
 /** One lead as My leads and the lead page show it. */
 data class Job(
     val id: String, val bookingId: String, val stage: String, val customer: String, val phone: String,
@@ -32,6 +37,8 @@ data class Job(
     /** yyyy-MM-dd and HH:mm, as the booking form stores them ("" when missing). */
     val date: String, val time: String,
     val assignedToMe: Boolean, val myDraft: String?,
+    /** Ops took the half-done inspection over (beta #19): the phone no longer sends it. */
+    val takenOver: Boolean = false,
     /** The inspection type's key (type is its name). */
     val typeKey: String = "",
     /** The finished job's PDF: "ready", "pending", "failed", or null before it is completed. */
@@ -43,6 +50,9 @@ data class Job(
     /** When the check-in reached the server, and when Start inspection was tapped (null: not yet). */
     val arrivedAt: String? = null,
     val beganAt: String? = null,
+    /** The booking form's questions this lead has an answer to and the expert may see, in form order:
+     *  key, question, answer in words. Empty until a sync brought the questions. */
+    val details: List<Triple<String, String, String>> = emptyList(),
 ) {
     val open: Boolean get() = stage in OPEN
     companion object { val OPEN = setOf("assigned", "in_progress", "submitted") }
@@ -78,6 +88,10 @@ class JobStore(private val file: File) {
     fun list(key: String): List<Pair<String, String>> = (data().obj("lists")[key] as? JsonArray).orEmpty()
         .map { it.jsonObject }.map { it.s("key") to it.s("label") }
 
+    /** Does this master list take typed answers too (sync's "typed_lists")? */
+    fun typedList(key: String): Boolean = (data()["typed_lists"] as? JsonArray).orEmpty()
+        .any { it.jsonPrimitive.contentOrNull == key }
+
     /** Inspection types (key, name) the phone knows. */
     fun types(): List<Pair<String, String>> = data().obj("types").map { it.key to (it.value.jsonPrimitive.contentOrNull ?: it.key) }
 
@@ -101,7 +115,11 @@ class JobStore(private val file: File) {
             put("jobs", jobs)
             put("forms", JsonObject(forms))
             put("lists", payload.obj("lists"))
+            payload["typed_lists"]?.let { put("typed_lists", it) }
             put("types", payload.obj("types"))
+            payload["settings"]?.let { put("settings", it) }
+            payload["booking_fields"]?.let { put("booking_fields", it) }
+            put("people", payload.obj("people"))
             put("changes", payload["changes"] ?: JsonArray(emptyList()))
             if (server != null) put("server_time", server)
             put("synced_at", phoneNow)
@@ -122,16 +140,41 @@ class JobStore(private val file: File) {
         cache = JsonObject(emptyMap())
     }
 
-    fun jobs(): List<Job> {
+    /**
+     * [kept]: booking answers this phone's drafts copied at start, by booking id. Once a lead is
+     * cancelled the server hides its details from the expert; a lead they still hold work for shows
+     * what they already saw (never more).
+     */
+    @Suppress("UNCHECKED_CAST")
+    fun jobs(kept: Map<String, Map<String, Any?>> = emptyMap()): List<Job> {
         val d = data()
         val lists = d.obj("lists")
         fun label(list: String, key: String) = (lists[list] as? JsonArray)?.firstOrNull {
             it.jsonObject.s("key") == key
         }?.jsonObject?.s("label") ?: key
         val types = d.obj("types")
+        val people = d.obj("people")
+        val questions = (d["booking_fields"] as? JsonArray).orEmpty().map { it.jsonObject }.map { Field(
+            it.s("key"), it.s("label"), it.s("type"), "", false, null, null, true, "view", JsonLogic.fromJson(it.obj("config")) as? Map<String, Any?> ?: emptyMap()) }
+        fun words(f: Field, v: Any?): String = when {
+            v is List<*> -> v.joinToString(", ") { words(f, it) }
+            v == null -> ""
+            v is Boolean -> if (v) "Yes" else "No"
+            f.options.isNotEmpty() -> f.options.firstOrNull { it.key == v }?.label ?: v.toString()
+            f.type == "master_list" -> label(f.config["list"] as? String ?: "", v.toString())
+            f.type == "form_choice" -> types[v.toString()]?.jsonPrimitive?.contentOrNull ?: v.toString()
+            f.type == "user_picker" -> (v as? Number)?.let { people[it.toLong().toString()]?.jsonPrimitive?.contentOrNull }.orEmpty()
+            f.type == "gps" -> (v as? Map<*, *>)?.let { "${it["lat"]}, ${it["lng"]}" }.orEmpty()
+            f.type == "date" -> runCatching { java.time.LocalDate.parse(v.toString()).format(DAY) }.getOrDefault(v.toString())
+            f.type == "datetime" -> runCatching { OffsetDateTime.parse(v.toString()).atZoneSameInstant(IST).format(DAY_TIME) }.getOrDefault(v.toString())
+            v is Number -> CalcShown.number(if (f.type == "currency") f.copy(config = f.config + ("money" to true)) else f, v.toDouble()) +
+                ((f.config["unit"] as? String)?.takeIf { f.type == "number" }?.let { " $it" } ?: "")
+            else -> v.toString()
+        }
         return (d["jobs"] as? JsonArray ?: JsonArray(emptyList())).map { it.jsonObject }.map { j ->
-            val a = j.obj("answers")
-            val type = j.s("inspection_type")
+            val a = j.obj("answers").takeIf { it.isNotEmpty() }
+                ?: kept[j.s("id")]?.let { JsonLogic.toJson(it) as? JsonObject } ?: JsonObject(emptyMap())
+            val type = j.s("inspection_type").ifEmpty { a.s("inspection_type") }
             Job(
                 id = j.s("id"), bookingId = j.s("booking_id"), stage = j.s("stage"),
                 customer = a.s("customer_name"), phone = a.s("customer_phone"),
@@ -141,12 +184,16 @@ class JobStore(private val file: File) {
                 date = a.s("inspection_date").take(10), time = a.s("inspection_time").take(5),
                 assignedToMe = j["assigned_to_me"]?.jsonPrimitive?.booleanOrNull ?: false,
                 myDraft = j["my_draft"]?.jsonPrimitive?.contentOrNull,
+                takenOver = j["taken_over"]?.jsonPrimitive?.booleanOrNull ?: false,
                 versions = j.obj("versions").mapValues { it.value.jsonPrimitive.intOrNull },
                 typeKey = type,
                 report = j["report"]?.jsonPrimitive?.contentOrNull,
                 cancelReason = j.s("cancel_reason").let { if (it.isEmpty()) "" else label("cancel_reason", it) },
                 arrivedAt = j["arrived_at"]?.jsonPrimitive?.contentOrNull,
                 beganAt = j["began_at"]?.jsonPrimitive?.contentOrNull,
+                details = questions.mapNotNull { f ->
+                    val v = a[f.key]?.let { JsonLogic.fromJson(it) }
+                    words(f, v).takeIf { it.isNotBlank() }?.let { Triple(f.key, f.label, it) } },
             )
         }.sortedWith(compareBy({ it.date }, { it.time }))
     }
@@ -166,12 +213,24 @@ class JobStore(private val file: File) {
     }
 
     /** The forms and answers of an inspection, ready for the rules; null if a form is missing. */
+    /** Settings values form rules may read (settings.<key>, from the last sync). */
+    @Suppress("UNCHECKED_CAST")
+    fun settings(): Map<String, Any?> = (JsonLogic.fromJson(data()["settings"]) as? Map<String, Any?>).orEmpty()
+
+    /**
+     * [checkedInAt]: when the expert checked in (null: not yet, so now). The check-in's rules read
+     * timing.late_minutes, how late that was by the booked time (beta #13), and settings.*.
+     */
     fun filled(bookingId: String, versions: Map<String, Int?>, answers: Map<String, Map<String, Any?>>,
-               today: String, kept: Map<String, Any?> = emptyMap()): Filled? {
+               today: String, kept: Map<String, Any?> = emptyMap(), checkedInAt: String? = null): Filled? {
         val trees = PARTS.associateWith { p -> versions[p]?.let { tree(it) ?: return null } }
         if (trees["inspection"] == null) return null
         // off the list (taken away, closed): the copy the draft kept
-        return Filled(trees, answers, bookingAnswers(bookingId).ifEmpty { kept }, today)
+        val booking = bookingAnswers(bookingId).ifEmpty { kept }
+        val at = checkedInAt?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant() }.getOrNull() } ?: java.time.Instant.now()
+        // numbers as the rule engine holds them (Double), like every value read from JSON
+        val facts = mapOf("timing" to mapOf("late_minutes" to lateMinutes(booking, at)?.toDouble()), "settings" to settings())
+        return Filled(trees, answers + facts, booking, today)
     }
 
     /** Every form this job needs is on the phone, so it can be done without signal. */
@@ -179,6 +238,14 @@ class JobStore(private val file: File) {
         job.versions["inspection"] != null && job.versions.values.filterNotNull().all { form(it) != null }
 
     private fun write(o: JsonObject) = writeAtomically(file, o.toString().toByteArray())
+}
+
+/** Minutes from the booked time to [at] (0 when early; null without a booked time), as the server counts. */
+fun lateMinutes(booking: Map<String, Any?>, at: java.time.Instant): Int? {
+    val day = booking["inspection_date"] as? String ?: return null
+    val time = booking["inspection_time"] as? String ?: return null
+    val booked = runCatching { java.time.LocalDateTime.parse("${day}T$time").atZone(IST).toInstant() }.getOrNull() ?: return null
+    return java.time.Duration.between(booked, at).toMinutes().coerceAtLeast(0).toInt()
 }
 
 private fun JsonObject.obj(k: String): JsonObject = this[k] as? JsonObject ?: JsonObject(emptyMap())
