@@ -68,6 +68,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `INVALID_BUNDLE` | 400 | A picture in the bundle is damaged. |
 | `INVALID_CHECK` | 400 | A check needs a message. |
 | `INVALID_COLUMN` | 400 | '…' is not a column you can add, or is twice. |
+| `INVALID_COLUMNS` | 400 | Columns are questions of this form, each once. |
 | `INVALID_CONFIG` | 400 | Unknown field type '…'. |
 | `INVALID_CONTENT_TYPE` | 400 | … is not allowed for a …. |
 | `INVALID_COUNTS` | 400 | drafts and files must be whole numbers, 0 or more. |
@@ -92,6 +93,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `INVALID_OVERRIDES` | 400 | calc must be {key: number or null}. |
 | `INVALID_PERMISSION` | 400 | Unknown permission '…'. |
 | `INVALID_PERMISSIONS` | 400 | permissions must be an object. |
+| `INVALID_PREFIX` | 400 | The entry ID prefix is 2 to 4 capital letters, e.g. SH. |
 | `INVALID_QUERY` | 400 | have and drafts must be version ids, since a date-time. |
 | `INVALID_RANGE` | 400 | Choose up to one year, ending on or after it starts. |
 | `INVALID_RATING_CONFIG` | 400 | … |
@@ -126,6 +128,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `METHOD_NOT_ALLOWED` | 405 | This endpoint does not take that method. |
 | `NAME_TAKEN` | 409 | Another report has this name. |
 | `NOTHING_TO_COPY` | 409 | This form has no published version yet. |
+| `NOT_AN_ENTRY_FORM` | 400 | Only a form filled on its own has these settings. |
 | `NOT_ASSIGNED` | 409 | This lead is no longer assigned to you. |
 | `NOT_AUTHENTICATED` | 401 | Sign in first. |
 | `NOT_A_DEVICE` | 400 | Only the app sends a heartbeat. |
@@ -164,6 +167,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `PATH_VALUE_EMPTY` | 400 | … is empty for this booking, so the URL cannot be built. |
 | `PERMISSION_DENIED` | 403 | Your role may not do this. |
 | `PICTURE_IN_USE` | 409 | A template or shared theme still uses this picture. |
+| `PREFIX_LOCKED` | 409 | The prefix can't change once there are entries. |
 | `PUBLISH_BLOCKED` | 400 | Fix these problems before publishing. |
 | `PUSH_BLOCKED` | 409 | Fix these problems first; nothing was changed. |
 | `REASON_REQUIRED` | 400 | Say why the start time is being corrected. |
