@@ -182,6 +182,7 @@ function FormEntries({ formId }: { formId: string }) {
         <span className="pick-end">
           <MultiPick
             label="Columns"
+            fixed="Columns"
             all="Default columns"
             options={fields.map((x) => ({ value: x.key, label: x.label || x.key }))}
             value={chosen}

@@ -44,6 +44,7 @@ export function MultiPick({
   value,
   onChange,
   children,
+  fixed,
 }: {
   label: string; // "City": names the box for screen readers and tests
   all: string; // "All cities"
@@ -51,6 +52,8 @@ export function MultiPick({
   value: string[];
   onChange: (value: string[]) => void;
   children?: ReactNode; // a note at the bottom of the pop-over
+  /** a button that always reads this (e.g. "Columns"): it opens settings, it is not a filter */
+  fixed?: string;
 }) {
   const [open, setOpen, box] = usePopover();
   const [find, setFind] = useState("");
@@ -63,13 +66,13 @@ export function MultiPick({
     <span className="multi-pick" ref={box}>
       <button
         type="button"
-        className={`pick-box${value.length ? " set" : ""}`}
+        className={`pick-box${value.length && !fixed ? " set" : ""}`}
         aria-label={`${label}: ${pickedText(options, value, all)}`}
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
-        <span className="pick-text">{pickedText(options, value, all)}</span>
+        <span className="pick-text">{fixed ?? pickedText(options, value, all)}</span>
         <ChevronDown size={14} aria-hidden />
       </button>
       {open && (
