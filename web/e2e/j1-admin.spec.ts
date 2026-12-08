@@ -72,8 +72,6 @@ test("J1: admin builds, publishes and maps a form, then previews its PDF", async
   await preview.getByRole("button", { name: "Next" }).click();
   await expect(preview.getByRole("alert")).toContainText("Finish this page first");
   await expect(preview.getByRole("alert")).toContainText("Odometer");
-  await expect(preview.getByRole("alert")).toContainText("Chassis number"); // a required system field too
-  await preview.getByLabel("Chassis number").fill("MA3TEST");
   await preview.getByLabel("Odometer").fill("1200");
   await preview.getByRole("radio", { name: "Yes" }).click();
   await expect(preview.getByLabel("Accident details")).toBeVisible(); // the rule showed it
@@ -145,7 +143,7 @@ test("J1: admin builds, publishes and maps a form, then previews its PDF", async
       data: {
         client_submission_uuid: crypto.randomUUID(),
         answers: {
-          inspection: { chassis_no: "MA3ABCDEFG123456", odometer: 12345 },
+          inspection: { odometer: 12345 },
           start: { selfie: [selfie], ...AT },
           end: { taking_payment: false },
         },

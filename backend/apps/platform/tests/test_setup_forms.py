@@ -522,7 +522,7 @@ def test_the_chassis_row_of_a_report_shows_even_when_empty(admin, s3):  # noqa: 
     put_all(admin)
     reports.apply(admin, "pdi")
     d = PdfTemplate.objects.get(form__key="pdi").versions.filter(status="published") \
-        .order_by("-number").first().definition
+        .order_by("-number")[0].definition
     rows: list = []
 
     def walk(x):                         # every grid row, however deep the layout puts it

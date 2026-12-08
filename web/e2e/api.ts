@@ -79,6 +79,7 @@ export async function seedForms(): Promise<Pdi> {
   const body = v.pages[0].sections[0];
   await json(await admin.patch(`sections/${body.id}`, { data: { title: "Body" } }));
   await addFields(admin, body.id, [
+    { key: "chassis_no", label: "Chassis number", type: "short_text", required: true, config: { scan: true } },
     {
       key: "door",
       label: "Driver front door",

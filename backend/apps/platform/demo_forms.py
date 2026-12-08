@@ -213,7 +213,7 @@ def library_items(admin):
 def ask_chassis(v) -> Field:
     """The chassis number, first in the form's first section, as the seeded forms ask it: an
     ordinary question with the scan button (no longer one every form gets, owner 2026-12-08)."""
-    sec = Section.objects.filter(version=v).order_by("page__order", "order").first()
+    sec = Section.objects.filter(version=v).order_by("page__order", "order")[0]
     return Field.objects.create(version=v, section=sec, key="chassis_no", label="Chassis number",
                                 type="short_text", required=True, order=0, config={"scan": True})
 
