@@ -13,6 +13,7 @@ import { Confirm, Field, InfoTip, LoadError, Modal, NameDialog, PageHeader, Pill
 import { AddFieldDialog, AddSectionDialog } from "./builder/AddDialogs";
 import { Canvas, type Sel } from "./builder/Canvas";
 import { Ratings } from "./builder/FormExtras";
+import { EntrySettings } from "./builder/EntrySettings";
 import { KeyChecks } from "./builder/KeyChecks";
 import { ContainerEditor } from "./builder/Inspector";
 import { LibraryBox } from "./builder/LibraryBox";
@@ -46,7 +47,7 @@ export function FormBuilder() {
   const [local, setLocal] = useState<FormPage[] | null>(null);
   const [sel, setSel] = useState<Sel>(null);
   const [pageId, setPageId] = useState<number | null>(null);
-  const [tab, setTab] = useState<"structure" | "keychecks" | "ratings">("structure");
+  const [tab, setTab] = useState<"structure" | "keychecks" | "ratings" | "entry">("structure");
   const [publish, setPublish] = useState<{ issues: Issue[]; warnings: Issue[]; done: boolean } | null>(null);
   const [adding, setAdding] = useState<null | { kind: "field" | "section" | "page"; id: number }>(null);
   const [preview, setPreview] = useState(false);
@@ -207,7 +208,11 @@ export function FormBuilder() {
               },
               hidden: !(f.published_version && can("forms.promote")),
             },
-            { label: "Duplicate as new form", onClick: () => setDuplicating(true), hidden: !(f.type === "custom" && can("forms.edit")) },
+            {
+              label: "Duplicate as new form",
+              onClick: () => setDuplicating(true),
+              hidden: !((f.type === "custom" || f.type === "entry") && can("forms.edit")),
+            },
             { label: "Discard draft", danger: true, onClick: () => setDiscard(true), hidden: !(draft && can("forms.edit")) },
           ]}
         />
@@ -235,6 +240,7 @@ export function FormBuilder() {
                     { id: "ratings", label: "Ratings" },
                   ]
                 : []),
+              ...(f.type === "entry" ? [{ id: "entry", label: "Settings" }] : []),
             ]}
             value={tab}
             onChange={(t) => unsaved.guard(() => setTab(t as typeof tab))}
@@ -260,7 +266,8 @@ export function FormBuilder() {
                       <div className="grow">
                         <h2>Form settings</h2>
                         <p className="muted small">
-                          {f.type === "custom" ? "Inspection form" : `The ${f.type} form`} · key <span className="mono">{f.key}</span>
+                          {f.type === "custom" ? "Inspection form" : f.type === "entry" ? "Filled on its own" : `The ${f.type} form`} · key{" "}
+                          <span className="mono">{f.key}</span>
                         </p>
                       </div>
                     </div>
@@ -418,6 +425,7 @@ export function FormBuilder() {
               </aside>
             </div>
           )}
+          {tab === "entry" && <EntrySettings form={f} edit={can("forms.edit")} onSaved={() => void reload()} />}
           {tab === "keychecks" && <KeyChecks version={v} choices={choices} edit={edit} run={(fn) => void run(fn, "Key Checks saved.")} />}
           {tab === "ratings" && (
             <Ratings
@@ -448,11 +456,15 @@ export function FormBuilder() {
             setAdding(null);
             void run(() => api(`pages/${pid}/sections`, { body: { title } }));
           }}
-          onLibrary={(item, link) => {
-            const pid = adding.id;
-            setAdding(null);
-            void run(() => api(`pages/${pid}/sections/from-library`, { body: { library_item: item, link } }));
-          }}
+          onLibrary={
+            f.type === "entry"
+              ? undefined
+              : (item, link) => {
+                  const pid = adding.id;
+                  setAdding(null);
+                  void run(() => api(`pages/${pid}/sections/from-library`, { body: { library_item: item, link } }));
+                }
+          }
         />
       )}
       {adding?.kind === "field" && (
@@ -477,14 +489,19 @@ export function FormBuilder() {
               setSel({ kind: "field", id: r.id });
             });
           }}
-          onLibrary={(item, link) => {
-            const sid = adding.id;
-            setAdding(null);
-            void run(async () => {
-              const r = await api<FormField>(`sections/${sid}/fields/from-library`, { body: { library_item: item, link } });
-              setSel({ kind: "field", id: r.id });
-            });
-          }}
+          skip={f.type === "entry" ? ["show_answer", "form_choice"] : []}
+          onLibrary={
+            f.type === "entry"
+              ? undefined
+              : (item, link) => {
+                  const sid = adding.id;
+                  setAdding(null);
+                  void run(async () => {
+                    const r = await api<FormField>(`sections/${sid}/fields/from-library`, { body: { library_item: item, link } });
+                    setSel({ kind: "field", id: r.id });
+                  });
+                }
+          }
         />
       )}
       {visibility && (

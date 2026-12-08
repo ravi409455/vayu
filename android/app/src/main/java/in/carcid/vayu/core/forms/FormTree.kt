@@ -15,7 +15,17 @@ import kotlinx.serialization.json.jsonObject
 /** The parts an inspection goes through, in order: check-in, the custom form, wrap-up. */
 val PARTS = listOf("start", "inspection", "end")
 
-data class Option(val key: String, val label: String, val isDefect: Boolean, val severity: String?)
+data class Option(val key: String, val label: String, val isDefect: Boolean, val severity: String?,
+                  /** The colour Admin set: "ok" green, "warn" amber, "bad" red, "muted" grey. */
+                  val tone: String? = null) {
+    /** Its colour when chosen: the one Admin set; else amber for a minor problem, red for a worse
+     *  one; else none (light blue). Green only when Admin marks it (owner, 2026-12-08). The server's
+     *  apps.forms.fieldtypes.option_tone and the web's optionTone are the same rule. */
+    val chosenTone: String? get() = tone?.takeIf { it in TONES }
+        ?: if (!isDefect) null else if ((severity ?: "minor") == "minor") "warn" else "bad"
+
+    companion object { val TONES = setOf("ok", "warn", "bad", "muted") }
+}
 
 data class Field(
     val key: String, val label: String, val type: String, val help: String,
@@ -27,7 +37,7 @@ data class Field(
     @Suppress("UNCHECKED_CAST")
     val options: List<Option> by lazy { (config["options"] as? List<Map<String, Any?>>).orEmpty().mapNotNull {
         val key = it["key"] as? String ?: return@mapNotNull null          // a broken option is left out, not a crash
-        Option(key, (it["label"] as? String) ?: key, it["is_defect"] == true, it["severity"] as? String)
+        Option(key, (it["label"] as? String) ?: key, it["is_defect"] == true, it["severity"] as? String, it["tone"] as? String)
     } }
     /** What this type is (FieldTypes: one place per type). */
     val fieldType: FieldType get() = FieldTypes.of(type)

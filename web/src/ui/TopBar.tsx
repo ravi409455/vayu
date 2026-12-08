@@ -22,7 +22,7 @@ const SECTION: Record<string, [string, string]> = {
   dashboards: ["Dashboard", "/dashboards"],
   reports: ["Reports", "/reports"],
   jobs: ["My leads", "/jobs"],
-  forms: ["Forms", "/forms"],
+  forms: ["Form builder", "/forms"],
   library: ["Library", "/library"],
   lists: ["Master lists", "/lists"],
   pdf: ["PDF templates", "/pdf"],

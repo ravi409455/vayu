@@ -11,6 +11,9 @@ DEFAULTS: dict[str, dict[str, Any]] = {
                "min_minutes_by_type": {"pdi": 30, "used_car": 45, "ev": 40}},
     # how long original photos and videos stay on the server; 0 keeps them for ever
     "media": {"photo_days": 0, "video_days": 0},
+    # how long a link that leaves Vayu keeps working (a webhook's PDF link, photo / video and
+    # file download links, the links printed in a PDF): checked each time one is opened
+    "links": {"days": 30},
 }
 MAX_MINUTES = 24 * 60
 
@@ -46,7 +49,17 @@ def _clean_media(v: dict[str, Any]) -> dict[str, Any]:
     return {k: _days(k, v.get(k)) for k in ("photo_days", "video_days")}
 
 
-CLEANERS = {"timing": _clean_timing, "media": _clean_media}
+MAX_LINK_DAYS = 3650
+
+
+def _clean_links(v: dict[str, Any]) -> dict[str, Any]:
+    days = v.get("days")
+    if isinstance(days, bool) or not isinstance(days, int) or not 1 <= days <= MAX_LINK_DAYS:
+        raise ValidationError({"days": f"Use 1 to {MAX_LINK_DAYS} days."})
+    return {"days": days}
+
+
+CLEANERS = {"timing": _clean_timing, "media": _clean_media, "links": _clean_links}
 
 
 def get(key: str) -> dict[str, Any]:

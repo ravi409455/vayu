@@ -104,8 +104,11 @@ C exec api python manage.py setup_platform --users /tmp/staff.csv
 C cp api:/tmp/staff.csv.passwords ./staff.csv.passwords && chmod 600 ./staff.csv.passwords
 C exec api rm /tmp/staff.csv /tmp/staff.csv.passwords
 ```
-- Staff file (see `backend/apps/platform/setup/users.example.csv`): `username,name,role,phone,password`,
-  at least one `admin`. Made-up passwords land in `staff.csv.passwords`: hand them out, then delete
+- Without `--users`, a server with no Admin yet gets the real staff
+  (`backend/apps/platform/setup/staff.csv`, 19 people from the Clappia users); their passwords
+  land in `/app/staff.csv.passwords` in the container (copy it out as above, then remove it).
+- A staff file of your own (see `backend/apps/platform/setup/users.example.csv`):
+  `username,name,role,phone` and optionally `email,cities,password`, at least one `admin`. Made-up passwords land in `staff.csv.passwords`: hand them out, then delete
   the file. Everyone changes their password at first sign-in.
 - Running it again only adds what is missing. `--force --confirm <VAYU_SERVER_NAME>` publishes the
   setup's forms and templates again as new versions (it stops if an Admin has a draft open).

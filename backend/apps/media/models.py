@@ -24,8 +24,11 @@ class MediaAsset(models.Model):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     client_uuid = models.UUIDField(unique=True)
-    booking = models.ForeignKey("bookings.Booking", on_delete=models.CASCADE,
-                                related_name="media")
+    # whose file it is: a booking's, or an entry's (a form filled on its own); exactly one
+    booking = models.ForeignKey("bookings.Booking", null=True, blank=True,
+                                on_delete=models.CASCADE, related_name="media")
+    entry = models.ForeignKey("entries.Entry", null=True, blank=True, on_delete=models.CASCADE,
+                              related_name="media")
     uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
                                     related_name="+")
     field_key = models.CharField(max_length=63)
@@ -57,17 +60,22 @@ class MediaAsset(models.Model):
     class Meta:
         ordering = ["created_at"]
         # the stuck-upload list and the hourly purge (F-091)
+        constraints = [models.CheckConstraint(
+            condition=models.Q(booking__isnull=False, entry__isnull=True)
+            | models.Q(booking__isnull=True, entry__isnull=False), name="media_has_one_owner")]
         indexes = [models.Index(fields=["status", "created_at"], name="media_status_created"),
                    models.Index(fields=["kind", "status", "created_at"],
                                 name="media_kind_status_created")]
 
 
 class MediaZip(models.Model):
-    """A cached ZIP of a booking's media (images or videos)."""
+    """A cached ZIP of a booking's (or an entry's) media (images or videos)."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    booking = models.ForeignKey("bookings.Booking", on_delete=models.CASCADE,
-                                related_name="zips")
+    booking = models.ForeignKey("bookings.Booking", null=True, blank=True,
+                                on_delete=models.CASCADE, related_name="zips")
+    entry = models.ForeignKey("entries.Entry", null=True, blank=True, on_delete=models.CASCADE,
+                              related_name="zips")
     kind = models.CharField(max_length=10)             # image | video
     excluded = models.JSONField(default=list)          # field keys left out (hidden from them)
     # asset ids it may hold, empty = any (the customer's links: only the counted inspection's)
@@ -80,3 +88,9 @@ class MediaZip(models.Model):
     key = models.CharField(max_length=200, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
     built_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [models.CheckConstraint(
+            condition=models.Q(booking__isnull=False, entry__isnull=True)
+            | models.Q(booking__isnull=True, entry__isnull=False), name="zip_has_one_owner")]
+

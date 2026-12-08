@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, createContext, useContext } from "react";
 
 type Choice = { value: string; label: string };
 /** A link may also go to one of the report's own links (the server allows only these). */
@@ -49,11 +49,53 @@ export function RichText({
 }) {
   const el = useRef<HTMLDivElement>(null);
   const [source, setSource] = useState(false);
+  const sys = useContext(SysValues);
+  // typing {{ opens a short list of values at the cursor; what follows the braces narrows it
+  const [suggest, setSuggest] = useState<{ query: string; node: Text; start: number; end: number; x: number; y: number } | null>(null);
+  const [active, setActive] = useState(0);
+  const found = suggest ? suggestions(sys, choices, suggest.query) : [];
   useEffect(() => {
     // outside changes (another part picked)
     if (el.current && el.current.innerHTML !== value) el.current.innerHTML = cleanHtml(value);
   }, [value, source]);
   const emit = () => el.current && onChange(el.current.innerHTML);
+  const detect = () => {
+    const sel = window.getSelection();
+    const r = sel && sel.rangeCount && sel.isCollapsed ? sel.getRangeAt(0) : null;
+    const node = r?.startContainer;
+    const m =
+      node && node.nodeType === Node.TEXT_NODE && el.current?.contains(node)
+        ? /\{\{\s*([\w.]*)$/.exec((node.textContent ?? "").slice(0, r!.startOffset))
+        : null;
+    if (!r || !m || !el.current) return setSuggest(null);
+    const at = r.getBoundingClientRect();
+    const box = el.current.getBoundingClientRect();
+    setSuggest({
+      query: m[1]!.toLowerCase(),
+      node: node as Text,
+      start: r.startOffset - m[0].length,
+      end: r.startOffset,
+      x: Math.max(0, Math.min(at.left - box.left, box.width - 260)), // inside the panel,
+      y: at.bottom - box.top + el.current.offsetTop + 4,
+    });
+    setActive(0);
+  };
+  const pick = (ref: string) => {
+    if (!suggest) return;
+    const range = document.createRange();
+    range.setStart(suggest.node, suggest.start);
+    range.setEnd(suggest.node, Math.min(suggest.end, suggest.node.length));
+    range.deleteContents();
+    const text = document.createTextNode(`{{ ${ref} }}`);
+    range.insertNode(text);
+    const sel = window.getSelection();
+    sel?.removeAllRanges();
+    const after = document.createRange();
+    after.setStartAfter(text);
+    sel?.addRange(after);
+    setSuggest(null);
+    emit();
+  };
   const run = (cmd: string, arg?: string) => {
     el.current?.focus();
     document.execCommand(cmd, false, arg);
@@ -139,9 +181,48 @@ export function RichText({
           role="textbox"
           aria-multiline="true"
           aria-label={label}
-          onInput={emit}
-          onBlur={emit}
+          tabIndex={0}
+          aria-autocomplete="list"
+          aria-controls={found.length ? "rd-suggest" : undefined}
+          aria-activedescendant={found.length ? `rd-suggest-${active}` : undefined}
+          onInput={() => {
+            emit();
+            detect();
+          }}
+          onKeyDown={(e) => {
+            if (!found.length) return;
+            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              e.preventDefault();
+              setActive((a) => (a + (e.key === "ArrowDown" ? 1 : found.length - 1)) % found.length);
+            } else if (e.key === "Enter" || e.key === "Tab") {
+              e.preventDefault();
+              pick(found[active]!.value);
+            } else if (e.key === "Escape") setSuggest(null);
+          }}
+          onBlur={() => {
+            emit();
+            setSuggest(null);
+          }}
         />
+      )}
+      {!source && found.length > 0 && suggest && (
+        <ul id="rd-suggest" role="listbox" aria-label="Values" className="rd-suggest" style={{ left: suggest.x, top: suggest.y }}>
+          {found.map((s, i) => (
+            <li
+              key={s.value}
+              id={`rd-suggest-${i}`}
+              role="option"
+              aria-selected={i === active}
+              onMouseDown={(e) => {
+                e.preventDefault(); // keep the cursor in the text
+                pick(s.value);
+              }}
+            >
+              <span>{s.label}</span>
+              <span className="mono muted small">{s.value}</span>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );
@@ -170,8 +251,33 @@ export const SYS: [string, string][] = [
   ["sys.video_count", "Number of videos"],
 ];
 
+/** An entry's PDF (a form filled on its own): its own values (apps/reports/entry_pdf.py); no
+ *  Booking ID, expert, ratings or verify link. */
+export const ENTRY_SYS: [string, string][] = [
+  ["sys.entry_id", "Entry ID"],
+  ["sys.form", "Form name"],
+  ["sys.filled_by", "Filled by"],
+  ["sys.submitted_at", "Submitted at (date and time)"],
+  ["sys.generated_at", "Generated at"],
+  ["sys.photos_url", "All photos link"],
+  ["sys.videos_url", "All videos link"],
+  ["sys.photo_count", "Number of photos"],
+  ["sys.video_count", "Number of videos"],
+];
+/** The values a typed "{{ query" may mean: the report's own first, then the answers; those whose
+ *  name or label holds the query, at most 8. */
+export function suggestions(sys: [string, string][], choices: Choice[], query: string): Choice[] {
+  const all = [...sys.map(([v, l]) => ({ value: v, label: l })), ...choices];
+  const q = query.trim().toLowerCase();
+  return all.filter((c) => !q || c.value.toLowerCase().includes(q) || c.label.toLowerCase().includes(q)).slice(0, 8);
+}
+
+/** Which of the two lists the designer offers: set once by the designer for its form. */
+export const SysValues = createContext<[string, string][]>(SYS);
+
 /** "Insert a value…": gives back the placeholder text, e.g. {{ inspection.colour }}. */
 export function ValuePicker({ choices, onPick }: { choices: Choice[]; onPick: (placeholder: string) => void }) {
+  const sys = useContext(SysValues);
   return (
     <select
       aria-label="Insert a value"
@@ -182,7 +288,7 @@ export function ValuePicker({ choices, onPick }: { choices: Choice[]; onPick: (p
     >
       <option value="">Insert a value…</option>
       <optgroup label="Report">
-        {SYS.map(([v, l]) => (
+        {sys.map(([v, l]) => (
           <option key={v} value={v}>
             {l}
           </option>

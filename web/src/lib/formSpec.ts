@@ -7,7 +7,7 @@ import { today } from "./format";
 import { DEFAULT_TYPES, NOT_ASKED_TYPES, WORKED_OUT_TYPES } from "./fieldTypes";
 
 /** The name a form's answers go by in rules: the custom form is "inspection". */
-export type Kind = "booking" | "start" | "end" | "inspection" | "review";
+export type Kind = "booking" | "start" | "end" | "inspection" | "review" | "entry";
 export type Answers = Record<string, unknown>;
 export type Ctx = {
   booking?: Answers;

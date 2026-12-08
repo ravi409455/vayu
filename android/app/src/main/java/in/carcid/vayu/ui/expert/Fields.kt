@@ -181,7 +181,7 @@ private fun Input(f: Field, value: Any?, missing: Boolean, readOnly: Boolean, en
         Kind.WHEN -> DateInput(f, value as? String, readOnly, env, onChange)
         Kind.YES_NO -> {
             val sel = when (value) { true -> "Yes"; false -> "No"; else -> null }
-            ChoiceRow(listOf("Yes" to false, "No" to false), sel) { if (!readOnly) onChange(if (it == sel) null else it == "Yes") }
+            ChoiceRow(listOf("Yes" to null, "No" to null), sel) { if (!readOnly) onChange(if (it == sel) null else it == "Yes") }
         }
         Kind.CHOICE -> SingleChoice(f.label, f.options, value as? String, readOnly, onChange, typed = f.config["allow_typed"] == true)
         Kind.MULTI -> MultiChoice(f.label, f.options, (value as? List<*>)?.filterIsInstance<String>().orEmpty(), readOnly,
@@ -351,8 +351,8 @@ fun SingleChoice(label: String, options: List<Option>, value: String?, readOnly:
         ChoiceLayout.ROW, ChoiceLayout.STACK -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (layout == ChoiceLayout.ROW && shown.size == options.size) {
                 val byLabel = options.associateBy { it.label }
-                ChoiceRow(options.map { it.label to it.isDefect }, options.firstOrNull { it.key == value }?.label) { l -> byLabel[l]?.let { pick(it.key) } }
-            } else shown.forEach { o -> StackedOption(o.label, o.key == value, severityLabel(o)) { pick(o.key) } }
+                ChoiceRow(options.map { it.label to it.chosenTone }, options.firstOrNull { it.key == value }?.label) { l -> byLabel[l]?.let { pick(it.key) } }
+            } else shown.forEach { o -> StackedOption(o.label, o.key == value, severityLabel(o), o.chosenTone) { pick(o.key) } }
             if (typed && !readOnly) TypeOwnChip { open = true }
         }
         ChoiceLayout.LIST -> {
@@ -480,7 +480,7 @@ private fun MultiChoice(label: String, options: List<Option>, chosen: List<Strin
         if (!readOnly) onChange((if (key in chosen) chosen - key else chosen + key).ifEmpty { null })
     }
     if (options.size <= 8) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        withTyped(options, chosen).forEach { o -> ToggleChip(o.label, o.key in chosen) { toggle(o.key) } }
+        withTyped(options, chosen).forEach { o -> ToggleChip(o.label, o.key in chosen, answer = true, tone = o.chosenTone) { toggle(o.key) } }
         if (typed && !readOnly) TypeOwnChip { open = true }
     } else {
         // a long list: the chosen answers on the field; the sheet to search, tick and type (as single choice)

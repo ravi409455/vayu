@@ -79,9 +79,11 @@ def verify_asset(asset_id: str) -> str:
         return "failed"
     asset.status, asset.verified_at = "verified", timezone.now()
     asset.save(update_fields=["status", "verified_at", "preview_key", "jpeg_key"])
-    log.event("upload.verified", booking=str(asset.booking_id), media=str(asset.id),
-              kind=asset.kind, size=asset.size)
+    log.event("upload.verified", booking=str(asset.booking_id), entry=str(asset.entry_id),
+              media=str(asset.id), kind=asset.kind, size=asset.size)
     booking = asset.booking
+    if booking is None:                   # an entry's file: nothing waits for it
+        return "verified"
     if booking.stage == "completed" and asset.replaced_at is None:   # Ops added it afterwards
         insp = booking.counted_inspection()
         if insp is not None and str(asset.id) in expected_media(insp):
@@ -210,7 +212,7 @@ def purge_expired(batch: int = 500) -> int:
     from .services import asset_keys
 
     days = app_settings.get("media")
-    done, bookings = 0, set()
+    done, bookings, entries = 0, set(), set()
     for kind, setting in RETENTION.items():
         keep = days[setting]
         if not keep:
@@ -218,20 +220,29 @@ def purge_expired(batch: int = 500) -> int:
         cutoff = timezone.now() - timedelta(days=keep)
         old = MediaAsset.objects.filter(kind=kind).filter(
             Q(booking__stage="completed", created_at__lt=cutoff)
-            | Q(booking__stage="cancelled", booking__cancelled_at__lt=cutoff)) \
+            | Q(booking__stage="cancelled", booking__cancelled_at__lt=cutoff)
+            # an entry's files follow the same storage time, counted from its submit (owner)
+            | Q(entry__submitted_at__lt=cutoff)) \
             .exclude(status="purged").order_by("created_at")[:batch]
         for a in old:
             for key in asset_keys(a):
                 storage.delete(key)
             a.status = "purged"
             a.save(update_fields=["status"])
-            bookings.add(a.booking_id)
+            if a.booking_id:
+                bookings.add(a.booking_id)
+            if a.entry_id:
+                entries.add(a.entry_id)
             done += 1
     stale = timezone.now() - timedelta(days=settings.ZIP_LINK_DAYS)
-    for z in MediaZip.objects.filter(Q(booking_id__in=bookings) | Q(created_at__lt=stale)):
-        if z.key:                       # made before the purge, or past its 7 days (F-081)
+    # the cached file goes (made before the purge, or past its 7 days, F-081); the row stays, so
+    # a link still inside the Settings days builds it again when opened
+    for z in MediaZip.objects.filter(Q(booking_id__in=bookings) | Q(entry_id__in=entries)
+                                     | Q(created_at__lt=stale)) \
+            .exclude(key="", status="expired"):
+        if z.key:
             storage.delete(z.key)
-        z.delete()
+        MediaZip.objects.filter(pk=z.pk).update(key="", status="expired")
     if done:
         logging.getLogger(__name__).info("purged old media", extra={"files": done})
     return done

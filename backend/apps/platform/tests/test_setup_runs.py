@@ -69,3 +69,38 @@ def test_a_forced_setup_needs_the_server_name_and_keeps_the_admins_disclaimer(tm
     call_command("setup_platform", force=True, confirm="prod-1")
     item.refresh_from_db()
     assert "ADMIN LEGAL" not in str(item.revisions.get(revision=item.revision).content)
+
+
+def test_a_new_server_starts_with_the_real_staff(tmp_path, monkeypatch, s3):  # noqa: F811
+    """No users file and no Admin yet: the staff of setup/staff.csv, each with a password of
+    their own to change at first sign-in; a second run adds nobody."""
+    from io import StringIO
+
+    from django.core.management import call_command
+
+    monkeypatch.chdir(tmp_path)
+    call_command("setup_platform", stdout=StringIO())
+    staff = {u.username: u for u in User.objects.all()}
+    assert len(staff) == 19 and all(u.must_change_password for u in staff.values())
+    assert sorted(u.username for u in staff.values() if u.role == Role.ADMIN) == \
+        ["nitish690", "ravi386"]
+    rahul = staff["rahul155"]
+    assert (rahul.name, rahul.phone, rahul.email, len(rahul.cities)) == \
+        ("Rahul Kumar", "9716753155", "", 8)
+    assert staff["sandeep751"].cities == ["bangalore"] and staff["amit764"].cities == []
+    made = dict(line.split() for line in (tmp_path / "staff.csv.passwords").read_text().splitlines())
+    assert len(made) == 19 and rahul.check_password(made["rahul155"])
+    out = StringIO()
+    call_command("setup_platform", stdout=out)
+    assert "users added: 0" in out.getvalue() and User.objects.count() == 19
+
+
+def test_a_staff_file_with_a_city_not_in_the_list_or_for_ops_is_refused(tmp_path):
+    from django.core.management import CommandError, call_command
+
+    for row in ("e1,E,expert,,,Timbuktu", "o1,O,ops,,,Delhi NCR"):
+        staff = tmp_path / "staff.csv"
+        staff.write_text(f"username,name,role,phone,email,cities\nboss,Boss,admin,,,\n{row}\n")
+        with pytest.raises(CommandError, match="cities are an expert's"):
+            call_command("setup_platform", users=str(staff))
+    assert not User.objects.exists()

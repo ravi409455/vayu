@@ -12,6 +12,8 @@ export const keys = {
   /** What a person's signed-in phones last reported (deactivate and sign-out warnings). */
   userPhone: (id: Id) => ["users", "phone", id],
   forms: () => ["forms"],
+  /** Work → Forms: the forms, one form's entries, one entry and its log (all start "entries"). */
+  entries: (...rest: unknown[]) => ["entries", ...rest],
   form: (id: Id) => ["forms", "one", id],
   /** Form versions, one or several at a time: one family, so a save refreshes every copy. */
   formVersion: (id?: Id) => with_("form-versions", id),
@@ -33,7 +35,7 @@ export const keys = {
   answerFields: (type: string) => ["answer-fields", type],
   problems: (...parts: unknown[]) => with_("problems", ...parts),
   mediaUrl: (id: string) => ["media-url", id],
-  settings: (which?: "media" | "timing") => with_("settings", which),
+  settings: (which?: "media" | "timing" | "links") => with_("settings", which),
   roles: () => ["roles"],
   permissions: () => ["permissions"],
   audit: (...parts: unknown[]) => with_("audit", ...parts),

@@ -15,7 +15,7 @@ test("J2: Ops run a booking from creation to cancellation", async ({ page }) => 
   await page.getByLabel("Date").fill(daysAhead(10));
   await page.getByLabel("Time").fill("10:30");
   await page.getByLabel("Inspection type").selectOption("pdi");
-  await page.getByLabel("Car make/model").selectOption("maruti_victoris");
+  await page.getByLabel("Car make/model").fill("Maruti Victoris"); // a list that takes typed answers: pick by name
   await page.getByRole("button", { name: "Create booking" }).click();
   await expect(page.getByRole("heading", { name: /Sunita Rao/ })).toBeVisible();
   await expect(page.getByText(/J2-100/).first()).toBeVisible();
@@ -48,7 +48,7 @@ test("J2: Ops run a booking from creation to cancellation", async ({ page }) => 
   await page.getByLabel("Date").fill(daysAhead(12));
   await page.getByLabel("Time").fill("09:00");
   await page.getByLabel("Inspection type").selectOption("pdi");
-  await page.getByLabel("Car make/model").selectOption("tata_nexon");
+  await page.getByLabel("Car make/model").fill("Tata Nexon");
   await page.getByRole("button", { name: "Create booking" }).click();
   await expect(page.getByRole("alert").first()).toContainText("already used");
 
@@ -98,11 +98,12 @@ test("the Bookings page finds a booking by customer, and an expert cannot open t
   await expect(page).toHaveURL(/\/jobs$/);
 });
 
-test("the menu and pages: Ops see only their four, nothing of the admin side", async ({ page }) => {
+test("the menu and pages: Ops see only their five, nothing of the admin side", async ({ page }) => {
   await signIn(page, "ops");
-  for (const name of ["Today", "Bookings", "Needs you", "Dashboard"])
+  for (const name of ["Today", "Bookings", "Needs you", "Dashboard", "Forms"])
+    // Forms: those filled on their own
     await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
-  for (const name of ["Library", "Master lists", "Users", "Forms", "PDF templates", "Integrations", "API keys", "Search"])
+  for (const name of ["Library", "Master lists", "Users", "Form builder", "PDF templates", "Integrations", "API keys", "Search"])
     await expect(page.getByRole("link", { name })).toHaveCount(0);
   for (const path of ["/library", "/lists", "/users", "/forms", "/pdf", "/integrations"]) {
     await page.goto(path);

@@ -265,3 +265,60 @@ class BookingInspection(ExtView):
         return Response({"id": str(insp.id), "status": insp.status,
                          "row_version": insp.row_version,
                          "data": only(insp.answers.get("inspection") or {}, allowed)})
+
+
+def _entry_body(request: Any, e: Any) -> dict[str, Any]:
+    allowed = need_form(request, e.form)
+    return {"entry": {"id": str(e.id), "entry_id": e.entry_id, "status": e.status},
+            "form": e.form.key, "row_version": e.row_version, "submitted_at": e.submitted_at,
+            "data": only(e.answers, allowed)}
+
+
+class FormEntries(ExtView):
+    """POST ext/forms/<id>/entries {answers}: a new entry of a form filled on its own,
+    submitted and checked like a submit on the web (a required answer missing: 400)."""
+
+    def post(self, request: Any, pk: int) -> Response:
+        from apps.entries import services as entries
+
+        form = Form.objects.filter(pk=pk, type=FormType.ENTRY).first()
+        allowed = need_form(request, form)
+        answers = request.data.get("answers") if isinstance(request.data, dict) else None
+        if not isinstance(answers, dict):
+            raise ValidationError({"answers": "An object of field keys and values is required."})
+        need_keys(allowed, answers)
+        e = entries.save(request.user, form, None, answers, submit=True)     # type: ignore[arg-type]
+        log.event("api.entry.created", key_prefix=request.auth.prefix, entry=str(e.id))
+        return Response(_entry_body(request, e), status=201)
+
+
+class EntryDetail(ExtView):
+    """GET / PATCH ext/entries/<entry ID or id> {answers, row_version?}: an API write is
+    last-write-wins unless it sends the row_version it read."""
+
+    def _find(self, request: Any, ref: str) -> Any:
+        from apps.entries.models import Entry, EntryStatus
+
+        qs = Entry.objects.select_related("form").exclude(status=EntryStatus.DRAFT)
+        try:
+            e = qs.filter(pk=uuid.UUID(ref)).first()
+        except ValueError:
+            e = qs.filter(entry_id=ref).first()
+        if e is None or scope_of(request, e.form) is None:   # out of scope: as if missing
+            raise CodedError("NOT_FOUND", "No such entry.", 404)
+        return e
+
+    def get(self, request: Any, ref: str) -> Response:
+        return Response(_entry_body(request, self._find(request, ref)))
+
+    def patch(self, request: Any, ref: str) -> Response:
+        from apps.entries import services as entries
+
+        e = self._find(request, ref)
+        answers = request.data.get("answers") if isinstance(request.data, dict) else None
+        if not isinstance(answers, dict):
+            raise ValidationError({"answers": "An object of field keys and values is required."})
+        need_keys(need_form(request, e.form), answers)
+        rv = request.data.get("row_version", e.row_version)
+        e = entries.save(request.user, e.form, e, answers, rv)
+        return Response(_entry_body(request, e))

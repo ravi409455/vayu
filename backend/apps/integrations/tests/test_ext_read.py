@@ -271,3 +271,25 @@ def test_a_key_given_the_review_reads_it_by_inspection_date(env):
     other = key_for(env, Form.objects.get(type="booking").key)
     assert other.get(f"/api/v1/ext/forms/{review.id}/submissions",
                      {"from": "2026-10-01", "to": "2026-10-31"}).json()["code"] == "OUT_OF_SCOPE"
+
+
+def test_an_entry_forms_submitted_entries_are_read_by_submit_day(renv):
+    from django.utils import timezone
+
+    from apps.entries import services as entries
+    from apps.entries.tests.test_entries import FIELDS, _version
+    from apps.forms.models import FormType
+
+    form = Form.objects.create(key="service_history", type=FormType.ENTRY, name="Service history",
+                               entry_prefix="SH")
+    _version(form, 1, FIELDS)
+    admin = User.objects.filter(role=Role.ADMIN).first()
+    assert admin is not None
+    done = entries.save(admin, form, None, {"customer_name": "Karan", "registration_no": "X",
+                                            "amount": 999}, submit=True)
+    entries.save(admin, form, None, {"customer_name": "draft"})        # drafts never leave
+    day = timezone.localdate().isoformat()
+    got = rows(key_for(renv, "service_history"), form, day, day)
+    assert [r["entry"]["entry_id"] for r in got] == ["SH0001"]
+    assert got[0]["entry"]["id"] == str(done.id) and got[0]["data"]["customer_name"] == "Karan"
+    assert got[0]["filled_by"]["id"] == admin.id and got[0]["form_version"] == 1

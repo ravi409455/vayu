@@ -8,11 +8,13 @@ already there are the Admin's and are kept (users too). `--force --confirm <serv
 publishes the setup's forms and templates again as new versions (inspections already started
 keep theirs); it stops if the Admin has a draft open.
 
-    python manage.py setup_platform --users staff.csv
+    python manage.py setup_platform [--users staff.csv]
 
-staff.csv (see apps/platform/setup/users.example.csv): username,name,role,phone,password
-(role: admin | ops | expert; an empty password gets a random one, printed once, to be changed at
-first sign-in)."""
+Without --users, a server that has no Admin yet gets the real staff (apps/platform/setup/staff.csv,
+from the Clappia users, owner 2026-12-08). A staff file: username,name,role,phone and optionally
+email,cities,password (role: admin | ops | expert; cities: an expert's, separated by ";", with
+"Delhi NCR" for all of its cities; an empty password gets a random one, written once to a file
+only the operator can read, to be changed at first sign-in)."""
 import csv
 import os
 import secrets
@@ -22,9 +24,17 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from apps.accounts.models import Role, User
-from apps.platform.setup import build, forms, lists, reports, review
+from apps.platform.setup import build, entry_forms, forms, lists, reports, review
+from apps.platform.setup.clappia import slug
 
 ROLES = {r.value for r in Role}
+STAFF = Path(__file__).resolve().parents[2] / "setup" / "staff.csv"
+
+
+def cities_of(row: dict) -> list[str]:
+    """An expert's cities as keys of the city list; "Delhi NCR" is every city of it."""
+    names = [c.strip() for c in row.get("cities", "").split(";") if c.strip()]
+    return [slug(c) for n in names for c in (lists.NCR if n.lower() == "delhi ncr" else [n])]
 
 
 def read_users(path: str) -> list[dict]:
@@ -36,6 +46,9 @@ def read_users(path: str) -> list[dict]:
             continue
         if row.get("role") not in ROLES:
             raise CommandError(f"{path} line {n}: role must be one of {', '.join(sorted(ROLES))}.")
+        unknown = set(cities_of(row)) - {slug(c) for c in lists.CITIES}
+        if unknown or (row.get("cities") and row["role"] != Role.EXPERT):
+            raise CommandError(f"{path} line {n}: cities are an expert's, from the City list.")
         out.append(row)
     return out
 
@@ -52,6 +65,7 @@ def add_users(rows: list[dict]) -> tuple[list[str], list[tuple[str, str]]]:
             printed.append((row["username"], password))
         User.objects.create_user(username=row["username"], password=password, role=row["role"],
                                  name=row.get("name", ""), phone=row.get("phone", ""),
+                                 email=row.get("email", ""), cities=cities_of(row),
                                  must_change_password=True)
         made.append(row["username"])
     return made, printed
@@ -73,6 +87,9 @@ class Command(BaseCommand):
         if force and (not settings.SERVER_NAME or confirm != settings.SERVER_NAME):
             raise CommandError("--force replaces the setup's forms and templates: type this "
                                "server's name back with --confirm. Nothing was changed.")
+        builtin = not users and not User.objects.filter(role=Role.ADMIN, is_active=True).exists()
+        if builtin:
+            users = str(STAFF)               # a new server starts with the real staff
         rows = read_users(users) if users else []
         from apps.platform.setup.testdata import remember_kind
 
@@ -102,12 +119,14 @@ class Command(BaseCommand):
                 report["review"] = review.publish(admin)
                 report["review visit questions"] = review.visit_questions(admin)
                 report["Expert payout report"] = review.payout_report(admin)
+                report["Service history form"] = entry_forms.service_history(admin)
             except build.SetupRefused as e:
                 raise CommandError(str(e)) from e
         for k, v in report.items():
             self.stdout.write(f"  {k}: {v}")
         if printed:                  # never into logs (F-233): a file only the operator can read
-            path = f"{users}.passwords"
+            # beside the users file; the built-in one's, where the command is run
+            path = f"{STAFF.name if builtin else users}.passwords"
             fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             with os.fdopen(fd, "w") as f:
                 f.writelines(f"{username}  {password}\n" for username, password in printed)

@@ -64,7 +64,7 @@ def test_zips_past_their_seven_days_are_removed_by_the_hourly_purge(job, setting
     MediaZip.objects.create(booking_id=b["id"], kind="video", key="zips/b.zip")
     purge_expired()
     assert not storage.exists("zips/a.zip") and storage.exists("zips/b.zip")
-    assert list(MediaZip.objects.values_list("key", flat=True)) == ["zips/b.zip"]
+    assert sorted(MediaZip.objects.values_list("key", flat=True)) == ["", "zips/b.zip"]
 
 
 def test_retention_covers_documents_signatures_and_cancelled_jobs(job, settings):

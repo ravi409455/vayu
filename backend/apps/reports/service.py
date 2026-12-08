@@ -23,14 +23,21 @@ from .models import PdfTemplate, PdfTemplateVersion
 DEFAULT_DEFINITION = {"schema": 2, "filename": "{{ sys.booking_id }}.pdf", "pages": []}
 
 
+# a form filled on its own starts from a blank page too, named after the entry
+ENTRY_DEFINITION = {"schema": 2, "filename": "{{ sys.entry_id }}.pdf", "pages": []}
+
+
 def create_template(actor, form: Form) -> PdfTemplate:
-    if form.type != FormType.CUSTOM:
-        raise fail("INVALID_FORM", "Only inspection forms have PDF templates.")
+    if form.type not in (FormType.CUSTOM, FormType.ENTRY):
+        raise fail("INVALID_FORM", "Only inspection forms and forms filled on their own have "
+                   "PDF templates.")
     if PdfTemplate.objects.filter(form=form).exists():
         raise fail("TEMPLATE_EXISTS", "This form already has a PDF template.", 409)
     with transaction.atomic():
         t = PdfTemplate.objects.create(form=form)
-        PdfTemplateVersion.objects.create(template=t, number=1, definition=DEFAULT_DEFINITION)
+        PdfTemplateVersion.objects.create(
+            template=t, number=1,
+            definition=ENTRY_DEFINITION if form.type == FormType.ENTRY else DEFAULT_DEFINITION)
     audit.record(actor, "pdf_template.create", "pdf_template", t.id, f"Template for {form.key}")
     return t
 
@@ -72,6 +79,8 @@ def _known_keys(template: PdfTemplate) -> dict[str, set[str]]:
             if version else set()
 
     latest = FormVersion.objects.filter(form=template.form).order_by("-number").first()
+    if template.form.type == FormType.ENTRY:            # only its own questions
+        return {"entry": keys(latest)}
     try:
         booking = booking_form_version()
     except CodedError:
@@ -106,6 +115,7 @@ def definition_issues(template: PdfTemplate, definition: dict) -> list[dict]:
     Each names its part, and the closest field or section the form does have."""
     known = _known_keys(template)
     sections = _section_keys(template)
+    main = "entry" if template.form.type == FormType.ENTRY else "inspection"
     out = shared.missing(definition)
     resolved = shared.resolve(definition)
     outer: set[tuple[str, str]] = set()
@@ -117,8 +127,8 @@ def definition_issues(template: PdfTemplate, definition: dict) -> list[dict]:
     for where, pid, fields, secs in found:
         for key in sorted(secs - sections):
             out.append({"path": where, "part": pid, "code": "UNKNOWN_SECTION",
-                        "ref": f"inspection.{key}", "suggestion": _suggest("inspection",
-                                                                           _close(key, sections)),
+                        "ref": f"{main}.{key}", "suggestion": _suggest(main,
+                                                                       _close(key, sections)),
                         "message": f"Section '{key}' is not a section of the form."})
         for form, key in sorted(fields):
             if key in known.get(form, set()):

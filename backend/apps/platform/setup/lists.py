@@ -10,6 +10,8 @@ from .clappia import slug
 
 CITIES = ["Delhi", "Faridabad", "Ghaziabad", "Greater Noida", "Gurgaon", "Hyderabad", "Manesar",
           "Meerut", "Noida", "Pune", "Gandhinagar", "Ahmedabad", "Bangalore"]
+# the owner's "Delhi NCR" (2026-12-08): one area for people, separate cities on a booking
+NCR = ["Delhi", "Faridabad", "Ghaziabad", "Greater Noida", "Gurgaon", "Manesar", "Meerut", "Noida"]
 
 CARS = {
     "Audi": ["A4", "A6", "Q3", "Q5", "Q7"],

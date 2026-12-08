@@ -128,5 +128,5 @@ STARTER_FIELDS: dict[str, list[dict]] = {
 }
 
 # the one page each of these forms starts with
-PAGE_TITLE = {"booking": "Page 1", "custom": "Page 1", "start": "Check-in", "end": "Wrap-up",
-              "review": "Review"}
+PAGE_TITLE = {"booking": "Page 1", "custom": "Page 1", "entry": "Page 1", "start": "Check-in",
+              "end": "Wrap-up", "review": "Review"}

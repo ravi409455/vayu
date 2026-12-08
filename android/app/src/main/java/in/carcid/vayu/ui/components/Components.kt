@@ -182,35 +182,48 @@ fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, mod
     }
 }
 
-/** Up to 4 short answers in one row, one tap each. Defect options turn amber when chosen. */
+/** A chosen answer's (background, text) by its colour (Option.chosenTone): light blue, or green,
+ *  amber, red or grey, as on the web's answer buttons. */
 @Composable
-fun ChoiceRow(options: List<Pair<String, Boolean>>, selected: String?, onSelect: (String) -> Unit) {
+fun chosenColors(tone: String?): Pair<androidx.compose.ui.graphics.Color, androidx.compose.ui.graphics.Color> = when (tone) {
+    "ok" -> Vayu.colors.okTint to Vayu.colors.ok
+    "warn" -> Vayu.colors.warnTint to Vayu.colors.warn
+    "bad" -> Vayu.colors.badTint to Vayu.colors.bad
+    "muted" -> Vayu.colors.soft to Vayu.colors.ink2
+    else -> Vayu.colors.infoTint to Vayu.colors.info
+}
+
+/** Up to 4 short answers in one row, one tap each ([options]: each label and its chosen colour). */
+@Composable
+fun ChoiceRow(options: List<Pair<String, String?>>, selected: String?, onSelect: (String) -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        options.forEach { (label, defect) ->
+        options.forEach { (label, tone) ->
             val on = label == selected
-            val bg = when { on && defect -> Vayu.colors.warn; on -> Vayu.colors.primary; else -> Vayu.colors.soft }
+            val (bg, fg) = if (on) chosenColors(tone) else Vayu.colors.soft to Vayu.colors.ink2
             Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).background(bg)
+                .then(if (on) Modifier.border(BorderStroke(1.5.dp, fg), RoundedCornerShape(12.dp)) else Modifier)
                 .selectable(selected = on, role = Role.RadioButton, onClick = { onSelect(label) }),
                 contentAlignment = Alignment.Center) {
-                Text(label, style = MaterialTheme.typography.labelLarge, fontSize = 14.sp,
-                    color = when { on && defect -> Vayu.colors.onWarn; on -> Vayu.colors.onPrimary; else -> Vayu.colors.ink2 })
+                Text(label, style = MaterialTheme.typography.labelLarge, fontSize = 14.sp, color = fg,
+                    fontWeight = if (on) FontWeight.SemiBold else null)
             }
         }
     }
 }
 
-/** 5–8 answers or long labels: stacked full-width rows; defects carry a severity tag. */
+/** 5–8 answers or long labels: stacked full-width rows; defects carry a severity tag; a chosen one
+ *  takes its colour ([tone], Option.chosenTone). */
 @Composable
-fun StackedOption(label: String, selected: Boolean, severity: String?, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(12.dp))
-        .background(if (selected) Vayu.colors.primary else Vayu.colors.soft)
+fun StackedOption(label: String, selected: Boolean, severity: String?, tone: String? = null, onClick: () -> Unit) {
+    val (bg, fg) = if (selected) chosenColors(tone) else Vayu.colors.soft to Vayu.colors.ink
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(12.dp)).background(bg)
+        .then(if (selected) Modifier.border(BorderStroke(1.5.dp, fg), RoundedCornerShape(12.dp)) else Modifier)
         .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
         .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(Modifier.size(20.dp).clip(CircleShape).border(
-            BorderStroke(if (selected) 6.dp else 2.dp, if (selected) Vayu.colors.onPrimary else Vayu.colors.line2), CircleShape))
-        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f),
-            color = if (selected) Vayu.colors.onPrimary else Vayu.colors.ink)
+            BorderStroke(if (selected) 6.dp else 2.dp, if (selected) fg else Vayu.colors.line2), CircleShape))
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f), color = fg)
         if (severity != null) {
             val (bg, fg) = if (severity == "Critical") Vayu.colors.badTint to Vayu.colors.bad else Vayu.colors.warnTint to Vayu.colors.warn
             Text(severity, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = fg,
@@ -219,15 +232,20 @@ fun StackedOption(label: String, selected: Boolean, severity: String?, onClick: 
     }
 }
 
-/** Tap-on, tap-off chip for multi-select (up to 8 options). */
+/** Tap-on, tap-off chip for multi-select (up to 8 options). [answer]: an answer's chip, coloured
+ *  like a chosen answer ([tone], Option.chosenTone); otherwise a filter's, in the button colour. */
 @Composable
-fun ToggleChip(label: String, on: Boolean, onToggle: (Boolean) -> Unit) {
-    Box(Modifier.heightIn(min = 42.dp).clip(RoundedCornerShape(21.dp))
-        .background(if (on) Vayu.colors.primary else Vayu.colors.soft)
+fun ToggleChip(label: String, on: Boolean, answer: Boolean = false, tone: String? = null, onToggle: (Boolean) -> Unit) {
+    val (bg, fg) = when {
+        !on -> Vayu.colors.soft to Vayu.colors.ink2
+        answer -> chosenColors(tone)
+        else -> Vayu.colors.primary to Vayu.colors.onPrimary
+    }
+    Box(Modifier.heightIn(min = 42.dp).clip(RoundedCornerShape(21.dp)).background(bg)
+        .then(if (on && answer) Modifier.border(BorderStroke(1.5.dp, fg), RoundedCornerShape(21.dp)) else Modifier)
         .toggleable(value = on, role = Role.Checkbox, onValueChange = onToggle)
         .padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
-        Text(label, style = MaterialTheme.typography.bodyLarge, fontSize = 14.sp,
-            color = if (on) Vayu.colors.onPrimary else Vayu.colors.ink2)
+        Text(label, style = MaterialTheme.typography.bodyLarge, fontSize = 14.sp, color = fg)
     }
 }
 

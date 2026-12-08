@@ -1,8 +1,10 @@
 """Wipes a TEST server and fills it for outside testers: the real setup (setup_platform), the
-logins nitish (Admin), vikrant (Ops) and priyanshu (Expert) plus a small team, all with the
-password you give, bookings for the last 3 days, today and tomorrow (none left in progress),
+real staff (apps/platform/setup/staff.csv: nitish690 Admin, vikrant141 Ops, priyanshu021 Expert
+and the rest, as production gets them), all with the password you give, bookings for the
+last 3 days, today and tomorrow (none left in progress),
 the Field tour form (every field type once, no bookings) and the Quick PDI form (two pages of
-five checks, its own report) with a few jobs for priyanshu. See apps/platform/setup/testdata.py.
+five checks, its own report) with a few jobs for priyanshu021, and a few Service history orders
+(SH0001 on). See apps/platform/setup/testdata.py.
 
     VAYU_SERVER_KIND=test VAYU_SERVER_NAME=<name> python manage.py seed_test_data \\
         --confirm <name> --password '<tester password>'
@@ -41,6 +43,7 @@ class Command(BaseCommand):
             testdata.ops_review(bl, [r for k, v in made.items() if k.startswith("completed")
                                      for r in v])
             extra = testdata.admin_bits(users["admin"])
+            extra += testdata.service_entries(users)
             bl.pics.wait()                       # nothing is saved unless every file arrived
         self.stdout.write("Bookings made:")
         for what, refs in made.items():
@@ -49,4 +52,4 @@ class Command(BaseCommand):
             self.stdout.write(f"  {line}")
         self.stdout.write(self.style.SUCCESS(
             "Test data ready. Logins (password as given): "
-            + ", ".join(f"{login} ({role})" for _, login, role, _ in testdata.TEAM) + "."))
+            + ", ".join(f"{row['username']} ({row['role']})" for _, row in testdata.TEAM) + "."))

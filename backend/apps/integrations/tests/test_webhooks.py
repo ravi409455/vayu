@@ -285,7 +285,7 @@ def test_link_toggles(renv, http, settings, pdf, image, video):
     assert ("pdf_url" in p) == bool(pdf) and ("image_zip_url" in p) == bool(image)
     assert ("video_zip_url" in p) == bool(video)
     if pdf:
-        assert p["pdf_url"].startswith("https://") and "X-Amz-Expires=604800" in p["pdf_url"]
+        assert "/api/v1/l/pdf/booking:" in p["pdf_url"]          # opened through Vayu (Settings days)
     if image:
         assert "/zip/" in p["image_zip_url"]
     if video:

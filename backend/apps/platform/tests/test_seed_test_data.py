@@ -33,10 +33,25 @@ def test_it_fills_every_flow(settings, s3):  # noqa: F811
     assert "in_progress" not in stages.values()             # testers start their own
     from apps.accounts.models import User
 
-    assert {u.username: u.name for u in User.objects.filter(
-        username__in=("nitish", "vikrant", "priyanshu"))} == {
-            "nitish": "Nitish Yadav", "vikrant": "Vikrant", "priyanshu": "Priyanshu"}
-    assert all(u.check_password(PW) for u in User.objects.all()) and User.objects.count() == 10
+    # the real staff, as production gets them (staff.csv): sign-in name = first name + the
+    # phone's last three digits; "Delhi NCR" is every NCR city, and bookings stay in an
+    # expert's own cities
+    staff = {u.username: u for u in User.objects.all()}
+    assert {k: (staff[k].name, staff[k].role) for k in ("nitish690", "vikrant141", "rahul155")} \
+        == {"nitish690": ("Nitish Yadav", "admin"), "vikrant141": ("Vikrant Mishra", "ops"),
+            "rahul155": ("Rahul Kumar", "expert")}
+    assert all(u.check_password(PW) for u in staff.values()) and len(staff) == 19
+    assert all(u.username.endswith(u.phone[-3:]) for u in staff.values())
+    assert len(staff["priyanshu021"].cities) == 8 and "noida" in staff["priyanshu021"].cities
+    assert staff["mitesh072"].cities == ["ahmedabad"] and staff["vikrant141"].cities == []
+    for u in staff.values():                                  # no expert's sign-in is empty
+        if u.role == "expert":
+            mine = set(Booking.objects.filter(assigned_expert=u).values_list("stage", flat=True))
+            assert mine, u.username
+    assert {"assigned", "completed"} <= set(Booking.objects.filter(
+        assigned_expert=staff["mitesh072"]).values_list("stage", flat=True))
+    for b in Booking.objects.exclude(assigned_expert=None):
+        assert b.assigned_expert and b.answers["city"] in b.assigned_expert.cities, b.booking_id
     assert not Booking.objects.filter(inspection_type="tour").exists()    # the form, no bookings
     quick = Booking.objects.filter(inspection_type="quick_pdi")
     assert sorted(quick.values_list("stage", flat=True)) == \
@@ -132,6 +147,17 @@ def test_it_fills_every_flow(settings, s3):  # noqa: F811
     Booking.objects.create(booking_id="BY-HAND", answers={}, inspection_type="pdi")
     call_command("seed_test_data", confirm="staging-1", password=PW)
     assert not Booking.objects.filter(booking_id="BY-HAND").exists()
+    from apps.entries.models import Entry  # Service history, SH0001 on
+    got = dict(Entry.objects.values_list("entry_id", "status"))
+    assert got == {"SH0001": "submitted", "SH0002": "submitted", "SH0003": "archived",
+                   "": "draft"}                                  # a draft is numbered on submit
+    assert Entry.objects.get(status="draft").created_by.username == "vikrant141"
+    from apps.forms.models import Field  # the car from the shared list (owner, 2026-12-08)
+    car = Field.objects.get(version__form__key="service_history", key="car_make_model")
+    assert (car.type, car.config["list"]) == ("master_list", "car_make_model")
+    from apps.forms.models import MasterList  # a car not in the list is typed in
+    assert MasterList.objects.get(key="car_make_model").allow_typed is True
+    assert Entry.objects.get(entry_id="SH0001").answers["car_make_model"] == "hyundai_creta"
 
 
 def test_a_local_settings_flag_never_wipes_a_production_database(settings, s3):  # noqa: F811

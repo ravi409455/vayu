@@ -58,15 +58,17 @@ def build_pdf(booking: Booking, insp, tv: PdfTemplateVersion, token: str, revisi
     return render.render_pdf(html_text), definition.filename_for(d, values)
 
 
-def preview(booking: Booking, insp, definition_: dict, edge: int = 480, *,
-            only: int | None = None, numbering: tuple[int, int] | None = None):
+def preview(booking: Booking | None, insp, definition_: dict, edge: int = 480, *,
+            only: int | None = None, numbering: tuple[int, int] | None = None,
+            src: context.Source | None = None):
     """(pdf bytes, filename, layout, checks) of any definition for one booking: nothing is
     stored. Each sheet of the layout says which template page it belongs to ("section": its
     place in the definition). only: draw that one template page (the designer's quick preview:
     about 1 s, not 4); numbering: its first page number and the report's page count, from the
     last whole draw. A page that does not show for this booking gives no sheets (pdf b"")."""
     definition_ = shared.resolve(definition_)
-    src = context.Source(booking, insp, revision=0, token="preview")  # noqa: S106 - a label, not a secret
+    # [src]: another source (an entry's); else this booking's inspection
+    src = src or context.Source(booking, insp, revision=0, token="preview")  # type: ignore[arg-type]  # noqa: S106, E501
     pages = context.build(src, definition_)
     if only is not None:
         pages = [p for p in pages if p["at"] == only]

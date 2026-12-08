@@ -100,7 +100,7 @@ export function IntegrationEditor() {
     } else if (!source && eligible[0]) {
       // an inspection form first: it offers the most values
       const first = eligible.find((f) => f.type === "custom") ?? eligible[0];
-      setD(blank(first.id, first.type === "booking" ? "booking.created" : "pdf.ready"));
+      setD(blank(first.id, first.type === "booking" ? "booking.created" : first.type === "entry" ? "entry.submitted" : "pdf.ready"));
     }
   }, [d, source, loaded.data, eligible, id]);
   const form = eligible.find((f) => f.id === d?.form);
@@ -232,31 +232,36 @@ export function IntegrationEditor() {
                   <fieldset className="plain">
                     <legend>What to include</legend>
                     <label className="check">
-                      <input type="checkbox" checked={d.include_data} onChange={(e) => set({ include_data: e.target.checked })} /> Data
-                      (booking and {form?.type === "start" ? "check-in" : "inspection"} answers)
+                      <input type="checkbox" checked={d.include_data} onChange={(e) => set({ include_data: e.target.checked })} /> Data (
+                      {form?.type === "entry" ? "the entry's" : `booking and ${form?.type === "start" ? "check-in" : "inspection"}`}{" "}
+                      answers)
                     </label>
                     {form?.type !== "start" && (
                       <>
                         <label className="check">
                           <input type="checkbox" checked={d.include_pdf} onChange={(e) => set({ include_pdf: e.target.checked })} /> PDF
-                          link (valid 7 days)
+                          link (works for the days in Settings → Download links)
                         </label>
-                        <label className="check">
-                          <input
-                            type="checkbox"
-                            checked={d.include_image_zip}
-                            onChange={(e) => set({ include_image_zip: e.target.checked })}
-                          />{" "}
-                          Image ZIP link
-                        </label>
-                        <label className="check">
-                          <input
-                            type="checkbox"
-                            checked={d.include_video_zip}
-                            onChange={(e) => set({ include_video_zip: e.target.checked })}
-                          />{" "}
-                          Video ZIP link
-                        </label>
+                        {form?.type !== "entry" && ( // ZIPs are for bookings
+                          <>
+                            <label className="check">
+                              <input
+                                type="checkbox"
+                                checked={d.include_image_zip}
+                                onChange={(e) => set({ include_image_zip: e.target.checked })}
+                              />{" "}
+                              Image ZIP link
+                            </label>
+                            <label className="check">
+                              <input
+                                type="checkbox"
+                                checked={d.include_video_zip}
+                                onChange={(e) => set({ include_video_zip: e.target.checked })}
+                              />{" "}
+                              Video ZIP link
+                            </label>
+                          </>
+                        )}
                       </>
                     )}
                   </fieldset>
@@ -264,7 +269,7 @@ export function IntegrationEditor() {
                     <FieldChecklist
                       fields={d.fields}
                       catalogue={everything.data ?? []}
-                      parts={form?.type === "start" ? ["booking", "start"] : undefined}
+                      parts={form?.type === "start" ? ["booking", "start"] : form?.type === "entry" ? ["entry"] : undefined}
                       onChange={(fields) => set({ fields })}
                     />
                   )}

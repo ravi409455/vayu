@@ -462,7 +462,7 @@ def test_display_formats_every_field_type():
 
     assert display(f("yes_no"), True) == ("Yes", None, False)
     assert display(f("multi_choice", options=CHOICES), ["ok", "dent"]) == ("Ok, Dent", "bad", True)
-    assert display(f("single_choice", options=CHOICES), "gone") == ("gone", "ok", False)
+    assert display(f("single_choice", options=CHOICES), "gone") == ("gone", None, False)  # plain
     assert display(f("single_choice", options=CHOICES), "scratch")[1] == "warn"
     assert display(f("currency"), 1500) == ("₹1,500", None, False)
     assert display(f("currency"), 1499.5)[0] == "₹1,499.50"

@@ -8,7 +8,7 @@ from apps.forms import services as form_services
 from apps.forms.models import Field, Page, Section
 
 CONDITION = {"options": [
-    {"key": "ok", "label": "OK"},
+    {"key": "ok", "label": "OK", "tone": "ok"},          # green: marked good
     {"key": "minor", "label": "Minor", "is_defect": True, "severity": "minor"},
     {"key": "major", "label": "Major", "is_defect": True, "severity": "major"},
     {"key": "critical", "label": "Critical", "is_defect": True, "severity": "critical"}]}
@@ -355,7 +355,7 @@ def build_field_tour(admin, picture_id: str):
     bad = {"in": [{"var": "inspection.bonnet"}, ["minor", "major", "critical"]]}
     field(body, "bonnet_photo", "Bonnet photo", "photo", show_if=bad, required_if=bad, config={"max_count": 2})
     field(body, "paint", "Paint condition", "single_choice", config={"options": [
-        {"key": "original", "label": "Original paint"},
+        {"key": "original", "label": "Original paint", "tone": "ok"},
         {"key": "repainted", "label": "Repainted", "is_defect": True, "severity": "minor"},
         {"key": "mismatch", "label": "Repainted, colour does not match the rest of the car", "is_defect": True, "severity": "major"},
         {"key": "putty", "label": "Putty or filler work visible", "is_defect": True, "severity": "major"},

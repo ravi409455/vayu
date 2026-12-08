@@ -36,6 +36,7 @@ INSTALLED_APPS = [
     "apps.integrations",
     "apps.notify",
     "apps.exports",
+    "apps.entries",
     "apps.platform",          # setup, demo and test data: on top of every other app (F-003)
     "drf_spectacular",
 ]
@@ -151,7 +152,6 @@ WEBHOOK_TIMEOUT = 10
 WEBHOOK_RETRY_SECONDS = [60, 300, 1800, 7200, 21600, 43200]     # 1m 5m 30m 2h 6h 12h
 WEBHOOK_ALLOW_HTTP = False         # https only; dev/test may allow plain http
 WEBHOOK_ALLOW_PRIVATE = False      # never call private/loopback/link-local addresses
-WEBHOOK_LINK_DAYS = 7
 CELERY_BEAT_SCHEDULE = {
     "retry-webhooks": {"task": "apps.integrations.tasks.retry_due", "schedule": 60.0},
     "checkin-due": {"task": "apps.bookings.tasks.checkin_due", "schedule": 60.0},

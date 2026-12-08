@@ -30,7 +30,6 @@ MAX_COLUMNS = 100
 # the bookings list's filters a template may save (never dates: those are chosen per download)
 FILTERS = ("stage", "type", "city", "expert", "problem", "upcoming", "timing", "reviewed",
            "answers", "match", "search")
-XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
 def _row(t: ReportTemplate) -> dict[str, Any]:
@@ -194,7 +193,7 @@ class Download(APIView):
         audit.record(request.user, "report.downloaded", "report_template", t.id,
                      f"{t.name}: {start} to {end}, {len(out)} bookings")
         log.event("report.downloaded", user=request.user, template=t.id, rows=len(out))
-        response = HttpResponse(data, content_type=XLSX)
+        response = HttpResponse(data, content_type=build.XLSX)
         response["Content-Disposition"] = content_disposition_header(
             True, f"{t.name}_{start:%d-%m-%Y}_to_{end:%d-%m-%Y}.xlsx") or "attachment"
         return response

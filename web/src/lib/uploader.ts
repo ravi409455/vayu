@@ -74,6 +74,11 @@ function putPart(url: string, body: Blob, onBytes: (n: number) => void): Promise
   });
 }
 
+/** The owner of an entry's files rides in `bookingId` as "entry:<id>": the upload queue, its
+ *  storage and resume key on that one string (ponytail: a real owner field if a third kind comes). */
+export const entryOwner = (entryId: string) => `entry:${entryId}`;
+const owner = (id: string) => (id.startsWith("entry:") ? { entry: id.slice(6) } : { booking: id });
+
 export type UploadSpec = {
   clientUuid: string;
   bookingId: string;
@@ -91,7 +96,7 @@ export function initiate(s: UploadSpec): Promise<Initiated> {
   return api<Initiated>("media/initiate", {
     background: true,
     body: {
-      booking: s.bookingId,
+      ...owner(s.bookingId),
       client_uuid: s.clientUuid,
       field_key: s.fieldKey,
       kind: s.kind,

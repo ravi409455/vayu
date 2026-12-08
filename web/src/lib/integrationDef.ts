@@ -58,14 +58,20 @@ export const EVENT_LABEL: Record<string, string> = {
   "pdf.ready": "PDF ready (each time it is made again)",
   "alert.conflict": "Conflict alert",
   "alert.stuck_upload": "Stuck upload alert",
+  "entry.submitted": "Entry submitted",
+  "entry.updated": "Entry changed (after submit)",
+  "entry.archived": "Entry archived",
+  "entry.deleted": "Entry deleted",
 };
 /** The event in a few words, for lists (the editor uses the longer labels). */
 export const eventWord = (e: string) => (EVENT_LABEL[e] ?? e).replace(/ \(.*\)$/, "");
 /** Forms an integration can be set up on (which events each can use, the server says). */
 export const integrationForms = <T extends { type: string }>(forms: T[]): T[] =>
-  forms.filter((f) => ["booking", "custom", "start"].includes(f.type));
+  forms.filter((f) => ["booking", "custom", "start", "entry"].includes(f.type));
 /** Why the value list holds what it holds: the form and the event decide which values exist. */
 export function pickerHint(formType: string, event: string): string {
+  if (formType === "entry")
+    return "A form filled on its own: its answers ({{entry.…}}) and the entry's facts ({{record.…}}). A deleted entry sends its Entry ID only.";
   if (formType === "start")
     return "One integration here covers every inspection type: use “Inspection type” to tell them apart. It waits up to 5 minutes for the check-in photos; a phone that was offline sends it when it is back online, with the real check-in time.";
   if (formType === "booking")

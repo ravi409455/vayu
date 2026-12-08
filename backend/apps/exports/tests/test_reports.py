@@ -131,7 +131,7 @@ def test_names_are_unique_and_the_body_is_an_object(renv):
         _clean(renv.admin_user, [1])
 
 
-def test_files_come_as_links_valid_for_a_week(renv, settings):
+def test_files_come_as_signed_vayu_links(renv, settings):
     from apps.exports.columns import cell, file_links
     from apps.media.models import MediaAsset
 
@@ -141,7 +141,7 @@ def test_files_come_as_links_valid_for_a_week(renv, settings):
                                   sha256="0" * 64, size=1, status="verified",
                                   key="x/selfie.jpg")
     links = file_links([[str(m.id), "not-a-uuid"], None])
-    assert list(links) == [str(m.id)] and "selfie.jpg" in links[str(m.id)]
+    assert list(links) == [str(m.id)] and f"/api/v1/l/file/{m.id}:" in links[str(m.id)]
     assert cell(True, None, [str(m.id)], None, links) == links[str(m.id)]  # type: ignore[arg-type]
     assert file_links([None, []]) == {}
 

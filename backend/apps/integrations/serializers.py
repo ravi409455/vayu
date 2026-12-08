@@ -61,8 +61,8 @@ def clean_integration(data: dict[str, Any], current: Integration | None = None, 
         form_id = data.get("form")
         chosen = Form.objects.filter(pk=form_id).first() if isinstance(form_id, int) else None
         if chosen is None or chosen.type not in webhooks.EVENTS_FOR:
-            raise fail("INVALID_FORM", "Choose the booking form, an inspection form or the "
-                       "Check-in form.")
+            raise fail("INVALID_FORM", "Choose the booking form, an inspection form, the "
+                       "Check-in form or a form filled on its own.")
         out["form"] = chosen
     if "name" in data or current is None:
         name = data.get("name")
@@ -70,8 +70,9 @@ def clean_integration(data: dict[str, Any], current: Integration | None = None, 
             raise fail("INVALID_NAME", "Give the integration a name (up to 100 characters).")
         out["name"] = name.strip()
     if "event" in data or current is None:
-        if data.get("event") not in webhooks.EVENTS:
-            raise fail("INVALID_EVENT", "Pick one event.", allowed=webhooks.EVENTS)
+        every = [*webhooks.EVENTS, *webhooks.ENTRY_EVENTS]
+        if data.get("event") not in every:
+            raise fail("INVALID_EVENT", "Pick one event.", allowed=every)
         out["event"] = data["event"]
     form: Form = out["form"] if "form" in out else current.form        # type: ignore[union-attr]
     event = out.get("event") or (current.event if current else "")

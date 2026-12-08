@@ -54,6 +54,9 @@ data class Me(val id: Int, val username: String, val name: String, val role: Str
 fun initials(name: String): String = name.split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.first().uppercase() }
 
 /** The Vayu API, as the app uses it. Tokens are refreshed once on a 401; a revoked phone signs out. */
+/** The owner of an entry's files, where a booking id would go: "entry:<entry id>". */
+const val ENTRY_OWNER = "entry:"
+
 class Api(private val baseUrl: String, private val tokens: TokenStore,
           // a dead connection gives up after 5 s (screens then show the saved copy); a slow but
           // working one keeps the usual time to send and receive
@@ -178,11 +181,13 @@ class Api(private val baseUrl: String, private val tokens: TokenStore,
             put("answers", answers)
         })
 
-    /** Register a file (same client_uuid = same file); returns id, status, part_size and part URLs. */
+    /** Register a file (same client_uuid = same file); returns id, status, part_size and part URLs.
+     *  [bookingId] "entry:<id>": the file belongs to that entry (Forms) instead. */
     suspend fun mediaInitiate(bookingId: String, clientUuid: String, fieldKey: String, kind: String,
                               contentType: String, size: Long, sha256: String, source: String, replaces: String? = null): JsonObject =
         call("POST", "media/initiate", buildJsonObject {
-            put("booking", bookingId); put("client_uuid", clientUuid); put("field_key", fieldKey); put("kind", kind)
+            if (bookingId.startsWith(ENTRY_OWNER)) put("entry", bookingId.removePrefix(ENTRY_OWNER)) else put("booking", bookingId)
+            put("client_uuid", clientUuid); put("field_key", fieldKey); put("kind", kind)
             put("content_type", contentType); put("size", size); put("sha256", sha256); put("source", source)
             // Ops replacing a submitted file say which one (the old one stays as history)
             if (replaces != null) put("replaces", replaces)
@@ -246,9 +251,15 @@ class Api(private val baseUrl: String, private val tokens: TokenStore,
      * A booking's report PDF through the server, signed in, so the download is logged on the
      * booking; the server redirects to the file (the sign-in header is not sent on to storage).
      */
-    suspend fun reportPdf(bookingId: String, maxBytes: Long = 100L * 1024 * 1024): ByteArray = withContext(Dispatchers.IO) {
+    suspend fun reportPdf(bookingId: String, maxBytes: Long = 100L * 1024 * 1024): ByteArray =
         // our own address from the booking ID, never a link taken from a reply
-        val path = "bookings/" + java.util.UUID.fromString(bookingId) + "/report/download"
+        signedInBytes("bookings/" + java.util.UUID.fromString(bookingId) + "/report/download", maxBytes)
+
+    /** An entry's PDF (a form filled on its own), made by the server when asked. */
+    suspend fun entryPdf(entryId: String, maxBytes: Long = 100L * 1024 * 1024): ByteArray =
+        signedInBytes("entries/" + java.util.UUID.fromString(entryId) + "/pdf", maxBytes)
+
+    private suspend fun signedInBytes(path: String, maxBytes: Long): ByteArray = withContext(Dispatchers.IO) {
         fun get() = http.newCall(Request.Builder().url(baseUrl + path)
             .apply { tokens.access()?.let { header("Authorization", "Bearer $it") } }.build()).execute()
         try {
