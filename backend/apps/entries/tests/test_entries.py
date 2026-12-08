@@ -263,6 +263,7 @@ def test_filters_by_answer_and_by_who_filled_it(ev):
     assert ids(pick([["status", "ordered,delivered"]])) == {a["id"], b["id"]}
     assert ids(pick([["status", "__none__"]])) == {c["id"]}
     assert ids(f"?by={ev.users['ops2'].pk}") == {b["id"]}
+    assert ev.client("admin").get(url + "?by=²").json()["code"] == "BAD_FILTER"
     bad = ev.client("admin").get(url + pick([["status", "lost"]]))
     assert bad.status_code == 400 and bad.json()["code"] == "BAD_FILTER"
     f = ev.client("admin").get(f"/api/v1/entry-forms/{ev.form.pk}/filters").json()

@@ -19,6 +19,7 @@ from . import filters, services
 from .models import Entry, EntryStatus
 
 ACTIONS = [a.value for a in EntryAction]
+MAX_PEOPLE = 50
 LIST_STATUSES = {"submitted": EntryStatus.SUBMITTED, "draft": EntryStatus.DRAFT,
                  "archived": EntryStatus.ARCHIVED}
 
@@ -93,8 +94,10 @@ class FormEntries(APIView):
                 except ValueError:
                     raise fail("BAD_FILTER", f"{key} must be a date (YYYY-MM-DD).") from None
                 qs = qs.filter(**{f"{when}__date__{op}": day})
-        if by := [int(x) for x in p.get("by", "").split(",") if x.isdigit()]:
-            qs = qs.filter(created_by_id__in=by)
+        if by := [x for x in p.get("by", "").split(",") if x]:
+            if len(by) > MAX_PEOPLE or not all(x.isascii() and x.isdigit() for x in by):
+                raise fail("BAD_FILTER", f"by is up to {MAX_PEOPLE} people's ids.")
+            qs = qs.filter(created_by_id__in=[int(x) for x in by])
         if p.get("answers"):
             qs = filters.by_answers(qs, services.live_version(form), p["answers"],
                                     p.get("match", "all"))

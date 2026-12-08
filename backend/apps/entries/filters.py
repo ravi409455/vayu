@@ -16,6 +16,8 @@ def answer_fields(version: FormVersion) -> list[dict[str, Any]]:
     out = []
     for f in Field.objects.filter(version=version, type__in=TYPES).order_by(
             "section__page__order", "section__order", "order", "id"):
+        if "__" in f.key:      # would read as a lookup in answers__<key>: never filterable
+            continue
         options: list[dict[str, Any]] = (
             [{"value": "true", "label": "Yes"}, {"value": "false", "label": "No"}]
             if f.type == "yes_no" else
