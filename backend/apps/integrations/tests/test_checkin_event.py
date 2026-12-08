@@ -211,7 +211,7 @@ def test_preview_picks_a_booking_that_has_checked_in(cenv, booking, settings):
 
 def test_the_routing_table_covers_every_event():
     every = {e for events in webhooks.EVENTS_FOR.values() for e in events}
-    assert every == set(webhooks.EVENTS)
+    assert every == set(webhooks.EVENTS) | set(webhooks.ENTRY_EVENTS)
 
 
 def test_the_test_button_sends_the_check_in_body(cenv, http, booking, settings):

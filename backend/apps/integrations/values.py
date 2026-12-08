@@ -18,7 +18,12 @@ MAX_NODES, MAX_HEADERS, MAX_QUERY, MAX_DEPTH = 500, 20, 30, 8
 
 GROUPS = {"booking": "Booking form", "start": "Check-in (start)", "inspection": "Inspection",
           "end": "Wrap-up (end)", "job": "Booking details", "checkin": "Check-in details",
-          "result": "Results", "link": "Links", "event": "Event"}
+          "result": "Results", "link": "Links", "event": "Event", "entry": "Answers",
+          "record": "Entry details"}
+# a form filled on its own: the entry's own facts ({{record.…}}); its answers are {{entry.<key>}}
+RECORD = {"record.entry_id": ("Entry ID", "text"), "record.id": ("Internal id", "text"),
+          "record.status": ("Status", "text"), "record.filled_by": ("Filled by", "text"),
+          "record.submitted_at": ("Submitted at", "datetime")}
 JOB = {"job.booking_id": ("Booking ID", "text"),
        "job.previous_booking_id": ("Previous Booking ID", "text"),
        "job.id": ("Internal id", "text"), "job.type": ("Inspection type", "text"),
@@ -90,12 +95,34 @@ def _fields(version: Any) -> list[Any]:
         "section__page__order", "section__order", "order", "id"))
 
 
+def _entry_catalogue(form: Any, event: str | None,
+                     override: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """An entry form's values: its answers and the entry's facts (a deleted entry: its ID)."""
+    out = [{"group": "event", "ref": r, "label": label, "type": t} for r, label, t in (
+        ("event.name", "Event name", "text"), ("event.delivery", "Delivery id", "text"),
+        ("event.time", "Event time", "datetime"))]
+    if event in (None, "entry.updated"):
+        out.append({"group": "event", "ref": "event.changed_fields", "label": "Changed fields",
+                    "type": "list"})
+    if event == "entry.deleted":
+        return [*out, {"group": "record", "ref": "record.entry_id", "label": "Entry ID",
+                       "type": "text"}]
+    out += [{"group": "record", "ref": r, "label": label, "type": t}
+            for r, (label, t) in RECORD.items()]
+    out += [{"group": "entry", "ref": f"entry.{f.key}", "label": f.label,
+             "type": TYPES.get(f.type, "text")}
+            for f in _fields(_live(form, override or {})) if f.type not in HIDDEN]
+    return out
+
+
 def catalogue(form: Any, event: str | None = None,
               override: dict[str, Any] | None = None) -> list[dict[str, Any]]:
     """[{group, ref, label, type}] for this form. `event` hides what can never be filled for it;
     None lists everything (used to find values whose field has gone)."""
     from apps.forms.models import FormType
 
+    if form.type == FormType.ENTRY:
+        return _entry_catalogue(form, event, override)
     if event == "booking.deleted":
         keep = AVAILABLE[event]
     elif event is None:
@@ -333,6 +360,14 @@ class Resolver:
         # a check-in's delivery, or the Test button of a check-in integration
         integ = getattr(d, "integration", None)
         self.checkin = "checkin.completed" in (d.event, getattr(integ, "event", None))
+        # an entry's delivery: its entry, as it is now (none once deleted)
+        self.entry: Any = None
+        if str(d.event).startswith("entry.") and d.event != "entry.deleted" \
+                and d.context.get("entry"):
+            from apps.entries.models import Entry
+
+            self.entry = Entry.objects.filter(pk=d.context["entry"]) \
+                .select_related("created_by").first()
 
     def get(self, ref: str) -> Any:
         if ref not in self._cache:
@@ -367,6 +402,8 @@ class Resolver:
             return self._event(rest)
         if self.mode == "sample":
             return sample(self.types.get(ref, "text"), ref)
+        if head in ("entry", "record"):
+            return self._entry(head, rest)
         if self.limited:
             return self.d.booking_ref if ref == "job.booking_id" else None
         if head == "job":
@@ -382,6 +419,17 @@ class Resolver:
         if head == "link":
             return self._link(rest)
         return None
+
+    def _entry(self, head: str, name: str) -> Any:
+        e = self.entry
+        if e is None:                         # deleted, or gone: its ID only
+            return self.d.context.get("entry_id") if f"{head}.{name}" == "record.entry_id" \
+                else None
+        if head == "entry":
+            return e.answers.get(name)
+        return {"entry_id": e.entry_id, "id": str(e.id), "status": e.status,
+                "filled_by": e.created_by.shown_name,
+                "submitted_at": e.submitted_at.isoformat() if e.submitted_at else None}.get(name)
 
     def _event(self, name: str) -> Any:
         d = self.d

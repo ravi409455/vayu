@@ -100,7 +100,7 @@ export function IntegrationEditor() {
     } else if (!source && eligible[0]) {
       // an inspection form first: it offers the most values
       const first = eligible.find((f) => f.type === "custom") ?? eligible[0];
-      setD(blank(first.id, first.type === "booking" ? "booking.created" : "pdf.ready"));
+      setD(blank(first.id, first.type === "booking" ? "booking.created" : first.type === "entry" ? "entry.submitted" : "pdf.ready"));
     }
   }, [d, source, loaded.data, eligible, id]);
   const form = eligible.find((f) => f.id === d?.form);
@@ -232,10 +232,11 @@ export function IntegrationEditor() {
                   <fieldset className="plain">
                     <legend>What to include</legend>
                     <label className="check">
-                      <input type="checkbox" checked={d.include_data} onChange={(e) => set({ include_data: e.target.checked })} /> Data
-                      (booking and {form?.type === "start" ? "check-in" : "inspection"} answers)
+                      <input type="checkbox" checked={d.include_data} onChange={(e) => set({ include_data: e.target.checked })} /> Data (
+                      {form?.type === "entry" ? "the entry's" : `booking and ${form?.type === "start" ? "check-in" : "inspection"}`}{" "}
+                      answers)
                     </label>
-                    {form?.type !== "start" && (
+                    {form?.type !== "start" && form?.type !== "entry" && (
                       <>
                         <label className="check">
                           <input type="checkbox" checked={d.include_pdf} onChange={(e) => set({ include_pdf: e.target.checked })} /> PDF
@@ -264,7 +265,7 @@ export function IntegrationEditor() {
                     <FieldChecklist
                       fields={d.fields}
                       catalogue={everything.data ?? []}
-                      parts={form?.type === "start" ? ["booking", "start"] : undefined}
+                      parts={form?.type === "start" ? ["booking", "start"] : form?.type === "entry" ? ["entry"] : undefined}
                       onChange={(fields) => set({ fields })}
                     />
                   )}

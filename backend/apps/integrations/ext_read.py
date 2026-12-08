@@ -54,6 +54,13 @@ def _rows(form: Form, start: datetime, end: datetime, expert: int | None) -> Que
         qs: QuerySet[Any] = Booking.objects.filter(created_at__gte=start, created_at__lt=end) \
             .select_related("assigned_expert").order_by("created_at", "id")
         return qs.filter(assigned_expert_id=expert) if expert else qs
+    if form.type == FormType.ENTRY:     # filled on its own: by when it was submitted
+        from apps.entries.models import Entry, EntryStatus
+
+        qs = Entry.objects.filter(form=form, submitted_at__gte=start, submitted_at__lt=end,
+                                  status__in=(EntryStatus.SUBMITTED, EntryStatus.ARCHIVED)) \
+            .select_related("created_by", "version").order_by("submitted_at", "id")
+        return qs.filter(created_by_id=expert) if expert else qs
     if form.type == FormType.REVIEW:    # Ops' Review: by its booking's inspection date
         qs = BookingReview.objects.filter(
             version__form=form, booking__inspection_date__gte=start.date(),
@@ -82,7 +89,7 @@ PART: dict[str, tuple[str, str]] = {FormType.START: ("start", "start_version"),
 def _answers(form: Form, row: Any) -> tuple[dict[str, Any], Any]:
     if form.type == FormType.BOOKING:
         return row.answers, None
-    if form.type == FormType.REVIEW:
+    if form.type in (FormType.REVIEW, FormType.ENTRY):
         return row.answers, row.version
     part, version = PART[form.type]
     return row.answers.get(part) or {}, getattr(row, version)
@@ -147,6 +154,10 @@ def _body(form: Form, row: Any, allowed: list[str], files: dict[str, list[str]],
                             "inspection_type": row.inspection_type},
                 "expert": _person(row.assigned_expert), "created_at": row.created_at,
                 "data": only(answers, allowed), "files": files}
+    if form.type == FormType.ENTRY:
+        return {"entry": {"id": str(row.id), "entry_id": row.entry_id, "status": row.status},
+                "filled_by": _person(row.created_by), "submitted_at": row.submitted_at,
+                "form_version": version.number, "data": only(answers, allowed), "files": files}
     b = row.booking
     if form.type == FormType.REVIEW:
         return {"booking": {"id": str(b.id), "booking_id": b.booking_id, "stage": b.stage,

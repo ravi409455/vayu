@@ -13,7 +13,7 @@ from apps.bookings.activity import short
 from apps.bookings.changes import stamp
 from apps.bookings.services import today
 from apps.bookings.submissions import latest_published
-from apps.core import log
+from apps.core import events, log
 from apps.core.concurrency import check_row_version
 from apps.core.errors import fail
 from apps.forms.models import EntryAction, Field, Form, FormType, FormVersion, OpsSee
@@ -218,6 +218,11 @@ def _next_id(form: Form) -> str:
     return f"{locked.entry_prefix}{locked.entry_last:0{NUMBER_DIGITS}d}"
 
 
+def _emit(name: str, entry: Entry, **extra: Any) -> None:
+    """For webhooks: the entry's ids only (and changed keys); the body is built when sent."""
+    events.emit(name, entry=str(entry.id), entry_id=entry.entry_id, form=entry.form_id, **extra)
+
+
 def _log(entry: Entry, actor: Any, kind: str, changes: dict[str, Any] | None = None) -> None:
     EntryActivity.objects.create(entry=entry, actor=actor if getattr(actor, "pk", None) else None,
                                  kind=kind, changes=changes or {})
@@ -280,8 +285,10 @@ def save(actor: Any, form: Form, entry: Entry | None, answers: Any, row_version:
         _log(entry, actor, "answer_archived", archived)
     if changes and entry.status == EntryStatus.SUBMITTED and not submitting:
         _log(entry, actor, "edited", changes)        # a draft's own saves aren't history yet
+        _emit("entry.updated", entry, keys=sorted(changes))
     if submitting:
         _log(entry, actor, "submitted", {"entry_id": [None, entry.entry_id]})
+        _emit("entry.submitted", entry)
     # the entry's story in the logs: which questions, never their answers
     log.event("entry.saved", user=actor, entry=str(entry.id), form=form.key,
               status=entry.status, keys=sorted(changes))
@@ -304,6 +311,8 @@ def set_archived(actor: Any, entry: Entry, archived: bool, row_version: Any) -> 
     stamp(entry, actor, ["status"])
     entry.save()
     _log(entry, actor, "archived" if archived else "restored")
+    if archived:
+        _emit("entry.archived", entry)
     log.event("entry.archived" if archived else "entry.restored", user=actor, entry=str(entry.id))
     return entry
 
@@ -322,6 +331,8 @@ def delete(actor: Any, entry: Entry) -> None:
     name = entry.entry_id or "a draft"
     audit.record(actor, "entry.delete", "entry", entry.id, f"Deleted {name} of {entry.form.key}")
     log.event("entry.deleted", user=actor, entry=str(entry.id))
+    if entry.status != EntryStatus.DRAFT:            # a draft was never out of Vayu
+        _emit("entry.deleted", entry)
     entry.delete()
     core_tasks.after_commit(lambda: delete_files.delay(keys))
 

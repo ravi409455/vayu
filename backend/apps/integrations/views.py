@@ -104,8 +104,8 @@ class EventCatalog(APIView):
             return Response(webhooks.EVENTS)
         form = Form.objects.filter(pk=raw).first() if raw.isdigit() else None
         if form is None or form.type not in webhooks.EVENTS_FOR:
-            raise fail("INVALID_FORM", "Choose the booking form, an inspection form or the "
-                       "Check-in form.")
+            raise fail("INVALID_FORM", "Choose the booking form, an inspection form, the "
+                       "Check-in form or a form filled on its own.")
         return Response(webhooks.EVENTS_FOR[form.type])
 
 
@@ -116,6 +116,8 @@ def _booking_for(request: Request, form: Form, submitted: bool = False) -> Booki
             return get_object_or_404(Booking, pk=uuid.UUID(str(raw)))
         except ValueError as e:
             raise ValidationError({"booking": "Not a valid booking id."}) from e
+    if form.type == FormType.ENTRY:                      # no booking: sample values
+        return None
     qs = Booking.objects.all()
     if form.type == FormType.CUSTOM:
         qs = qs.filter(inspection_type=form.inspection_type)
@@ -155,8 +157,8 @@ class Catalogue(APIView):
         form = Form.objects.filter(pk=request.query_params.get("form", "").strip() or 0).first()
         event = request.query_params.get("event")
         if form is None or form.type not in webhooks.EVENTS_FOR:
-            raise fail("INVALID_FORM", "Choose the booking form, an inspection form or the "
-                       "Check-in form.")
+            raise fail("INVALID_FORM", "Choose the booking form, an inspection form, the "
+                       "Check-in form or a form filled on its own.")
         if event is not None and event not in webhooks.EVENTS_FOR[form.type]:
             raise fail("INVALID_EVENT", "Pick one event.", allowed=webhooks.EVENTS_FOR[form.type])
         return Response(values.catalogue(form, event))

@@ -1,0 +1,55 @@
+"""The outside API writes entries of a form filled on its own: created submitted and checked like
+a submit on the web (a missing required answer is a 400), edited by entry ID, only within scope."""
+import pytest
+
+from apps.entries.models import Entry
+from apps.entries.tests.test_entries import FIELDS, _version
+from apps.forms.models import Form, FormType
+
+from .test_apikeys import client, new_key
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture
+def form():
+    f = Form.objects.create(key="service_history", type=FormType.ENTRY, name="Service history",
+                            entry_prefix="SH")
+    _version(f, 1, FIELDS)
+    return f
+
+
+FULL = {"customer_name": "Karan", "registration_no": "DL1", "amount": 999}
+
+
+def test_a_key_creates_a_submitted_entry_and_edits_it_by_entry_id(ienv, form):
+    c = client(new_key(ienv, {"forms": {"service_history": ["*"]}}))
+    r = c.post(f"/api/v1/ext/forms/{form.pk}/entries", {"answers": FULL}, format="json")
+    assert r.status_code == 201, r.json()
+    assert r.json()["entry"]["entry_id"] == "SH0001" and r.json()["entry"]["status"] == "submitted"
+    e = c.patch("/api/v1/ext/entries/SH0001", {"answers": {"amount": 1499}}, format="json")
+    assert e.status_code == 200, e.json()
+    assert e.json()["data"]["amount"] == 1499
+    stale = c.patch("/api/v1/ext/entries/SH0001", {"answers": {"amount": 1},
+                    "row_version": r.json()["row_version"]}, format="json")
+    assert stale.status_code == 409 and stale.json()["code"] == "STALE_ENTRY"
+
+
+def test_a_missing_required_answer_is_a_400(ienv, form):
+    c = client(new_key(ienv, {"forms": {"service_history": ["*"]}}))
+    r = c.post(f"/api/v1/ext/forms/{form.pk}/entries", {"answers": {"customer_name": "x"}},
+               format="json")
+    assert r.status_code == 400 and r.json()["code"] == "INVALID_ANSWERS"
+    assert not Entry.objects.exists()
+
+
+def test_a_key_writes_only_its_forms_and_fields(ienv, form):
+    narrow = client(new_key(ienv, {"forms": {"service_history": ["customer_name"]}}))
+    r = narrow.post(f"/api/v1/ext/forms/{form.pk}/entries", {"answers": FULL}, format="json")
+    assert r.status_code == 403 and r.json()["code"] == "OUT_OF_SCOPE"
+    full = client(new_key(ienv, {"forms": {"service_history": ["*"]}}))
+    full.post(f"/api/v1/ext/forms/{form.pk}/entries", {"answers": FULL}, format="json")
+    other = client(new_key(ienv))                      # the booking form only
+    assert other.get("/api/v1/ext/entries/SH0001").status_code == 404
+    assert other.post(f"/api/v1/ext/forms/{form.pk}/entries", {"answers": FULL},
+                      format="json").status_code == 403
