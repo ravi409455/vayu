@@ -28,33 +28,49 @@ Quick links: [Go-live checklist](#go-live-checklist) · [Where everything lives]
 
 ## Go-live checklist
 
-Tick a line when it is done. Details of each step: `docs/plan-deploy.md` (Phase 7).
+Tick a line when it is done. Details: `docs/plan-deploy.md` (Phase 7, §5, §12) and
+`docs/deploy-guide.md` Part M.
 
 **Before production**
 - [x] Staging checks 6.1 to 6.12 (2026-12-08)
 - [x] Beta round 1 with the team; its fixes merged (PR 119, 120, 121) and live on staging (`3574995`)
-- [ ] PR 122 (Forms without a booking): merge before launch, or keep for after. Owner decides
+- [ ] PR 122 (Forms without a booking, and the **real staff list** `staff.csv` that production's first setup uses): merge before launch, or split the staff list out. Owner decides
 - [ ] Publish a new staging app with the beta fixes (0.5.18 is older than PR 119 and 120), quick check on a phone
 - [ ] Merge PR 66 (this log)
 
-**Production (Phase 7)**
+**Production build (Phase 7)**
 - [ ] 7.1 Owner: droplet `vayu-prod`, BLR1, 2 vCPU / 2 GB ($18, owner's choice 2026-11-29), Monitoring on, tag `vayu-web`, owner SSH key
 - [ ] 7.1 Claude: `infra/bootstrap.sh` on it
-- [ ] 7.2 Owner: managed PostgreSQL 16 `vayu-prod-db` (BLR1, 1 GB), trusted source `vayu-prod` only, database and user `vayu`, password into Phase
+- [ ] 7.2 Owner: managed PostgreSQL 16 `vayu-prod-db` (BLR1, 1 GB), trusted source `vayu-prod` only, database and user `vayu`, password into Phase, maintenance window Sunday 21:30 UTC
 - [ ] 7.3 Owner: DNS A record `vayu` → production IP
-- [ ] 7.4 Phase Production: import `infra/phase-production.env`, new `DJANGO_SECRET_KEY`, `DB_PASSWORD`, `DB_HOST`; service account `vayu-prod-server` (Production only)
-- [ ] 7.5 GitHub environment `production`: `SSH_KEY` (new robot key), `SSH_HOST`, `SSH_KNOWN_HOSTS`
-- [ ] 7.6 First production deploy (Approve), then `setup_platform --users` with the real staff file
-- [ ] 7.7 Checks on production: 6.1 to 6.6, 6.8, 6.10, 6.12 with one test booking (then cancel it)
-- [ ] 7.7 Release app `in.carcid.vayu` built and published
-- [ ] Watching: Better Stack monitor and heartbeats, DigitalOcean alerts (the tag covers it), Sentry `production` alert to `#vayu-alerts`
+- [ ] 7.4 Phase Production: import `infra/phase-production.env`, new `DJANGO_SECRET_KEY`, `DB_PASSWORD`, `DB_HOST` (private address); service account `vayu-prod-server` (Production only) → `PHASE_TOKEN_PROD_SERVER`
+- [ ] 7.5 GitHub environment `production`: `SSH_KEY` (new robot key, `DEPLOY_SSH_KEY_PROD` in Phase), `SSH_HOST`, `SSH_KNOWN_HOSTS`
+- [ ] 7.6 First production deploy (Approve, outside 9 am to 8 pm), then `setup_platform` (real staff, random passwords). Never `seed_test_data`
+- [ ] Settings on production: forms and report designs as staging, integrations and their API keys (travel-allowance read API, check-in event), app download links
 
-**Launch**
-- [ ] Hand out the logins; the team installs the app from `https://vayu.carcid.in/welcome/engineers`
-- [ ] Stop cancelling the production step of deploy runs: from now on it is the real Approve
+**Production checks (7.7)**
+- [ ] 6.1 to 6.6, 6.10, 6.12 on production with one test booking (then cancel it)
+- [ ] Release app `in.carcid.vayu` built and published (not a "Required update" on production)
+- [ ] Firebase: production app's API key restricted like staging's (2.5c), a push reaches a phone
+- [ ] Better Stack: monitors on `/api/v1/health`, `/` and `/welcome/engineers`; heartbeats `prod-backup` and `prod-workers` into Phase Production; a test outage reaches `#vayu-alerts`
+- [ ] DigitalOcean: the 4 droplet alerts cover `vayu-prod` (tag); database alerts (disk above 80%, connections above 80%)
+- [ ] Sentry: alert `vayu production errors` fires for a test error from server, web and app
+- [ ] First nightly backup ran; **restore drill on production** (throwaway Postgres on the server), timed
+- [ ] **Point-in-time restore rehearsed** once on the managed database (makes a new database, `DB_HOST` swap), §5.3
 
+**Launch (no plan written yet: `plan-deploy.md` §11 leaves it to a later plan)**
+- [ ] Launch plan agreed: moving off Clappia (Clappia stays read-only), parallel run or not, staff training, go-live day, how to go back if launch day fails
+- [ ] Hand out the logins privately; the team installs the app from `https://vayu.carcid.in/welcome/engineers`
+- [ ] Stop cancelling the production step of deploy runs: from now on it is the real Approve; deploys outside 9 am to 8 pm
 
----
+**After launch** (§12)
+- [ ] Make the GitHub repo **private** (it holds staff names, phones and emails since PR 122); check CI minutes
+- [ ] Second owner on DigitalOcean, Cloudflare, Firebase, Sentry, GitHub, GoDaddy and Phase; a second SSH key on both servers
+- [ ] Staging: delete its Better Stack monitor and heartbeats (and their two Phase values) or keep them; `infra/staging.sh down` when not testing
+- [ ] Remove `http://localhost:5173` from the staging bucket's CORS if unused
+- [ ] Every month (first Monday): restore drill, server updates that need a reboot, disk and database size
+- [ ] Dates: DigitalOcean API token `vayu-owner-laptop` expires around 2027-02-24
+- [ ] Later, own plan: the iOS app (not started; prototype first)
 
 ## Phase 0 · Safety first ✅ (2026-11-26)
 
