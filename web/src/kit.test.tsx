@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "./api/client";
 import { Confirm, Field, Modal, ToastProvider, useToast } from "./ui/kit";
 
 afterEach(() => vi.useRealTimers());
@@ -97,6 +98,28 @@ describe("toasts (F-184, F-032)", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Could not save");
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+  it("only an error a reload fixes (someone else changed it) offers Reload", () => {
+    function Fail() {
+      const { fail } = useToast();
+      return (
+        <>
+          <button onClick={() => fail(new ApiError(409, { code: "STALE_REVIEW", detail: "Someone changed this Review." }))}>stale</button>
+          <button onClick={() => fail(new ApiError(400, { code: "INVALID_ANSWERS", detail: "Some answers are invalid." }))}>invalid</button>
+        </>
+      );
+    }
+    render(
+      <ToastProvider>
+        <Fail />
+      </ToastProvider>,
+    );
+    fireEvent.click(screen.getByText("invalid"));
+    expect(screen.getByRole("alert")).toHaveTextContent("Some answers are invalid.");
+    expect(screen.queryByRole("button", { name: "Reload" })).toBeNull();
+    fireEvent.click(screen.getByText("stale"));
+    expect(screen.getByRole("alert")).toHaveTextContent("Someone changed this Review.");
+    expect(screen.getByRole("button", { name: "Reload" })).toBeInTheDocument();
   });
 });
 

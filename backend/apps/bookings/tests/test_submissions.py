@@ -277,6 +277,7 @@ def test_a_cancelled_booking_still_accepts_the_experts_submission(started):
     assert r.status_code == 200
     b = Booking.objects.get(pk=booking["id"])
     assert b.stage == "cancelled" and b.inspections.filter(status="submitted").exists()
+    assert [a["code"] for a in b.alerts] == ["SUBMITTED_AFTER_CANCEL"]     # Ops decide (beta #11)
 
 
 def test_a_force_released_draft_arriving_late_is_accepted_and_flagged(started):
@@ -621,16 +622,3 @@ def test_a_part_with_no_pinned_form_is_hidden_from_non_admins(started):
     url = f"/api/v1/inspections/{insp.id}"
     assert "start" not in ienv.ops.get(url).json()["answers"]
     assert ienv.admin.get(url).json()["answers"]["start"] == {"pay_mode": "upi"}
-
-
-def test_correcting_the_chassis_number_updates_search(started):
-    ienv, booking, _ = started
-    submit(ienv.expert, booking)
-    insp = Inspection.objects.get(status="submitted")
-    r = ienv.ops.patch(f"/api/v1/inspections/{insp.id}",
-                       {"answers": {"inspection": {"chassis_no": "MA3FIXED000000001"}},
-                        "row_version": 0}, format="json")
-    assert r.status_code == 200
-    assert Booking.objects.get(pk=booking["id"]).chassis_no == "MA3FIXED000000001"
-    found = ienv.ops.get("/api/v1/bookings?search=FIXED0000").json()["results"]
-    assert [b["booking_id"] for b in found] == ["SA37926"]

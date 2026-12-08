@@ -29,6 +29,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,6 +44,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -69,8 +71,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -246,9 +250,7 @@ fun CameraScreen(field: Field, have: Int, code: String, expert: String, now: () 
                     Text(field.label, color = Color.White, fontWeight = FontWeight.Bold)
                     Text("$taken of ${field.maxCount} ${if (video) "recorded" else "taken"}", color = Color.White.copy(alpha = .8f), fontSize = 13.sp)
                 }
-                if (recording != null) Text("● %d:%02d / 1:00".format(seconds / 60, seconds % 60), color = Color(0xFFFF5A5A),
-                    fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 12.dp))
-                else Text("Done", color = Color.White, fontWeight = FontWeight.Bold,
+                if (recording == null) Text("Done", color = Color.White, fontWeight = FontWeight.Bold,
                     modifier = Modifier.clip(RoundedCornerShape(20.dp)).clickable(role = Role.Button, onClick = onDone).padding(12.dp))
             }
             if (video && camOk && !micOk) `in`.carcid.vayu.ui.components.SettingsNudge("No sound: the microphone isn't allowed.", "Allow",
@@ -257,9 +259,19 @@ fun CameraScreen(field: Field, have: Int, code: String, expert: String, now: () 
             Text(stampLines(code, expert, clock, verified, place).joinToString("\n"), color = Color.White, fontFamily = FontFamily.Monospace,
                 fontSize = 12.sp, modifier = Modifier.padding(12.dp).then(hideHere).background(Color.Black.copy(alpha = .45f)).padding(8.dp))
             Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                Spacer(Modifier.size(56.dp))
+                // the timer beside the button, where the eye is while recording (owner: the top corner was missed)
+                Box(Modifier.width(88.dp), contentAlignment = Alignment.Center) {
+                    if (recording != null) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("● %d:%02d".format(seconds / 60, seconds % 60), color = Color.White,
+                            fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.clip(RoundedCornerShape(20.dp))
+                                .background(Color(0xFFE5484D)).padding(horizontal = 12.dp, vertical = 6.dp))
+                        Text("max 1:00", color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+                    }
+                }
                 Spacer(Modifier.weight(1f))
-                Box(Modifier.size(76.dp).clip(CircleShape).border(4.dp, Color.White, CircleShape).padding(8.dp).clip(CircleShape)
+                // recording: the red dot becomes a smaller red square, the usual "tap to stop"
+                Box(Modifier.size(76.dp).clip(CircleShape).border(4.dp, Color.White, CircleShape)
+                    .padding(if (recording != null) 22.dp else 8.dp).clip(if (recording != null) RoundedCornerShape(6.dp) else CircleShape)
                     .background(when { !camOk || busy || (full && recording == null) -> Color.Gray; video -> Color(0xFFE5484D); else -> Color.White })
                     .clickable(enabled = camOk && !busy && pending == null && (!full || recording != null), role = Role.Button) {
                         if (video) {
@@ -298,7 +310,7 @@ fun CameraScreen(field: Field, have: Int, code: String, expert: String, now: () 
                         }
                     }.semantics { contentDescription = if (video) (if (recording != null) "Stop recording" else "Record") else "Take photo" })
                 Spacer(Modifier.weight(1f))
-                Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.width(88.dp), contentAlignment = Alignment.Center) {
                     if (canFlip && recording == null) androidx.compose.material3.IconButton(onClick = { back = !back },
                         modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = .18f))) {
                         Icon(Icons.Outlined.Cameraswitch, if (back) "Use the front camera" else "Use the back camera", tint = Color.White)
@@ -415,20 +427,15 @@ internal fun rotationAt(deg: Int): Int = when (deg) {
     else -> android.view.Surface.ROTATION_0
 }
 
-/** The shot just taken, full screen: Retake or Use. A video plays on a loop. */
+/** The shot just taken, full screen: Retake or Use. A video plays once, with play/pause and seeking. */
 @Composable
 private fun ShotCheck(file: File, type: String, onRetake: () -> Unit, onUse: () -> Unit) {
     val video = type.startsWith("video/")
     // takes every touch, so none reaches the shutter underneath
     Column(Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) { detectTapGestures { } }.safeDrawingPadding()) {
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            if (video) AndroidView(factory = { c ->
-                android.widget.VideoView(c).apply {
-                    setVideoPath(file.path)
-                    setOnPreparedListener { it.isLooping = true; start() }
-                }
-            }, onRelease = { it.stopPlayback() }, modifier = Modifier.fillMaxSize())
-            else rememberThumb(file.path, 1400)?.let { Image(it, "Photo just taken", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize()) }
+            if (video) VideoPlayer(file.path)
+            else rememberThumb(file.path, 1400)?.let { Image(it, "Photo just taken", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().pinchZoom()) }
         }
         Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             SoftButton("Retake", onRetake, Modifier.weight(1f))
@@ -436,6 +443,30 @@ private fun ShotCheck(file: File, type: String, onRetake: () -> Unit, onUse: () 
         }
     }
 }
+
+/** Pinch to zoom (up to 5×), drag to look around once zoomed in; back to whole at 1× (owner). */
+fun Modifier.pinchZoom(): Modifier = composed {
+    var scale by remember { mutableStateOf(1f) }
+    var pan by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    pointerInput(Unit) {
+        detectTransformGestures { _, p, z, _ ->
+            scale = (scale * z).coerceIn(1f, 5f)
+            pan = if (scale == 1f) androidx.compose.ui.geometry.Offset.Zero else pan + p
+        }
+    }.then(Modifier.graphicsLayer(scaleX = scale, scaleY = scale, translationX = pan.x, translationY = pan.y))
+}
+
+/** A video with Android's own controls (play/pause, a seek bar; a tap shows them), beta #16-17. */
+@Composable
+private fun VideoPlayer(path: String) = AndroidView(factory = { c ->
+    android.widget.VideoView(c).apply {
+        val controls = android.widget.MediaController(c)
+        controls.setAnchorView(this)
+        setMediaController(controls)
+        setVideoPath(path)
+        setOnPreparedListener { start(); controls.show() }
+    }
+}, onRelease = { it.stopPlayback() }, modifier = Modifier.fillMaxSize())
 
 /** Full-screen signature pad; saved as a PNG on white. */
 @Composable
@@ -605,7 +636,8 @@ fun FileReview(field: Field, file: LocalFile, index: Int, count: Int, locked: Bo
         }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             val img = if (file.contentType.startsWith("image/")) rememberThumb(file.path, 1400) else null
-            if (img != null) Image(img, file.label, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+            if (img != null) Image(img, file.label, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().pinchZoom())
+            else if (file.kind == "video" && File(file.path).exists()) VideoPlayer(file.path)
             else Icon(if (file.kind == "video") Icons.Outlined.Videocam else Icons.Outlined.PhotoCamera, null, tint = Color.White, modifier = Modifier.size(64.dp))
         }
         if (!locked) Row(Modifier.fillMaxWidth().padding(20.dp), horizontalArrangement = Arrangement.SpaceEvenly) {

@@ -397,16 +397,64 @@ dialog.modal-dlg:focus {
   border: 0;
   overflow: visible;
 }
-.toast.bad {
-  background: var(--bad);
+/* an error (owner, design B): soft red, under the top bar in the middle, until closed; good news
+   stays small at the bottom right */
+.toast.bad,
+.toast.bad[popover] {
+  inset: 60px auto auto 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(460px, calc(100vw - 32px));
   display: flex;
   gap: 10px;
   align-items: flex-start;
+  background: var(--bad-tint);
+  color: var(--ink);
+  border: 1px solid var(--bad-line);
+  border-radius: 12px;
+  padding: 12px 14px;
+  line-height: 1.45;
+  box-shadow:
+    0 10px 30px rgba(16, 24, 40, 0.14),
+    0 2px 6px rgba(16, 24, 40, 0.08);
+  animation: toast-drop 0.2s ease-out;
+}
+.toast-icon {
+  flex: none;
+  color: var(--bad);
+  margin-top: 1px;
+}
+.toast-msg {
+  min-width: 0;
+}
+.toast-act {
+  display: block;
+  background: none;
+  border: 0;
+  padding: 0;
+  margin-top: 4px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--bad);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+@keyframes toast-drop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -10px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast.bad {
+    animation: none;
+  }
 }
 .toast .toast-x {
-  color: inherit;
+  color: var(--muted);
   flex: none;
-  margin: -4px -8px -4px 0;
+  margin: -2px -6px 0 2px;
 }
 .tabs {
   display: flex;
@@ -1388,7 +1436,12 @@ table.access-grid.vertical {
   --info-line: #2d4f9a;
   --ok-line: #2a6b49;
 }
-:root[data-theme="dark"] .toast,
+:root[data-theme="dark"] .toast.bad {
+  box-shadow:
+    0 10px 30px rgba(0, 0, 0, 0.5),
+    0 2px 6px rgba(0, 0, 0, 0.4);
+}
+:root[data-theme="dark"] .toast:not(.bad),
 :root[data-theme="dark"] .tip-pop {
   background: #2a3550;
 }
@@ -6101,7 +6154,9 @@ textarea.formula {
   padding: 0;
   background: none;
 }
-.shown-file {
+.shown-file,
+.thumb-open,
+.preview-open {
   padding: 0;
   border: 0;
   background: none;
@@ -6238,4 +6293,197 @@ textarea.formula {
   line-height: 1.4;
   padding: 4px 10px;
   border-radius: 10px;
+}
+.preview-open {
+  display: block;
+  width: 100%;
+}
+/* the photo in the pop-up viewer: whole, never taller than the screen */
+dialog .preview-media {
+  max-height: 80vh;
+  object-fit: contain;
+}
+/* the photo pop-up's zoom: − / 100% / + in the corner, drag when zoomed in (owner) */
+.zoom-box {
+  position: relative;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #000;
+  touch-action: none;
+}
+.zoom-box .preview-media {
+  border-radius: 0;
+  transition: transform 0.15s ease-out;
+  user-select: none;
+}
+.zoom-box.zoomed {
+  cursor: grab;
+}
+.zoom-box.zoomed:active {
+  cursor: grabbing;
+}
+.zoom-box.zoomed:active .preview-media {
+  transition: none;
+}
+.zoom-bar {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: flex;
+  align-items: center;
+  background: rgba(0, 0, 0, 0.6);
+  border-radius: 8px;
+  overflow: hidden;
+  cursor: default;
+}
+.zoom-bar button {
+  color: #fff;
+  background: none;
+  border: 0;
+  height: 30px;
+  min-width: 30px;
+  padding: 0 6px;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.zoom-bar button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.15);
+}
+.zoom-bar button:disabled {
+  opacity: 0.4;
+}
+/* a half-done inspection's progress copy from the expert's phone (beta #19) */
+.progress-copy {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.progress-acts {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.progress-copy h3 {
+  margin: 0 0 2px;
+  font-size: 15px;
+}
+
+/* Ops: a media field while editing a section (owner-approved): tiles with their own Replace, an Add tile, "Not saved" until Save */
+.field:has(> .ops-media) {
+  position: relative;
+}
+.field:has(> .ops-media) > .label-row {
+  padding-right: 52px; /* room for the count */
+}
+.ops-count {
+  position: absolute;
+  top: 0;
+  right: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.ops-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ops-tile {
+  position: relative;
+  width: 148px;
+}
+.ops-tile .thumb {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4/3;
+  object-fit: cover;
+  border-radius: 8px;
+  background: var(--hover);
+}
+.ops-tile.fresh .thumb {
+  outline: 2px solid var(--warn);
+  outline-offset: 2px;
+}
+.ops-on-tile {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  background: rgba(16, 22, 34, 0.66);
+  color: #fff;
+  border: 0;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+.ops-on-tile.disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.ops-new {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  background: var(--warn-tint);
+  color: var(--warn);
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 8px;
+}
+.ops-add {
+  width: 148px;
+  aspect-ratio: 4/3;
+  border: 1.5px dashed var(--line);
+  border-radius: 8px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+}
+.ops-add:hover {
+  border-color: var(--muted);
+  color: var(--ink);
+}
+.ops-add.disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* a video tile: its frame, a play mark and its length on top */
+.thumb-video {
+  position: relative;
+  display: block;
+  width: 100%;
+}
+.thumb-video .thumb-play {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  color: #fff;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.6));
+  pointer-events: none;
+}
+.thumb-len {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  background: rgba(16, 22, 34, 0.7);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 4px;
+  padding: 0 5px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
 }

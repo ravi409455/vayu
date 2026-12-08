@@ -18,15 +18,39 @@ fun payload(jobs: String, forms: String = "{}", time: String = "2026-11-24T05:00
 """).jsonObject
 
 fun job(id: String, stage: String = "assigned", date: String = "2026-11-24", time: String = "15:30",
-        version: Int? = 7, mine: Boolean = true, start: Int? = null, end: Int? = null, code: String = "DEMO-$id") = """
+        version: Int? = 7, mine: Boolean = true, start: Int? = null, end: Int? = null, code: String = "DEMO-$id",
+        takenOver: Boolean = false) = """
     {"id":"$id","booking_id":"$code","stage":"$stage","inspection_type":"pdi",
      "answers":{"customer_name":"Arjun Mehta","customer_phone":"+919876500000","address":"MG Road",
                 "city":"pune","car_make_model":"nexon","inspection_date":"$date","inspection_time":"$time:00"},
-     "assigned_to_me":$mine,"my_draft":null,"versions":{"start":$start,"inspection":$version,"end":$end}}
+     "assigned_to_me":$mine,"my_draft":null,"taken_over":$takenOver,"versions":{"start":$start,"inspection":$version,"end":$end}}
 """
 
 class JobStoreTest {
     private val file = File(Files.createTempDirectory("vayu").toFile(), "jobs.json")
+
+    @Test fun aCancelledLeadKeepsTheDetailsTheDraftCopied() {
+        // the server hides a cancelled booking's details from the expert: answers come empty
+        val store = JobStore(file).apply { apply(payload(job("42", stage = "cancelled").replace(
+            Regex("\"answers\":\\{[^}]*\\}"), "\"answers\":{}")), 0) }
+        assertEquals("", store.jobs().single().customer)
+        val kept = mapOf("42" to mapOf<String, Any?>("customer_name" to "Arjun Mehta", "inspection_date" to "2026-11-24", "inspection_time" to "15:30"))
+        val j = store.jobs(kept).single()
+        assertEquals("Arjun Mehta", j.customer); assertEquals("2026-11-24", j.date); assertEquals("15:30", j.time)
+    }
+
+    @Test fun lateMinutesCountFromTheBookedTimeInIndia() {
+        val b = mapOf("inspection_date" to "2026-12-07", "inspection_time" to "10:00")
+        fun at(s: String) = java.time.OffsetDateTime.parse(s).toInstant()
+        assertEquals(40, lateMinutes(b, at("2026-12-07T10:40:30+05:30")))     // the check-in's rules read this (beta #13)
+        assertEquals(0, lateMinutes(b, at("2026-12-07T09:30:00+05:30")))      // early is not late
+        assertNull(lateMinutes(emptyMap(), at("2026-12-07T10:40:00+05:30")))
+        // as the rule engine compares them: a whole number would never match "> settings.late_grace_minutes"
+        val rule = mapOf(">" to listOf(mapOf("var" to "timing.late_minutes"), mapOf("var" to "settings.late_grace_minutes")))
+        val data = mapOf("timing" to mapOf("late_minutes" to lateMinutes(b, at("2026-12-07T10:40:30+05:30"))?.toDouble()),
+            "settings" to mapOf("late_grace_minutes" to 15.0))
+        assertEquals(true, `in`.carcid.vayu.core.rules.JsonLogic.evaluate(rule, data))
+    }
 
     @Test fun jobsAreReadWithLabelsAndSurviveARestart() {
         JobStore(file).apply(payload(job("2"), forms = """{"7":{"pages":[]}}"""), phoneNow = 0)

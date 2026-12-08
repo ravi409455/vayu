@@ -28,6 +28,8 @@ class JobsModel(
     private val pinned: (Int) -> Set<Int> = { emptySet() },
     /** Time since the phone booted (ms), which no clock change moves; null where there is none (tests). */
     private val elapsed: () -> Long? = { null },
+    /** A person's drafts' copies of their bookings' answers, by booking id (see JobStore.jobs). */
+    private val kept: (Int) -> Map<String, Map<String, Any?>> = { emptyMap() },
 ) {
     private val _state = MutableStateFlow(JobsState())
     val state: StateFlow<JobsState> = _state
@@ -129,7 +131,7 @@ class JobsModel(
 
     private fun show(offline: Boolean, error: String? = null) {
         val s = store ?: return
-        val jobs = s.jobs()
+        val jobs = s.jobs(userId?.let(kept).orEmpty())
         val at = s.syncedAt()?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalTime() }
             ?.let { "%d:%02d".format(it.hour, it.minute) }
         _state.value = JobsState(jobs, jobs.filter(s::readyOffline).map { it.id }.toSet(), false, offline, at, error)

@@ -39,11 +39,34 @@ object Formula {
     }
 
     /**
-     * [values]: ref -> Double, String, Boolean, Choice, or null for an empty answer. Any empty
-     * answer the tree names makes it wait, even in an IF branch not taken.
+     * The empty answers [tree] needs: an IF waits only for its taken branch once its condition can
+     * be worked out (owner, 2026-12-08). An empty or failing condition: both branches count.
+     */
+    private fun needed(tree: Any?, values: Map<String, Any?>): Set<String> {
+        val out = mutableSetOf<String>()
+        fun walk(n: Any?) {
+            val m = n as? Map<*, *> ?: return
+            (m["ref"] as? String)?.let { if (values[it] == null) out += it; return }
+            val args = (m["args"] as? List<*>).orEmpty()
+            if (m["fn"] != "IF") { args.forEach(::walk); return }
+            val before = out.size
+            walk(args[0])
+            if (out.size == before) {
+                try { walk(if (truth(run(args[0], values))) args[1] else args[2]); return } catch (_: Fail) {}
+            }
+            walk(args[1]); walk(args[2])
+        }
+        walk(tree)
+        return out
+    }
+
+    /**
+     * [values]: ref -> Double, String, Boolean, Choice, or null for an empty answer. An empty
+     * answer it needs makes it wait; one only in an IF branch not taken doesn't.
      */
     fun evaluate(tree: Any?, values: Map<String, Any?>, decimals: Int = 0): Outcome {
-        val waiting = refs(tree).filter { values[it] == null }
+        val need = needed(tree, values)
+        val waiting = refs(tree).filter { it in need }
         if (waiting.isNotEmpty()) return Outcome.Waiting(waiting)
         return try {
             when (val v = run(tree, values)) {

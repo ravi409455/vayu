@@ -6,12 +6,20 @@ from apps.forms.models import Form, FormVersion, MasterList, MasterListItem
 
 
 def custom_form(admin, key="pdi", name=None):
-    """A custom form with an open draft: new, or (when it already exists) a fresh draft of it."""
+    """A custom form with an open draft: new, or (when it already exists) a fresh draft of it.
+    A new one asks the chassis number first, as the seeded forms do (an ordinary question since
+    2026-12-08: required, with the scan button)."""
     f = Form.objects.filter(key=key).first()
     if f is None:
         r = admin.post("/api/v1/forms", {"key": key, "name": name or key.upper()}, format="json")
         assert r.status_code == 201, r.json()
-        return r.json()
+        v = r.json()["draft_version"]["id"]
+        sec = admin.get(f"/api/v1/form-versions/{v}").json()["pages"][0]["sections"][0]["id"]
+        made = admin.post(f"/api/v1/sections/{sec}/fields", {
+            "key": "chassis_no", "label": "Chassis number", "type": "short_text",
+            "required": True, "config": {"scan": True}}, format="json")
+        assert made.status_code == 201, made.json()
+        return admin.get(f"/api/v1/forms/{r.json()['id']}").json()
     if not f.versions.filter(status="draft").exists():
         assert admin.post(f"/api/v1/forms/{f.id}/drafts").status_code == 201
     return admin.get(f"/api/v1/forms/{f.id}").json()

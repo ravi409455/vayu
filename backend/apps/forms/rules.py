@@ -23,10 +23,22 @@ from .formula import Choice, Outcome
 from .formula import evaluate as evaluate_formula
 from .formula import refs as formula_refs
 
-FORMS = ("booking", "start", "end", "inspection", "review", "timing")
+FORMS = ("booking", "start", "end", "inspection", "review", "timing", "settings")
 # what Vayu itself knows about a booking's timing (bookings/timing.py), for the Review's formulas
 TIMING_FACTS = {"late": "yes_no", "late_minutes": "number", "quick": "yes_no",
                 "duration_minutes": "number"}
+# what a check-in knows of its timing: how late the phone saw the arrival (beta #13)
+CHECKIN_FACTS = {"late_minutes": "number"}
+# Settings values any form's rules may read (owner, 2026-12-07): settings.<key>
+SETTINGS_FACTS = {"late_grace_minutes": "number", "min_minutes_default": "number"}
+
+
+def settings_facts() -> dict:
+    """The values of SETTINGS_FACTS now (core/app_settings.py)."""
+    from apps.core import app_settings
+
+    timing = app_settings.get("timing")
+    return {k: timing[k] for k in SETTINGS_FACTS}
 # Deliberately small. Everything form logic needs (conditions, "is empty", defect counts) fits in
 # these. Arithmetic other than "+" (used to count inside reduce), string and min/max operators are
 # banned: the Python and JS libraries disagree on null handling there, and no form needs them.
@@ -528,6 +540,10 @@ def _known_fields(version) -> dict[str, dict[str, str]]:
 
     own = version.form
     known = {own.ns: dict(Field.objects.filter(version=version).values_list("key", "type"))}
+    if own.type in ("start", "end", "custom"):   # where checks get them (bookings.submissions)
+        known["settings"] = dict(SETTINGS_FACTS)
+    if own.type == "start":
+        known["timing"] = dict(CHECKIN_FACTS)
     wanted = ["booking"]
     if own.type == "review":           # the review reads every part; inspection: any custom form
         wanted += ["start", "end"]

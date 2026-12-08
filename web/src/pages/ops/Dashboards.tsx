@@ -233,7 +233,10 @@ const Dash = () => (
 );
 
 export function Dashboards() {
-  const { can } = useAuth();
+  const { can, me } = useAuth();
+  // Mine = bookings whose Lead owner is me (beta #9): Ops only, starting on their own; Admin always sees all
+  const [mine, setMine] = useState(me?.role === "ops");
+  const own: Record<string, string> = mine ? { mine: "1" } : {};
   const seesTiming = can("bookings.review_timing");
   const [preset, setPreset] = useState<Preset>("30");
   const [custom, setCustom] = useState<[string, string]>(presetRange("30"));
@@ -247,12 +250,13 @@ export function Dashboards() {
   const typeLabel = useTypeLabels();
   const cityLabel = useLabels("city");
   const sum = useQuery({
-    queryKey: keys.dashboards("summary", from, to),
-    queryFn: ({ signal }) => api<Summary>("dashboards/summary", { query: { date_from: from, date_to: to }, signal }),
+    queryKey: keys.dashboards("summary", from, to, mine),
+    queryFn: ({ signal }) => api<Summary>("dashboards/summary", { query: { date_from: from, date_to: to, ...own }, signal }),
   });
   const vol = useQuery({
-    queryKey: keys.dashboards("volume", group, by, from, to),
-    queryFn: ({ signal }) => api<{ rows: Row[] }>("dashboards/volume", { query: { group, by, date_from: from, date_to: to }, signal }),
+    queryKey: keys.dashboards("volume", group, by, from, to, mine),
+    queryFn: ({ signal }) =>
+      api<{ rows: Row[] }>("dashboards/volume", { query: { group, by, date_from: from, date_to: to, ...own }, signal }),
   });
   const rows = vol.data?.rows ?? [];
   const piv = pivot(rows);
@@ -263,7 +267,7 @@ export function Dashboards() {
   const who = (id: unknown) => (users.data ?? []).find((u) => String(u.id) === String(id));
   const name = (k: string) =>
     !k ? "—" : by === "type" ? typeLabel(k) : by === "city" ? cityLabel(k) : by === "stage" ? (STAGE_LABEL[k] ?? k) : who(k)?.name || k;
-  const csv = `/api/v1/dashboards/volume?${new URLSearchParams({ group, by, date_from: from, date_to: to, export: "csv" })}`;
+  const csv = `/api/v1/dashboards/volume?${new URLSearchParams({ group, by, date_from: from, date_to: to, ...own, export: "csv" })}`;
   const s = sum.data;
   const periodLabel = (p: string, short = false) =>
     group === "day"
@@ -275,7 +279,7 @@ export function Dashboards() {
         : new Date(`${p}-01`).toLocaleDateString("en-IN", { month: "short", ...(short ? {} : { year: "numeric" }) });
   const experts = [...(s?.by_expert ?? [])].sort((a, b) => b.bookings - a.bookings);
   const shownExperts = allExperts ? experts : experts.slice(0, EXPERTS_SHOWN);
-  const flagLink = (view: string) => `/bookings?view=${view}&date_from=${from}&date_to=${to}`;
+  const flagLink = (view: string) => `/bookings?view=${view}&date_from=${from}&date_to=${to}${mine ? "&mine=1" : ""}`;
   return (
     <>
       <PageHeader
@@ -286,6 +290,16 @@ export function Dashboards() {
           </>
         }
       >
+        {me?.role === "ops" && (
+          <div className="seg" role="group" aria-label="Whose bookings">
+            <button aria-pressed={mine} onClick={() => setMine(true)} title="Bookings where you are the Lead owner">
+              Mine
+            </button>
+            <button aria-pressed={!mine} onClick={() => setMine(false)}>
+              All
+            </button>
+          </div>
+        )}
         <div className="seg" role="group" aria-label="Period">
           {(
             [

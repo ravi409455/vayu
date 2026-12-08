@@ -125,7 +125,6 @@ export function ruleChoices(
 }
 
 export const SYSTEM_RULE_FIELDS = [
-  { value: "inspection.chassis_no", label: "inspection: Chassis number" },
   ...[
     "booking_id",
     "customer_name",

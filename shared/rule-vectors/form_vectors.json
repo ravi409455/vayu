@@ -4586,5 +4586,190 @@
     "tyre_photo": true
    }
   }
+ },
+ {
+  "name": "settings and timing facts: late beyond the Settings grace asks why (beta #13)",
+  "spec": {
+   "form": "start",
+   "containers": [
+    {
+     "id": "p1",
+     "kind": "page"
+    },
+    {
+     "id": "s1",
+     "kind": "section",
+     "parent": "p1"
+    }
+   ],
+   "fields": [
+    {
+     "key": "late_reason",
+     "type": "short_text",
+     "section": "s1",
+     "required": true,
+     "show_if": {
+      ">": [
+       {
+        "var": "timing.late_minutes"
+       },
+       {
+        "var": "settings.late_grace_minutes"
+       }
+      ]
+     }
+    }
+   ],
+   "checks": []
+  },
+  "answers": {
+   "booking": {},
+   "start": {},
+   "end": {},
+   "inspection": {},
+   "timing": {
+    "late_minutes": 40
+   },
+   "settings": {
+    "late_grace_minutes": 15
+   }
+  },
+  "today": "2026-12-07",
+  "overrides": {},
+  "expected": {
+   "derived": {},
+   "defects": [],
+   "errors": {
+    "late_reason": "required"
+   },
+   "visible": {
+    "late_reason": true
+   },
+   "required": {
+    "late_reason": true
+   }
+  }
+ },
+ {
+  "name": "settings and timing facts: within the grace it is not asked",
+  "spec": {
+   "form": "start",
+   "containers": [
+    {
+     "id": "p1",
+     "kind": "page"
+    },
+    {
+     "id": "s1",
+     "kind": "section",
+     "parent": "p1"
+    }
+   ],
+   "fields": [
+    {
+     "key": "late_reason",
+     "type": "short_text",
+     "section": "s1",
+     "required": true,
+     "show_if": {
+      ">": [
+       {
+        "var": "timing.late_minutes"
+       },
+       {
+        "var": "settings.late_grace_minutes"
+       }
+      ]
+     }
+    }
+   ],
+   "checks": []
+  },
+  "answers": {
+   "booking": {},
+   "start": {},
+   "end": {},
+   "inspection": {},
+   "timing": {
+    "late_minutes": 10
+   },
+   "settings": {
+    "late_grace_minutes": 15
+   }
+  },
+  "today": "2026-12-07",
+  "overrides": {},
+  "expected": {
+   "derived": {},
+   "defects": [],
+   "errors": {},
+   "visible": {
+    "late_reason": false
+   },
+   "required": {
+    "late_reason": false
+   }
+  }
+ },
+ {
+  "name": "settings and timing facts: unknown lateness never asks",
+  "spec": {
+   "form": "start",
+   "containers": [
+    {
+     "id": "p1",
+     "kind": "page"
+    },
+    {
+     "id": "s1",
+     "kind": "section",
+     "parent": "p1"
+    }
+   ],
+   "fields": [
+    {
+     "key": "late_reason",
+     "type": "short_text",
+     "section": "s1",
+     "required": true,
+     "show_if": {
+      ">": [
+       {
+        "var": "timing.late_minutes"
+       },
+       {
+        "var": "settings.late_grace_minutes"
+       }
+      ]
+     }
+    }
+   ],
+   "checks": []
+  },
+  "answers": {
+   "booking": {},
+   "start": {},
+   "end": {},
+   "inspection": {},
+   "timing": {
+    "late_minutes": null
+   },
+   "settings": {
+    "late_grace_minutes": 15
+   }
+  },
+  "today": "2026-12-07",
+  "overrides": {},
+  "expected": {
+   "derived": {},
+   "defects": [],
+   "errors": {},
+   "visible": {
+    "late_reason": false
+   },
+   "required": {
+    "late_reason": false
+   }
+  }
  }
 ]

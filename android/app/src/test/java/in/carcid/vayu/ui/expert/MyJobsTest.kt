@@ -103,36 +103,63 @@ class MyJobsTest {
         assertEquals(0, compose.onAllNodes(hasText("Zoya Merchant")).fetchSemanticsNodes().size)
         held.value = true
         compose.onNodeWithText("Zoya Merchant").assertIsDisplayed()
-        compose.onNodeWithText("Submit anyway").assertIsDisplayed()
-        compose.onNodeWithText("Discard draft").assertIsDisplayed()
+        // no buttons on the list (owner, 2026-12-07): sent or discarded from the lead's own page
+        assertEquals(0, compose.onAllNodes(hasText("Submit anyway")).fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodes(hasText("Discard data")).fetchSemanticsNodes().size)
     }
 
-    @Test fun discardingADraftFromTheListOrTheLeadAsksFirst() {
+    @Test fun discardingADraftFromTheLeadAsksFirst() {
         val moved = j("42", "Zoya Merchant", "20:45").copy(assignedToMe = false)
         val draft = `in`.carcid.vayu.core.draft.Draft("42", "DEMO-42", "Zoya Merchant", emptyMap(), "tour")
         val gone = mutableListOf<String>()
         compose.setContent { VayuTheme(ThemeMode.LIGHT) {
             ExpertHome(me, JobsState(jobs + moved), today, {}, {}, ExpertExtras(drafts = mapOf("42" to draft), onDiscard = { gone += it }))
         } }
-        compose.onNodeWithText("Discard draft").performClick()
-        compose.onNodeWithText("Discard DEMO-42?").assertIsDisplayed()
-        compose.onNodeWithText("Keep it").performClick()
+        compose.onNodeWithText("Zoya Merchant").performClick()
+        compose.onNodeWithText("Discard data").performClick()
+        compose.onNodeWithText("Discard data?").assertIsDisplayed()
+        compose.onNodeWithText("Keep").performClick()
         assertEquals(emptyList<String>(), gone)
-        compose.onNodeWithText("Zoya Merchant").performClick()              // the lead page asks too
-        compose.onNodeWithText("Discard draft").performClick()
+        compose.onNodeWithText("Discard data").performClick()
         assertEquals(emptyList<String>(), gone)
-        compose.onAllNodes(hasText("Discard draft")).onLast().performClick()  // the dialog's button
+        compose.onNodeWithText("Discard").performClick()  // the dialog's button
         assertEquals(listOf("42"), gone)
     }
 
-    @Test fun aCancelledLeadSaysSoAndWhy() {
+    @Test fun aLeadOpsTookOverSaysSoAndOffersNoSend() {
+        val taken = j("42", "Zoya Merchant", "20:45", stage = "in_progress").copy(takenOver = true)
+        val draft = `in`.carcid.vayu.core.draft.Draft("42", "DEMO-42", "Zoya Merchant", emptyMap(), "tour")
+        compose.setContent { VayuTheme(ThemeMode.LIGHT) {
+            JobDetailScreen(taken, ready = true, today = today, onBack = {}, onStart = {}, draft = draft)
+        } }
+        compose.onNodeWithText("Ops took this over. No need to send.").assertIsDisplayed()
+        assertEquals(0, compose.onAllNodes(hasText("Submit", substring = true)).fetchSemanticsNodes().size)
+    }
+
+    @Test fun aCancelArrivingWhileTheLeadIsOpenStillAsks() {
+        val lead = androidx.compose.runtime.mutableStateOf(j("42", "Zoya Merchant", "20:45"))
+        val draft = `in`.carcid.vayu.core.draft.Draft("42", "DEMO-42", "Zoya Merchant", emptyMap(), "tour")
+        compose.setContent { VayuTheme(ThemeMode.LIGHT) {
+            JobDetailScreen(lead.value, ready = true, today = today, onBack = {}, onStart = {}, draft = draft)
+        } }
+        assertEquals(0, compose.onAllNodes(hasText("Finish only if Ops asked you.")).fetchSemanticsNodes().size)
+        lead.value = lead.value.copy(stage = "cancelled")                 // the sync brings the cancel
+        compose.onNodeWithText("Finish only if Ops asked you.").assertIsDisplayed()
+    }
+
+    @Test fun aCancelledLeadSaysSoOnceButNeverWhy() {
         val gone = j("42", "Zoya Merchant", "20:45", stage = "cancelled").copy(cancelReason = "Customer cancelled")
         val draft = `in`.carcid.vayu.core.draft.Draft("42", "DEMO-42", "Zoya Merchant", emptyMap(), "tour")
         compose.setContent { VayuTheme(ThemeMode.LIGHT) {
             JobDetailScreen(gone, ready = true, today = today, onBack = {}, onStart = {}, draft = draft)
         } }
+        compose.onNodeWithText("Finish only if Ops asked you.").assertIsDisplayed()          // the pop-up, once (beta #11)
+        compose.onNodeWithText("Continue").performClick()
         compose.onNodeWithText("Cancelled").assertIsDisplayed()
-        compose.onNodeWithText("Ops cancelled this lead: Customer cancelled.").assertIsDisplayed()
+        compose.onNodeWithText("Lead cancelled").assertIsDisplayed()          // the banner
+        // Discard on a cancelled lead only once the inspection started
+        assertEquals(0, compose.onAllNodes(hasText("Discard data")).fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodes(hasText("Customer cancelled", substring = true)).fetchSemanticsNodes().size)
         assertEquals(0, compose.onAllNodes(hasText("Ready to work without signal")).fetchSemanticsNodes().size)
     }
 
@@ -316,6 +343,12 @@ class MyJobsTest {
         assertEquals("3:30\u00A0pm", time12("15:30")); assertEquals("12:05\u00A0pm", time12("12:05")); assertEquals("12:00\u00A0am", time12("00:00"))
         assertEquals("Tomorrow", dayLabel("2026-11-25", today)); assertEquals("Mon 30 Nov", dayLabel("2026-11-30", today))
         assertEquals(JobTab.TODAY, tabOf(j("1", "x", "09:00", date = "2026-11-20"), today))     // overdue
+        // cancelled while the expert holds unsent work: stays with today's until sent or discarded
+        val gone = j("2", "x", "09:00", stage = "cancelled")
+        val work = `in`.carcid.vayu.core.draft.Draft("2", "DEMO-2", "x", emptyMap(), "pdi")
+        assertEquals(JobTab.TODAY, tabOf(gone, today, work))
+        assertEquals(JobTab.DONE, tabOf(gone, today, work.copy(submitSent = true)))
+        assertEquals(JobTab.DONE, tabOf(gone, today))
         assertEquals("Reassigned" to Tone.BAD, statusOf(j("1", "x", "09:00").copy(assignedToMe = false)))
     }
 

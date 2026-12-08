@@ -20,7 +20,15 @@ def make_form(admin):
         r = admin.post("/api/v1/forms", {"key": key, "name": name or key.upper()},
                        format="json")
         assert r.status_code == 201, r.json()
-        return r.json()
+        # it asks the chassis number first, as the seeded forms do (an ordinary question since
+        # 2026-12-08, no longer one every inspection form gets)
+        v = r.json()["draft_version"]["id"]
+        sec = admin.get(f"/api/v1/form-versions/{v}").json()["pages"][0]["sections"][0]["id"]
+        made = admin.post(f"/api/v1/sections/{sec}/fields", {
+            "key": "chassis_no", "label": "Chassis number", "type": "short_text",
+            "required": True, "config": {"scan": True}}, format="json")
+        assert made.status_code == 201, made.json()
+        return admin.get(f"/api/v1/forms/{r.json()['id']}").json()
 
     return _make
 

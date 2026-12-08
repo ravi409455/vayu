@@ -253,7 +253,10 @@ def definition(version, form_key: str, logo: str, watermark: str) -> dict:
         variant = next((f.key for f in details if f.label == VARIANT), None)
         kv_rows.append(("Car", {"text": "{{ sys.car }}" + (
             f" {{{{ inspection.{variant} }}}}" if variant else "")}, None))
-        rows = [(SHORT.get(f.label, f.label), {"field": f"inspection.{f.key}"}, _filled(f.key))
+        # a detail shows only when answered; the chassis number shows even when empty, as an
+        # empty value (owner, 2026-12-08), and only where the form asks it
+        rows = [(SHORT.get(f.label, f.label), {"field": f"inspection.{f.key}"},
+                 None if f.key == "chassis_no" else _filled(f.key))
                 for f in details if f.label != VARIANT][:10]
         if by_title.get(OPS_DETAILS) is not None:      # what Ops found on the plate (PDI, EV)
             rows.insert(1, ("Mfg. Date", {"field": "inspection.manufacturing_date"},

@@ -32,8 +32,7 @@ FIELD_KEYS = {"key", "label", "helper_text", "type", "config", "required", "requ
 SECTION_KEYS = {"title", "show_if", "visible", "access", "fields"}
 # a library item owns everything inside it; a form decides only where it is placed. Rules inside
 # an item may point only at the item's own fields and at fields every custom form has:
-OUTSIDE_OK = {f"booking.{spec['key']}" for spec in SYSTEM_FIELDS["booking"]} | {
-    "inspection.chassis_no"}
+OUTSIDE_OK = {f"booking.{spec['key']}" for spec in SYSTEM_FIELDS["booking"]}
 
 
 

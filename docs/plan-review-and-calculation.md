@@ -78,8 +78,9 @@ What an answer becomes inside a formula:
 The formula is always worked out in full, from one place. It gives one of three results:
 
 - **a number**, rounded to the question's `decimals` (0 to 4, default 0), halves away from zero;
-- **waiting**, when any answer the formula names is empty: `Waiting for Conveyance`. This includes
-  answers in an `IF` branch that isn't taken, because the agreed rule is "blank until every input is filled";
+- **waiting**, when an answer the formula needs is empty: `Waiting for Conveyance`. An answer only in
+  an `IF` branch that isn't taken is not needed (owner, 2026-12-08: a cancelled booking's fee must not
+  wait for the bonus answers). While the `IF` condition itself is empty, both branches count;
 - **error**, with a code: `DIVIDE_BY_ZERO`, `NOT_A_NUMBER` (arithmetic on text), `NOT_YES_NO` (IF/AND/OR/NOT on a
   non-boolean), `CANT_COMPARE`, `NOT_A_NUMBER_RESULT` (the whole formula gives text or TRUE/FALSE).
 

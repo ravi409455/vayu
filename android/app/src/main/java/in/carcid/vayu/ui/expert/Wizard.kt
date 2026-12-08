@@ -117,6 +117,8 @@ class InspectionEnv(
     val job: `in`.carcid.vayu.core.sync.Job? = null,
     /** The lead's stage as the phone last heard it, and a way to ask the server again. */
     val stage: () -> String? = { null },
+    /** Ops took it over (beta #19), as the phone last heard it. */
+    val takenOver: () -> Boolean = { false },
     val refresh: () -> Unit = {},
 )
 
@@ -181,6 +183,7 @@ fun InspectionScreen(env: InspectionEnv, onClose: () -> Unit, startNow: Boolean 
 @Composable
 private fun Wizard(env: InspectionEnv, draft: Draft, filled: Filled, onClose: () -> Unit) {
     val model = env.model
+    val byOps = completedByOps(env.stage(), draft, env.takenOver())   // Ops took it over or completed it: view only (beta #19)
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val steps = model.steps(filled)
@@ -311,7 +314,8 @@ private fun Wizard(env: InspectionEnv, draft: Draft, filled: Filled, onClose: ()
         val full by env.drafts.writeFailed.collectAsState()
         if (full) Text("The phone is full, so the last answers are not saved yet. Free up space (Uploads → Phone storage).",
             color = Vayu.colors.bad, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-        if (step.isReview) ReviewPage(draft, filled, steps, missingOn, { go(it) }, Modifier.weight(1f), onSubmit = {
+        if (byOps) Banner(byOpsText(env.stage()), Tone.OK, null, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+        if (step.isReview) ReviewPage(draft, filled, steps, missingOn, { go(it) }, Modifier.weight(1f), canSubmit = !byOps, onSubmit = {
             val notOpened = steps.filter { !it.isReview && it.id !in draft.visited }
             if (notOpened.isNotEmpty()) confirm = "submit" else model.submit()
         }) else {
@@ -350,7 +354,7 @@ private fun Wizard(env: InspectionEnv, draft: Draft, filled: Filled, onClose: ()
                                 // what the server refused, or what its rules would refuse, right under the answer
                                 error = draft.fieldErrors[f.key]?.let(::refusalText) ?: `in`.carcid.vayu.core.forms.answerProblem(f, v) ?: filled.checkMessage(part, f.key),
                                 nested = f.showIf != null, env = FieldEnv(
-                                    locked = draft.locked, list = env.list, typedList = env.typedList, types = env.types, files = files, now = env.now,
+                                    locked = draft.locked || byOps, list = env.list, typedList = env.typedList, types = env.types, files = files, now = env.now,
                                     onCamera = { tool = Tool.Camera(part, it) },
                                     onGallery = { pickingKey = "$part|${it.key}"; gallery.launch(PickVisualMediaRequest(
                                         if (it.type == "video") ActivityResultContracts.PickVisualMedia.VideoOnly else ActivityResultContracts.PickVisualMedia.ImageOnly)) },
@@ -442,8 +446,9 @@ private fun Wizard(env: InspectionEnv, draft: Draft, filled: Filled, onClose: ()
                     }
                 }
             }
-            item {
-                Text("Discard draft…", color = Vayu.colors.bad, fontWeight = FontWeight.SemiBold, modifier = Modifier
+            // only once the inspection has started; clears the inspection pages only (beta #18)
+            if (draft.beganAt != null && !byOps) item {
+                Text("Discard data", color = Vayu.colors.bad, fontWeight = FontWeight.SemiBold, modifier = Modifier
                     .clickable(role = Role.Button) { pages = false; confirm = "discard" }.padding(horizontal = 20.dp, vertical = 16.dp))
                 Spacer(Modifier.height(16.dp))
             }
@@ -451,11 +456,9 @@ private fun Wizard(env: InspectionEnv, draft: Draft, filled: Filled, onClose: ()
     }
 
     when (confirm) {
-        "discard" -> AlertDialog(onDismissRequest = { confirm = null },
-            title = { Text("Start this inspection again?") },
-            text = { Text("Every answer and photo saved on this phone for ${draft.code} is cleared, including photos not sent yet. This cannot be undone.") },
-            confirmButton = { TextButton({ confirm = null; model.discard(); onClose() }) { Text("Discard draft", color = Vayu.colors.bad) } },
-            dismissButton = { TextButton({ confirm = null }) { Text("Keep it") } })
+        "discard" -> DiscardDialog(draft,
+            onDiscard = { confirm = null; model.discardInspection(); if (firstInspection >= 0) go(firstInspection) },
+            onKeep = { confirm = null })
         "submit" -> {
             val notOpened = steps.filter { !it.isReview && it.id !in draft.visited }
             AlertDialog(onDismissRequest = { confirm = null },
@@ -467,9 +470,20 @@ private fun Wizard(env: InspectionEnv, draft: Draft, filled: Filled, onClose: ()
     }
 }
 
+/** Discard's one question, in the fewest words (owner: experts need no detail on what stays). */
+@Composable
+fun DiscardDialog(draft: Draft, onDiscard: () -> Unit, onKeep: () -> Unit) {
+    val unsent = unsentInspectionFiles(draft)
+    AlertDialog(onDismissRequest = onKeep,
+        title = { Text("Discard data?") },
+        text = if (unsent == 0) null else { { Text("$unsent photo${if (unsent == 1) "" else "s"} not sent yet will be lost.", color = Vayu.colors.bad) } },
+        confirmButton = { TextButton(onDiscard) { Text("Discard", color = Vayu.colors.bad) } },
+        dismissButton = { TextButton(onKeep) { Text("Keep") } })
+}
+
 private fun problemText(d: Draft) = when (d.problemCode) {
     "NOT_ASSIGNED" -> "This lead was given to another expert. You can still submit what you did, or discard it."
-    "INVALID_STAGE" -> "This lead was cancelled. Your draft is still sent to Ops if you submit."
+    "INVALID_STAGE" -> "Lead cancelled. If you send, Ops still get it."
     "APP_TOO_OLD" -> "Update the app to start new leads."
     else -> d.problem ?: ""
 }
@@ -482,7 +496,7 @@ private fun label(f: Field, d: Draft, part: String): String {
 
 @Composable
 private fun ReviewPage(draft: Draft, filled: Filled, steps: List<Step>, missingOn: (Step) -> Int, go: (Int) -> Unit,
-                       modifier: Modifier, onSubmit: () -> Unit) {
+                       modifier: Modifier, canSubmit: Boolean = true, onSubmit: () -> Unit) {
     val refused = draft.fieldErrors.keys
     val gaps = filled.allGaps().let { g -> g + steps.mapNotNull { it.page }.flatMap { p -> p.fields }.filter { it.key in refused && g.none { x -> x.key == it.key } }
         .map { f -> `in`.carcid.vayu.core.forms.Gap("", f.key, f.label, steps.first { s -> s.page?.fields?.any { it.key == f.key } == true }.page!!.id,
@@ -513,7 +527,7 @@ private fun ReviewPage(draft: Draft, filled: Filled, steps: List<Step>, missingO
             Text(filesLine(sent, draft.files.size) + "Once submitted, only Ops can change answers.", color = Vayu.colors.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 20.dp))
         }
         Box(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp)) {
-            PrimaryButton("Submit inspection", onSubmit, enabled = gaps.isEmpty())
+            if (canSubmit) PrimaryButton("Submit inspection", onSubmit, enabled = gaps.isEmpty())
         }
     }
 }

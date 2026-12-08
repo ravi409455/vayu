@@ -61,10 +61,16 @@ def test_bad_values_are_refused(people, bad):
 def test_only_experts_have_them_and_a_role_change_clears_them(people):
     admin, _, _, me = people
     ops_user = User.objects.filter(role=Role.OPS).get()
-    assert admin.patch(f"/api/v1/users/{ops_user.id}", HOME, format="json").status_code == 400
-    assert admin.post("/api/v1/users", {"username": "o2", "name": "O", "role": "ops",
-                                        "password": "Temp-pass-123", **HOME},
-                      format="json").status_code == 400
+    # sent for a non-expert (a form switched from Expert): ignored, never refused (beta #1-2)
+    assert admin.patch(f"/api/v1/users/{ops_user.id}", HOME, format="json").status_code == 200
+    ops_user.refresh_from_db()
+    assert ops_user.travel_rate is None and ops_user.home_lat is None
+    r = admin.post("/api/v1/users", {"username": "o2", "name": "O", "role": "ops",
+                                     "password": "Temp-pass-123", **HOME},
+                   format="json")
+    assert r.status_code == 201, r.json()
+    o2 = User.objects.get(username="o2")
+    assert o2.travel_rate is None and o2.cities == []
     r = admin.post("/api/v1/users", {"username": "e2", "name": "E", "role": "expert",
                                      "password": "Temp-pass-123", **HOME}, format="json")
     assert r.status_code == 201 and r.json()["travel_rate"] == "4.50"

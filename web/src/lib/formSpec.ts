@@ -17,6 +17,8 @@ export type Ctx = {
   review?: Answers;
   /** the booking's timing facts (the server's TIMING_FACTS), for people who may see timing */
   timing?: Answers;
+  /** Settings values rules may read (the server's SETTINGS_FACTS) */
+  settings?: Answers;
   /** Calculations Ops typed over: key -> their number */
   overrides?: Answers;
   /** ref -> {stored value -> what a formula may call it}: a user question by the person's username */
@@ -69,6 +71,7 @@ export function evaluateTree(kind: Kind, tree: Pick<FormVersion, "pages" | "chec
       inspection: ctx.inspection,
       review: ctx.review,
       timing: ctx.timing,
+      settings: ctx.settings,
       [kind]: values,
     },
     today(),

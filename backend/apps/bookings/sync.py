@@ -11,6 +11,7 @@ from apps.core.errors import CodedError
 from apps.forms.access import levels_by_stage
 from apps.forms.fieldtypes import NOT_VALUES
 from apps.forms.models import Field, Form, FormType, FormVersion, MasterList, VersionStatus
+from apps.forms.rules import settings_facts
 
 from . import activity
 from .models import Booking, Inspection
@@ -102,6 +103,8 @@ def payload(user, have: set[int], since, context, drafts: set[int] | None = None
                      "report": report.status if report else None,
                      "assigned_to_me": b.assigned_expert_id == user.pk,
                      "my_draft": str(draft.id) if draft else None,
+                     # Ops took it over (beta #19): the phone stops sending it
+                     "taken_over": bool(draft and draft.status == "draft" and draft.taken_over_at),
                      "versions": {part: v.id if v else None for part, v in pinned.items()}})
     # what others changed, filtered exactly like the booking's history (fields the expert may not
     # see are left out; values only for the schedule / stage / assignment keys, as before)
@@ -125,4 +128,5 @@ def payload(user, have: set[int], since, context, drafts: set[int] | None = None
             "booking_fields": fields, "people": _people(fields, jobs),
             "forms": {str(i): form_for_role(v, user.role, "in_progress")
                       for i, v in versions.items()},
-            "lists": lists, "typed_lists": typed_lists, "changes": changes}
+            "lists": lists, "typed_lists": typed_lists, "changes": changes,
+            "settings": settings_facts()}          # what form rules may read (settings.<key>)

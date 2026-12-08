@@ -3,6 +3,7 @@
 from typing import Any
 
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db.models import F, Q
 
 from apps.bookings.models import Booking, Inspection
 from apps.core.errors import fail
@@ -13,11 +14,14 @@ from ..models import KINDS, MediaAsset
 
 
 def submitted_answer(booking: Booking, field: Field, lock: Any=False) -> Any:
-    """(inspection, part, file ids) of a field in the submitted inspection. Not during a
-    conflict: the late inspection does not count, the customer's can't change until Ops choose."""
+    """(inspection, part, file ids) of a field in the submitted inspection, or the half-done one
+    Ops took over (beta #19). Not during a conflict: the late inspection does not count, the
+    customer's can't change until Ops choose."""
     if booking.conflict:
         raise fail("CONFLICT_OPEN", "Choose which inspection counts first.", 409)
-    qs = booking.inspections.filter(status="submitted").order_by("-submitted_at")
+    qs = (booking.inspections
+          .filter(Q(status="submitted") | Q(status="draft", taken_over_at__isnull=False))
+          .order_by(F("submitted_at").desc(nulls_last=True)))
     insp = (qs.select_for_update() if lock else qs).first()
     part = next((p for p, v in (insp.pinned() if insp else {}).items()
                  if v is not None and v.id == field.version_id), None)

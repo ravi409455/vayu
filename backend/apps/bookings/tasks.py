@@ -32,7 +32,7 @@ def recalc_reviews() -> int:
     from .models import Booking
 
     approved = {review.APPROVED: True}
-    ids = list(Booking.objects.filter(review__isnull=False, stage=review.OPENS_AT)
+    ids = list(Booking.objects.filter(review__isnull=False, stage__in=review.OPEN_STAGES)
                .exclude(review__answers__contains=approved).values_list("pk", flat=True))
     for pk in ids:
         review.recalc(Booking.objects.get(pk=pk))

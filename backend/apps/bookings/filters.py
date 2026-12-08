@@ -15,10 +15,12 @@ from .stages import Stage
 
 
 def filtered(qs, user, p, request=None):
-    """The bookings list's filters (stage, type, city, expert, problem, upcoming, timing,
+    """The bookings list's filters (stage, type, city, expert, mine, problem, upcoming, timing,
     answers, dates, search, order) on [qs] for [user]; [p]: the query parameters. Also the saved
     filters of a Reports template (apps.exports)."""
     qs = _columns(qs, p)
+    if p.get("mine") == "1":             # Lead owner is me: a dashboard's Mine (beta #9)
+        qs = qs.filter(answers__lead_owner=user.pk)
     qs = _problem(qs, p.get("problem"))
     if p.get("upcoming"):
         qs = _upcoming(qs, p["upcoming"])
@@ -130,11 +132,11 @@ def _dates(qs, p):
 
 
 def _search(qs, user, term: str):
-    """A booking ID, customer, car or chassis; a phone by 4+ digits. Only in the columns this
-    role may see at each stage."""
+    """A booking ID, customer or car; a phone by 4+ digits. Only in the columns this role may see
+    at each stage."""
     stages = submissions.searchable_stages(getattr(user, "role", ""))
     q = Q(pk__in=[])
-    for column in ("booking_id", "customer_name", "car_make_model", "chassis_no"):
+    for column in ("booking_id", "customer_name", "car_make_model"):
         q |= Q(**{f"{column}__icontains": term}, stage__in=stages.get(column, []))
     digits = re.sub(r"\D", "", term)
     if len(digits) >= 4:

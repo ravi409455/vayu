@@ -117,7 +117,7 @@ fun ReviewFormScreen(env: OpsEnv, id: String, onBack: () -> Unit) {
         val message = when {
             review == null && load.error != null -> load.error
             review == null || tree == null || data == null -> "Loading…"
-            !review.open -> "The Review opens once the booking is Completed and any conflict is settled."
+            !review.open -> "The Review opens once the expert has checked in and any conflict is settled."
             else -> null
         }
         if (message != null || review == null || tree == null || data == null) {

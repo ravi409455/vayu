@@ -4,7 +4,7 @@
 import { useMemo, useState } from "react";
 import { Field } from "../../../ui/kit";
 import type { FieldChoice } from "../../../ui/ConditionBuilder";
-import { evaluate, parse, refs, type Value } from "../../../rules/formula";
+import { Choice, evaluate, parse, refs, type Value } from "../../../rules/formula";
 import { questions, type Question } from "../../../lib/formulaText";
 import { FormulaBox } from "./FormulaBox";
 import { fmtCalc } from "../../../ui/Calc";
@@ -31,7 +31,11 @@ export function CalcEditor({ cfg, setCfg, choices, own, fieldKey }: Props) {
   }
 
   const used = tree ? refs(tree).map((r) => qs.find((q) => q.ref === r) ?? { ref: r, name: r, form: "", type: "" }) : [];
+  // a "choose one" question is tried by picking one of its answers, as Ops will
+  const optionsOf = (q: Question) => choices.find((c) => c.value === q.ref)?.options;
   const sample = (q: Question): Value => {
+    const picked = optionsOf(q)?.find((o) => o.key === tries[q.ref]);
+    if (optionsOf(q)) return picked ? new Choice(picked.key, picked.label) : null;
     const t = tries[q.ref] ?? (q.type === "yes_no" ? "Yes" : NUMERIC.includes(q.type) ? "100" : "");
     if (t.trim() === "") return null;
     if (q.type === "yes_no") return t === "Yes";
@@ -64,6 +68,19 @@ export function CalcEditor({ cfg, setCfg, choices, own, fieldKey }: Props) {
                       >
                         <option>Yes</option>
                         <option>No</option>
+                      </select>
+                    ) : optionsOf(q) ? (
+                      <select
+                        aria-label={`Example: ${q.name}`}
+                        value={tries[q.ref] ?? ""}
+                        onChange={(e) => setTries({ ...tries, [q.ref]: e.target.value })}
+                      >
+                        <option value="">Empty</option>
+                        {optionsOf(q)!.map((o) => (
+                          <option key={o.key} value={o.key}>
+                            {o.label}
+                          </option>
+                        ))}
                       </select>
                     ) : (
                       <input

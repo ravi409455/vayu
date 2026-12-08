@@ -33,7 +33,7 @@ OPS_SYSTEM_KEYS = {"checkin_gps", "checkin_time", "selfie", "taking_payment", "p
 
 @pytest.mark.parametrize(
     "kind,expected",
-    [("booking", BOOKING_SYSTEM_KEYS), ("inspection", {"chassis_no"}),
+    [("booking", BOOKING_SYSTEM_KEYS), ("inspection", set()),   # chassis: ordinary (2026-12-08)
      ("start", {"checkin_gps", "checkin_time", "selfie"}),
      ("end", set())],          # payment is ordinary fields (owner, 2026-11-24)
 )
@@ -157,12 +157,24 @@ def test_system_fields_can_be_relabelled_not_removed_or_reconfigured(make_form, 
 
 
 def test_the_app_may_be_allowed_to_scan_a_system_text_field(make_form, admin, tree):
-    t = tree(make_form(key="scantest")["draft_version"]["id"])
-    chassis = [f for f in first_section(t)["fields"] if f["key"] == "chassis_no"][0]
-    r = admin.patch(f"/api/v1/fields/{chassis['id']}", {"config": {"scan": True}}, format="json")
+    t = tree(make_form(kind="booking")["draft_version"]["id"])
+    name = [f for p in t["pages"] for s in p["sections"] for f in s["fields"]
+            if f["key"] == "customer_name"][0]
+    r = admin.patch(f"/api/v1/fields/{name['id']}", {"config": {"scan": True}}, format="json")
     assert r.status_code == 200 and r.json()["config"] == {"scan": True}
-    r = admin.patch(f"/api/v1/fields/{chassis['id']}", {"config": {"scan": True, "max_length": 9}}, format="json")
+    r = admin.patch(f"/api/v1/fields/{name['id']}", {"config": {"scan": True, "max_length": 9}}, format="json")
     assert r.status_code == 400 and r.json()["code"] == "SYSTEM_FIELD"      # nothing else changes
+
+
+def test_the_chassis_number_is_an_ordinary_question(make_form, admin, tree):
+    """Owner, 2026-12-08: Admin changes or removes it like any other; a form may not have it."""
+    t = tree(make_form(key="chassis")["draft_version"]["id"])
+    chassis = [f for f in first_section(t)["fields"] if f["key"] == "chassis_no"][0]
+    assert chassis["is_system"] is False
+    r = admin.patch(f"/api/v1/fields/{chassis['id']}", {"config": {"scan": True, "max_length": 17}},
+                    format="json")
+    assert r.status_code == 200
+    assert admin.delete(f"/api/v1/fields/{chassis['id']}").status_code == 204
 
 
 def test_published_version_is_immutable(make_form, admin, tree, add_field):

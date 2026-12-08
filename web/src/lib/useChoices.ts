@@ -5,7 +5,8 @@ import { useList } from "../api/hooks";
 import type { FormSummary, FormVersion } from "../api/types";
 import { keys } from "../api/keys";
 
-export type RefChoice = { value: string; label: string; type: string };
+/** [options]: the answers of a "choose one" question */
+export type RefChoice = { value: string; label: string; type: string; options?: { key: string; label: string }[] };
 type Want = { ns: string; id: number };
 type Tree = { ns: string; v: FormVersion };
 
@@ -32,7 +33,14 @@ function useVersions(want: Want[]): Tree[] | undefined {
 function fieldsOf(trees: Tree[]): RefChoice[] {
   return trees.flatMap((t) =>
     t.v.pages.flatMap((p) =>
-      p.sections.flatMap((s) => s.fields.map((f) => ({ value: `${t.ns}.${f.key}`, label: `${t.ns}: ${f.label || f.key}`, type: f.type }))),
+      p.sections.flatMap((s) =>
+        s.fields.map((f) => ({
+          value: `${t.ns}.${f.key}`,
+          label: `${t.ns}: ${f.label || f.key}`,
+          type: f.type,
+          options: Array.isArray(f.config?.options) ? (f.config.options as { key: string; label: string }[]) : undefined,
+        })),
+      ),
     ),
   );
 }
@@ -76,6 +84,15 @@ const TIMING: RefChoice[] = [
   { value: "timing.duration_minutes", label: "timing: Inspection minutes", type: "number" },
 ];
 
+/** What a check-in knows of its timing (the server's CHECKIN_FACTS): how late the phone saw it. */
+const CHECKIN_TIMING: RefChoice[] = [{ value: "timing.late_minutes", label: "timing: Minutes late", type: "number" }];
+
+/** Settings values every form's rules may read (the server's SETTINGS_FACTS, owner 2026-12-07). */
+const SETTINGS: RefChoice[] = [
+  { value: "settings.late_grace_minutes", label: "Settings: Late after (minutes)", type: "number" },
+  { value: "settings.min_minutes_default", label: "Settings: Minimum inspection minutes", type: "number" },
+];
+
 /** For the form builder: fields a condition can point at: the version being edited plus the other
  *  forms' published ones (booking, start, end; never another custom form). */
 export function useFieldChoices(f: FormSummary | undefined, v: FormVersion | undefined): RefChoice[] {
@@ -99,7 +116,8 @@ export function useFieldChoices(f: FormSummary | undefined, v: FormVersion | und
       [
         ...(v ? fieldsOf([{ ns: f ? nsOf(f.type) : "inspection", v }]) : []),
         ...fieldsOf((trees ?? []).filter((t) => nsList.split(",").includes(t.ns))),
-        ...(f?.type === "review" ? TIMING : []),
+        ...(f?.type === "review" ? TIMING : f?.type === "start" ? CHECKIN_TIMING : []),
+        ...(f && ["start", "end", "custom"].includes(f.type) ? SETTINGS : []), // where the server gives them
       ].filter((c, i, all) => all.findIndex((x) => x.value === c.value) === i), // one per question: forms can share keys
 
     [f, v, trees, nsList],

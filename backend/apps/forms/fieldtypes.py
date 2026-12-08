@@ -27,7 +27,7 @@ ROLES = ("expert", "ops", "admin")
 REGEX_TIMEOUT_S = 0.1
 DEFAULT_MAX_LENGTH = {"short_text": 200, "long_text": 5000}
 # system fields copied into a booking column: never longer than the column (F-120)
-COLUMN_LIMITS = {"booking_id": 64, "chassis_no": 64, "customer_name": 200}
+COLUMN_LIMITS = {"booking_id": 64, "customer_name": 200}
 CAPTURE_MODES = ("both", "camera", "upload")   # how an expert may add a photo or video
 CAMERAS = ("back", "front")                     # which camera the Android app opens first
 TONES = ("ok", "warn", "bad", "muted")           # print colour of a choice: green, amber, red, grey

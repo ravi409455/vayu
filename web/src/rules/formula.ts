@@ -274,11 +274,41 @@ function fn(n: { fn: string; args: Tree[] }, values: Record<string, Value>): Val
 }
 
 /**
+ * The empty answers [tree] needs: an IF waits only for its taken branch once its condition can be
+ * worked out (owner, 2026-12-08). An empty or failing condition: both branches count.
+ */
+function needed(tree: Tree, values: Record<string, Value>): Set<string> {
+  const out = new Set<string>();
+  const walk = (n: Tree): void => {
+    if ("ref" in n) {
+      if (values[n.ref] === null || values[n.ref] === undefined) out.add(n.ref);
+      return;
+    }
+    const args = "args" in n ? n.args : [];
+    if (!("fn" in n) || n.fn !== "IF") return args.forEach(walk);
+    const before = out.size;
+    walk(args[0]!);
+    if (out.size === before) {
+      try {
+        return walk(truth(run(args[0]!, values)) ? args[1]! : args[2]!);
+      } catch (e) {
+        if (!(e instanceof Fail)) throw e;
+      }
+    }
+    walk(args[1]!);
+    walk(args[2]!);
+  };
+  walk(tree);
+  return out;
+}
+
+/**
  * Work [tree] out. [values]: ref -> number, text, true/false, Choice, or null for an empty answer.
- * Any empty answer the tree names makes it wait, even in an IF branch not taken.
+ * An empty answer it needs makes it wait; one only in an IF branch not taken doesn't.
  */
 export function evaluate(tree: Tree, values: Record<string, Value>, decimals = 0): Outcome {
-  const waiting = refs(tree).filter((r) => values[r] === null || values[r] === undefined);
+  const need = needed(tree, values);
+  const waiting = refs(tree).filter((r) => need.has(r));
   if (waiting.length) return { waiting };
   try {
     const v = run(tree, values);

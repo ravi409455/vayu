@@ -8,7 +8,7 @@ import { keys } from "../../api/keys";
 import { shownStage, STAGE_LABEL, STAGE_TONE, useLabels, useTypeLabels } from "../../api/labels";
 import type { Booking, Inspection, User } from "../../api/types";
 import { useAuth } from "../../auth";
-import { allowedActions } from "../../lib/actions";
+import { allowedActions, checkedIn } from "../../lib/actions";
 import type { Answers } from "../../lib/formSpec";
 import { fmtPhone, fmtSlot, fmtStamp, mapsUrl } from "../../lib/format";
 import { timingFlags } from "../../lib/timing";
@@ -125,6 +125,7 @@ function Detail({ id }: { id: string }) {
   const car = useLabels("car_make_model");
   const city = useLabels("city");
   const typeLabel = useTypeLabels();
+  const cancelLabel = useLabels("cancel_reason");
   // this booking and its parts, every booking list, and the "Needs you" problems (not the old "board")
   const reload = () => refresh(keys.booking(id), keys.bookings(), keys.problems());
   const insp =
@@ -132,8 +133,8 @@ function Detail({ id }: { id: string }) {
       .filter((i) => i.status === "submitted")
       .sort((a, c) => (c.submitted_at ?? "").localeCompare(a.submitted_at ?? ""))[0] ?? (insps.data ?? [])[0];
   const pinned = usePinnedTrees(insp); // the exact versions this inspection was started on
-  // the Review's questions name its activity (only for who may fill it; it opens once completed)
-  const reviewTree = useReview(id, can("review.fill") && b.data?.stage === "completed").tree;
+  // the Review's questions name its activity (only for who may fill it; open from the check-in on)
+  const reviewTree = useReview(id, can("review.fill") && !!b.data && checkedIn(b.data)).tree;
   const report = useReport(id, booking?.stage === "completed" && can("reports.view")); // for the "PDF out of date" label
   if (b.isError) return <LoadError error={b.error} what="booking" onRetry={b.refetch} />;
   if (!booking) return <p className="muted pad">Loading…</p>;
@@ -288,6 +289,7 @@ function Detail({ id }: { id: string }) {
                 return f ? labelOf(pinned[p as Part], f) : labelOf(trees.booking, k);
               }}
               typeLabel={typeLabel}
+              cancelReason={booking.stage === "cancelled" ? cancelLabel(booking.cancel_reason) : undefined}
             />
           </aside>
         )}
@@ -300,7 +302,14 @@ function Detail({ id }: { id: string }) {
           {insps.isError
             ? null
             : current === "inspection" && (
-                <InspectionTab booking={booking} insp={insp} trees={pinned} activity={activity.data ?? []} onSaved={reload} />
+                <InspectionTab
+                  booking={booking}
+                  insp={insp}
+                  trees={pinned}
+                  activity={activity.data ?? []}
+                  onSaved={reload}
+                  expertName={experts.data?.find((u) => u.id === insp?.expert)?.name}
+                />
               )}
           {!insps.isError && current === "media" && <MediaTab booking={booking} insp={insp} trees={pinned} onChanged={reload} />}
           {!insps.isError && current === "ratings" && <ReviewTab booking={booking} insp={insp} trees={pinned} onSaved={reload} />}

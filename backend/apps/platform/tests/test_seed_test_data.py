@@ -44,12 +44,13 @@ def test_it_fills_every_flow(settings, s3):  # noqa: F811
     from apps.forms.models import Field, Form, Page
 
     pages = Page.objects.filter(version__form__key="quick_pdi").order_by("order")
-    assert [Field.objects.filter(section__page=p, is_system=False).count() for p in pages] == [5, 5]
+    # five checks a page; the first also asks the chassis number (an ordinary question)
+    assert [Field.objects.filter(section__page=p, is_system=False).count() for p in pages] == [6, 5]
     assert Form.objects.filter(key="tour").exists()
     from apps.exports.models import ReportTemplate
 
     payout = ReportTemplate.objects.get(name="Expert payout")         # the sample report
-    assert payout.filters == {"stage": "completed"}
+    assert payout.filters == {"stage": "completed,cancelled"}
     assert [c["header"] for c in payout.columns][:2] == ["Engineer", "Expert ID"]
     assert "Total Inspection Fee" in [c["header"] for c in payout.columns]
     from apps.media.services import missing_files

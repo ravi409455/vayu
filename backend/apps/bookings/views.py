@@ -34,6 +34,8 @@ ACTION_PERMISSIONS = {
     "begin": "submissions.fill", "start_time": "bookings.review_timing",
     "answer_fields": "submissions.view", "clear_alert": "bookings.edit",
     "count": "bookings.view", "review": "review.fill",
+    "progress": "submissions.fill", "complete": "submissions.edit", "take_over": "submissions.edit",
+    "give_back": "submissions.edit",
 }
 
 
@@ -53,6 +55,12 @@ def _when(raw, name="client_started_at"):
     if at is None:
         return None
     return at if timezone.is_aware(at) else timezone.make_aware(at)
+
+
+def _minutes(raw) -> int | None:
+    """How late the phone saw the check-in (beta #13): whole minutes, else unknown (None)."""
+    ok = isinstance(raw, int) and not isinstance(raw, bool) and 0 <= raw <= 100_000
+    return raw if ok else None
 
 
 class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.CreateModelMixin,
@@ -204,7 +212,8 @@ class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
             {part: request.data.get(key) for part, key in (
                 ("inspection", "form_version"), ("start", "start_version"),
                 ("end", "end_version"))},
-            unverified_time=request.data.get("unverified_time") is True)
+            unverified_time=request.data.get("unverified_time") is True,
+            late=_minutes(request.data.get("late_minutes")))
         ctx = self.get_serializer_context()
         return Response({
             "booking": BookingSerializer(Booking.objects.get(pk=b.pk), context=ctx).data,
@@ -254,6 +263,29 @@ class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
             "booking": BookingSerializer(Booking.objects.get(pk=b.pk), context=ctx).data,
             "inspection": InspectionSerializer(insp, context=ctx).data,
             "server_time": timezone.now().isoformat()})
+
+    @action(detail=True, methods=["post"])
+    def progress(self, request, pk=None):
+        """A progress copy of the inspection answers from the expert's phone (beta #19)."""
+        insp = submissions.save_progress(request.user, self.get_object(),
+                                         request.data.get("answers") or {})
+        return Response({"kept": insp is not None})
+
+    @action(detail=True, methods=["post"], url_path="take-over")
+    def take_over(self, request, pk=None):
+        """Ops take a half-done inspection over from the expert, before changing or completing it
+        (the expert's phone can no longer send it)."""
+        return self._out(submissions.take_over(request.user, self.get_object()))
+
+    @action(detail=True, methods=["post"], url_path="give-back")
+    def give_back(self, request, pk=None):
+        """Undo a take-over: the expert's phone may send the inspection again."""
+        return self._out(submissions.give_back(request.user, self.get_object()))
+
+    @action(detail=True, methods=["post"])
+    def complete(self, request, pk=None):
+        """Ops complete a half-done inspection for the expert (beta #19)."""
+        return self._out(submissions.complete_progress(request.user, self.get_object()))
 
     @action(detail=True, methods=["get"])
     def activity(self, request, pk=None):

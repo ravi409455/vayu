@@ -1,5 +1,5 @@
 import { Plus, RefreshCw } from "lucide-react";
-import type { Booking } from "../../../api/types";
+import type { Booking, Inspection } from "../../../api/types";
 import { FilePick } from "./FilePick";
 import type { MediaField } from "./parts";
 import { useOpsFiles } from "./useOpsFiles";
@@ -8,6 +8,7 @@ import { useOpsFiles } from "./useOpsFiles";
  *  but greyed out when the field is full, so people see why they can only replace. */
 export function OpsFileActions({
   booking,
+  insp,
   f,
   count,
   replaceId,
@@ -16,6 +17,8 @@ export function OpsFileActions({
   hint,
 }: {
   booking: Booking;
+  /** a half-done one Ops took over takes files too */
+  insp?: Inspection;
   f: MediaField;
   count: number;
   replaceId?: string;
@@ -23,7 +26,7 @@ export function OpsFileActions({
   onReplaced?: (id: string) => void;
   hint?: string;
 }) {
-  const ops = useOpsFiles(booking, f, onDone, onReplaced);
+  const ops = useOpsFiles(booking, f, onDone, onReplaced, insp);
   if (!ops.allowed) return null;
   const room = f.max - count;
   const add = (

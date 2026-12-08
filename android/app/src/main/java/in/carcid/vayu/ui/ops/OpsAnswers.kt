@@ -67,6 +67,7 @@ import `in`.carcid.vayu.core.forms.refusalText
 import `in`.carcid.vayu.core.forms.PARTS
 import `in`.carcid.vayu.core.ops.a
 import `in`.carcid.vayu.core.ops.rows
+import `in`.carcid.vayu.core.ops.waitsForTakeOver
 import `in`.carcid.vayu.core.s
 import `in`.carcid.vayu.core.rules.JsonLogic
 import `in`.carcid.vayu.ui.expert.FieldEnv
@@ -179,7 +180,9 @@ fun AnswersScreen(env: OpsEnv, id: String, startPart: String, onBack: () -> Unit
         val filled = if (auto.held.isEmpty()) asSaved else Filled(data.trees, PARTS.associateWith { p -> data.answers[p].orEmpty() +
             auto.held.filterKeys { it.startsWith("$p.") }.mapKeys { (k, _) -> k.substringAfter(".") } }, asSaved.booking, asSaved.today)
         // over the whole form, right under the header: never between the filter and the answers
-        if (env.can("submissions.edit") && !data.offline) SaveBar(auto) { k ->
+        // a half-done one only once taken over: the expert may still be working on it (beta #19)
+        val mayChange = env.can("submissions.edit") && !data.offline && !data.insp.waitsForTakeOver
+        if (mayChange) SaveBar(auto) { k ->
             data.trees[k.substringBefore(".")]?.fields?.firstOrNull { it.key == k.substringAfter(".") }?.label ?: k
         }
         val names = mapOf("start" to "Check-in", "inspection" to "Inspection", "end" to "Wrap-up")
@@ -209,7 +212,7 @@ fun AnswersScreen(env: OpsEnv, id: String, startPart: String, onBack: () -> Unit
         @Composable fun addPhoto(pf: Field) {
             val pk = "$part.${pf.key}"
             val have = ((if (auto.has(pk)) auto.value(pk) else answers[pf.key]) as? List<*>).orEmpty()
-            if (auto.held.isEmpty() || !env.can("submissions.edit") || !filled.visible(part, pf.key) || !up.canAdd(part, pf, have.size) ||
+            if (auto.held.isEmpty() || !mayChange || !filled.visible(part, pf.key) || !up.canAdd(part, pf, have.size) ||
                 !(pk in auto.held || (have.isEmpty() && filled.required(part, pf.key)))) return
             SoftButton("Add ${pf.label}", { up.send(pf) { id -> auto.change(pk, (if (auto.has(pk)) auto.value(pk) as? List<*> else have).orEmpty() + id) } })
             auto.wrong(pk)?.let { Text(it, fontSize = 13.sp, color = Vayu.colors.bad) }
@@ -242,7 +245,7 @@ fun AnswersScreen(env: OpsEnv, id: String, startPart: String, onBack: () -> Unit
                 items(fs, key = { "f${it.key}" }) { f ->
                     val ak = "$part.${f.key}"
                     val v = if (auto.has(ak)) auto.value(ak) else answers[f.key]
-                    val editable = env.can("submissions.edit") && !data.offline && !f.isMedia && f.editable
+                    val editable = mayChange && !f.isMedia && f.editable
                     val bad = problemOf(f, v)
                     // answered right here, saved as you go; the check's own photos stay beside it
                     if (editable) Column(Modifier.padding(horizontal = 20.dp)) {

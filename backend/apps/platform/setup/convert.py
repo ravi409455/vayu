@@ -34,7 +34,10 @@ END_SYSTEM = {"taking_pay": {"key": "taking_payment", "type": "yes_no"},
               "payment_am": {"key": "payment_amount", "type": "currency"},
               "payment_mo": {"key": "payment_mode", "type": "single_choice"},
               "payment_sc": {"key": "payment_screenshot", "type": "photo"}}
-INSPECTION_SYSTEM = {"chassis_nu": {"key": "chassis_no", "type": "short_text"}}
+# Clappia questions that take one of our own keys; the chassis number is an ordinary question with
+# the scan button (the phone reads it off the plate), not a system field (owner, 2026-12-08)
+INSPECTION_SYSTEM = {"chassis_nu": {"key": "chassis_no", "type": "short_text",
+                                    "config": {"scan": True}}}
 
 # Ops-typed ratings on Clappia's "Report First Page" → our rating categories (the sections whose
 # defects lower each one, from that app's own sections)
@@ -86,6 +89,22 @@ def booking() -> dict:
 LATE = ("inspection_45_minutes_delayed", "amount", "payment_mode", "payment_screenshot")
 
 
+# asked only when the phone saw a late check-in (beta #13, owner 2026-12-07)
+LATE_REASON = [
+    {"key": "late_reason", "label": "Why late?", "type": "single_choice",
+     "config": {"options": [{"key": "time_changed", "label": "Original booking time changed"},
+                            {"key": "traffic", "label": "Traffic"},
+                            {"key": "previous_inspection", "label": "Previous inspection ran over"},
+                            {"key": "customer_not_ready", "label": "Customer or car not ready"}],
+                "allow_typed": True},
+     "required": True, "helper_text": "",
+     "show_if": {">": [{"var": "timing.late_minutes"}, {"var": "settings.late_grace_minutes"}]}},
+    {"key": "late_known", "label": "Do the customer and Ops know?", "type": "yes_no",
+     "config": {}, "required": True, "helper_text": "",
+     "show_if": {"==": [{"var": "start.late_reason"}, "time_changed"]}},
+]
+
+
 def start() -> dict:
     """The check-in: selfie, place, time. Clappia's late-start question and its payment are a
     page of the inspection forms (delay(), owner 2026-11-26)."""
@@ -95,11 +114,9 @@ def start() -> dict:
         p["title"], p["gate"] = "Check-in", True
         for s in p["sections"]:
             s["title"] = "Check-in"
-            s["fields"] = [f for f in s["fields"] if f["key"] not in LATE]
-            at = next(n for n, f in enumerate(s["fields"]) if f["key"] == "selfie") + 1
-            s["fields"].insert(at, {"key": "wearing_carcid_tshirt", "type": "yes_no",   # ours
-                                    "label": "Wearing CarCID T-shirt?", "config": {},
-                                    "required": True, "helper_text": ""})
+            # no T-shirt question: Ops judge it from the selfie in the Review (beta, 2026-12-07)
+            s["fields"] = [f for f in s["fields"] if f["key"] not in LATE] + LATE_REASON
+
     return spec
 
 
@@ -175,7 +192,6 @@ def inspection(form_key: str) -> tuple[dict, dict]:
         spec["pages"] = [q for p in spec["pages"] for q in (
             [{"title": s["title"], "sections": [s]} for s in p["sections"]]
             if p["title"] in clappia.PHASE_PAGES.values() else [p])]
-    spec["pages"][0]["gate"] = True             # the car's details come first
     titles = {s["title"] for p in spec["pages"] for s in p["sections"]}
     cats = [{"key": k, "label": lb, "sections": [t for t in secs if t in titles]}
             for k, lb, secs in CATEGORIES[form_key]]

@@ -184,7 +184,7 @@ def test_a_range_message_never_says_none(cfg, value, words):
     assert str(e.value) == words
 
 
-@pytest.mark.parametrize("key,limit", [("chassis_no", 64), ("booking_id", 64), ("note", 200)])
+@pytest.mark.parametrize("key,limit", [("booking_id", 64), ("chassis_no", 200), ("note", 200)])
 def test_text_copied_into_a_column_is_never_longer_than_it(key, limit):
     """F-120: a named TOO_LONG instead of a database error."""
     from types import SimpleNamespace

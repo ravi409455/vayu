@@ -20,6 +20,7 @@ export type Filters = {
   date_to: string;
   answers: AnswerPair[]; // [question, "answer,answer"]: each matches any of its answers
   match: "all" | "any"; // the questions: every one must match, or just one
+  mine?: string; // "1": only bookings whose Lead owner is me (a dashboard's Mine)
 };
 export type AnswerPair = [string, string];
 export const EMPTY: Filters = {

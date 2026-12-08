@@ -73,7 +73,7 @@ function ViewTab({ v, on, onPick, own }: { v: (typeof VIEWS)[number]; on: boolea
  *  left out. It needs exactly one Type: each type has its own questions. */
 
 // filters a link may carry (a number on Today, a dashboard flag, the top search)
-const LINKED = ["search", "when", "date_from", "date_to", "stage"];
+const LINKED = ["search", "when", "date_from", "date_to", "stage", "mine"];
 // Filters live for the browser session only (sessionStorage): a refresh keeps them, a new session starts clean.
 const KEPT = "vayu:bookings:filters";
 function kept(): Partial<Filters> {
@@ -120,10 +120,11 @@ export function Bookings() {
             : (kept().when ?? "any"),
     ...(linked ? { date_from: sp.get("date_from") ?? "", date_to: sp.get("date_to") ?? "" } : {}),
     ...(sp.get("stage") ? { stage: sp.get("stage")! } : {}),
+    ...(sp.get("mine") === "1" ? { mine: "1" } : {}),
   }));
   const [layout, setLayout] = useState<"list" | "board">(() => loadJSON(`${key}:layout`, "list"));
   const [page, setPage] = useState(1);
-  const [acting, setActing] = useState<{ kind: "assign" | "reschedule" | "cancel"; b: Booking } | null>(null);
+  const [acting, setActing] = useState<{ kind: "assign" | "reschedule" | "cancel" | "release"; b: Booking } | null>(null);
   const [deleting, setDeleting] = useState<Booking | null>(null);
   useEffect(() => saveJSON(`${key}:layout`, layout), [key, layout]);
   useEffect(() => keep(f), [f]);
@@ -233,6 +234,7 @@ export function Bookings() {
       }),
       clear: () => set({ expert: "" }),
     },
+    f.mine && { key: "mine", label: "Lead owner: me", clear: () => set({ mine: "" }) },
     !fixedStage && f.stage && { key: "stage", label: words(f.stage, (x) => STAGE_LABEL[x]), clear: () => set({ stage: "" }) },
     when !== "any" && {
       key: "date",
@@ -260,6 +262,7 @@ export function Bookings() {
         hidden: !allowed.has("assign"),
       },
       { label: "Reschedule", onClick: () => setActing({ kind: "reschedule", b }), hidden: !allowed.has("reschedule") },
+      { label: "Force release…", onClick: () => setActing({ kind: "release", b }), hidden: !allowed.has("release") },
       { label: "Cancel booking…", danger: true, onClick: () => setActing({ kind: "cancel", b }), hidden: !allowed.has("cancel") },
       {
         label: "Delete…",
@@ -310,7 +313,7 @@ export function Bookings() {
         <input
           aria-label="Filter bookings"
           className={`filter-search${f.search ? " set" : ""}`}
-          placeholder="Filter: booking ID, customer, phone, chassis"
+          placeholder="Filter: booking ID, customer, phone, car"
           value={f.search}
           onChange={(e) => {
             // a search looks for one booking: any day, any status

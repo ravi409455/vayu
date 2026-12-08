@@ -13,7 +13,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { Inbox, X } from "lucide-react";
+import { AlertCircle, Inbox, X } from "lucide-react";
 import { ApiError, explain } from "../api/client";
 import { fmtStamp } from "../lib/format";
 import { InfoTip } from "./InfoTip";
@@ -85,7 +85,9 @@ export function Modal({
         {children}
         <div className="actions">{actions ?? <button onClick={onClose}>Close</button>}</div>
       </div>
-      {top && shelf.t?.bad && <Toast key={shelf.t.msg + shelf.t.bad} msg={shelf.t.msg} bad={shelf.t.bad} onClose={shelf.close} />}
+      {top && shelf.t?.bad && (
+        <Toast key={shelf.t.msg + shelf.t.bad} msg={shelf.t.msg} bad={shelf.t.bad} reload={shelf.t.reload} onClose={shelf.close} />
+      )}
     </dialog>
   );
 }
@@ -139,7 +141,7 @@ export function Confirm({
 }
 
 type ToastCtx = { say: (msg: string, bad?: boolean) => void; fail: (e: unknown) => void };
-type Shown = { msg: string; bad: boolean } | null;
+type Shown = { msg: string; bad: boolean; reload?: boolean } | null;
 /** The toast on show and the open dialogs (top last): a modal dialog makes everything outside it
  *  inert, so while one is open the top dialog shows an error toast itself, where it can be closed
  *  and is read out (N10). Good news needs neither and stays where it is. */
@@ -154,14 +156,18 @@ export const useToast = () => useContext(Toasts);
 /** Good news fades after 4 s; an error stays (and is announced at once) until it is closed. */
 
 export function ToastProvider({ children }: { children: ReactNode }) {
-  const [t, setT] = useState<{ msg: string; bad: boolean } | null>(null);
+  const [t, setT] = useState<Shown>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>();
   const say = useCallback((msg: string, bad = false) => {
     clearTimeout(timer.current); // a new toast gets its own time
     setT({ msg, bad });
     if (!bad) timer.current = setTimeout(() => setT(null), 4000);
   }, []);
-  const fail = useCallback((e: unknown) => say(explain(e), true), [say]);
+  // someone else changed it since it was opened: only a reload helps, so the error offers one
+  const fail = useCallback((e: unknown) => {
+    clearTimeout(timer.current);
+    setT({ msg: explain(e), bad: true, reload: e instanceof ApiError && String(e.body?.code ?? "").startsWith("STALE_") });
+  }, []);
   const close = useCallback(() => setT(null), []);
   const [open, setOpen] = useState<string[]>([]);
   const register = useCallback((id: string) => {
@@ -172,14 +178,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <Toasts.Provider value={{ say, fail }}>
       <Shelf.Provider value={{ t, close, open, register }}>
         {children}
-        {t && (open.length === 0 || !t.bad) && <Toast key={t.msg + t.bad} msg={t.msg} bad={t.bad} onClose={close} />}
+        {t && (open.length === 0 || !t.bad) && <Toast key={t.msg + t.bad} msg={t.msg} bad={t.bad} reload={t.reload} onClose={close} />}
       </Shelf.Provider>
     </Toasts.Provider>
   );
 }
 
 /** In the browser's top layer (a popover), so it shows above an open dialog too. */
-function Toast({ msg, bad, onClose }: { msg: string; bad: boolean; onClose: () => void }) {
+function Toast({ msg, bad, reload, onClose }: { msg: string; bad: boolean; reload?: boolean; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current as (HTMLDivElement & { showPopover?: () => void }) | null;
@@ -191,9 +197,18 @@ function Toast({ msg, bad, onClose }: { msg: string; bad: boolean; onClose: () =
       /* already shown */
     }
   }, []);
+  // an error: soft red under the top bar, with its icon, the reason and a close button (owner, design B)
   return bad ? (
     <div ref={ref} className="toast bad" role="alert">
-      {msg}
+      <AlertCircle className="toast-icon" size={20} aria-hidden />
+      <div className="toast-msg">
+        {msg}
+        {reload && (
+          <button type="button" className="toast-act" onClick={() => window.location.reload()}>
+            Reload
+          </button>
+        )}
+      </div>
       <button className="icon-btn toast-x" aria-label="Close" onClick={onClose}>
         <X size={16} aria-hidden />
       </button>

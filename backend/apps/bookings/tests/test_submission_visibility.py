@@ -49,21 +49,12 @@ def test_a_role_left_off_the_list_sees_no_inspection_anywhere(done):
     assert env.admin.get(f"/api/v1/inspections/{insp['id']}").status_code == 200   # Admin always
 
 
-def test_the_chassis_number_of_a_hidden_form_cannot_be_searched(done):
-    env, b = done
-    assert env.ops.get("/api/v1/bookings?search=273129").json()["count"] == 1
-    hide_from(env, "ops")
-    assert env.ops.get("/api/v1/bookings?search=273129").json()["count"] == 0
-    assert env.admin.get("/api/v1/bookings?search=273129").json()["count"] == 1
-
-
-def test_a_switched_off_hidden_form_stays_hidden_from_search(done):
-    from apps.forms.models import Form
-
+def test_an_answer_of_a_hidden_form_is_never_searched(done):
+    """No inspection answer is searched at all (owner, 2026-12-08), hidden or not."""
     env, b = done
     hide_from(env, "ops")
-    Form.objects.filter(type="custom").update(is_active=False)         # hiding must not depend on it being live
     assert env.ops.get("/api/v1/bookings?search=273129").json()["count"] == 0
+    assert env.admin.get("/api/v1/bookings?search=273129").json()["count"] == 0
 
 
 def test_the_experts_own_submit_response_is_blank_when_the_expert_may_not_see_it(ienv, booking):

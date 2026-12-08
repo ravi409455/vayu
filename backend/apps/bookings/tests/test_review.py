@@ -13,7 +13,8 @@ from .test_submissions import assign, start
 
 pytestmark = pytest.mark.django_db
 CHASSIS = {"chassis_no": "MA3YPKCSKTJ273129"}
-ANSWERS = {"tshirt": True, "on_time": True, "google_review": False, "conveyance": 120}
+ANSWERS = {"outcome": "completed", "waited_hour": False, "tshirt": True, "on_time": True,
+           "google_review": False, "conveyance": 120}
 
 
 def _review_draft() -> int:
@@ -59,7 +60,7 @@ def save(client, b, answers, row_version=None, **extra):
 def test_the_review_form_is_a_system_form_with_the_pay_questions():
     form = Form.objects.get(type="review")
     keys = list(Field.objects.filter(version__form=form).values_list("key", flat=True))
-    assert keys == ["tshirt", "checkin_selfie", "on_time", "google_review", "delay_shown",
+    assert keys == ["outcome", "waited_hour", "tshirt", "checkin_selfie", "on_time", "google_review", "delay_shown",
                     "delay_amount_shown", "delay_mode_shown", "delay_screenshot_shown",
                     "payment_mode_shown", "payment_amount_shown", "payment_screenshot_shown",
                     "payment_ok", "conveyance", "total_fee", "approved"]
@@ -84,11 +85,68 @@ def test_only_what_is_sent_changes_and_approved_records_who(renv):
     assert r.json()["last"]["by"] == renv.admin_user.name       # the last change: Approved?
 
 
-def test_it_opens_only_when_the_booking_is_completed(renv):
-    Booking.objects.filter(pk=renv.b["id"]).update(stage="submitted")
-    assert renv.ops.get(url(renv.b)).json()["open"] is False
-    r = save(renv.ops, renv.b, ANSWERS)
+def test_it_opens_at_the_check_in_and_stays_open_after_a_cancel(renv):
+    """Owner 2026-12-07: from the check-in on (in progress, uploading, completed, cancelled)."""
+    for stage in ("in_progress", "submitted", "cancelled"):
+        Booking.objects.filter(pk=renv.b["id"]).update(stage=stage)
+        assert renv.ops.get(url(renv.b)).json()["open"] is True, stage
+    assert save(renv.ops, renv.b, ANSWERS).status_code == 200
+
+
+def test_never_before_the_check_in(renv):
+    b = create(renv.ops, booking_id="RVNO").json()
+    assign(renv, b)
+    assert renv.ops.get(url(b)).json()["open"] is False
+    Booking.objects.filter(pk=b["id"]).update(stage="cancelled")       # cancelled before arrival
+    assert renv.ops.get(url(b)).json()["open"] is False
+    r = save(renv.ops, b, ANSWERS)
     assert r.status_code == 409 and r.json()["code"] == "REVIEW_NOT_OPEN"
+
+
+def test_a_cancel_after_the_check_in_is_paid_from_the_check_in_alone(renv):
+    """Nothing sent: the Review reads the expert's draft (its check-in) and works the fee out
+    by what happened: ₹200 on arrival, the full base after a wait, no bonuses either way."""
+    b = create(renv.ops, booking_id="RVCX").json()
+    assign(renv, b)
+    assert start(renv.expert, b).status_code == 200
+    assert renv.ops.post(f"/api/v1/bookings/{b['id']}/cancel",
+                         {"reason": "on_arrival"}, format="json").status_code == 200
+    assert renv.ops.get(url(b)).json()["open"] is True
+    r = save(renv.ops, b, {**ANSWERS, "outcome": "cancelled_on_arrival", "conveyance": 80})
+    assert r.status_code == 200, r.json()
+    assert r.json()["answers"]["total_fee"] == 280                        # 200 + 80
+    r = save(renv.ops, b, {"outcome": "cancelled_after_wait", "waited_hour": True})
+    assert r.json()["answers"]["total_fee"] == 480                        # 400 + 80
+
+
+def test_a_cancelled_fee_needs_no_bonus_answers(renv):
+    """The fee formula leaves the bonus questions out on a cancel, so it doesn't wait for them
+    (owner, 2026-12-08): only the outcome and the conveyance are answered."""
+    b = create(renv.ops, booking_id="RVCB").json()
+    assign(renv, b)
+    assert start(renv.expert, b).status_code == 200
+    assert renv.ops.post(f"/api/v1/bookings/{b['id']}/cancel",
+                         {"reason": "on_arrival"}, format="json").status_code == 200
+    r = save(renv.ops, b, {"outcome": "cancelled_on_arrival", "conveyance": 80})
+    assert r.status_code == 200, r.json()
+    assert r.json()["answers"]["total_fee"] == 280                        # 200 + 80
+
+
+def test_a_long_wait_before_the_inspection_adds_the_waiting_fee(renv):
+    r = save(renv.ops, renv.b, {**ANSWERS, "waited_hour": True})
+    assert r.json()["answers"]["total_fee"] == 770                       # 620 + 150
+
+
+def test_a_force_release_clears_the_review_and_logs_what_it_held(renv):
+    b = create(renv.ops, booking_id="RVFR").json()
+    assign(renv, b)
+    assert start(renv.expert, b).status_code == 200
+    assert save(renv.ops, b, ANSWERS).status_code == 200
+    assert renv.ops.post(f"/api/v1/bookings/{b['id']}/force-release").status_code == 200
+    assert not BookingReview.objects.filter(booking_id=b["id"]).exists()
+    assert renv.ops.get(url(b)).json()["open"] is False                   # no check-in now
+    row = BookingActivity.objects.filter(booking_id=b["id"], kind="review_edited").order_by("id").last()
+    assert row is not None and row.changes["review.conveyance"] == [120, None]
 
 
 def test_a_stale_save_is_refused(renv):
@@ -433,3 +491,45 @@ def test_publishing_another_form_reworks_no_review(renv, django_capture_on_commi
             django_capture_on_commit_callbacks(execute=True):
         publish_form(renv.admin, Form.objects.get(type="booking").id)
     later.assert_not_called()
+
+
+def test_a_force_release_with_an_empty_review_logs_nothing(renv):
+    b = create(renv.ops, booking_id="RVFE").json()
+    assign(renv, b)
+    assert start(renv.expert, b).status_code == 200
+    version = FormVersion.objects.filter(form__type="review", status="published").last()
+    assert version is not None
+    BookingReview.objects.create(booking_id=b["id"], version=version, answers={})
+    assert renv.ops.post(f"/api/v1/bookings/{b['id']}/force-release").status_code == 200
+    assert not BookingReview.objects.filter(booking_id=b["id"]).exists()
+    assert not BookingActivity.objects.filter(booking_id=b["id"], kind="review_edited").exists()
+
+
+def test_its_field_rules_are_the_completed_ones_at_every_open_stage(renv):
+    """Admin set them when the Review opened only at Completed: a question hidden there stays
+    hidden on a cancelled or in-progress booking too."""
+    from apps.forms import access
+
+    save(renv.ops, renv.b, ANSWERS)
+    version = BookingReview.objects.get().version
+    Field.objects.filter(version=version, key="conveyance").update(
+        access={"ops": {"completed": "hidden"}})
+    access._published_levels.cache_clear()
+    for stage in ("in_progress", "cancelled"):
+        Booking.objects.filter(pk=renv.b["id"]).update(stage=stage)
+        assert "conveyance" not in renv.ops.get(url(renv.b)).json()["answers"], stage
+        assert save(renv.ops, renv.b, {"conveyance": 1}).status_code == 403, stage
+
+
+def test_an_approved_review_keeps_its_fee_when_the_expert_sends_more(renv):
+    """An expert's progress copy works the Review out again, but never an approved one."""
+    from .test_progress import progress
+
+    b = create(renv.ops, booking_id="RVAP").json()
+    assign(renv, b)
+    assert start(renv.expert, b).status_code == 200
+    assert save(renv.ops, b, {**ANSWERS, "approved": True}).json()["answers"]["total_fee"] == 620
+    review = BookingReview.objects.get(booking_id=b["id"])
+    BookingReview.objects.filter(pk=review.pk).update(answers={**review.answers, "conveyance": 500})
+    assert progress(renv.expert, b, {"chassis_no": "MA3YPKCSKTJ273129"}).status_code == 200
+    assert BookingReview.objects.get(pk=review.pk).answers["total_fee"] == 620     # as approved

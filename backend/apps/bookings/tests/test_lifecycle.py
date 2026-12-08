@@ -305,3 +305,30 @@ def test_losing_a_race_on_the_unique_booking_id_is_a_clean_400(env, booking, mon
     monkeypatch.setattr(services, "_ensure_unique", lambda *a, **k: None)  # both passed the check
     r = create(env.ops)  # same ID: the database constraint is the last line of defence
     assert r.status_code == 400 and r.json()["code"] == "DUPLICATE_BOOKING_ID"
+
+
+def test_the_expert_never_sees_why_ops_cancelled(env, booking):
+    """Beta #11: Ops and Admin see the reason; the expert's booking and lead list do not."""
+    from django.utils import timezone
+    Booking.objects.filter(pk=booking["id"]).update(inspection_date=timezone.localdate())  # listed
+    assign(env.ops, booking, env.expert_user.id)
+    env.ops.post(f"/api/v1/bookings/{booking['id']}/cancel", {"reason": "on_arrival"}, format="json")
+    assert env.ops.get(f"/api/v1/bookings/{booking['id']}").json()["cancel_reason"] == "on_arrival"
+    mine = env.expert.get(f"/api/v1/bookings/{booking['id']}")
+    assert mine.status_code == 200 and "cancel_reason" not in mine.json()
+    listed = env.expert.get("/api/v1/sync/jobs").json()["jobs"]
+    assert [j["id"] for j in listed] == [booking["id"]] and "cancel_reason" not in listed[0]
+
+
+def test_booking_details_are_locked_while_the_inspection_is_in_progress(env, booking):
+    """Owner, 2026-12-07: edits before check-in or after the inspection, never during it."""
+    url = f"/api/v1/bookings/{booking['id']}"
+    Booking.objects.filter(pk=booking["id"]).update(stage="in_progress")
+    for who in (env.ops, env.admin):
+        r = who.patch(url, {"answers": {"customer_name": "X"}, "row_version": booking["row_version"]},
+                      format="json")
+        assert r.status_code == 409 and r.json()["code"] == "BOOKING_LOCKED"
+    Booking.objects.filter(pk=booking["id"]).update(stage="submitted")
+    r = env.admin.patch(url, {"answers": {"customer_name": "X"}, "row_version": booking["row_version"]},
+                        format="json")
+    assert r.status_code == 200

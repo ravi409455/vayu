@@ -22,14 +22,6 @@
         "type": "photo"
        },
        {
-        "key": "wearing_carcid_tshirt",
-        "label": "Wearing CarCID T-shirt?",
-        "type": "yes_no",
-        "config": {},
-        "required": true,
-        "helper_text": ""
-       },
-       {
         "key": "checkin_gps",
         "label": "Current Location",
         "config": {
@@ -48,6 +40,60 @@
         "helper_text": "",
         "clappia": "date",
         "type": "datetime"
+       },
+       {
+        "key": "late_reason",
+        "label": "Why late?",
+        "type": "single_choice",
+        "config": {
+         "options": [
+          {
+           "key": "time_changed",
+           "label": "Original booking time changed"
+          },
+          {
+           "key": "traffic",
+           "label": "Traffic"
+          },
+          {
+           "key": "previous_inspection",
+           "label": "Previous inspection ran over"
+          },
+          {
+           "key": "customer_not_ready",
+           "label": "Customer or car not ready"
+          }
+         ],
+         "allow_typed": true
+        },
+        "required": true,
+        "helper_text": "",
+        "show_if": {
+         ">": [
+          {
+           "var": "timing.late_minutes"
+          },
+          {
+           "var": "settings.late_grace_minutes"
+          }
+         ]
+        }
+       },
+       {
+        "key": "late_known",
+        "label": "Do the customer and Ops know?",
+        "type": "yes_no",
+        "config": {},
+        "required": true,
+        "helper_text": "",
+        "show_if": {
+         "==": [
+          {
+           "var": "start.late_reason"
+          },
+          "time_changed"
+         ]
+        }
        }
       ]
      }

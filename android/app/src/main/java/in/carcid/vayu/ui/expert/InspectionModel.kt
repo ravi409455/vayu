@@ -70,7 +70,8 @@ class InspectionModel(
             reconcile = job.stage != "assigned"))
     }
 
-    fun filled(d: Draft = draft): Filled? = jobs.filled(bookingId, d.versions, d.answers, now().atZone(ZoneId.systemDefault()).toLocalDate().toString(), d.bookingAnswers)
+    fun filled(d: Draft = draft): Filled? = jobs.filled(bookingId, d.versions, d.answers, now().atZone(ZoneId.systemDefault()).toLocalDate().toString(),
+        d.bookingAnswers, d.startedAt)
 
     fun steps(f: Filled): List<Step> = PARTS.flatMap { part ->
         f.visiblePages(part).map { Step("${part[0]}${it.id}", it.title, part, it) }
@@ -163,7 +164,43 @@ class InspectionModel(
     }
 
     fun discard() { drafts.discard(bookingId); backup?.dropBooking(bookingId) }
+
+    /**
+     * Discard only the inspection pages (beta #18; check-in and wrap-up stay). Their answers are
+     * first queued as a progress copy for Ops, files the server has kept by its ids (they stay
+     * there); files not sent yet are gone.
+     */
+    fun discardInspection() {
+        if (draft.locked) return
+        commit { d ->
+            val mine = d.files.filter { it.part == "inspection" }
+            // only files the server has in full; one still uploading is lost, as the dialog says
+            val server = mine.associate { it.id to it.serverId?.takeIf { _ -> it.sent } }
+            fun kept(v: Any?): Any? = when {
+                v is String && v in server -> server[v]
+                v is List<*> -> v.mapNotNull { x -> if (x is String && x in server) server[x] else x }.ifEmpty { null }
+                else -> v
+            }
+            mine.forEach { f -> f.path.takeIf { it.isNotEmpty() }?.let { File(it).delete() }; backup?.drop(f.id) }
+            val keys = d.answers["inspection"].orEmpty().keys
+            d.copy(answers = d.answers - "inspection", files = d.files - mine.toSet(), fieldErrors = d.fieldErrors - keys,
+                progressCopy = d.answers["inspection"].orEmpty().mapValues { kept(it.value) }.filterValues { it != null })
+        }
+        kick()
+    }
 }
+
+/** The inspection files Discard loses for good: never sent. */
+fun unsentInspectionFiles(d: Draft): Int = d.files.count { it.part == "inspection" && !it.sent }
+
+/** Ops took this lead over or completed it from the progress copy (beta #19): the phone's draft can only be
+ *  viewed or cleared. */
+fun completedByOps(stage: String?, d: Draft?, takenOver: Boolean = false): Boolean =
+    d != null && !d.locked && (takenOver || stage in setOf("submitted", "completed"))
+
+/** What the expert reads on such a lead: taken over, or finished by Ops. */
+fun byOpsText(stage: String?): String =
+    if (stage in setOf("submitted", "completed")) "Ops finished this. No need to send." else "Ops took this over. No need to send."
 
 fun sha256(file: File): String {
     val md = MessageDigest.getInstance("SHA-256")

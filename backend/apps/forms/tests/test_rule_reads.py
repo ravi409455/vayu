@@ -53,3 +53,11 @@ def test_a_published_forms_rules_are_read_once_a_drafts_each_time(form_v, add_fi
     assert "kms" in keys()                                   # published: kept in memory
     FormVersion.objects.filter(pk=v).update(row_version=99)
     assert "changed" in keys()                               # other content: read again
+
+
+def test_settings_values_rules_may_read(db):
+    """settings.<key> in any form's rules (owner, 2026-12-07): today's Settings, defaults when unset."""
+    from apps.forms.rules import SETTINGS_FACTS, settings_facts
+
+    assert settings_facts() == {"late_grace_minutes": 15, "min_minutes_default": 30}
+    assert set(settings_facts()) == set(SETTINGS_FACTS)

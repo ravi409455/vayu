@@ -47,7 +47,13 @@ describe("one hook builds the fields of all forms (F-030)", () => {
     serve();
     const own = forms[3] as unknown as FormSummary;
     const { result } = renderHook(() => useFieldChoices(own, ver(41, "tyre")), { wrapper: wrap });
-    await waitFor(() => expect(result.current.length).toBe(3));
-    expect(result.current.map((c) => c.label)).toEqual(["inspection: TYRE", "booking: CITY", "start: SELFIE"]);
+    await waitFor(() => expect(result.current.length).toBe(5));
+    expect(result.current.map((c) => c.label)).toEqual([
+      "inspection: TYRE",
+      "booking: CITY",
+      "start: SELFIE",
+      "Settings: Late after (minutes)", // every form may read Settings (owner, 2026-12-07)
+      "Settings: Minimum inspection minutes",
+    ]);
   });
 });

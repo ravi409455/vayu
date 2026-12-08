@@ -77,6 +77,37 @@ class OutboxTest {
         assertEquals(2, complete["parts"]!!.jsonArray.size)
     }
 
+    @Test fun progressCopiesGoAt1hThen1h30Then2hOnlyAndDiscardsCopyGoesAsIs() = runBlocking {
+        assertEquals(listOf(0, 1, 2, 3, 3), listOf(59L, 60L, 95L, 120L, 600L).map {
+            progressDue("2026-11-24T15:28:00+05:30", java.time.OffsetDateTime.parse("2026-11-24T15:28:00+05:30").toInstant().plusSeconds(it * 60)) })
+        assertEquals(0, progressDue(null, java.time.Instant.now()))
+        val start = java.time.OffsetDateTime.parse("2026-11-24T15:28:00+05:30").toInstant()
+        var now = start.plusSeconds(95 * 60)
+        val timers = mutableListOf<String>()
+        val box = Outbox(Api(server.url, MemoryTokenStore().apply { save("A", "R") }), drafts, 5, { now }, { id, at -> timers += "$id@$at" }) { d ->
+            jobs.filled(d.bookingId, d.versions, d.answers, "2026-11-24") }
+        drafts.save(Draft(BOOKING, "DEMO-2", "Arjun", mapOf("start" to 1, "inspection" to 7, "end" to 9), "pdi",
+            answers = mapOf("start" to mapOf("travel" to "car"), "inspection" to mapOf("odometer" to 12450.0)),
+            startedAt = "2026-11-24T15:28:00+05:30"))
+        server.on("POST bookings/$BOOKING/start", """{}""")
+        server.on("POST bookings/$BOOKING/progress", """{"kept":true}""")
+        box.run()
+        assertEquals(listOf("$BOOKING@2026-11-24T15:28:00+05:30"), timers)              // its timers are set at check-in
+        val sent = server.bodiesOf("POST bookings/$BOOKING/progress")
+        assertEquals(1, sent.size)                                                         // two were due: one copy
+        assertEquals("12450", Json.parseToJsonElement(sent.single()).jsonObject["answers"]!!.jsonObject["inspection"]!!.jsonObject["odometer"].toString())
+        box.run()
+        assertEquals(1, server.bodiesOf("POST bookings/$BOOKING/progress").size)           // nothing new due
+        drafts.update(BOOKING) { it.copy(progressCopy = mapOf("odometer" to 7.0), answers = it.answers - "inspection") }
+        box.run()
+        val discard = server.bodiesOf("POST bookings/$BOOKING/progress").last()
+        assertEquals("7", Json.parseToJsonElement(discard).jsonObject["answers"]!!.jsonObject["inspection"]!!.jsonObject["odometer"].toString())
+        assertEquals(null, drafts.get(BOOKING)!!.progressCopy)
+        now = start.plusSeconds(121 * 60)
+        box.run(); box.run()
+        assertEquals(3, server.bodiesOf("POST bookings/$BOOKING/progress").size)           // the 2 h one, once
+    }
+
     @Test fun runningAgainSendsNothingTwice() = runBlocking {
         ready()
         outbox.run()

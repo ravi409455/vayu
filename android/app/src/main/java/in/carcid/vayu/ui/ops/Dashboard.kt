@@ -30,6 +30,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -41,6 +43,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -82,10 +86,15 @@ fun periodLabel(p: String): String = runCatching {
     }
 }.getOrDefault(p)
 
-/** The period chosen and the same length just before it: Today, the last 7 days, the last 30 days. */
-fun dashPeriod(choice: Int, today: LocalDate): Pair<LocalDate, LocalDate> = when (choice) {
+/** The periods, as on the web (beta #8): Today, 7 days, 30 days, This month (from the 1st), Custom. */
+val PERIODS = listOf("Today", "7 days", "30 days", "This month", "Custom")
+
+/** The dates of period [choice] ([custom] for Custom; the last 30 days until one is picked). */
+fun dashPeriod(choice: Int, today: LocalDate, custom: Pair<LocalDate, LocalDate>? = null): Pair<LocalDate, LocalDate> = when (choice) {
     0 -> today to today
     1 -> today.minusDays(6) to today
+    3 -> today.withDayOfMonth(1) to today
+    4 -> custom ?: (today.minusDays(29) to today)
     else -> today.minusDays(29) to today
 }
 
@@ -105,7 +114,7 @@ fun change(now: Double?, before: Double?, unit: String = "", moreIsBetter: Boole
 }
 
 /**
- * The phone dashboard (approved prototype): Today / Week / Month; Bookings and On site tiles with
+ * The phone dashboard (approved prototypes): Mine / All, then Today / 7 days / 30 days / This month / Custom; Bookings and On site tiles with
  * the change against the period before (each opens the matching bookings); bookings per day;
  * a split by type, city, expert or stage; experts with their problems.
  */
@@ -114,17 +123,24 @@ fun DashboardScreen(env: OpsEnv, needs: Int, onBell: () -> Unit, onProfile: () -
                     bottomBar: @Composable () -> Unit) {
     val ctx = LocalContext.current
     var choice by rememberSaveable { mutableStateOf(1) }
+    var custom by rememberSaveable { mutableStateOf<String?>(null) }      // "from/to", ISO dates
+    var picking by remember { mutableStateOf(false) }
+    // Mine = bookings whose Lead owner is me (beta #9): Ops only, starting on their own; Admin always sees all
+    var mine by rememberSaveable { mutableStateOf(env.me.role == "ops") }
     var split by rememberSaveable { mutableStateOf("type") }
     var allExperts by rememberSaveable { mutableStateOf(false) }
-    val (from, to) = dashPeriod(choice, env.today())
+    val (from, to) = dashPeriod(choice, env.today(), custom?.split("/")?.let { LocalDate.parse(it[0]) to LocalDate.parse(it[1]) })
     val days = java.time.temporal.ChronoUnit.DAYS.between(from, to) + 1
-    val load = rememberLoad(env, "dashboards/summary?date_from=$from&date_to=$to")
+    val own = if (mine) "&mine=1" else ""
+    val load = rememberLoad(env, "dashboards/summary?date_from=$from&date_to=$to$own")
     val sum = DashSummary.from(load.value?.data)
     val now = sum?.period; val before = sum?.previous
-    val perDay = rememberLoad(env, if (choice == 0) null else "dashboards/volume?group=${if (choice == 1) "day" else "week"}&by=stage&date_from=$from&date_to=$to")
+    // a week or less: a bar a day; longer: a bar a week
+    val perDay = rememberLoad(env, if (days == 1L) null else "dashboards/volume?group=${if (days <= 7) "day" else "week"}&by=stage&date_from=$from&date_to=$to$own")
         .value?.data?.rows().orEmpty().let(VolumeRow::list)
-    val splitRows = VolumeRow.list(rememberLoad(env, "dashboards/volume?group=month&by=$split&date_from=$from&date_to=$to").value?.data?.rows().orEmpty())
-    val dates = mapOf("date_from" to from.toString(), "date_to" to to.toString())
+    val splitRows = VolumeRow.list(rememberLoad(env, "dashboards/volume?group=month&by=$split&date_from=$from&date_to=$to$own").value?.data?.rows().orEmpty())
+    // a tile's list: the same bookings as its number (Mine too)
+    val dates = mapOf("date_from" to from.toString(), "date_to" to to.toString()) + (if (mine) mapOf("mine" to "1") else emptyMap())
     // arrived late / too quick only for those who may see timing flags (the server leaves them out too)
     val timing = env.can("bookings.review_timing")
     fun n(v: Number?) = v?.toDouble()
@@ -150,7 +166,14 @@ fun DashboardScreen(env: OpsEnv, needs: Int, onBell: () -> Unit, onProfile: () -
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
             OfflineNote(load.value)
             Spacer(Modifier.height(12.dp))
-            Segmented(listOf("Today", "Week", "Month"), choice, { choice = it; allExperts = false })
+            if (env.me.role == "ops") {
+                Segmented(listOf("Mine", "All"), if (mine) 0 else 1, { mine = it == 0; allExperts = false })
+                Spacer(Modifier.height(10.dp))
+            }
+            PeriodChips(choice, custom?.let { c -> c.split("/").let { rangeLabel(LocalDate.parse(it[0]), LocalDate.parse(it[1])) } }) {
+                if (it == 4) picking = true else { choice = it; allExperts = false }
+            }
+            if (picking) RangePick(from to to, env.today(), { a, b -> custom = "$a/$b"; choice = 4; allExperts = false; picking = false }) { picking = false }
             Text("${rangeLabel(from, to)} · vs ${rangeLabel(from.minusDays(days), from.minusDays(1))}", fontSize = 13.sp, color = Vayu.colors.muted,
                 modifier = Modifier.padding(top = 8.dp))
             if (sum == null) { Text(load.error ?: "Loading…", color = Vayu.colors.muted, modifier = Modifier.padding(vertical = 20.dp)); return@Column }
@@ -175,11 +198,11 @@ fun DashboardScreen(env: OpsEnv, needs: Int, onBell: () -> Unit, onProfile: () -
                     bad = (n(now?.quick) ?: 0.0) > 0) { onOpenList(dates + ("timing" to "quick")) },
             ))
 
-            if (choice != 0) {
-                Section(if (choice == 1) "Bookings per day" else "Bookings per week")
+            if (days > 1) {
+                Section(if (days <= 7) "Bookings per day" else "Bookings per week")
                 val totals = perDay.groupBy { it.period }.map { (p, r) -> p to r.sumOf { it.count } }.sortedBy { it.first }
-                // every day of the week shows, a quiet one as 0
-                val bars = if (choice == 1) (0 until 7).map { i -> from.plusDays(i.toLong()).let { d -> d.dayOfWeek.name.take(3).lowercase().replaceFirstChar { it.uppercase() } to (totals.firstOrNull { it.first == d.toString() }?.second ?: 0) } }
+                // every day of the period shows, a quiet one as 0
+                val bars = if (days <= 7) (0 until days.toInt()).map { i -> from.plusDays(i.toLong()).let { d -> d.dayOfWeek.name.take(3).lowercase().replaceFirstChar { it.uppercase() } to (totals.firstOrNull { it.first == d.toString() }?.second ?: 0) } }
                     else totals.map { periodLabel(it.first) to it.second }
                 Bars(bars)
             }
@@ -230,6 +253,56 @@ fun DashboardScreen(env: OpsEnv, needs: Int, onBell: () -> Unit, onProfile: () -
             Spacer(Modifier.height(24.dp))
         }
         bottomBar()
+    }
+}
+
+/**
+ * The periods in one row that scrolls sideways (approved prototype); the right edge fades while more
+ * chips are past it. Custom shows the range it holds.
+ */
+@Composable
+private fun PeriodChips(choice: Int, customLabel: String?, onPick: (Int) -> Unit) {
+    val scroll = rememberScrollState()
+    Box {
+        Row(Modifier.horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(8.dp)) { PeriodChipList(choice, customLabel, onPick) }
+        if (scroll.canScrollForward) Box(Modifier.matchParentSize()) {
+            Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(40.dp)
+                .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(androidx.compose.ui.graphics.Color.Transparent, Vayu.colors.bg))))
+        }
+    }
+}
+
+@Composable
+private fun PeriodChipList(choice: Int, customLabel: String?, onPick: (Int) -> Unit) {
+    PERIODS.forEachIndexed { i, label ->
+        val on = i == choice
+        Text(if (i == 4 && on && customLabel != null) customLabel else label, fontSize = 14.sp, maxLines = 1,
+            fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (on) Vayu.colors.onPrimary else Vayu.colors.ink2,
+            modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(if (on) Vayu.colors.primary else Vayu.colors.soft)
+                .selectable(selected = on, role = Role.Tab) { onPick(i) }.padding(horizontal = 14.dp, vertical = 8.dp))
+    }
+}
+
+/** Pick a from–to range (nothing after today; at most a year, as the server allows). */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun RangePick(initial: Pair<LocalDate, LocalDate>, today: LocalDate, onPick: (LocalDate, LocalDate) -> Unit, onDismiss: () -> Unit) {
+    val utc = java.time.ZoneOffset.UTC
+    fun ms(d: LocalDate) = d.atStartOfDay(utc).toInstant().toEpochMilli()
+    fun day(ms: Long) = java.time.Instant.ofEpochMilli(ms).atZone(utc).toLocalDate()
+    val state = androidx.compose.material3.rememberDateRangePickerState(ms(initial.first), ms(initial.second),
+        selectableDates = object : androidx.compose.material3.SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long) = !day(utcTimeMillis).isAfter(today)
+            override fun isSelectableYear(year: Int) = year <= today.year
+        })
+    val a = state.selectedStartDateMillis?.let(::day); val b = state.selectedEndDateMillis?.let(::day)
+    val ok = a != null && b != null && java.time.temporal.ChronoUnit.DAYS.between(a, b) < 366
+    val colors = androidx.compose.material3.DatePickerDefaults.colors(containerColor = Vayu.colors.bg)
+    androidx.compose.material3.DatePickerDialog(onDismissRequest = onDismiss, colors = colors,
+        confirmButton = { androidx.compose.material3.TextButton({ if (a != null && b != null) onPick(a, b) }, enabled = ok) { Text("Apply") } },
+        dismissButton = { androidx.compose.material3.TextButton(onDismiss) { Text("Cancel") } }) {
+        androidx.compose.material3.DateRangePicker(state, colors = colors, showModeToggle = false, modifier = Modifier.weight(1f))
     }
 }
 

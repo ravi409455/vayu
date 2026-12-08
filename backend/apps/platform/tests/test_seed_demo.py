@@ -100,7 +100,7 @@ def test_the_demo_forms_are_large_and_the_library_is_not_empty():
         assert Section.objects.filter(version=v).count() >= 10
         assert v.rating_config["categories"]
     assert LibraryItem.objects.count() >= 7
-    assert Page.objects.filter(version__form__key="pdi", gate=True).exists()
+    assert not Page.objects.filter(version__form__key="pdi", gate=True).exists()   # pages open freely
     assert Section.objects.filter(version__form__key="used_car", library_item__isnull=False).exists()
 
 

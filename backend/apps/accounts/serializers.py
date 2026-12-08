@@ -77,6 +77,9 @@ class UserSerializer(serializers.ModelSerializer):
                 attrs.get("role", getattr(self.instance, "role", None)),
                 {k: getattr(self.instance, k, None) for k in TRAVEL},
                 {k: attrs[k] for k in TRAVEL if k in attrs}))
+        role = attrs.get("role", getattr(self.instance, "role", None))
+        if role != "expert" and ("cities" in attrs or "role" in attrs):
+            attrs["cities"] = []      # only experts work in cities (beta #1-2)
         if self.instance is None:
             if "password" not in attrs:
                 raise serializers.ValidationError({"password": "This field is required."})

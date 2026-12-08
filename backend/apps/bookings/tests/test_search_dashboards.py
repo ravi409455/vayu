@@ -49,12 +49,15 @@ def test_search_by_car(many):
     assert len(ids(many.ops, "search=victoris")) == 4
 
 
-def test_search_by_chassis_number_after_submission(ienv, booking):  # noqa: F811
+def test_search_never_looks_at_the_chassis_number(ienv, booking):  # noqa: F811
+    """Owner, 2026-12-08: the chassis number is an ordinary inspection question; the search box
+    finds bookings by their own fields only (ID, customer, phone, car)."""
     assign(ienv, booking)
     start(ienv.expert, booking)
     submit(ienv.expert, booking)
-    assert ids(ienv.ops, "search=273129") == ["SA37926"]
-    assert ids(ienv.ops, "search=MA3YPK") == ["SA37926"]
+    assert ids(ienv.admin, "search=273129") == []
+    assert ids(ienv.ops, "search=MA3YPK") == []
+    assert ids(ienv.ops, "search=SA379") == ["SA37926"]
 
 
 def test_no_match_and_blank_search(many):
@@ -232,22 +235,6 @@ def test_a_role_cannot_search_a_column_at_stages_where_it_may_not_see_it(many):
     assert ids(many.ops, "search=VI200") == ["VI20002"]         # other columns unaffected
 
 
-def test_chassis_search_follows_the_same_rule(ienv, booking):  # noqa: F811
-    assign(ienv, booking)
-    start(ienv.expert, booking)
-    submit(ienv.expert, booking)                      # no media: booking goes straight to 'completed'
-    assert ids(ienv.ops, "search=273129") == ["SA37926"]
-    from apps.forms import access
-    from apps.forms.models import Field
-
-    # a published version never changes in the app; this test changes one behind its back, so
-    # the cached levels (Q5.1) are dropped too
-    Field.objects.filter(key="chassis_no").update(access={"ops": {"completed": "hidden"}})
-    access._published_levels.cache_clear()
-    assert ids(ienv.ops, "search=273129") == []
-    assert ids(ienv.admin, "search=273129") == ["SA37926"]
-
-
 def test_search_with_no_booking_form_finds_nothing_for_non_admins(db, api_as):
     from apps.accounts.models import Role
 
@@ -261,16 +248,6 @@ def test_csv_cells_that_look_like_formulas_are_neutralised():
     assert csv_safe("=SUM(A1)") == "'=SUM(A1)" and csv_safe("+1") == "'+1"
     assert csv_safe("-2") == "'-2" and csv_safe("@x") == "'@x" and csv_safe("\tx") == "'\tx"
     assert csv_safe("delhi") == "delhi" and csv_safe("") == ""
-
-
-def test_chassis_is_unsearchable_for_non_admins_when_no_inspection_form_describes_it(many):
-    from apps.bookings.models import Booking
-    from apps.forms.models import Form
-
-    Form.objects.filter(type="custom").update(is_active=False)     # nothing describes the chassis
-    Booking.objects.filter(booking_id="SA10001").update(chassis_no="MA3SECRETCHASSIS1")
-    assert ids(many.admin, "search=SECRETCHASSIS") == ["SA10001"]
-    assert ids(many.ops, "search=SECRETCHASSIS") == []       # no active inspection form here
 
 
 # ---------------------------------------------------------------- summary (headline numbers)
@@ -358,3 +335,22 @@ def test_summary_hides_timing_from_those_who_may_not_see_it(many, monkeypatch):
     for stats in [body["period"], body["previous"], *body["by_expert"]]:
         assert all(stats[k] is None for k in dashboards.TIMING_KEYS)
     assert "bookings" in body["period"]
+
+
+def test_mine_counts_only_bookings_i_own(many):
+    """?mine=1 on both dashboards: only bookings whose Lead owner is the caller (beta #9)."""
+    from apps.bookings.models import Booking
+    for b in Booking.objects.all():
+        owner = many.admin_user if b.booking_id == "CH40004" else many.ops_user
+        b.answers = {**b.answers, "lead_owner": owner.id}
+        b.save(update_fields=["answers"])
+    assert sum(r["count"] for r in volume(many.ops, "group=month&by=type")) == 4
+    assert sum(r["count"] for r in volume(many.ops, "group=month&by=type&mine=1")) == 3
+    assert volume(many.admin, "group=month&by=type&mine=1") == [
+        {"period": "2026-11", "key": "used_car", "count": 1}]
+    q = "date_from=2026-10-01&date_to=2026-11-30"
+    assert many.ops.get(f"/api/v1/dashboards/summary?{q}&mine=1").json()["period"]["bookings"] == 3
+    assert many.admin.get(f"/api/v1/dashboards/summary?{q}&mine=1").json()["period"]["bookings"] == 1
+    assert many.admin.get(f"/api/v1/dashboards/summary?{q}").json()["period"]["bookings"] == 4
+    assert ids(many.admin, "mine=1") == ["CH40004"]          # a tile's list: the same bookings
+    assert len(ids(many.ops, "mine=1")) == 3

@@ -19,7 +19,20 @@ from .models import Booking, BookingReview
 from .services import today
 from .submissions import system_version
 
-OPENS_AT = "completed"            # the stage at which a booking can be reviewed
+# the stages a checked-in booking can be reviewed at: from the check-in on, and after a cancel
+# that came after it (the expert went there: Ops decide what they are paid, owner 2026-12-07)
+OPEN_STAGES = ("in_progress", "submitted", "completed", "cancelled")
+
+
+# whose answers people see and change on the Review: its field rules as set for Completed, at every
+# stage it is open at (Admin set them when it opened only then; one Review, one set of rules)
+RULES_STAGE = "completed"
+
+
+def is_open(b: Booking) -> bool:
+    """The Review opens once the check-in reached the server (started_at; a force release
+    clears it) and stays open after; a conflict closes it until Ops choose an inspection."""
+    return b.stage in OPEN_STAGES and b.started_at is not None and not b.conflict
 
 
 # the starter question whose Yes keeps a Review on the version it was approved on
@@ -48,10 +61,18 @@ def _timing(b: Booking) -> dict[str, Any]:
             "duration_minutes": b.duration_minutes}
 
 
+def _inspection(b: Booking):
+    """The inspection the Review reads: the counted one (as the report and the API use); before
+    any is sent, the assigned expert's draft, so a cancelled or half-done booking still shows
+    its check-in."""
+    return b.counted_inspection() or b.inspections.filter(
+        expert_id=b.assigned_expert_id, status="draft").order_by("created_at").last()
+
+
 def _context(b: Booking, insp=None) -> dict:
     """Every part a Review question can read: the booking, check-in, inspection, wrap-up and the
-    booking's timing facts. [insp]: the counted inspection, when already looked up."""
-    insp = insp or b.counted_inspection()          # the one the report and the API use too
+    booking's timing facts. [insp]: the inspection, when already looked up."""
+    insp = insp or _inspection(b)
     return {"booking": b.answers, **((insp.answers or {}) if insp else {}), "timing": _timing(b)}
 
 
@@ -85,14 +106,14 @@ def read(user, b: Booking) -> dict[str, Any]:
     role are left out."""
     version = _version(b)
     review = BookingReview.objects.filter(booking=b).select_related("last_edited_by").first()
-    shown = levels_for(version, user.role, b.stage)
+    shown = levels_for(version, user.role, RULES_STAGE)
 
     def visible(values: dict) -> dict:
         return {k: v for k, v in values.items() if shown.get(k, "hidden") != "hidden"}
 
     answers = review.answers if review else {}
     # a conflict: which inspection the Review reads isn't settled yet (save refuses it too)
-    return {"open": b.stage == OPENS_AT and not b.conflict, "version": version.id,
+    return {"open": is_open(b), "version": version.id,
             "answers": visible(answers),
             # only what this person may answer: a suggestion is confirmed by their next save
             "defaults": {k: v for k, v in _defaults(version, answers).items()
@@ -129,10 +150,10 @@ def save(actor, b: Booking, answers: Any, calc: Any, row_version: Any) -> Bookin
     if not isinstance(answers, dict):
         raise fail("INVALID_ANSWERS", "answers must be an object.")
     b = Booking.objects.select_for_update().get(pk=b.pk)
-    if b.stage != OPENS_AT:
-        raise fail("REVIEW_NOT_OPEN", "The Review opens once the booking is Completed.", 409)
     if b.conflict:                    # two inspections: which one the Review reads isn't settled
         raise fail("CONFLICT_OPEN", "Choose which inspection to keep before the Review.", 409)
+    if not is_open(b):
+        raise fail("REVIEW_NOT_OPEN", "The Review opens once the expert has checked in.", 409)
     version = _version(b)
     review = BookingReview.objects.select_for_update().filter(booking=b).first() \
         or BookingReview(booking=b, version=version)
@@ -141,7 +162,7 @@ def save(actor, b: Booking, answers: Any, calc: Any, row_version: Any) -> Bookin
                       "Someone changed this Review since you opened it.", who=True)
     # answers to questions the newer form dropped are left behind, not refused
     review.answers = _current(version, review.answers)
-    levels = levels_for(version, actor.role, b.stage)
+    levels = levels_for(version, actor.role, RULES_STAGE)
     # unknown keys are left to validation
     locked = sorted(k for k, v in answers.items() if k in levels and (
         levels[k] == "hidden" or (levels[k] != "edit" and v != review.answers.get(k))))
@@ -183,14 +204,28 @@ def _current(version: FormVersion, answers: dict) -> dict:
     return {k: v for k, v in answers.items() if k in keys}
 
 
+def clear(actor, b: Booking) -> None:
+    """A force release: the Review was about the expert taken off, so it is emptied and Ops start
+    again for the next one; the activity log keeps what was cleared (owner 2026-12-07)."""
+    review = BookingReview.objects.filter(booking=b).first()
+    if review is None:
+        return
+    changes = {f"review.{k}": [v, None] for k, v in sorted(review.answers.items())}
+    review.delete()
+    if changes:
+        activity.log(b, actor, "review_edited", changes)
+        events.emit("review.updated", booking=str(b.id), keys=sorted(changes))
+
+
 @transaction.atomic
 def recalc(b: Booking) -> None:
     """Something the Review reads changed (the booking, the inspection Ops keep, its
     answers): work its Calculations out again so the stored fee is never stale."""
     review = BookingReview.objects.select_for_update().filter(booking=b).first()
-    if review is None:
+    # approved: its fee stays as approved, whatever the expert or Ops send later (as a new form)
+    if review is None or review.answers.get(APPROVED) is True:
         return
-    version = _version(b)                     # the newest form until approved, as the tab shows
+    version = _version(b)                     # the newest form until Approved, as the tab shows
     typed = (review.overrides or {}).get("calc") or {}
     new = _current(version, review.answers)
     values = calc_values(version, {**_context(b), "review": new}, today(), typed)

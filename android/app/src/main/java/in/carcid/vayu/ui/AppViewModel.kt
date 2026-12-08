@@ -33,7 +33,8 @@ class AppViewModel(val graph: Graph, private val deviceName: String,
     private val _screen = MutableStateFlow<Screen>(Screen.Loading)
     val screen: StateFlow<Screen> = _screen
     val jobs = JobsModel(api, graph::jobs, viewModelScope, clock, onRevoked = ::revoked, drop = graph::forgetJobs,
-        afterSync = { graph.prune(it); heartbeat(it); graph.onJobs(it) }, pinned = graph::pinned, elapsed = elapsed)
+        afterSync = { graph.prune(it); heartbeat(it); graph.onJobs(it) }, pinned = graph::pinned, elapsed = elapsed,
+        kept = { id -> graph.drafts(id).all().associate { it.bookingId to it.bookingAnswers } })
     /** A newer build on offer (null: this is the newest), and whether its screen is up. */
     val update = MutableStateFlow<`in`.carcid.vayu.core.update.AppUpdate?>(null)
     val showUpdate = MutableStateFlow(false)
