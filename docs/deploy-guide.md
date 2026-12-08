@@ -507,11 +507,12 @@ padlock (the https certificate is made by itself).
 ssh -o ServerAliveInterval=30 deploy@vayu-staging.carcid.in 'cd /srv/vayu && bash infra/secrets.sh >/dev/null && source infra/lib.sh && export VAYU_TAG=$(cat .deployed) P=$(envval STAGING_TESTER_PASSWORD) && compose exec -T -e P api sh -c "python manage.py seed_test_data --confirm staging-1 --password \"\$P\""'
 ```
 It wipes the server (bookings made by hand too), then sets up every form, report and list, the
-logins `nitish` (Admin), `vikrant`, `rohan` (Ops), `priyanshu` and six more experts (password:
-Phase `STAGING_TESTER_PASSWORD`) and about 40 bookings: finished ones up to the moment of
+real staff of `backend/apps/platform/setup/staff.csv` (sign-in name = first name + the last three
+digits of the phone: `nitish690` Admin, `vikrant141` Ops, `priyanshu021` Expert…; password for
+all: Phase `STAGING_TESTER_PASSWORD`) and about 40 bookings: finished ones up to the moment of
 seeding, the rest of today and tomorrow still to do, none in progress. It refuses on
 production. Do not look at full process lists (`ps`, `docker top`) while it runs: the password is
-visible there. Check: sign in at https://vayu-staging.carcid.in as `vikrant`.
+visible there. Check: sign in at https://vayu-staging.carcid.in as `vikrant141`.
 
 ---
 

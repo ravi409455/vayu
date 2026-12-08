@@ -19,7 +19,7 @@ from django.conf import settings
 from django.core.management import call_command
 from django.utils import timezone
 
-from apps.accounts.models import Role, User
+from apps.accounts.models import User
 from apps.bookings import activity, services, submissions, timing
 from apps.bookings.models import Booking, Inspection
 from apps.forms.models import Field, Form, MasterListItem, VersionStatus
@@ -31,17 +31,22 @@ from apps.media.services import check_completion
 # car photos named by the question they answer, "<field key>-<n>.jpg"; a question with none of
 # its own gets the others in turn; with no folder at all, drawn ones
 PHOTOS = Path(__file__).parent / "photos"
-# (the name the code below calls them by, login, role, shown name): the first three are fixed by
-# the owner; logins are first names
-TEAM = [("admin", "nitish", Role.ADMIN, "Nitish Yadav"), ("ops", "vikrant", Role.OPS, "Vikrant"),
-        ("expert", "priyanshu", Role.EXPERT, "Priyanshu"),
-        ("ops2", "rohan", Role.OPS, "Rohan Mehta"),
-        ("expert2", "suresh", Role.EXPERT, "Suresh Patil"),
-        ("expert3", "anjali", Role.EXPERT, "Anjali Reddy"),
-        ("expert4", "imran", Role.EXPERT, "Imran Sheikh"),
-        ("expert5", "divya", Role.EXPERT, "Divya Nair"),
-        ("expert6", "karthik", Role.EXPERT, "Karthik Iyer"),
-        ("expert7", "pooja", Role.EXPERT, "Pooja Chauhan")]
+
+
+def _team() -> list[tuple[str, dict]]:
+    """The real staff (staff.csv, as production gets them), each under the name the code below
+    calls them by: the first of a role is "admin" / "ops" / "expert", the next "ops2", "expert2"…"""
+    from apps.platform.management.commands.setup_platform import STAFF, read_users
+
+    seen: dict[str, int] = {}
+    out = []
+    for row in read_users(str(STAFF)):
+        seen[row["role"]] = n = seen.get(row["role"], 0) + 1
+        out.append((row["role"] if n == 1 else f"{row['role']}{n}", row))
+    return out
+
+
+TEAM = _team()
 STREETS = ["MG Road", "Station Road", "Link Road", "Park Street", "Ring Road", "Lake View Road"]
 CUSTOMERS = ["Aarav Kapoor", "Bhavna Rao", "Chetan Pawar", "Disha Malik", "Eshan Arora",
              "Fatima Syed", "Girish Nair", "Hema Pillai", "Irfan Mirza", "Jaya Kamat",
@@ -128,12 +133,13 @@ def wipe() -> None:
 
 
 def make_users(password: str) -> dict[str, User]:
-    out = {}
-    for n, (key, username, role, name) in enumerate(TEAM):
-        out[key] = User.objects.create_user(
-            username=username, password=password, role=role, name=name,
-            phone=f"98201{43017 + n * 1373}", must_change_password=False)
-    return out
+    """Everyone of the staff file, all with the testers' password."""
+    from apps.platform.management.commands.setup_platform import cities_of
+
+    return {key: User.objects.create_user(
+        username=row["username"], password=password, role=row["role"], name=row["name"],
+        phone=row["phone"], email=row.get("email", ""), cities=cities_of(row),
+        must_change_password=False) for key, row in TEAM}
 
 
 # ---------------------------------------------------------------- pictures
@@ -442,8 +448,8 @@ def build_days(bl: Builder) -> dict[str, list[str]]:
         return b
 
     experts = [u[k] for k in ("expert", "expert2", "expert3", "expert4", "expert5", "expert6")]
-    # one expert works one city (nobody drives Faridabad -> Hyderabad between two bookings)
-    home = {e.id: bl.cities[i % len(bl.cities)] for i, e in enumerate([*experts, u["expert7"]])}
+    # an expert's bookings are in a city of his own (nobody drives Noida -> Hyderabad between two)
+    home = {e.id: e.cities[i % len(e.cities)] for i, e in enumerate([*experts, u["expert7"]])}
 
     def booked(day, hour: float, itype: str, who: str | None = None) -> Booking:
         e = u[who] if who else None
@@ -598,7 +604,7 @@ SERVICE_ORDERS = [  # (who, answers, then): submitted unless "draft"; "archived"
 
 def service_entries(users: dict[str, User]) -> list[str]:
     """Service history orders to look at (SH0001 on): two submitted, one archived, and a draft
-    only vikrant sees (numbered when submitted). The form has no photo questions, so no photos."""
+    only its maker sees (numbered when submitted). The form has no photo questions, so no photos."""
     from apps.entries import services as entries
 
     form = Form.objects.get(key="service_history")
