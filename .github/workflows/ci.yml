@@ -220,7 +220,11 @@ jobs:
         working-directory: backend
       - run: npm ci
         working-directory: web
-      - run: npx playwright install --with-deps chromium
+      # the browser is cached between runs; its system libraries are already on GitHub's Ubuntu
+      # machines (they ship Chrome), so no apt-get update here: that alone took up to 4 min
+      - uses: actions/cache@v4
+        with: {path: ~/.cache/ms-playwright, key: "playwright-${{ hashFiles('web/package-lock.json') }}"}
+      - run: npx playwright install chromium
         working-directory: web
       - name: browser journeys J1-J5 (real API, fake S3, real browser)
         run: npx playwright test
