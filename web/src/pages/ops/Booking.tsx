@@ -29,7 +29,7 @@ import { ReviewTab } from "./booking/ReviewTab";
 import { ReviewFormTab, useReview } from "./booking/ReviewFormTab";
 import { TimingCard } from "./booking/TimingCard";
 import { WaitingFiles } from "./booking/WaitingFiles";
-import { type Activity, idsOf, labelOf, mediaFields, type Part } from "./booking/parts";
+import { type Activity, idsOf, labelOf, mediaFields, optionText, type Part } from "./booking/parts";
 
 export function BookingPage() {
   const id = useParams().id!;
@@ -287,6 +287,13 @@ function Detail({ id }: { id: string }) {
                 if (p === "check") return pinned.inspection?.key_checks?.find((x) => x.key === f)?.label ?? f!;
                 if (p === "review") return labelOf(reviewTree.data, f!);
                 return f ? labelOf(pinned[p as Part], f) : labelOf(trees.booking, k);
+              }}
+              option={(k, v) => {
+                const [p, f] = k.split(".");
+                const lists = { car_make_model: car, city, cancel_reason: cancelLabel };
+                if (p === "check") return undefined;
+                if (p === "review") return optionText(reviewTree.data, f!, v, lists);
+                return f ? optionText(pinned[p as Part], f, v, lists) : optionText(trees.booking, k, v, lists);
               }}
               typeLabel={typeLabel}
               cancelReason={booking.stage === "cancelled" ? cancelLabel(booking.cancel_reason) : undefined}

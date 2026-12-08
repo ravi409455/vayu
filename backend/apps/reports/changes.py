@@ -10,11 +10,10 @@ from apps.forms.models import Field
 
 from .context import MEDIA, display
 
-PART = {"booking": "Booking", "start": "Check-in", "inspection": "Inspection",
-        "end": "Wrap-up", "review": "Review"}
+PART = {"booking": "Booking", "start": "Check-in", "inspection": "Inspection", "end": "Wrap-up"}
 # what a report shows (handlers.CHANGES); stage, schedule and the other rows are not in it
 KINDS = ("edited", "inspection_edited", "ratings_changed", "key_checks_changed",
-         "media_added", "media_replaced", "review_edited")
+         "media_added", "media_replaced")     # never the Review: see handlers
 MAX_ITEMS = 50
 
 
@@ -64,9 +63,6 @@ def since_report(b, user, report) -> list[dict]:
 
     insp = _inspection(b)
     versions = {"booking": booking_form_version(), **(insp.pinned() if insp else {})}
-    review = getattr(b, "review", None)
-    if review is not None:
-        versions["review"] = review.version
     fields: dict[tuple[str, str], Field] = {}
     for part, v in versions.items():
         for f in Field.objects.filter(version=v) if v else []:

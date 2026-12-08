@@ -471,13 +471,22 @@ private fun CheckBox(on: Boolean) =
 /** A typed list answer, in characters (the server's limit). */
 const val TYPED_MAX = 100
 
+/** A multi-choice answer after tapping [key]: an answer that "Clears the other answers" ("OK")
+ *  stands alone; picking it drops the rest, and picking another (or typing one) drops it. The web's
+ *  pickMulti and the server's ONLY_ALONE check are the same rule. */
+internal fun pickMulti(options: List<Option>, chosen: List<String>, key: String): List<String> {
+    if (key in chosen) return chosen - key
+    val alone = options.filter { it.alone }.map { it.key }.toSet()
+    return if (key in alone) listOf(key) else chosen.filterNot { it in alone } + key
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MultiChoice(label: String, options: List<Option>, chosen: List<String>, readOnly: Boolean, typed: Boolean,
                         onChange: (Any?) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val toggle = { key: String ->
-        if (!readOnly) onChange((if (key in chosen) chosen - key else chosen + key).ifEmpty { null })
+        if (!readOnly) onChange(pickMulti(options, chosen, key).ifEmpty { null })
     }
     if (options.size <= 8) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         withTyped(options, chosen).forEach { o -> ToggleChip(o.label, o.key in chosen, answer = true, tone = o.chosenTone) { toggle(o.key) } }

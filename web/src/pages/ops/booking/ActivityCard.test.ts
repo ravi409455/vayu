@@ -96,4 +96,21 @@ describe("what changed, on hover", () => {
     expect(details({ kind: "key_checks_changed", changes: { "check.a": ["x", "y"] } })).toEqual([]);
     expect(details({ keys: ["customer_name"] })).toEqual([]); // an old row: only the field name was kept
   });
+
+  it("names a choice by its label, not its key (owner 2026-12-08)", () => {
+    const got = activityDetails(
+      {
+        at: "",
+        kind: "review_edited",
+        by,
+        keys: [],
+        changes: { "review.outcome": ["cancelled_after_wait", "completed"], "review.tags": [["a"], ["a", "b"]] },
+      },
+      () => "Ravi",
+      (k) => k,
+      (k) => String(k),
+      (_k, v) => ({ cancelled_after_wait: "Cancelled after waiting", completed: "Completed", a: "A", b: "B" })[String(v)],
+    );
+    expect(got).toEqual(["review.outcome: Cancelled after waiting → Completed", "review.tags: A → A, B"]);
+  });
 });
