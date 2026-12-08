@@ -47,7 +47,11 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with: {enable-cache: true, cache-dependency-glob: backend/uv.lock}
       - name: PDF system libraries (WeasyPrint)
-        run: sudo apt-get update && sudo apt-get install -y libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b fonts-dejavu-core
+        # GitHub's Ubuntu machines already have them: skip the package-list update (up to 6 min on
+        # a slow mirror) unless one is missing
+        run: |
+          dpkg -s libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b fonts-dejavu-core >/dev/null 2>&1 || (sudo apt-get update &&
+            sudo apt-get install -y libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b fonts-dejavu-core)
       - run: uv sync --frozen
       - run: uv run ruff check .
       - name: known vulnerabilities in runtime packages (pip-audit)
@@ -106,7 +110,11 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with: {enable-cache: true, cache-dependency-glob: backend/uv.lock}
       - name: PDF system libraries (WeasyPrint)
-        run: sudo apt-get update && sudo apt-get install -y libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b fonts-dejavu-core
+        # GitHub's Ubuntu machines already have them: skip the package-list update (up to 6 min on
+        # a slow mirror) unless one is missing
+        run: |
+          dpkg -s libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b fonts-dejavu-core >/dev/null 2>&1 || (sudo apt-get update &&
+            sudo apt-get install -y libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b fonts-dejavu-core)
       - run: uv sync --frozen
       - name: this machine's share of the tests (4 at a time); the 10 slowest are listed
         run: uv run pytest -n auto --splits 6 --group ${{ matrix.group }} --splitting-algorithm least_duration --cov --cov-report= --durations=10
@@ -160,7 +168,11 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with: {enable-cache: true, cache-dependency-glob: backend/uv.lock}
       - name: PDF system libraries (WeasyPrint)
-        run: sudo apt-get update && sudo apt-get install -y libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b fonts-dejavu-core
+        # GitHub's Ubuntu machines already have them: skip the package-list update (up to 6 min on
+        # a slow mirror) unless one is missing
+        run: |
+          dpkg -s libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b fonts-dejavu-core >/dev/null 2>&1 || (sudo apt-get update &&
+            sudo apt-get install -y libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b fonts-dejavu-core)
       - run: uv sync --frozen
       - name: critical area needs 100% branch coverage
         run: uv run pytest -q -n auto ${{ matrix.args }}
@@ -199,7 +211,11 @@ jobs:
       - uses: actions/setup-node@v4
         with: {node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json}
       - name: PDF system libraries (WeasyPrint)
-        run: sudo apt-get update && sudo apt-get install -y libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b fonts-dejavu-core
+        # GitHub's Ubuntu machines already have them: skip the package-list update (up to 6 min on
+        # a slow mirror) unless one is missing
+        run: |
+          dpkg -s libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b fonts-dejavu-core >/dev/null 2>&1 || (sudo apt-get update &&
+            sudo apt-get install -y libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b fonts-dejavu-core)
       - run: uv sync --frozen
         working-directory: backend
       - run: npm ci
