@@ -1,0 +1,136 @@
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { api } from "../../api/client";
+import { useList } from "../../api/hooks";
+import { keys } from "../../api/keys";
+import type { Entry, EntryForm, FormVersion } from "../../api/types";
+import { fmtStamp } from "../../lib/format";
+import { AnswerValue } from "../../ui/AnswerSheet";
+import { Empty, LoadError, PageHeader, Pill, Tabs } from "../../ui/kit";
+
+type Page = { count: number; results: Entry[] };
+const STATUSES = [
+  ["submitted", "Entries"],
+  ["draft", "My drafts"],
+  ["archived", "Archived"],
+] as const;
+
+/** Work → Forms: the forms filled on their own that this person may fill or look into. */
+export function EntryForms() {
+  const forms = useList<EntryForm>(keys.entries("forms"), "entry-forms");
+  const nav = useNavigate();
+  return (
+    <>
+      <PageHeader title="Forms" subtitle="Fill a form or look up its entries." />
+      {forms.isError && <LoadError error={forms.error} what="forms" onRetry={forms.refetch} />}
+      {forms.isSuccess && forms.data.length === 0 && <Empty title="No forms for you yet">Admin adds them under Templates → Forms.</Empty>}
+      <div className="entry-forms">
+        {(forms.data ?? []).map((f) => (
+          <section key={f.id} className="card" aria-label={f.name}>
+            <h3 style={{ marginTop: 0 }}>
+              {f.name} {!f.is_active && <Pill>Switched off</Pill>}
+            </h3>
+            <p className="muted small">
+              {f.entries} entries
+              {f.last_at && ` · Last: ${fmtStamp(f.last_at)}`}
+              {f.my_drafts > 0 && ` · ${f.my_drafts} draft${f.my_drafts === 1 ? "" : "s"} of yours`}
+            </p>
+            <div className="bar" style={{ margin: 0 }}>
+              {f.can.fill && f.is_active && (
+                <button className="primary" onClick={() => nav(`/entry-forms/${f.id}/new`)}>
+                  New entry
+                </button>
+              )}
+              <button onClick={() => nav(`/entry-forms/${f.id}`)}>See entries</button>
+            </div>
+          </section>
+        ))}
+      </div>
+    </>
+  );
+}
+
+/** One form's entries: the Admin's columns, search, dates, and Entries / My drafts / Archived. */
+export function EntryList() {
+  const { formId } = useParams();
+  const nav = useNavigate();
+  const [status, setStatus] = useState<(typeof STATUSES)[number][0]>("submitted");
+  const [q, setQ] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const forms = useList<EntryForm>(keys.entries("forms"), "entry-forms");
+  const form = forms.data?.find((f) => String(f.id) === formId);
+  const query = { status, ...(q.trim() ? { q: q.trim() } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}) };
+  const rows = useQuery({
+    queryKey: keys.entries("list", formId, query),
+    queryFn: ({ signal }) => api<Page>(`entry-forms/${formId}/entries?${new URLSearchParams(query)}`, { signal }),
+  });
+  const version = useQuery({
+    queryKey: keys.formVersion(form?.version),
+    enabled: !!form?.version,
+    queryFn: ({ signal }) => api<FormVersion>(`form-versions/${form!.version}`, { signal }),
+  });
+  const fields = (version.data?.pages ?? []).flatMap((p) => p.sections.flatMap((s) => s.fields));
+  const cols = (form?.entry_columns ?? []).map((k) => fields.find((f) => f.key === k)).filter((f) => !!f);
+  return (
+    <>
+      <PageHeader title={form?.name ?? "Entries"} subtitle={form ? `Entries numbered ${form.entry_prefix}` : undefined}>
+        {form?.can.fill && form.is_active && (
+          <button className="primary" onClick={() => nav(`/entry-forms/${formId}/new`)}>
+            New entry
+          </button>
+        )}
+      </PageHeader>
+      <Tabs tabs={STATUSES.map(([id, label]) => ({ id, label }))} value={status} onChange={setStatus} />
+      <div className="bar">
+        <input aria-label="Search entries" placeholder="Search entry ID or answers" value={q} onChange={(e) => setQ(e.target.value)} />
+        <label className="small">
+          From <input type="date" aria-label="From" value={from} onChange={(e) => setFrom(e.target.value)} />
+        </label>
+        <label className="small">
+          To <input type="date" aria-label="To" value={to} onChange={(e) => setTo(e.target.value)} />
+        </label>
+      </div>
+      {rows.isError && <LoadError error={rows.error} what="entries" onRetry={rows.refetch} />}
+      <section className="table-card">
+        <table className="rows" aria-label="Entries">
+          <thead>
+            <tr>
+              <th>Entry</th>
+              {cols.map((f) => (
+                <th key={f.key}>{f.label}</th>
+              ))}
+              <th>Filled by</th>
+              <th>{status === "draft" ? "Started" : "Submitted"}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(rows.data?.results ?? []).map((e) => (
+              <tr key={e.id} className="click" onClick={() => nav(`/entries/${e.id}`)}>
+                <td>
+                  <Link className="cell-main mono" to={`/entries/${e.id}`} onClick={(ev) => ev.stopPropagation()}>
+                    {e.entry_id || "Draft"}
+                  </Link>
+                </td>
+                {cols.map((f) => (
+                  <td key={f.key}>
+                    <AnswerValue f={f} v={e.answers[f.key]} />
+                  </td>
+                ))}
+                <td>{e.created_by.name}</td>
+                <td className="muted">{fmtStamp(e.submitted_at ?? e.created_at)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {rows.isSuccess && rows.data.results.length === 0 && <Empty title="Nothing here">No entries match.</Empty>}
+      </section>
+      {rows.isSuccess && (
+        <p className="muted small">
+          Showing {rows.data.results.length} of {rows.data.count} · newest first
+        </p>
+      )}
+    </>
+  );
+}
