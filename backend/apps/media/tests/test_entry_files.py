@@ -88,11 +88,11 @@ def test_only_who_may_change_the_entry_uploads_to_it_and_only_who_sees_it_opens_
     body = {**initiate_body(None, jpeg(), field_key="report_photo"), "entry": d["id"]}
     body.pop("booking")
     assert fenv.client("ops2").post("/api/v1/media/initiate", body,
-                                    format="json").status_code == 403      # someone's draft
+                                    format="json").status_code == 404      # someone's draft
     photo = _upload(fenv, d["id"], settings)
     _submit(fenv, d, photo)
     assert fenv.client("ops").get(f"/api/v1/media/{photo}/url").status_code == 200
-    assert fenv.client("ops2").get(f"/api/v1/media/{photo}/url").status_code == 403  # own only
+    assert fenv.client("ops2").get(f"/api/v1/media/{photo}/url").status_code == 404  # own only
     assert fenv.client("admin").get(f"/api/v1/media/{photo}/url").status_code == 200
 
 

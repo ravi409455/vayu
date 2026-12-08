@@ -58,6 +58,7 @@ class EntryForms(APIView):
     def get(self, request: Any) -> Response:
         forms = list(services.usable_forms(request.user))
         counts = {}
+        # ponytail: two queries per form; there are a handful of these forms, not hundreds
         for f in forms:
             mine = Q(status=EntryStatus.DRAFT, created_by=request.user)
             counts[f.pk] = services.visible(request.user, f).aggregate(
@@ -80,17 +81,17 @@ class FormEntries(APIView):
             raise fail("BAD_FILTER", "status is one of submitted, draft, archived.")
         qs = services.visible(request.user, form).filter(status=want) \
             .select_related("version", "created_by", "form")
-        if want == EntryStatus.DRAFT:
-            qs = qs.filter(created_by=request.user)
         if q := p.get("q", "").strip().lower():
+            # ponytail: a scan of one form's entries; a trigram index if lists get slow
             qs = qs.filter(search_text__contains=q)
+        when = "created_at" if want == EntryStatus.DRAFT else "submitted_at"   # as the list shows
         for key, op in (("from", "gte"), ("to", "lte")):
             if p.get(key):
                 try:
                     day = date.fromisoformat(p[key])
                 except ValueError:
                     raise fail("BAD_FILTER", f"{key} must be a date (YYYY-MM-DD).") from None
-                qs = qs.filter(**{f"created_at__date__{op}": day})
+                qs = qs.filter(**{f"{when}__date__{op}": day})
         if p.get("by", "").isdigit():
             qs = qs.filter(created_by_id=int(p["by"]))
         pages = Pages()
@@ -106,10 +107,7 @@ class FormEntries(APIView):
 
 class EntryDetail(APIView):
     def get(self, request: Any, pk: Any) -> Response:
-        e = _entry(pk)
-        if not services.may(request.user, e.form, EntryAction.SEE, e):
-            raise fail("ENTRY_NOT_ALLOWED", "You can't see this entry.", 403)
-        return Response(_entry_body(request.user, e))
+        return Response(_entry_body(request.user, services.readable(request.user, pk)))
 
     def patch(self, request: Any, pk: Any) -> Response:
         e = _entry(pk)
@@ -139,7 +137,4 @@ class EntryRestore(EntryArchive):
 
 class EntryLog(APIView):
     def get(self, request: Any, pk: Any) -> Response:
-        e = _entry(pk)
-        if not services.may(request.user, e.form, EntryAction.SEE, e):
-            raise fail("ENTRY_NOT_ALLOWED", "You can't see this entry.", 403)
-        return Response(services.activity(request.user, e))
+        return Response(services.activity(request.user, services.readable(request.user, pk)))

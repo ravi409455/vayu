@@ -58,8 +58,11 @@ def may(user: Any, form: Form, action: str, entry: Entry | None = None) -> bool:
 
 
 def _need(user: Any, form: Form, action: str, entry: Entry | None = None) -> None:
-    if not may(user, form, action, entry):
-        raise fail("ENTRY_NOT_ALLOWED", "You can't do this with this form's entries.", 403)
+    if may(user, form, action, entry):
+        return
+    if entry is not None and not may(user, form, EntryAction.SEE, entry):
+        raise fail("NOT_FOUND", "Entry not found.", 404)   # the same answer as a missing one
+    raise fail("ENTRY_NOT_ALLOWED", "You can't do this with this form's entries.", 403)
 
 
 def usable_forms(user: Any) -> QuerySet[Form]:
@@ -96,7 +99,8 @@ def _find(entry_id: Any) -> Entry:
         pk = uuid.UUID(str(entry_id))
     except ValueError:
         pk = None
-    entry = Entry.objects.select_related("form").filter(pk=pk).first() if pk else None
+    entry = Entry.objects.select_related("form", "version", "created_by") \
+        .filter(pk=pk).first() if pk else None
     if entry is None:
         raise fail("NOT_FOUND", "Entry not found.", 404)
     return entry
@@ -227,7 +231,7 @@ def save(actor: Any, form: Form, entry: Entry | None, answers: Any, row_version:
     newest version; answers to questions it dropped are archived, not lost."""
     if not isinstance(answers, dict):
         raise fail("INVALID_ANSWERS", "answers must be an object.")
-    form = Form.objects.select_for_update().get(pk=form.pk)
+    form = Form.objects.get(pk=form.pk)        # fresh On/Off; only numbering locks this row
     _writable(form)
     if entry is None:
         _need(actor, form, EntryAction.FILL)

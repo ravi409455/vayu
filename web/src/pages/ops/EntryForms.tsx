@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../../api/client";
@@ -6,10 +6,12 @@ import { useList } from "../../api/hooks";
 import { keys } from "../../api/keys";
 import type { Entry, EntryForm, FormVersion } from "../../api/types";
 import { fmtStamp } from "../../lib/format";
+import { useDebounced } from "../../lib/useDebounced";
 import { AnswerValue } from "../../ui/AnswerSheet";
 import { Empty, LoadError, PageHeader, Pill, Tabs } from "../../ui/kit";
 
-type Page = { count: number; results: Entry[] };
+type Page = { count: number; next: string | null; previous: string | null; results: Entry[] };
+const PAGE = 50; // the server's page size
 const STATUSES = [
   ["submitted", "Entries"],
   ["draft", "My drafts"],
@@ -59,9 +61,13 @@ export function EntryList() {
   const [q, setQ] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+  const [page, setPage] = useState(1);
+  const typed = useDebounced(q.trim(), 300); // one request when typing stops, not per key
   const forms = useList<EntryForm>(keys.entries("forms"), "entry-forms");
   const form = forms.data?.find((f) => String(f.id) === formId);
-  const query = { status, ...(q.trim() ? { q: q.trim() } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}) };
+  const query = { status, page: String(page), ...(typed ? { q: typed } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}) };
+  // a new search or filter starts again at page 1
+  useEffect(() => setPage(1), [status, typed, from, to]);
   const rows = useQuery({
     queryKey: keys.entries("list", formId, query),
     queryFn: ({ signal }) => api<Page>(`entry-forms/${formId}/entries?${new URLSearchParams(query)}`, { signal }),
@@ -127,9 +133,22 @@ export function EntryList() {
         {rows.isSuccess && rows.data.results.length === 0 && <Empty title="Nothing here">No entries match.</Empty>}
       </section>
       {rows.isSuccess && (
-        <p className="muted small">
-          Showing {rows.data.results.length} of {rows.data.count} · newest first
-        </p>
+        <div className="table-foot">
+          <span className="muted grow">
+            {rows.data.count === 0 ? 0 : (page - 1) * PAGE + 1}–{(page - 1) * PAGE + rows.data.results.length} of {rows.data.count} · newest
+            first
+          </span>
+          {(rows.data.next || rows.data.previous) && (
+            <>
+              <button className="sm" disabled={!rows.data.previous} onClick={() => setPage(page - 1)}>
+                Previous
+              </button>
+              <button className="sm" disabled={!rows.data.next} onClick={() => setPage(page + 1)}>
+                Next
+              </button>
+            </>
+          )}
+        </div>
       )}
     </>
   );

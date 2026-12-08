@@ -71,8 +71,8 @@ def test_a_draft_may_leave_required_questions_but_a_submit_may_not(ev):
 
 def test_a_draft_is_private_to_its_maker(ev):
     d = new(ev, answers={}, submit=False).json()
-    assert ev.client("ops2").get(f"/api/v1/entries/{d['id']}").status_code == 403
-    assert ev.client("admin").get(f"/api/v1/entries/{d['id']}").status_code == 403
+    assert ev.client("ops2").get(f"/api/v1/entries/{d['id']}").status_code == 404
+    assert ev.client("admin").get(f"/api/v1/entries/{d['id']}").status_code == 404
     drafts = ev.client("admin").get(f"/api/v1/entry-forms/{ev.form.pk}/entries?status=draft")
     assert drafts.json()["results"] == []
 
@@ -89,7 +89,7 @@ def test_ops_see_only_what_the_form_gives_them(ev):
     Form.objects.filter(pk=ev.form.pk).update(ops_see="own")
     listed = ev.client("ops").get(f"/api/v1/entry-forms/{ev.form.pk}/entries").json()["results"]
     assert [e["id"] for e in listed] == [mine["id"]]
-    assert ev.client("ops").get(f"/api/v1/entries/{theirs['id']}").status_code == 403
+    assert ev.client("ops").get(f"/api/v1/entries/{theirs['id']}").status_code == 404
 
 
 def test_fill_alone_still_lets_ops_open_their_own_entries(ev):
@@ -97,7 +97,7 @@ def test_fill_alone_still_lets_ops_open_their_own_entries(ev):
     mine = new(ev).json()
     theirs = new(ev, who="admin").json()
     assert ev.client("ops").get(f"/api/v1/entries/{mine['id']}").status_code == 200
-    assert ev.client("ops").get(f"/api/v1/entries/{theirs['id']}").status_code == 403
+    assert ev.client("ops").get(f"/api/v1/entries/{theirs['id']}").status_code == 404
     r = ev.client("ops").patch(f"/api/v1/entries/{mine['id']}",
                                {"answers": {"amount": 1}, "row_version": mine["row_version"]},
                                format="json")
@@ -189,6 +189,18 @@ def test_search_finds_the_entry_id_and_text_answers_but_not_question_keys(ev):
     assert len(ev.client("ops").get(url + "sh0001").json()["results"]) == 1
     assert len(ev.client("ops").get(url + "karan").json()["results"]) == 1
     assert ev.client("ops").get(url + "registration").json()["results"] == []
+
+
+def test_the_date_filter_reads_the_submit_day_as_the_list_shows(ev):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    e = new(ev).json()
+    Entry.objects.filter(pk=e["id"]).update(created_at=timezone.now() - timedelta(days=9))
+    day = timezone.localdate().isoformat()
+    url = f"/api/v1/entry-forms/{ev.form.pk}/entries?from={day}&to={day}"
+    assert [x["id"] for x in ev.client("ops").get(url).json()["results"]] == [e["id"]]
 
 
 def test_the_forms_list_counts_entries_and_my_drafts(ev):
