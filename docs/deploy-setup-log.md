@@ -34,7 +34,7 @@ Tick a line when it is done. Details: `docs/plan-deploy.md` (Phase 7, §5, §12)
 **Before production**
 - [x] Staging checks 6.1 to 6.12 (2026-12-08)
 - [x] Beta round 1 with the team; its fixes merged (PR 119, 120, 121) and live on staging (`3574995`)
-- [ ] PR 122 (Forms without a booking, and the **real staff list** `staff.csv` that production's first setup uses): merge before launch, or split the staff list out. Owner decides
+- [x] PR 122 merged (Forms without a booking, and the real staff list `staff.csv` that production's first setup uses)
 - [ ] Publish a new staging app with the beta fixes (0.5.18 is older than PR 119 and 120), quick check on a phone
 - [ ] Merge PR 66 (this log)
 
@@ -58,13 +58,13 @@ Tick a line when it is done. Details: `docs/plan-deploy.md` (Phase 7, §5, §12)
 - [ ] First nightly backup ran; **restore drill on production** (throwaway Postgres on the server), timed
 - [ ] **Point-in-time restore rehearsed** once on the managed database (makes a new database, `DB_HOST` swap), §5.3
 
-**Launch (no plan written yet: `plan-deploy.md` §11 leaves it to a later plan)**
+**Launch (`plan-deploy.md` §13: no launch plan written yet)**
 - [ ] Launch plan agreed: moving off Clappia (Clappia stays read-only), parallel run or not, staff training, go-live day, how to go back if launch day fails
 - [ ] Hand out the logins privately; the team installs the app from `https://vayu.carcid.in/welcome/engineers`
 - [ ] Stop cancelling the production step of deploy runs: from now on it is the real Approve; deploys outside 9 am to 8 pm
 
 **After launch** (§12)
-- [ ] Make the GitHub repo **private** (it holds staff names, phones and emails since PR 122); check CI minutes
+- [ ] Make the GitHub repo **private** (it holds staff names, phones and emails since PR 122, now on `main`); check CI minutes
 - [ ] Second owner on DigitalOcean, Cloudflare, Firebase, Sentry, GitHub, GoDaddy and Phase; a second SSH key on both servers
 - [ ] Staging: delete its Better Stack monitor and heartbeats (and their two Phase values) or keep them; `infra/staging.sh down` when not testing
 - [ ] Remove `http://localhost:5173` from the staging bucket's CORS if unused

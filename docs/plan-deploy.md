@@ -20,7 +20,7 @@ the place this plan names (the server's env file or a GitHub secret).
 
 | Topic | Decision |
 |---|---|
-| Hosting | DigitalOcean, Bangalore (BLR1). Production 2 vCPU / 4 GB ($24); staging 2 vCPU / 2 GB ($18, never bigger: owner, 2026-11-28). Production is always on and moves to 4 vCPU / 8 GB only if the load test or alerts say so (one click, about a minute down). |
+| Hosting | DigitalOcean, Bangalore (BLR1). Production starts on 2 vCPU / 2 GB ($18, owner, 2026-11-29, after the load test) and moves to 2 vCPU / 4 GB ($24) if the memory or load alert fires; staging 2 vCPU / 2 GB ($18, never bigger: owner, 2026-11-28). Production is always on and moves to 4 vCPU / 8 GB only if the load test or alerts say so (one click, about a minute down). |
 | Staging | **On demand** (decided 2026-11-26): a switched-off droplet is still billed, so staging lives as a snapshot and is only created while testing, about once a month (`infra/staging.sh up` / `down`). Its name is served by DigitalOcean's DNS so the script points it itself; while off it points to the marker 192.0.2.1 and merges skip staging and production (2026-11-27). |
 | Database | Production: DigitalOcean **Managed Postgres** (restore to any minute of the last 7 days) plus our own nightly dump to R2. Staging: Postgres in Docker, nightly dump. |
 | Files | Cloudflare R2 (already set up): one bucket per server, plus a new backups bucket. |
@@ -39,7 +39,7 @@ Monthly cost (DigitalOcean prices read 2026-11-26):
 
 | Item | $ a month |
 |---|---|
-| Production droplet, 2 vCPU / 4 GB | 24.00 |
+| Production droplet, 2 vCPU / 2 GB (4 GB: $24) | 18.00 |
 | Managed Postgres, 1 GB, 10 GB disk | 15.15 |
 | Staging on demand (about a week a month at $0.0357/h) + snapshot (~8 GB × $0.06) | 3 to 6.50 |
 | Production droplet backups | 0 (it holds no data) |
@@ -506,8 +506,8 @@ Staging is "done" only when all of these pass. Each is a line in the runbook's c
 Same steps as staging, with these differences.
 
 ### 7.1 [YOU] Production server
-Create → Droplets → BLR1, Ubuntu 24.04, **2 vCPU / 4 GB** (8 GB only if the staging load test
-said so), Monitoring ticked (Backups not needed: this server holds no data), your SSH key,
+Create → Droplets → BLR1, Ubuntu 24.04, **2 vCPU / 2 GB** ($18, the owner's choice after the
+load test; 4 GB if the memory or load alert fires), Monitoring ticked (Backups not needed: this server holds no data), your SSH key,
 hostname `vayu-prod`, tag `vayu-web` (the firewall then covers it). Tell Claude the IP. Claude runs the same `infra/bootstrap.sh` as on staging.
 
 ### 7.2 [YOU] Managed database
@@ -532,20 +532,38 @@ As 3.2, into `/srv/vayu/.env.prod`. Differences: `VAYU_SERVER_KIND=production`,
 
 ### 7.5 GitHub
 Environments → `production` → secrets `SSH_KEY` (a new robot key, not staging's, locked to the
-deploy command the same way) and `SSH_HOST`.
+deploy command the same way; its private half in Phase as `DEPLOY_SSH_KEY_PROD`), `SSH_HOST` and
+`SSH_KNOWN_HOSTS`. The server's own Phase service account `vayu-prod-server` (Production only)
+→ `vayu-owner` → `PHASE_TOKEN_PROD_SERVER`.
 
 ### 7.6 First production deploy
-Actions → Deploy → Approve. Then `setup_platform --users` with the **real staff file** (the owner
-writes it; passwords it makes are handed out and the file deleted, as the runbook says).
+Actions → Deploy → Approve (outside 9 am to 8 pm). Then `setup_platform`: it makes the real staff
+from `backend/apps/platform/setup/staff.csv` (PR 122) with random passwords, handed out privately.
 `seed_test_data` is never run here; the server refuses it anyway.
 
-### 7.7 Production checks
-Repeat Phase 6 items 1 to 6, 8, 10 and 12 on production with one real-looking test booking, then
-cancel that booking. Build the **release** Android app (`in.carcid.vayu`, version code higher
-than any earlier build, release Sentry DSN, mapping uploaded) and publish it with `publish_apk`.
-Add the production uptime monitors, backup heartbeat and alert policies (5.4, 5.5).
+Then the settings staging has and a fresh server does not:
+- forms and report designs as on staging (setup makes them; check each type opens and prints);
+- integrations and their API keys (travel-allowance read API, check-in event), made new on
+  production, never copied from staging;
+- app download links and other Settings values.
 
-Production is now ready and empty of real work. Opening it to the team is the launch plan.
+### 7.7 Production checks
+Each one is ticked in the **go-live checklist** (`docs/deploy-setup-log.md`), the live list.
+1. Phase 6 items 1 to 6, 10 and 12 on production with one real-looking test booking, then cancel
+   that booking.
+2. **Release app**: build `in.carcid.vayu` (version code higher than any earlier build, release
+   Sentry DSN, mapping uploaded), publish it, **not** as a "Required update".
+3. **Firebase**: the production app's API key restricted like staging's (2.5c); a push reaches a phone.
+4. **Better Stack** (5.4): monitors on `/api/v1/health`, `/` and `/welcome/engineers`; heartbeats
+   `prod-backup` and `prod-workers` → Phase Production; a test outage reaches `#vayu-alerts`.
+5. **DigitalOcean** (5.5): the droplet alerts cover `vayu-prod` through the tag; the database's own
+   alerts (disk above 80%, connections above 80%).
+6. **Sentry**: a test error from server, web and app reaches `#vayu-alerts` as `production`.
+7. **Backups**: the first nightly dump ran; the **restore drill on production** (5.3, throwaway
+   Postgres on the server), timed; **restore to a point in time rehearsed once** on the managed
+   database (5.3).
+
+Production is now ready and empty of real work. Opening it to the team is §13.
 
 ---
 
@@ -589,7 +607,9 @@ waits usually add a day or two.
 - A merge to `main` reaches staging with nobody touching a server, and production after one Approve.
 - Both health pages say ok and are watched every minute; a test outage reaches `#vayu-alerts`.
 - A restore from backup has been done and timed, on staging and on production.
-- All ten staging checks (Phase 6) pass, and the production checks (7.7) pass.
+- All twelve staging checks (Phase 6) pass, and the production checks (7.7) pass.
+- Point-in-time restore of the managed database rehearsed once.
+- Every line of the go-live checklist (`docs/deploy-setup-log.md`) is ticked.
 - Every secret is in Phase, none is in git, chat or a loose file.
 - `docs/runbook-new-server.md` describes exactly what was done.
 
@@ -609,8 +629,24 @@ waits usually add a day or two.
 ## 12. After launch (small, but do them)
 
 - Make the GitHub repo private (check CI minutes: free private repos get 2,000 a month), ideally
-  under a company organization.
+  under a company organization. Urgent since PR 122: the repo holds the staff list (names,
+  phones, emails).
 - Add a second owner to DigitalOcean, Cloudflare, Firebase, Sentry, GitHub, the registrar and
   Phase, and a second SSH key on both servers.
 - Monthly: restore drill, apply server updates that need a reboot, look at disk and database size.
 - Remove the `http://localhost:5173` origin from the staging bucket's CORS if it is no longer used.
+- Staging: delete its Better Stack monitor and heartbeats (and their two Phase values), or keep
+  them; `infra/staging.sh down` when nobody is testing.
+- Stop cancelling deploy runs' production step: it is now the real Approve.
+- Dates: DigitalOcean API token `vayu-owner-laptop` expires around 2027-02-24 (deploy guide Part P).
+- Later, its own plan: the iOS app (not started; prototype first).
+
+## 13. Launch (not planned yet)
+
+`§11` keeps the launch out of this plan, but production is not "live" without it. Before the
+team's first real booking, agree a launch plan covering:
+- moving off Clappia (Clappia stays read-only and untouched; what happens to its old data);
+- a parallel run or a straight switch, and for how long;
+- staff training, and handing out the logins privately;
+- go-live day: who does what, in which order;
+- how to go back if launch day fails.
