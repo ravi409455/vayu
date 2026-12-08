@@ -240,7 +240,7 @@ export function IntegrationEditor() {
                       <>
                         <label className="check">
                           <input type="checkbox" checked={d.include_pdf} onChange={(e) => set({ include_pdf: e.target.checked })} /> PDF
-                          link (valid 7 days)
+                          link (works for the days in Settings → Download links)
                         </label>
                         {form?.type !== "entry" && ( // ZIPs are for bookings
                           <>

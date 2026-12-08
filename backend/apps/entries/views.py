@@ -15,7 +15,6 @@ from rest_framework.views import APIView
 
 from apps.accounts import audit
 from apps.bookings.submissions import latest_published
-from apps.reports.entry_pdf import live_template
 from apps.core import log
 from apps.core.errors import fail
 from apps.core.pagination import Pages
@@ -23,6 +22,7 @@ from apps.exports.build import XLSX, workbook
 from apps.exports.columns import Names, cell, file_links
 from apps.forms.models import EntryAction, Field, Form, FormType
 from apps.media.models import KINDS
+from apps.reports.entry_pdf import live_template
 
 from . import filters, services
 from .models import Entry, EntryStatus

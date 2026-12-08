@@ -204,11 +204,12 @@ def initiate_for_entry(user: Any, data: dict[str, Any]) -> tuple[dict[str, Any],
     if field is None:
         raise fail("UNKNOWN_FIELD", f"'{data.get('field_key', '')}' is not a field of this form.")
     _check_field(field, kind, ctype)
-    ids = [str(x) for x in (entry.answers.get(field.key) or [])]
+    ids = entries.file_ids(entry.answers.get(field.key))      # a signature holds one id
     replaces = data.get("replaces")
     if replaces is not None and str(replaces) not in ids:
         raise fail("UNKNOWN_MEDIA", "The file to replace is not on this field.")
-    if replaces is None and len(ids) >= max_count(field):
+    # a new signature takes the old one's place when the entry is saved
+    if replaces is None and field.type != "signature" and len(ids) >= max_count(field):
         raise fail("TOO_MANY", f"'{field.label}' takes at most {max_count(field)}. "
                    "Replace one instead.", 409)
     loose = MediaAsset.objects.filter(entry=entry, field_key=field.key, uploaded_by=user,

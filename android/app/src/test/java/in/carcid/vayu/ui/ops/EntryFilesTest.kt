@@ -24,4 +24,10 @@ class EntryFilesTest {
         val answers = mapOf("name" to "${LOCAL}not a file", "photos" to listOf("m1", "${LOCAL}x"), "sign" to "${LOCAL}y", "docs" to listOf("${LOCAL}z"))
         assertEquals(mapOf("name" to "${LOCAL}not a file", "photos" to listOf("m1")), arrivedOnly(answers, setOf("photos", "sign", "docs")))
     }
+
+    @Test fun aClearedAnswerIsSentEmptySoTheServerClearsIt() {          // the server keeps any answer not sent
+        val sent = toSend(mapOf("name" to "", "amount" to 5.0, "photos" to null), had = setOf("name", "photos", "sign", "amount"))
+        assertEquals(mapOf("amount" to 5.0, "name" to null, "photos" to null, "sign" to null), sent)
+        assertEquals(mapOf("name" to "Asha"), toSend(mapOf("name" to "Asha"), had = emptySet()))   // a new entry: nothing to clear
+    }
 }

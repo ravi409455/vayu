@@ -375,7 +375,7 @@ fun EntryFillScreen(env: OpsEnv, form: EntryFormRow, entryId: String?, onBack: (
                 words = "Wait until the files finish sending."; return
             }
             val body = buildJsonObject {
-                put("answers", JsonLogic.toJson(arrivedOnly(shown, media.keys).filterValues { !FormRules.isEmpty(it) }))
+                put("answers", JsonLogic.toJson(toSend(arrivedOnly(shown, media.keys), entry?.answers.orEmpty().keys)))
                 put("submit", submit)
                 if (entry != null) put("row_version", base ?: entry.rowVersion)
             }

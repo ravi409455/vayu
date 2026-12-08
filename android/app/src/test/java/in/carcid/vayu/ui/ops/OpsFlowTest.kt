@@ -233,7 +233,7 @@ class OpsFlowTest {
         compose.waitUntil(5_000) { server.requests.any { it.first.startsWith("POST") && it.first.contains("bookings/$B8/take-over") } }
         waitFor("Taken over")
         compose.onNodeWithContentDescription("More actions").performClick()
-        compose.onNodeWithText("Give back").assertExists()
+        waitFor("Give back")                           // the menu follows the reload that came with the toast
         compose.onNodeWithText("Complete inspection").assertExists()
         compose.onNodeWithText("Take over").assertDoesNotExist()
     }

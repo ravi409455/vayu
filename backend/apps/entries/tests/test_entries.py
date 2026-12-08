@@ -141,6 +141,26 @@ def test_a_removed_question_keeps_its_answer_archived_and_brings_it_back(ev):
     assert r.json()["answers"]["customer_name"] == "Karan"
 
 
+def test_an_edit_that_sends_back_a_removed_questions_answer_still_saves(ev):
+    """The web and the phone send every answer they loaded; one to a question the form dropped
+    is archived on the server, never a reason to refuse the save."""
+    e = new(ev).json()
+    _version(ev.form, 2, [f for f in FIELDS if f[0] != "customer_name"])
+    r = ev.client("ops").patch(f"/api/v1/entries/{e['id']}",
+                               {"answers": {**FULL, "amount": 5}, "row_version": e["row_version"]},
+                               format="json")
+    assert r.status_code == 200, r.json()
+    assert Entry.objects.get(pk=e["id"]).archived_answers["customer_name"]["value"] == "Karan"
+
+
+def test_an_answer_sent_empty_is_cleared(ev):
+    e = new(ev).json()
+    r = ev.client("ops").patch(f"/api/v1/entries/{e['id']}",
+                               {"answers": {**FULL, "customer_name": None},
+                                "row_version": e["row_version"]}, format="json")
+    assert r.status_code == 200 and "customer_name" not in r.json()["answers"]
+
+
 def test_an_edit_must_answer_a_new_required_question(ev):
     e = new(ev).json()
     _version(ev.form, 2, [*FIELDS, ("order_type", "short_text", True)])

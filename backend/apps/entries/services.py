@@ -170,15 +170,20 @@ def _labels_of(entry: Entry) -> None:
             entry.archived_answers[k]["label"] = names.get(k, k)
 
 
-def _file_ids(value: Any) -> list[str]:
+def file_ids(value: Any) -> list[str]:
+    """The file ids in a file answer (a list, or a signature's one id)."""
     return [str(x) for x in (value if isinstance(value, list) else [value]) if x]
 
 
-def _check_files(entry: Entry, fields: dict[str, Field], answers: dict[str, Any]) -> None:
-    """A file answer names only files uploaded to this entry's question and not replaced."""
+def _check_files(entry: Entry, fields: dict[str, Field], answers: dict[str, Any],
+                 old: dict[str, Any]) -> None:
+    """A file newly named in an answer is one uploaded to this entry's question and not replaced.
+    Files the answer already held stay without a check (purged by the storage time, they still
+    leave the entry editable)."""
     from apps.media.models import KINDS, MediaAsset
 
-    named = {k: _file_ids(v) for k, v in answers.items() if k in fields and fields[k].type in KINDS}
+    named = {k: [i for i in file_ids(v) if i not in file_ids(old.get(k))]
+             for k, v in answers.items() if k in fields and fields[k].type in KINDS}
     if not any(named.values()):
         return
     have = set() if entry._state.adding else {
@@ -190,13 +195,14 @@ def _check_files(entry: Entry, fields: dict[str, Field], answers: dict[str, Any]
 
 
 def _retire_files(entry: Entry, old: dict[str, Any], fields: dict[str, Field]) -> None:
-    """Files the answers no longer name stay as history (like Ops' replace), out of the lists."""
+    """Files the answers no longer name stay as history (like Ops' replace), out of the lists.
+    A question the new version dropped keeps its files: its answer is archived, not removed."""
     from apps.media.models import KINDS, MediaAsset
 
     kept = {i for k, v in entry.answers.items() if fields.get(k) and fields[k].type in KINDS
-            for i in _file_ids(v)}
-    gone = {i for k, v in old.items() if fields.get(k) is None or fields[k].type in KINDS
-            for i in _file_ids(v) if isinstance(v, (list, str))} - kept
+            for i in file_ids(v)}
+    gone = {i for k, v in old.items() if k in fields and fields[k].type in KINDS
+            for i in file_ids(v) if isinstance(v, (list, str))} - kept
     if gone:
         MediaAsset.objects.filter(entry=entry, pk__in=[g for g in gone if _is_uuid(g)],
                                   replaced_at__isnull=True).update(replaced_at=timezone.now())
@@ -251,9 +257,13 @@ def save(actor: Any, form: Form, entry: Entry | None, answers: Any, row_version:
                           "Someone changed this entry since you opened it.", who=True)
     draft = entry.status == EntryStatus.DRAFT and not submit
     old, was = dict(entry.answers), getattr(entry.version, "number", 0)
+    # what the entry held before, archived answers too (a question that comes back brings them)
+    held = {**{k: a.get("value") for k, a in entry.archived_answers.items()}, **old}
     entry.version = live_version(form)
     fields = {f.key: f for f in Field.objects.filter(version=entry.version)}
     archived = _archive_dropped(entry, fields, was)
+    # an answer to a question the form dropped, sent back as loaded: archived above, not new
+    answers = {k: v for k, v in answers.items() if k in fields or k not in held}
     messages: dict[str, str] = {}
     cleaned, errors = validate_answers(entry.version, {"entry": {**entry.answers, **answers}},
                                        today(), kept=entry.answers, messages=messages)
@@ -262,7 +272,7 @@ def save(actor: Any, form: Form, entry: Entry | None, answers: Any, row_version:
     if errors:
         raise fail("INVALID_ANSWERS", "Some answers are invalid.", errors=errors,
                    messages={k: messages.get(k, v) for k, v in errors.items()})
-    _check_files(entry, fields, cleaned)
+    _check_files(entry, fields, cleaned, held)
     changes = {k: [short(old.get(k)), short(cleaned.get(k))]
                for k in sorted(set(cleaned) | set(old)) if old.get(k) != cleaned.get(k)
                and k not in archived}

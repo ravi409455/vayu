@@ -156,12 +156,29 @@ def request_entry_zip(entry, kind: str) -> MediaZip:
     return MediaZip.objects.filter(pk=z.pk).first() or z
 
 
+def _held(entry) -> list[str]:
+    """The file ids an entry's answers hold."""
+    import uuid as uuid_
+
+    from apps.entries.services import file_ids
+
+    out = []
+    for i in (i for v in entry.answers.values() for i in file_ids(v)):
+        try:
+            out.append(str(uuid_.UUID(i)))
+        except ValueError:               # a text answer, not a file
+            continue
+    return out
+
+
 @shared_task
 def build_zip(zip_id: str) -> None:
     z = MediaZip.objects.select_related("booking", "entry__version").get(pk=zip_id)
     owner = Q(entry=z.entry) if z.entry_id else Q(booking=z.booking)
     qs = MediaAsset.objects.filter(owner, status="verified", replaced_at__isnull=True,
                                    kind__in=KIND_TYPES[z.kind]).exclude(field_key__in=z.excluded)
+    if z.entry is not None:     # only what its answers hold: no upload never saved into them
+        qs = qs.filter(pk__in=_held(z.entry))
     assets = list((qs.filter(pk__in=z.only) if z.only else qs).order_by("created_at"))
     if not assets:
         MediaZip.objects.filter(pk=z.pk).update(status="failed")   # never re-made if gone

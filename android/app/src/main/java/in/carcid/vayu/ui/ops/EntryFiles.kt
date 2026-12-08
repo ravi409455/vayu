@@ -2,6 +2,7 @@ package `in`.carcid.vayu.ui.ops
 
 import `in`.carcid.vayu.core.draft.LocalFile
 import `in`.carcid.vayu.core.forms.Field
+import `in`.carcid.vayu.core.rules.FormRules
 
 /*
  * Photos, videos, files and signatures on an entry from the Ops phone (online only, like the rest
@@ -36,6 +37,13 @@ internal fun swapFile(v: Any?, from: String, to: String): Any? = when (v) {
     from -> to
     is List<*> -> v.map { if (it == from) to else it }
     else -> v
+}
+
+/** What a save sends: the answers that have a value, and null for each one the entry had that is
+ *  now empty ([had]: its saved answers' keys), since the server keeps any answer not sent. */
+internal fun toSend(answers: Map<String, Any?>, had: Set<String>): Map<String, Any?> {
+    val filled = answers.filterValues { !FormRules.isEmpty(it) }
+    return filled + (had - filled.keys).associateWith { null }
 }
 
 /** The answers without files still on their way ([media]: the file questions' keys). */

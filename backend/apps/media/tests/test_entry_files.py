@@ -14,9 +14,10 @@ from apps.forms.models import Form, FormType
 from apps.media import storage
 from apps.media.models import MediaAsset
 
-from .conftest import initiate_body, jpeg, put_parts
+from .conftest import initiate_body, jpeg, png, put_parts
 
-FIELDS = [("registration_no", "short_text", True), ("report_photo", "photo", False)]
+FIELDS = [("registration_no", "short_text", True), ("report_photo", "photo", False),
+          ("customer_sign", "signature", False)]
 
 
 @pytest.fixture
@@ -42,9 +43,10 @@ def _draft(fenv, who="ops"):
     return r.json()
 
 
-def _upload(fenv, entry_id, settings, who="ops"):
-    data = jpeg()
-    body = {**initiate_body(None, data, field_key="report_photo"), "entry": entry_id}
+def _upload(fenv, entry_id, settings, who="ops", field_key="report_photo", kind="photo"):
+    data, ctype = (png(), "image/png") if kind == "signature" else (jpeg(), "image/jpeg")
+    body = {**initiate_body(None, data, field_key=field_key, kind=kind, content_type=ctype),
+            "entry": entry_id}
     body.pop("booking")
     c = fenv.client(who)
     r = c.post("/api/v1/media/initiate", body, format="json")
@@ -128,3 +130,73 @@ def test_an_entrys_files_are_purged_after_the_storage_time_from_its_submit(fenv,
                                                                   "video_days": 0}):
         assert purge_expired() == 1
     assert MediaAsset.objects.get(pk=photo).status == "purged"
+
+
+def test_a_signature_is_signed_again(fenv, settings):
+    d = _draft(fenv)
+    first = _upload(fenv, d["id"], settings, field_key="customer_sign", kind="signature")
+    s = fenv.client("ops").patch(f"/api/v1/entries/{d['id']}",
+                                 {"answers": {"customer_sign": first},
+                                  "row_version": d["row_version"]}, format="json")
+    assert s.status_code == 200, s.json()
+    second = _upload(fenv, d["id"], settings, field_key="customer_sign", kind="signature")
+    r = fenv.client("ops").patch(f"/api/v1/entries/{d['id']}",
+                                 {"answers": {"customer_sign": second},
+                                  "row_version": s.json()["row_version"]}, format="json")
+    assert r.status_code == 200 and r.json()["answers"]["customer_sign"] == second
+
+
+def test_an_entry_whose_files_were_purged_can_still_be_changed(fenv, settings):
+    from apps.media.tasks import purge_expired
+
+    d = _draft(fenv)
+    photo = _upload(fenv, d["id"], settings)
+    s = _submit(fenv, d, photo).json()
+    Entry.objects.filter(pk=d["id"]).update(submitted_at=timezone.now() - timedelta(days=40))
+    with mock.patch("apps.core.app_settings.get", return_value={"photo_days": 30,
+                                                                  "video_days": 0}):
+        purge_expired()
+    r = fenv.client("ops").patch(f"/api/v1/entries/{d['id']}",
+                                 {"answers": {**s["answers"], "registration_no": "DL2"},
+                                  "row_version": s["row_version"]}, format="json")
+    assert r.status_code == 200, r.json()
+
+
+def test_a_dropped_questions_files_stay_with_its_archived_answer(fenv, settings):
+    d = _draft(fenv)
+    photo = _upload(fenv, d["id"], settings)
+    s = _submit(fenv, d, photo).json()
+    _version(fenv.form, 2, [f for f in FIELDS if f[0] != "report_photo"])
+    s = fenv.client("ops").patch(f"/api/v1/entries/{d['id']}",
+                                 {"answers": s["answers"], "row_version": s["row_version"]},
+                                 format="json").json()
+    assert MediaAsset.objects.get(pk=photo).replaced_at is None
+    _version(fenv.form, 3, FIELDS)                                       # the question is back
+    r = fenv.client("ops").patch(f"/api/v1/entries/{d['id']}",
+                                 {"answers": {"registration_no": "DL9"},
+                                  "row_version": s["row_version"]}, format="json")
+    assert r.status_code == 200 and r.json()["answers"]["report_photo"] == [photo]
+
+
+def test_an_entrys_zip_holds_only_its_saved_files_and_goes_with_a_purge(fenv, settings):
+    import io
+    import zipfile
+
+    from apps.media import zips
+    from apps.media.models import MediaZip
+    from apps.media.tasks import purge_expired
+
+    d = _draft(fenv)
+    photo = _upload(fenv, d["id"], settings)
+    _upload(fenv, d["id"], settings)                    # uploaded, never saved into the answer
+    _submit(fenv, d, photo)
+    z = zips.request_entry_zip(Entry.objects.get(pk=d["id"]), "photo")
+    z.refresh_from_db()
+    names = zipfile.ZipFile(io.BytesIO(storage.client().get_object(
+        Bucket=settings.S3_BUCKET, Key=z.key)["Body"].read())).namelist()
+    assert len(names) == 1
+    Entry.objects.filter(pk=d["id"]).update(submitted_at=timezone.now() - timedelta(days=40))
+    with mock.patch("apps.core.app_settings.get", return_value={"photo_days": 30,
+                                                                  "video_days": 0}):
+        purge_expired()
+    assert MediaZip.objects.get(pk=z.pk).status == "expired"

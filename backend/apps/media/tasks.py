@@ -212,7 +212,7 @@ def purge_expired(batch: int = 500) -> int:
     from .services import asset_keys
 
     days = app_settings.get("media")
-    done, bookings = 0, set()
+    done, bookings, entries = 0, set(), set()
     for kind, setting in RETENTION.items():
         keep = days[setting]
         if not keep:
@@ -231,11 +231,14 @@ def purge_expired(batch: int = 500) -> int:
             a.save(update_fields=["status"])
             if a.booking_id:
                 bookings.add(a.booking_id)
+            if a.entry_id:
+                entries.add(a.entry_id)
             done += 1
     stale = timezone.now() - timedelta(days=settings.ZIP_LINK_DAYS)
     # the cached file goes (made before the purge, or past its 7 days, F-081); the row stays, so
     # a link still inside the Settings days builds it again when opened
-    for z in MediaZip.objects.filter(Q(booking_id__in=bookings) | Q(created_at__lt=stale)) \
+    for z in MediaZip.objects.filter(Q(booking_id__in=bookings) | Q(entry_id__in=entries)
+                                     | Q(created_at__lt=stale)) \
             .exclude(key="", status="expired"):
         if z.key:
             storage.delete(z.key)
