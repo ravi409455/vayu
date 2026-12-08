@@ -157,7 +157,7 @@
   }
  },
  {
-  "name": "waiting in untaken branch",
+  "name": "no wait for an untaken branch",
   "text": "IF(TRUE, 1, {review.km})",
   "ast": {
    "fn": "IF",
@@ -178,9 +178,7 @@
   },
   "decimals": 0,
   "expected": {
-   "waiting": [
-    "review.km"
-   ]
+   "value": 1
   }
  },
  {
@@ -1678,6 +1676,255 @@
   "decimals": 1,
   "expected": {
    "value": 2.5
+  }
+ },
+ {
+  "name": "cancelled fee needs no bonus answers",
+  "text": "IF({review.outcome} = \"cancelled_on_arrival\", 200 + {review.conveyance}, 400 + IF({review.tshirt}, 50, 0) + {review.conveyance})",
+  "ast": {
+   "fn": "IF",
+   "args": [
+    {
+     "op": "=",
+     "args": [
+      {
+       "ref": "review.outcome"
+      },
+      {
+       "text": "cancelled_on_arrival"
+      }
+     ]
+    },
+    {
+     "op": "+",
+     "args": [
+      {
+       "num": 200
+      },
+      {
+       "ref": "review.conveyance"
+      }
+     ]
+    },
+    {
+     "op": "+",
+     "args": [
+      {
+       "op": "+",
+       "args": [
+        {
+         "num": 400
+        },
+        {
+         "fn": "IF",
+         "args": [
+          {
+           "ref": "review.tshirt"
+          },
+          {
+           "num": 50
+          },
+          {
+           "num": 0
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "ref": "review.conveyance"
+      }
+     ]
+    }
+   ]
+  },
+  "values": {
+   "review.outcome": {
+    "choice": [
+     "cancelled_on_arrival",
+     "Cancelled on arrival"
+    ]
+   },
+   "review.conveyance": 80,
+   "review.tshirt": null
+  },
+  "decimals": 0,
+  "expected": {
+   "value": 280
+  }
+ },
+ {
+  "name": "taken branch still waits",
+  "text": "IF({review.outcome} = \"cancelled_on_arrival\", 200 + {review.conveyance}, 400 + IF({review.tshirt}, 50, 0) + {review.conveyance})",
+  "ast": {
+   "fn": "IF",
+   "args": [
+    {
+     "op": "=",
+     "args": [
+      {
+       "ref": "review.outcome"
+      },
+      {
+       "text": "cancelled_on_arrival"
+      }
+     ]
+    },
+    {
+     "op": "+",
+     "args": [
+      {
+       "num": 200
+      },
+      {
+       "ref": "review.conveyance"
+      }
+     ]
+    },
+    {
+     "op": "+",
+     "args": [
+      {
+       "op": "+",
+       "args": [
+        {
+         "num": 400
+        },
+        {
+         "fn": "IF",
+         "args": [
+          {
+           "ref": "review.tshirt"
+          },
+          {
+           "num": 50
+          },
+          {
+           "num": 0
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "ref": "review.conveyance"
+      }
+     ]
+    }
+   ]
+  },
+  "values": {
+   "review.outcome": {
+    "choice": [
+     "completed",
+     "Completed"
+    ]
+   },
+   "review.conveyance": 80,
+   "review.tshirt": null
+  },
+  "decimals": 0,
+  "expected": {
+   "waiting": [
+    "review.tshirt"
+   ]
+  }
+ },
+ {
+  "name": "empty condition waits for both branches",
+  "text": "IF({review.a}, {review.b}, {review.c})",
+  "ast": {
+   "fn": "IF",
+   "args": [
+    {
+     "ref": "review.a"
+    },
+    {
+     "ref": "review.b"
+    },
+    {
+     "ref": "review.c"
+    }
+   ]
+  },
+  "values": {
+   "review.a": null,
+   "review.b": null,
+   "review.c": null
+  },
+  "decimals": 0,
+  "expected": {
+   "waiting": [
+    "review.a",
+    "review.b",
+    "review.c"
+   ]
+  }
+ },
+ {
+  "name": "failing condition waits for both branches",
+  "text": "IF({review.n}, {review.b}, 1)",
+  "ast": {
+   "fn": "IF",
+   "args": [
+    {
+     "ref": "review.n"
+    },
+    {
+     "ref": "review.b"
+    },
+    {
+     "num": 1
+    }
+   ]
+  },
+  "values": {
+   "review.n": 3,
+   "review.b": null
+  },
+  "decimals": 0,
+  "expected": {
+   "waiting": [
+    "review.b"
+   ]
+  }
+ },
+ {
+  "name": "nested IF in a condition",
+  "text": "IF(IF(TRUE, {review.a}, {review.b}), 1, {review.c})",
+  "ast": {
+   "fn": "IF",
+   "args": [
+    {
+     "fn": "IF",
+     "args": [
+      {
+       "bool": true
+      },
+      {
+       "ref": "review.a"
+      },
+      {
+       "ref": "review.b"
+      }
+     ]
+    },
+    {
+     "num": 1
+    },
+    {
+     "ref": "review.c"
+    }
+   ]
+  },
+  "values": {
+   "review.a": true,
+   "review.b": null,
+   "review.c": null
+  },
+  "decimals": 0,
+  "expected": {
+   "value": 1
   }
  }
 ]

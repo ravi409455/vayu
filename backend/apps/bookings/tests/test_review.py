@@ -119,6 +119,19 @@ def test_a_cancel_after_the_check_in_is_paid_from_the_check_in_alone(renv):
     assert r.json()["answers"]["total_fee"] == 480                        # 400 + 80
 
 
+def test_a_cancelled_fee_needs_no_bonus_answers(renv):
+    """The fee formula leaves the bonus questions out on a cancel, so it doesn't wait for them
+    (owner, 2026-12-08): only the outcome and the conveyance are answered."""
+    b = create(renv.ops, booking_id="RVCB").json()
+    assign(renv, b)
+    assert start(renv.expert, b).status_code == 200
+    assert renv.ops.post(f"/api/v1/bookings/{b['id']}/cancel",
+                         {"reason": "on_arrival"}, format="json").status_code == 200
+    r = save(renv.ops, b, {"outcome": "cancelled_on_arrival", "conveyance": 80})
+    assert r.status_code == 200, r.json()
+    assert r.json()["answers"]["total_fee"] == 280                        # 200 + 80
+
+
 def test_a_long_wait_before_the_inspection_adds_the_waiting_fee(renv):
     r = save(renv.ops, renv.b, {**ANSWERS, "waited_hour": True})
     assert r.json()["answers"]["total_fee"] == 770                       # 620 + 150

@@ -320,11 +320,42 @@ def _function(node: dict, values: dict[str, Any]) -> Any:
     return round_half_away(x, int(places))
 
 
+def _needed(tree: dict, values: dict[str, Any]) -> set[str]:
+    """The empty answers [tree] needs: an IF waits only for its taken branch once its condition
+    can be worked out (owner, 2026-12-08). An empty or failing condition: both branches count."""
+    out: set[str] = set()
+
+    def walk(node: dict) -> None:
+        if "ref" in node:
+            if values.get(node["ref"]) is None:
+                out.add(node["ref"])
+            return
+        args = node.get("args", ())
+        if node.get("fn") != "IF":
+            for a in args:
+                walk(a)
+            return
+        before = len(out)
+        walk(args[0])
+        if len(out) == before:
+            try:
+                walk(args[1] if _truth(_eval(args[0], values)) else args[2])
+                return
+            except _Fail:
+                pass
+        walk(args[1])
+        walk(args[2])
+
+    walk(tree)
+    return out
+
+
 def evaluate(tree: dict, values: dict[str, Any], decimals: int = 0) -> Outcome:
     """Work [tree] out to a number. [values]: ref -> number, text, bool, Choice, or None for an
-    empty answer. Any empty answer the tree names makes it wait, even in an IF branch not taken."""
-    names = refs(tree)
-    empty = tuple(n for n in names if values.get(n) is None)
+    empty answer. An empty answer it needs makes it wait; one only in an IF branch not taken
+    doesn't. Waiting answers are listed in the order they first appear."""
+    needed = _needed(tree, values)
+    empty = tuple(n for n in refs(tree) if n in needed)
     if empty:
         return Outcome(waiting=empty)
     try:
