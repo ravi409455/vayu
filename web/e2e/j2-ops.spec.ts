@@ -15,7 +15,7 @@ test("J2: Ops run a booking from creation to cancellation", async ({ page }) => 
   await page.getByLabel("Date").fill(daysAhead(10));
   await page.getByLabel("Time").fill("10:30");
   await page.getByLabel("Inspection type").selectOption("pdi");
-  await page.getByLabel("Car make/model").selectOption("maruti_victoris");
+  await page.getByLabel("Car make/model").fill("Maruti Victoris"); // a list that takes typed answers: pick by name
   await page.getByRole("button", { name: "Create booking" }).click();
   await expect(page.getByRole("heading", { name: /Sunita Rao/ })).toBeVisible();
   await expect(page.getByText(/J2-100/).first()).toBeVisible();
@@ -48,7 +48,7 @@ test("J2: Ops run a booking from creation to cancellation", async ({ page }) => 
   await page.getByLabel("Date").fill(daysAhead(12));
   await page.getByLabel("Time").fill("09:00");
   await page.getByLabel("Inspection type").selectOption("pdi");
-  await page.getByLabel("Car make/model").selectOption("tata_nexon");
+  await page.getByLabel("Car make/model").fill("Tata Nexon");
   await page.getByRole("button", { name: "Create booking" }).click();
   await expect(page.getByRole("alert").first()).toContainText("already used");
 

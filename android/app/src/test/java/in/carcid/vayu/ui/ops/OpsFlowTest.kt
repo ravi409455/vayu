@@ -1100,6 +1100,7 @@ class OpsFlowTest {
         compose.onNodeWithText("Forms").performClick()
         waitFor("Handover check"); compose.onNodeWithText("Handover check").performClick()
         waitFor("+ New entry"); compose.onNodeWithText("+ New entry").performClick()
+        waitFor("Customer name")                       // the form loads first (slow on CI)
         compose.onNodeWithContentDescription("Customer name").performTextReplacement("Asha")
         compose.onNodeWithText("Submit").performClick()
         waitFor("Check: Amount")
