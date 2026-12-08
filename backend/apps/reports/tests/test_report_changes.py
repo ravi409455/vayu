@@ -105,3 +105,22 @@ def test_a_review_answer_is_named_by_its_question(renv, settings, monkeypatch): 
     assert [(g["part"], g["new"]) for g in got] == [("Review", "₹120")]
     monkeypatch.setattr("apps.bookings.review._inspection", lambda _b: None)
     assert changes.since_report(booking, renv.ops_user, r)[0]["part"] == "Review"
+
+
+def test_the_list_needs_leave_to_see_the_bookings_history(renv, settings, monkeypatch):  # noqa: F811
+    """Security review: the changes are the booking's history rows, so they follow its access."""
+    from apps.bookings.models import Inspection
+    from apps.reports import views
+
+    set_template(renv)
+    b = complete_job(renv, settings=settings)
+    insp = Inspection.objects.get(booking_id=b["id"])
+    assert renv.ops.patch(f"/api/v1/inspections/{insp.id}", {
+        "answers": {"inspection": {"odometer": 77}}, "row_version": 0},
+        format="json").status_code == 200
+    assert renv.ops.get(f"/api/v1/bookings/{b['id']}/report").json()["changes"]
+    real = views.scope_for
+    monkeypatch.setattr(views, "scope_for", lambda u, k, *a: None if k == "bookings.view"
+                        else real(u, k, *a))
+    got = renv.ops.get(f"/api/v1/bookings/{b['id']}/report").json()
+    assert got["out_of_date"] is True and got["changes"] == []

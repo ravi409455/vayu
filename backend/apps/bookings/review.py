@@ -17,7 +17,7 @@ from . import activity, timing
 from .changes import stamp
 from .models import Booking, BookingReview
 from .services import today
-from .submissions import system_version
+from .submissions import own_filter, system_version
 
 # the stages a checked-in booking can be reviewed at: from the check-in on, and after a cancel
 # that came after it (the expert went there: Ops decide what they are paid, owner 2026-12-07)
@@ -119,7 +119,11 @@ def _editable_sources(user, b: Booking, version: FormVersion, shown: dict) -> se
     for ref in refs:
         part, _, key = ref.partition(".")
         if part == "booking":
-            if scope_for(user, "bookings.edit") is None or b.stage == "in_progress":
+            scope = scope_for(user, "bookings.edit")
+            # "own": only bookings of theirs, as the booking's own edit allows
+            if scope is None or b.stage == "in_progress" or (scope == "own" and not Booking.objects
+                                                              .filter(own_filter(user), pk=b.pk)
+                                                              .exists()):
                 continue
             src = booking_form_version()
         else:
