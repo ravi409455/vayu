@@ -1086,6 +1086,25 @@ class OpsFlowTest {
         compose.waitUntil(5_000) { afterPause(); data.typed(1, e2)?.second?.get("customer_name") == "Asha Rao" }
     }
 
+    @Test fun aRefusedEntryNamesTheQuestionsToFix() {
+        server.on("GET entry-forms", """[{"id":1,"key":"handover","name":"Handover check","is_active":true,"entry_prefix":"HC",
+            "can":{"fill":true,"see":true,"edit":true,"archive":true,"delete":false},"entries":0,"my_drafts":0,"last_at":null,"version":9}]""")
+        server.on("GET form-versions/9", """{"id":9,"checks":[],"pages":[{"id":1,"title":"Handover","visible":true,"gate":false,
+            "sections":[{"id":1,"title":"Car","visible":true,"fields":[
+              {"key":"customer_name","label":"Customer name","type":"short_text","config":{},"visible":true,"level":"edit"},
+              {"key":"amount","label":"Amount","type":"currency","config":{},"visible":true,"level":"edit"}]}]}]}""")
+        server.on("GET entry-forms/1/entries", """{"count":0,"next":null,"previous":null,"results":[]}""")
+        server.on("POST entry-forms/1/entries", """{"code":"INVALID_ANSWERS","detail":"Some answers are invalid.","errors":{"amount":"required"}}""", code = 400)
+        show()
+        waitFor("of 5 completed")
+        compose.onNodeWithText("Forms").performClick()
+        waitFor("Handover check"); compose.onNodeWithText("Handover check").performClick()
+        waitFor("+ New entry"); compose.onNodeWithText("+ New entry").performClick()
+        compose.onNodeWithContentDescription("Customer name").performTextReplacement("Asha")
+        compose.onNodeWithText("Submit").performClick()
+        waitFor("Check: Amount")
+    }
+
     @Test fun theFormsScreensInTheDark() {
         val e1 = "eeeeeeee-0000-0000-0000-000000000001"
         server.on("GET entry-forms", """[{"id":1,"key":"service_history","name":"Service history","is_active":true,"entry_prefix":"SH",

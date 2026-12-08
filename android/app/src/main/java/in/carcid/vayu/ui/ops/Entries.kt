@@ -219,6 +219,11 @@ fun EntryFillScreen(env: OpsEnv, form: EntryFormRow, entryId: String?, onBack: (
     var picking by remember { mutableStateOf<Field?>(null) }
     var taken by remember { mutableStateOf(false) }           // the server took it: keep no copy
     val media = tree?.fields.orEmpty().filter { it.type in FILE_KINDS }.associateBy { it.key }
+    // the answers the form's rules (what shows, what's required) were last worked out on: while
+    // typing, a moment after the last letter, so each letter doesn't work out the whole form again
+    var typing by remember { mutableStateOf(false) }
+    var ruled by remember { mutableStateOf(values) }
+    LaunchedEffect(values) { if (typing && ruled != null) delay(TYPING_PAUSE_MS); ruled = values }
     LaunchedEffect(entry?.rowVersion) {
         if (values != null || (entryId != null && entry == null)) return@LaunchedEffect
         val kept = withContext(Dispatchers.IO) { env.data.typed(form.id, entryId) }
@@ -329,16 +334,16 @@ fun EntryFillScreen(env: OpsEnv, form: EntryFormRow, entryId: String?, onBack: (
         if (tree == null || shown == null) { Text("Loading…", color = Vayu.colors.muted, modifier = Modifier.padding(20.dp)); return }
         val draft = entry == null || entry.draft
         val offline = entryLoad.value?.offline == true
-        val filled = Filled(mapOf(NS to tree), mapOf(NS to shown), emptyMap(), env.today().toString())
-        val ops = opsFieldEnv(env)
-        val fieldEnv = FieldEnv(ops.locked, ops.list, ops.types, files, ops.now,
+        val filled = remember(tree, ruled) { Filled(mapOf(NS to tree), mapOf(NS to (ruled ?: shown)), emptyMap(), env.today().toString()) }
+        // kept while only answers change, so a letter typed redraws just its own question
+        val fieldEnv = remember(env, files) { val ops = opsFieldEnv(env); FieldEnv(ops.locked, ops.list, ops.types, files, ops.now,
             onCamera = { tool = EntryTool.Camera(it) },
             onGallery = { picking = it; gallery.launch(PickVisualMediaRequest(
                 if (it.type == "video") ActivityResultContracts.PickVisualMedia.VideoOnly else ActivityResultContracts.PickVisualMedia.ImageOnly)) },
             onPickFile = { picking = it; document.launch(arrayOf("image/jpeg", "image/png", "application/pdf")) },
             onSign = { tool = EntryTool.Sign(it) }, onScan = ops.onScan,
             onOpenFile = { f, file -> tool = EntryTool.Review(f, file) },
-            onLocate = ops.onLocate, asset = ops.asset, people = ops.people, typedList = ops.typedList)
+            onLocate = ops.onLocate, asset = ops.asset, people = ops.people, typedList = ops.typedList) }
         if (restored) Row(Modifier.fillMaxWidth().background(Vayu.colors.soft).padding(horizontal = 20.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Text("What you typed earlier is back.", fontSize = 13.sp, color = Vayu.colors.ink2, modifier = Modifier.weight(1f))
@@ -360,7 +365,7 @@ fun EntryFillScreen(env: OpsEnv, form: EntryFormRow, entryId: String?, onBack: (
                             return@forEach
                         }
                         Question(f, shown[f.key], filled.required(NS, f.key), false, errors[f.key] ?: answerProblem(f, shown[f.key]), false, fieldEnv) {
-                            values = shown + (f.key to it); errors = errors - f.key
+                            typing = f.isTyped; values = values.orEmpty() + (f.key to it); errors = errors - f.key
                         }
                     }
                 }
@@ -383,7 +388,9 @@ fun EntryFillScreen(env: OpsEnv, form: EntryFormRow, entryId: String?, onBack: (
             env.actions.send(method, path, body, if (submit) "Submitted." else if (draft) "Draft saved. Only you can see it." else "Saved.",
                 refused = { e ->
                     errors = e.answerErrors().mapValues { (_, v) -> v.ifBlank { null }?.let { refusalText(it) } ?: e.message }
-                    words = e.message
+                    // name the questions to fix: their notes may be further down, out of sight
+                    val named = tree.fields.filter { it.key in errors }.map { it.label }
+                    words = if (named.isEmpty()) e.message else "Check: ${named.joinToString(", ")}"
                 }) { r ->
                 val o = r as? JsonObject
                 val stay = !submit && draft
@@ -559,6 +566,8 @@ private fun Tabs(items: List<Pair<String, String>>, on: String, pick: (String) -
     }
 }
 
+
+private const val TYPING_PAUSE_MS = 400L
 
 /** Download the entry's PDF (made now by the server) and hand it to the share sheet (WhatsApp…). */
 private fun sharePdf(env: OpsEnv, ctx: android.content.Context, scope: kotlinx.coroutines.CoroutineScope, e: EntryRow) {
