@@ -48,7 +48,7 @@ const GROUPS: { title: string; items: Item[] }[] = [
   {
     title: "Templates",
     items: [
-      { to: "/forms", label: "Forms", icon: FileText, perm: "forms.view" },
+      { to: "/forms", label: "Form builder", icon: FileText, perm: "forms.view" },
       { to: "/library", label: "Library", icon: BookOpen, perm: "library.view" },
       { to: "/lists", label: "Master lists", icon: List, perm: "forms.view" },
       { to: "/pdf", label: "PDF templates", icon: FileOutput, perm: "pdf_templates.view" },

@@ -9,7 +9,7 @@ test.describe.configure({ retries: 0 });
 test("J1: admin builds, publishes and maps a form, then previews its PDF", async ({ page }) => {
   await signIn(page, "admin");
   await page.goto("/forms");
-  await page.getByRole("button", { name: "New custom form" }).click();
+  await page.getByRole("button", { name: "New form" }).click();
   await page.getByLabel("Name", { exact: true }).fill("Used car");
   await page.getByRole("button", { name: "Create" }).click();
   await expect(page.getByRole("table", { name: "Custom forms" }).getByText("Draft v1")).toBeVisible(); // the Review system form is a draft too

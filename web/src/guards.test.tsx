@@ -85,7 +85,7 @@ describe("route guards", () => {
     expect(ops).not.toContain("Users");
     expect(ops).not.toContain("My leads");
     expect(titles("admin", ["users.view", "roles.manage", "forms.view"])).toEqual(
-      expect.arrayContaining(["Users", "Roles & permissions", "Forms"]),
+      expect.arrayContaining(["Users", "Roles & permissions", "Form builder"]),
     );
   });
 });

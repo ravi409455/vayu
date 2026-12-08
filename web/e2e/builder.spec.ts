@@ -75,7 +75,7 @@ test.describe("form builder", () => {
     expect((await json(await admin.get(`forms/${form.id}`))).draft_version).toBeNull();
     // a brand-new form has nothing to go back to
     await page.goto("/forms");
-    await page.getByRole("button", { name: "New custom form" }).click();
+    await page.getByRole("button", { name: "New form" }).click();
     await page.getByLabel("Name", { exact: true }).fill("Scratch");
     await page.getByRole("button", { name: "Create" }).click();
     await page.getByRole("button", { name: "More form actions" }).click();
@@ -146,12 +146,12 @@ test.describe("layout", () => {
   test("the menu collapses to icons and remembers it", async ({ page }) => {
     await signIn(page, "admin");
     await page.goto("/forms");
-    await expect(page.getByRole("link", { name: "Forms" }).getByText("Forms")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Form builder" }).getByText("Form builder")).toBeVisible();
     await page.getByRole("button", { name: "Collapse the menu" }).click();
     // the label is hidden from the eye only: it stays the link's name for screen readers
     expect(
       await page
-        .getByRole("link", { name: "Forms" })
+        .getByRole("link", { name: "Form builder" })
         .locator(".nav-label")
         .evaluate((e) => e.getBoundingClientRect().width),
     ).toBeLessThanOrEqual(1);

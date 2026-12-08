@@ -98,11 +98,12 @@ test("the Bookings page finds a booking by customer, and an expert cannot open t
   await expect(page).toHaveURL(/\/jobs$/);
 });
 
-test("the menu and pages: Ops see only their four, nothing of the admin side", async ({ page }) => {
+test("the menu and pages: Ops see only their five, nothing of the admin side", async ({ page }) => {
   await signIn(page, "ops");
-  for (const name of ["Today", "Bookings", "Needs you", "Dashboard"])
+  for (const name of ["Today", "Bookings", "Needs you", "Dashboard", "Forms"])
+    // Forms: those filled on their own
     await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
-  for (const name of ["Library", "Master lists", "Users", "Forms", "PDF templates", "Integrations", "API keys", "Search"])
+  for (const name of ["Library", "Master lists", "Users", "Form builder", "PDF templates", "Integrations", "API keys", "Search"])
     await expect(page.getByRole("link", { name })).toHaveCount(0);
   for (const path of ["/library", "/lists", "/users", "/forms", "/pdf", "/integrations"]) {
     await page.goto(path);

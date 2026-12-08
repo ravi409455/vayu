@@ -53,7 +53,7 @@ export function Forms() {
   const own = (forms.data ?? []).filter((x) => x.type === "entry");
   return (
     <>
-      <PageHeader title="Forms">
+      <PageHeader title="Form builder">
         {can("forms.promote") && <button onClick={() => file.current?.click()}>Import</button>}
         {can("forms.edit") && (
           <button className="primary" onClick={() => setOpen(true)}>
