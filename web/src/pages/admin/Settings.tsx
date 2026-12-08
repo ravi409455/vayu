@@ -124,6 +124,7 @@ export function Settings() {
         </section>
       )}
       <MediaRetention edit={edit} />
+      <LinkExpiry edit={edit} />
     </>
   );
 }
@@ -186,6 +187,60 @@ function MediaRetention({ edit }: { edit: boolean }) {
         After that, the original photos and videos of completed bookings are deleted from the server for good. Reports already made keep
         their pictures, but the report's Download photos and Download videos buttons then tell the customer the files are no longer
         available. Bookings not yet completed are never touched.
+      </p>
+    </section>
+  );
+}
+
+/** How long links that leave Vayu keep working (webhook PDF links, photo / video / file links,
+ *  the links printed in a PDF). Checked when a link is opened, so a change reaches links already
+ *  sent. The report's verify link and QR never expire. */
+function LinkExpiry({ edit }: { edit: boolean }) {
+  const { say, fail } = useToast();
+  const refresh = useRefresh();
+  const q = useQuery({ queryKey: keys.settings("links"), queryFn: ({ signal }) => api<{ days: number }>("settings/links", { signal }) });
+  const [days, setDays] = useState<number | null>(null);
+  useEffect(() => {
+    if (q.data) setDays(q.data.days);
+  }, [q.data]);
+  const save = useMutation({
+    mutationFn: () => api("settings/links", { method: "PUT", body: { days } }),
+    onSuccess: () => {
+      say("Saved. Links already sent follow it too.");
+      void refresh(keys.settings());
+    },
+    onError: fail,
+  });
+  if (q.isError) return <LoadError error={q.error} what="link settings" onRetry={q.refetch} />;
+  if (days === null) return null;
+  const bad = days < 1 || days > 3650;
+  return (
+    <section className="card stack" aria-label="Download links">
+      <div className="bar">
+        <h2 className="sub grow">Download links</h2>
+        {edit && (
+          <button className="primary" disabled={save.isPending || bad || days === q.data?.days} onClick={() => save.mutate()}>
+            Save
+          </button>
+        )}
+      </div>
+      <Field label="Links work for (days)" help="1 to 3650 days.">
+        <input
+          type="number"
+          min={1}
+          max={3650}
+          step={1}
+          aria-label="Links work for (days)"
+          disabled={!edit}
+          value={days}
+          style={{ width: 90 }}
+          onChange={(e) => setDays(Math.round(Number(e.target.value) || 0))}
+        />
+      </Field>
+      <p className="muted small">
+        Covers the PDF link in webhooks and every photo, video and file download link (in webhooks, the API, Excel files and PDFs). It
+        counts from when the link was made, and a change applies to links already sent. The verify link and QR on inspection reports never
+        expire.
       </p>
     </section>
   );

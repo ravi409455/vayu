@@ -83,10 +83,13 @@ private val FILE_KINDS = setOf("photo", "video", "file", "signature")
 
 /** One form this person may use (GET entry-forms). */
 data class EntryFormRow(val id: Int, val name: String, val active: Boolean, val prefix: String, val version: Int?,
-                        val entries: Int, val myDrafts: Int, val canFill: Boolean) : java.io.Serializable {
+                        val entries: Int, val myDrafts: Int, val canFill: Boolean,
+                        /** a PDF layout is published: entries offer Share PDF */
+                        val hasPdf: Boolean = false) : java.io.Serializable {
     companion object {
         fun of(o: JsonObject) = EntryFormRow(o.int("id") ?: 0, o.s("name"), o.s("is_active") == "true", o.s("entry_prefix"),
-            o.int("version"), o.int("entries") ?: 0, o.int("my_drafts") ?: 0, o.o("can").s("fill") == "true")
+            o.int("version"), o.int("entries") ?: 0, o.int("my_drafts") ?: 0, o.o("can").s("fill") == "true",
+            o.s("has_pdf") == "true")
     }
 }
 
@@ -236,7 +239,8 @@ fun EntryFillScreen(env: OpsEnv, form: EntryFormRow, entryId: String?, onBack: (
  *  a band per page, label over answer, photos at the right. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun EntryScreen(env: OpsEnv, id: String, onBack: () -> Unit, onEdit: (EntryRow) -> Unit, onGone: () -> Unit) {
+fun EntryScreen(env: OpsEnv, id: String, form: EntryFormRow, onBack: () -> Unit, onEdit: (EntryRow) -> Unit, onGone: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val load = rememberLoad(env, "entries/$id")
     val e = (load.value?.data as? JsonObject)?.let(EntryRow::of)
     val tree = rememberLoad(env, e?.version?.let { "form-versions/$it" }).value?.data?.let { FormTree.parse(it as JsonObject) }
@@ -266,6 +270,7 @@ fun EntryScreen(env: OpsEnv, id: String, onBack: () -> Unit, onEdit: (EntryRow) 
                         env.actions.send("POST", "entries/${e.id}/${if (e.status == "archived") "restore" else "archive"}",
                             buildJsonObject { put("row_version", e.rowVersion) }, if (e.status == "archived") "Restored." else "Archived.")
                     })
+                    if (form.hasPdf && e.status != "draft") DropdownMenuItem({ Text("Share PDF") }, { menu = false; sharePdf(env, ctx, scope, e) })
                     if ("delete" in e.can) DropdownMenuItem({ Text("Delete…", color = Vayu.colors.bad) }, { menu = false; deleting = true })
                 }
             }
@@ -381,5 +386,26 @@ private fun Tabs(items: List<Pair<String, String>>, on: String, pick: (String) -
                     color = if (k == on) Vayu.colors.ink else Vayu.colors.muted, maxLines = 1)
             }
         }
+    }
+}
+
+
+/** Download the entry's PDF (made now by the server) and hand it to the share sheet (WhatsApp…). */
+private fun sharePdf(env: OpsEnv, ctx: android.content.Context, scope: kotlinx.coroutines.CoroutineScope, e: EntryRow) {
+    scope.launch {
+        val f = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                val dir = java.io.File(ctx.cacheDir, "reports").apply { mkdirs() }
+                // our own name, never the server's (no path tricks in the cache folder)
+                java.io.File(dir, "entry-${e.entryId.filter { it.isLetterOrDigit() }}.pdf").also {
+                    `in`.carcid.vayu.core.writeAtomically(it, env.data.api.entryPdf(e.id))
+                }
+            } catch (x: `in`.carcid.vayu.core.api.ApiError) { null }
+        }
+        if (f == null) { env.say("Couldn't make the PDF. Check the signal and try again."); return@launch }
+        val uri = androidx.core.content.FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", f)
+        ctx.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND)
+            .setType("application/pdf").putExtra(android.content.Intent.EXTRA_STREAM, uri)
+            .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share the PDF"))
     }
 }

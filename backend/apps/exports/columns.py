@@ -10,7 +10,6 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from django.conf import settings
 from django.utils import timezone
 
 from apps.accounts.models import User
@@ -21,7 +20,6 @@ from apps.bookings.submissions import latest_published
 from apps.forms.access import hidden_inspection_forms, levels_for
 from apps.forms.fieldtypes import TYPES as FIELD_TYPES
 from apps.forms.models import Field, Form, FormType, MasterListItem
-from apps.media import storage as media_storage
 from apps.media.models import KINDS, MediaAsset
 
 PARTS: dict[str, str] = {FormType.BOOKING: "booking", FormType.START: "start",
@@ -230,14 +228,16 @@ def cell(files: bool, f: Field | None, v: Any, names: Names, links: dict[str, st
 
 
 def file_links(raws: list[Any]) -> dict[str, str]:
-    """media id -> a download link valid for 7 days, for the files in these cells."""
+    """media id -> a download link (through Vayu, for the days set in Settings), for the files
+    in these cells."""
+    from apps.core import links
+
     ids = {str(x) for v in raws for x in (v if isinstance(v, list) else [v] if v else [])}
     if not ids:
         return {}
-    ttl = settings.WEBHOOK_LINK_DAYS * 86400
-    return {str(pk): media_storage.presign_get(key, None, ttl) for pk, key in
+    return {str(pk): links.url("file", str(pk)) for pk in
             MediaAsset.objects.filter(pk__in=_uuids(ids), status="verified")
-            .values_list("id", "key")}
+            .values_list("id", flat=True)}
 
 
 def _uuids(ids: set[str]) -> list[str]:

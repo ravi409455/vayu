@@ -118,6 +118,8 @@ class Source:
     visible: dict[str, bool] = field(default_factory=dict)
     defects: list[str] = field(default_factory=list)
     version: Any = None
+    # the form the report is about: its sections, issue photos and defects are this form's
+    main: str = "inspection"
     _values: dict | None = None
     _hidden: set[str] | None = None
 
@@ -255,7 +257,7 @@ class Source:
         """The inspection form's fields in the order the expert sees them."""
         order = {p: n for n, p in enumerate(Page.objects.filter(version=self.version)
                                             .order_by("order", "id").values_list("id", flat=True))}
-        return sorted(self.fields["inspection"].values(),
+        return sorted(self.fields[self.main].values(),
                       key=lambda f: (order.get(f.section.page_id, 0), f.section.order,
                                      f.section_id, f.order, f.id))
 
@@ -326,16 +328,16 @@ def table_rows(src: Source, part: dict, data: dict) -> list[dict]:
         skip = set(s.get("exclude", []))
         fields = [f for f in src.section_fields(s["section"].split(".", 1)[1])
                   if f.type not in NOT_ROWS and f.key not in skip]
-        rows = [_row(src, f"inspection.{f.key}", None, s.get("fallback")) for f in fields]
+        rows = [_row(src, f"{src.main}.{f.key}", None, s.get("fallback")) for f in fields]
         return [r for r in rows if r]
     out: list[dict] = []
     if s["kind"] == "defects":
         for f in src.form_fields():
             if f.key in src.defects:
-                c = src.cell(f"inspection.{f.key}")
+                c = src.cell(f"{src.main}.{f.key}")
                 out.append({"section": f.section.title, "label": f.label, "text": c.text,
                             "tone": c.tone, "problem": True, "empty": False,
-                            "flags": flags(src, f"inspection.{f.key}", c)})
+                            "flags": flags(src, f"{src.main}.{f.key}", c)})
         return out
     values = src.values()                                            # grid
     for r in s["rows"]:
@@ -366,9 +368,9 @@ def photo_items(src: Source, part: dict) -> list[dict]:
     if s["kind"] == "fields":
         refs = list(s["fields"])
     elif s["kind"] == "section":
-        refs = [f"inspection.{f.key}" for f in src.section_fields(s["section"].split(".", 1)[1])]
+        refs = [f"{src.main}.{f.key}" for f in src.section_fields(s["section"].split(".", 1)[1])]
     else:                                                           # every issue photo
-        refs = [f"inspection.{f.key}" for f in src.form_fields()]
+        refs = [f"{src.main}.{f.key}" for f in src.form_fields()]
     which = "issues" if s["kind"] == "issues" else part.get("which", "all")
     values = src.values()
     out = []
@@ -378,8 +380,8 @@ def photo_items(src: Source, part: dict) -> list[dict]:
         if f is None or f.type != "photo" or f.key in src.customer_hidden:
             continue
         of = f.config.get("photo_of")
-        check = src.cell(f"inspection.{of}") if of else None
-        check_field = src.fields["inspection"].get(of) if of else None
+        check = src.cell(f"{src.main}.{of}") if of else None
+        check_field = src.fields[src.main].get(of) if of else None
         issue = f.config.get("issue_photo", False) or bool(check and check.problem)
         if which == "issues" and not issue:
             continue

@@ -450,10 +450,10 @@ def test_preparing_page_while_building_and_bad_links(job, settings):
     assert anon.get(f"/api/v1/zips/{zips.token_for(z.id)}").json()["code"] == "NO_MEDIA"
 
 
-def test_links_expire_after_seven_days(job, settings):
+def test_links_expire_after_the_settings_days(job, settings):
     from datetime import timedelta
 
-    from django.utils import timezone
+    from freezegun import freeze_time
     from rest_framework.test import APIClient
 
     from apps.media import zips
@@ -461,8 +461,9 @@ def test_links_expire_after_seven_days(job, settings):
     env, b = job
     z = MediaZip.objects.create(booking=Booking.objects.get(pk=b["id"]), kind="image",
                                 status="ready", key="zips/x.zip")
-    MediaZip.objects.filter(pk=z.pk).update(created_at=timezone.now() - timedelta(days=8))
-    r = APIClient().get(f"/api/v1/zips/{zips.token_for(z.id)}")
+    token = zips.token_for(z.id)
+    with freeze_time(timedelta(days=31)):                  # default 30 days, checked when opened
+        r = APIClient().get(f"/api/v1/zips/{token}")
     assert r.status_code == 404 and r.json()["code"] == "LINK_EXPIRED"
 
 

@@ -11,9 +11,10 @@ from datetime import timedelta
 from celery import shared_task
 from django.conf import settings
 from django.core import signing
+from django.db.models import Q
 from django.utils import timezone
 
-from apps.core import log
+from apps.core import links, log
 
 from . import storage
 from .models import MediaAsset, MediaZip
@@ -27,17 +28,20 @@ BAD_CHARS = re.compile(r'[\\/:*?"<>|\x00-\x1f]+')
 
 def download_name(z: MediaZip) -> str:
     """What the browser saves it as: "DEMO-3 photos.zip"."""
-    return f"{z.booking.booking_id} {TITLES.get(z.kind, z.kind)}.zip"
+    owner = z.booking.booking_id if z.booking else z.entry.entry_id   # type: ignore[union-attr]
+    return f"{owner} {TITLES.get(z.kind, z.kind)}.zip"
 
 
-def _places(booking) -> dict[str, tuple[int, str, str]]:
+def _places(z: MediaZip) -> dict[str, tuple[int, str, str]]:
     """field key -> (form order, section title, field label), for readable names in the ZIP."""
     from apps.bookings.submissions import current_versions
     from apps.core.errors import CodedError
     from apps.forms.models import Field
 
     try:
-        versions = [v for v in current_versions(booking).values() if v is not None]
+        versions = [z.entry.version] if z.entry else [
+            v for v in current_versions(z.booking).values()  # type: ignore[arg-type]
+            if v is not None]
     except CodedError:
         return {}
     fields = Field.objects.filter(version__in=versions).select_related("section__page") \
@@ -89,7 +93,7 @@ def token_for(zip_id) -> str:
 def zip_from_token(token: str) -> MediaZip | None:
     try:
         zip_id = signing.TimestampSigner(salt=SALT).unsign(
-            token, max_age=settings.ZIP_LINK_DAYS * 86400)
+            token, max_age=links.days() * links.DAY)     # the Settings days, checked now
     except signing.BadSignature:
         return None
     return MediaZip.objects.filter(pk=zip_id).first()
@@ -131,16 +135,38 @@ def request_zip(booking, kind: str, excluded: list[str] | None = None,
     return MediaZip.objects.filter(pk=z.pk).first() or z      # gone: its booking was deleted
 
 
+def entry_hidden(entry) -> set[str]:
+    """An entry's questions set to "Hide from customer"."""
+    from apps.forms.models import Field
+
+    return set(Field.objects.filter(version=entry.version, config__hide_from_customer=True)
+               .values_list("key", flat=True))
+
+
+def request_entry_zip(entry, kind: str) -> MediaZip:
+    """An entry's photos or videos as one ZIP (the links in its PDF): "Hide from customer"
+    questions stay out; cached like a booking's."""
+    excluded = sorted(entry_hidden(entry))
+    z = MediaZip.objects.filter(entry=entry, kind=kind, excluded=excluded, only=[]) \
+        .order_by("-created_at").first()
+    if z is not None and not failed(z) and fresh(z):
+        return z
+    z = MediaZip.objects.create(entry=entry, kind=kind, excluded=excluded, only=[])
+    build_zip.delay(str(z.id))
+    return MediaZip.objects.filter(pk=z.pk).first() or z
+
+
 @shared_task
 def build_zip(zip_id: str) -> None:
-    z = MediaZip.objects.select_related("booking").get(pk=zip_id)
-    qs = MediaAsset.objects.filter(booking=z.booking, status="verified", replaced_at__isnull=True,
+    z = MediaZip.objects.select_related("booking", "entry__version").get(pk=zip_id)
+    owner = Q(entry=z.entry) if z.entry_id else Q(booking=z.booking)
+    qs = MediaAsset.objects.filter(owner, status="verified", replaced_at__isnull=True,
                                    kind__in=KIND_TYPES[z.kind]).exclude(field_key__in=z.excluded)
     assets = list((qs.filter(pk__in=z.only) if z.only else qs).order_by("created_at"))
     if not assets:
         MediaZip.objects.filter(pk=z.pk).update(status="failed")   # never re-made if gone
         return
-    places = _places(z.booking)
+    places = _places(z)
     assets.sort(key=lambda a: (places.get(a.field_key, (10**9,))[0], a.created_at))
     names = entry_names(places, assets)
     fd, path = tempfile.mkstemp(suffix=".zip")

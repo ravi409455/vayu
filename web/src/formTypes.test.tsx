@@ -78,20 +78,21 @@ describe("the Forms page", () => {
     expect(custom.getByText("Switched off")).toBeInTheDocument();
     expect(screen.queryByText(/delete/i)).toBeNull(); // nothing can be removed here
   });
-  it("creates a custom form from just a name and a key", async () => {
+  it("creates a booking form from just a name and a key", async () => {
     const calls = serve({
       "auth/me": () => me,
       forms: (init) => (init?.method === "POST" ? form(9, "ppi", "custom", "PPI") : { count: 0, next: null, previous: null, results: [] }),
     });
     const u = userEvent.setup();
     shell(<Forms />);
-    await u.click(await screen.findByRole("button", { name: "New custom form" }));
+    await u.click(await screen.findByRole("button", { name: "New form" }));
+    expect(screen.getByRole("button", { name: "Used in bookings" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.queryByLabelText("Kind")).toBeNull(); // no type picker any more
     await u.type(screen.getByLabelText("Name"), "PPI");
     await u.click(screen.getByRole("button", { name: "Create" }));
     await waitFor(() => expect(calls.some((c) => c.init?.method === "POST" && c.url.endsWith("/forms"))).toBe(true));
     const post = calls.find((c) => c.init?.method === "POST")!;
-    expect(JSON.parse(String(post.init!.body))).toEqual({ name: "PPI", key: "ppi" });
+    expect(JSON.parse(String(post.init!.body))).toEqual({ name: "PPI", key: "ppi", type: "custom", entry_prefix: "" });
   });
 });
 

@@ -236,28 +236,32 @@ export function IntegrationEditor() {
                       {form?.type === "entry" ? "the entry's" : `booking and ${form?.type === "start" ? "check-in" : "inspection"}`}{" "}
                       answers)
                     </label>
-                    {form?.type !== "start" && form?.type !== "entry" && (
+                    {form?.type !== "start" && (
                       <>
                         <label className="check">
                           <input type="checkbox" checked={d.include_pdf} onChange={(e) => set({ include_pdf: e.target.checked })} /> PDF
                           link (valid 7 days)
                         </label>
-                        <label className="check">
-                          <input
-                            type="checkbox"
-                            checked={d.include_image_zip}
-                            onChange={(e) => set({ include_image_zip: e.target.checked })}
-                          />{" "}
-                          Image ZIP link
-                        </label>
-                        <label className="check">
-                          <input
-                            type="checkbox"
-                            checked={d.include_video_zip}
-                            onChange={(e) => set({ include_video_zip: e.target.checked })}
-                          />{" "}
-                          Video ZIP link
-                        </label>
+                        {form?.type !== "entry" && ( // ZIPs are for bookings
+                          <>
+                            <label className="check">
+                              <input
+                                type="checkbox"
+                                checked={d.include_image_zip}
+                                onChange={(e) => set({ include_image_zip: e.target.checked })}
+                              />{" "}
+                              Image ZIP link
+                            </label>
+                            <label className="check">
+                              <input
+                                type="checkbox"
+                                checked={d.include_video_zip}
+                                onChange={(e) => set({ include_video_zip: e.target.checked })}
+                              />{" "}
+                              Video ZIP link
+                            </label>
+                          </>
+                        )}
                       </>
                     )}
                   </fieldset>

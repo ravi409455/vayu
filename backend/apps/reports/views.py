@@ -7,6 +7,7 @@ from django.db.models import Max, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from django.utils.http import content_disposition_header
 from drf_spectacular.utils import extend_schema
 from rest_framework import generics, status
 from rest_framework.exceptions import ValidationError
@@ -20,9 +21,10 @@ from apps.accounts import audit
 from apps.accounts.permissions import perm, scope_for
 from apps.bookings.models import Booking
 from apps.bookings.submissions import own_filter
+from apps.core import log
 from apps.core.errors import fail
 from apps.forms.access import may_see_submissions
-from apps.forms.models import Form, MasterListItem
+from apps.forms.models import Form, FormType, MasterListItem
 from apps.media import storage
 
 from . import service, shared, tasks, transfer
@@ -121,6 +123,8 @@ class Preview(APIView):
         # template editing is Admin-only now (R-34); kept in case that ever changes
         if scope_for(request.user, "reports.view", request) is None:
             raise fail("FORBIDDEN", "Previews use real data, so they need reports.view.", 403)
+        if tv.template.form.type == FormType.ENTRY:
+            return _entry_preview(request, tv)
         booking = _report_booking(request, request.data.get("booking"))
         insp = booking.counted_inspection()
         if insp is None or insp.form_version.form_id != tv.template.form_id:
@@ -139,6 +143,95 @@ class Preview(APIView):
         response = HttpResponse(pdf, content_type="application/pdf")
         response["Content-Disposition"] = f'inline; filename="{name}"'
         return response
+
+
+def _entry_preview(request, tv: PdfTemplateVersion) -> Response | HttpResponse:
+    """The designer's preview for a form filled on its own: one of that form's entries."""
+    from apps.entries.models import Entry, EntryStatus
+
+    from . import entry_pdf
+
+    entry = Entry.objects.filter(form=tv.template.form, pk=_uuid(request.data.get("entry"))) \
+        .exclude(status=EntryStatus.DRAFT).select_related("form", "version", "created_by").first()
+    if entry is None:
+        raise fail("INVALID_ENTRY", "Pick a submitted entry of this form.")
+    if "definition" in request.data:
+        try:
+            d = validate_definition(request.data["definition"])
+        except ValueError as e:
+            raise fail("INVALID_TEMPLATE", str(e)) from e
+        only, numbering = _one_page(request.data, d)
+        pdf, name, layout, checks = tasks.preview(None, None, d, only=only, numbering=numbering,
+                                                  src=entry_pdf.EntrySource(entry))
+        return Response({"filename": name, "pages": layout, "checks": checks,
+                         "pdf": base64.b64encode(pdf).decode()})
+    pdf, name = entry_pdf.build(entry, tv, edge=480)
+    response = HttpResponse(pdf, content_type="application/pdf")
+    response["Content-Disposition"] = f'inline; filename="{name}"'
+    return response
+
+
+def _uuid(raw) -> str:
+    """[raw] as a uuid, or one that matches nothing (a lookup never fails on a bad value)."""
+    import uuid
+
+    try:
+        return str(uuid.UUID(str(raw)))
+    except ValueError:
+        return str(uuid.UUID(int=0))
+
+
+def entry_pdf_response(entry, inline: bool = False) -> HttpResponse:
+    """One entry's PDF on its form's live layout, made now (nothing is stored)."""
+    from . import entry_pdf
+
+    tv = entry_pdf.live_template(entry.form)
+    if tv is None:
+        raise fail("NO_TEMPLATE", "This form has no PDF layout yet.", 404)
+    pdf, name = entry_pdf.build(entry, tv)
+    response = HttpResponse(pdf, content_type="application/pdf")
+    response["Content-Disposition"] = content_disposition_header(not inline, name) or "attachment"
+    return response
+
+
+class EntryPdf(APIView):
+    """GET entries/<id>/pdf: whoever may see the entry gets its PDF, made fresh."""
+
+    def get(self, request, pk):
+        from apps.entries import services as entries
+
+        entry = entries.readable(request.user, pk)
+        log.event("entry.pdf", user=request.user, entry=str(entry.id))
+        return entry_pdf_response(entry)
+
+
+class PdfLink(APIView):
+    """A PDF link that left Vayu (a webhook's): no login, the signed token is the credential,
+    and it works for the days set in Settings (checked now). A booking's: its latest PDF; an
+    entry's: made now."""
+
+    authentication_classes: list = []
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "public"
+
+    def get(self, request, token):
+        from django.http import HttpResponseRedirect
+
+        from apps.core import links
+        from apps.entries.models import Entry, EntryStatus
+
+        kind, _, pk = (links.unsign("pdf", token) or "").partition(":")
+        if kind == "booking":
+            r = Report.objects.filter(booking_id=_uuid(pk), status="ready").first()
+            if r is not None and r.key:
+                return HttpResponseRedirect(storage.presign_get(r.key, r.filename))
+        if kind == "entry":
+            entry = Entry.objects.filter(pk=_uuid(pk)).exclude(status=EntryStatus.DRAFT) \
+                .select_related("form", "version", "created_by").first()
+            if entry is not None:
+                return entry_pdf_response(entry, inline=True)
+        raise fail("LINK_EXPIRED", "This link is invalid or has expired.", 404)
 
 
 class Checks(APIView):

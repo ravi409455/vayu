@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, createContext, useContext } from "react";
 
 type Choice = { value: string; label: string };
 /** A link may also go to one of the report's own links (the server allows only these). */
@@ -170,8 +170,25 @@ export const SYS: [string, string][] = [
   ["sys.video_count", "Number of videos"],
 ];
 
+/** An entry's PDF (a form filled on its own): its own values (apps/reports/entry_pdf.py); no
+ *  Booking ID, expert, ratings or verify link. */
+export const ENTRY_SYS: [string, string][] = [
+  ["sys.entry_id", "Entry ID"],
+  ["sys.form", "Form name"],
+  ["sys.filled_by", "Filled by"],
+  ["sys.submitted_at", "Submitted at (date and time)"],
+  ["sys.generated_at", "Generated at"],
+  ["sys.photos_url", "All photos link"],
+  ["sys.videos_url", "All videos link"],
+  ["sys.photo_count", "Number of photos"],
+  ["sys.video_count", "Number of videos"],
+];
+/** Which of the two lists the designer offers: set once by the designer for its form. */
+export const SysValues = createContext<[string, string][]>(SYS);
+
 /** "Insert a value…": gives back the placeholder text, e.g. {{ inspection.colour }}. */
 export function ValuePicker({ choices, onPick }: { choices: Choice[]; onPick: (placeholder: string) => void }) {
+  const sys = useContext(SysValues);
   return (
     <select
       aria-label="Insert a value"
@@ -182,7 +199,7 @@ export function ValuePicker({ choices, onPick }: { choices: Choice[]; onPick: (p
     >
       <option value="">Insert a value…</option>
       <optgroup label="Report">
-        {SYS.map(([v, l]) => (
+        {sys.map(([v, l]) => (
           <option key={v} value={v}>
             {l}
           </option>

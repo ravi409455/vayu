@@ -194,10 +194,17 @@ class ZipDownload(APIView):
     throttle_scope = "public"
 
     def get(self, request, token):
-        z = zips.zip_from_token(token)
-        if z is None or not zips.fresh(z):
+        z = zips.zip_from_token(token)           # None past the days set in Settings
+        if z is None:
             raise fail("LINK_EXPIRED", "This download link is invalid or has expired.", 404)
-        if not z.with_hidden and services.customer_hidden(z.booking) - set(z.excluded):
+        if not zips.fresh(z) or z.status == "expired":   # its cached file went: build it again
+            z = zips.request_entry_zip(z.entry, z.kind) if z.entry_id else zips.request_zip(
+                z.booking, z.kind, z.excluded, z.only, for_customer=not z.with_hidden)
+        if z.entry_id:                                    # an entry's: hidden questions out
+            if zips.entry_hidden(z.entry) - set(z.excluded):
+                z = zips.request_entry_zip(z.entry, z.kind)
+        elif not z.with_hidden and z.booking and \
+                services.customer_hidden(z.booking) - set(z.excluded):
             # made before a field was set to "Hide from customer": never hand it out; the same
             # link now gives a ZIP without it (built fresh, or the cached one already without it)
             z = zips.request_zip(z.booking, z.kind, z.excluded, z.only)
@@ -210,3 +217,50 @@ class ZipDownload(APIView):
             raise fail("NO_MEDIA", "There is nothing to download.", 404)
         return Response({"status": z.status, "progress": z.progress},
                         status=status.HTTP_202_ACCEPTED)
+
+
+class FileLink(APIView):
+    """A file download link that left Vayu (webhooks, the outside API, Excel): no login, the
+    signed token is the credential; it works for the days set in Settings (checked now)."""
+
+    authentication_classes: list = []
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "public"
+
+    def get(self, request, token):
+        from apps.core import links
+
+        pk = links.unsign("file", token)
+        asset = MediaAsset.objects.filter(pk=pk).first() if pk else None
+        if asset is None:
+            raise fail("LINK_EXPIRED", "This download link is invalid or has expired.", 404)
+        if asset.status == "purged":
+            raise fail("MEDIA_REMOVED", "This file is no longer kept on our server.", 410)
+        if asset.status != "verified":
+            raise fail("NOT_READY", "This file is not verified yet.", 409)
+        return HttpResponseRedirect(storage.presign_get(asset.key))
+
+
+class EntryZipLink(APIView):
+    """The photo / video link printed in an entry's PDF: no login, signed, works for the days set
+    in Settings from when the PDF was made; opens the ZIP page (built when first asked)."""
+
+    authentication_classes: list = []
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "public"
+
+    def get(self, request, token):
+        from django.conf import settings
+
+        from apps.core import links
+        from apps.entries.models import Entry
+
+        pk, _, kind = (links.unsign("entry-zip", token) or "").partition(":")
+        entry = Entry.objects.filter(pk=pk).select_related("version").first() \
+            if pk and kind in ("photo", "video") else None
+        if entry is None:
+            raise fail("LINK_EXPIRED", "This download link is invalid or has expired.", 404)
+        z = zips.request_entry_zip(entry, kind)
+        return HttpResponseRedirect(f"{settings.PUBLIC_BASE_URL}/zip/{zips.token_for(z.id)}")

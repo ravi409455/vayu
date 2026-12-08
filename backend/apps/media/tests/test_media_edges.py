@@ -81,7 +81,8 @@ def test_zip_places_are_empty_when_the_booking_has_no_form(job):
 
     with mock.patch("apps.bookings.submissions.current_versions",
                     side_effect=CodedError("NO_FORM", "x", 409)):
-        assert zips._places(Booking.objects.get(pk=job[1]["id"])) == {}
+        b = Booking.objects.get(pk=job[1]["id"])
+        assert zips._places(zips.MediaZip(booking=b, kind="image")) == {}
 
 
 def test_purge_also_drops_a_zip_that_was_never_built(job, settings):
@@ -96,7 +97,8 @@ def test_purge_also_drops_a_zip_that_was_never_built(job, settings):
     MediaZip.objects.create(booking=job_b, kind="photo", key="")     # still preparing
     with mock.patch("apps.core.app_settings.get", return_value={"photo_days": 1, "video_days": 0}):
         assert tasks.purge_expired() == 1
-    assert not MediaZip.objects.filter(booking=asset.booking).exists()
+    z = MediaZip.objects.get(booking=asset.booking)             # kept: a live link rebuilds it
+    assert (z.key, z.status) == ("", "expired")
 
 
 def test_taking_back_a_file_also_clears_it_from_draft_answers(job, settings):

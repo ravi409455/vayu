@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Download } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
 import { answerErrors, api } from "../../api/client";
@@ -176,6 +177,12 @@ export function EntryView() {
         }
         subtitle={`${form?.name ?? ""} · v${e.version_number} · ${e.submitted_at ? `submitted by ${e.created_by.name}, ${fmtStamp(e.submitted_at)}` : `started ${fmtStamp(e.created_at)}`}`}
       >
+        {form?.has_pdf && e.status !== "draft" && (
+          // made fresh on the server each time (nothing stored)
+          <a className="btn" href={`/api/v1/entries/${e.id}/pdf`} download>
+            <Download size={14} aria-hidden /> Download PDF
+          </a>
+        )}
         {(e.status === "draft" ? e.can.fill : e.status === "submitted" && e.can.edit) && (
           <button className="primary" onClick={() => nav(`/entries/${e.id}/edit`)}>
             Edit

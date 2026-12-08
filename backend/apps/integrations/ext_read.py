@@ -13,10 +13,10 @@ from rest_framework.response import Response
 
 from apps.accounts.models import Role, User
 from apps.bookings.models import Booking, BookingReview, Inspection
+from apps.core import links
 from apps.core.errors import CodedError, fail
 from apps.core.pagination import Pages
 from apps.forms.models import Field, Form, FormType
-from apps.media import storage as media_storage
 from apps.media.models import KINDS, MediaAsset
 
 from .apikeys import SERVICE_USERNAME
@@ -113,10 +113,9 @@ def _links(form: Form, rows: list[Any], allowed: list[str]) -> dict[int, dict[st
                 wanted.setdefault(i, {})[key] = [str(x) for x in (
                     [value] if isinstance(value, str) else value or [])]
     ids = {x for f in wanted.values() for xs in f.values() for x in xs}
-    keys = {str(pk): key for pk, key in MediaAsset.objects.filter(
-        pk__in=ids, status="verified").values_list("id", "key")} if ids else {}
-    ttl = settings.WEBHOOK_LINK_DAYS * 86400
-    return {i: {k: [media_storage.presign_get(keys[x], None, ttl) for x in xs if x in keys]
+    ready = {str(pk) for pk in MediaAsset.objects.filter(
+        pk__in=ids, status="verified").values_list("id", flat=True)} if ids else set()
+    return {i: {k: [links.url("file", x) for x in xs if x in ready]
                 for k, xs in f.items()} for i, f in wanted.items()}
 
 

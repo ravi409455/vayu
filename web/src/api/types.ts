@@ -277,6 +277,8 @@ export type EntryForm = {
   last_at: string | null;
   /** the live version: what a new entry is filled on (null: not published yet) */
   version: number | null;
+  /** a published PDF layout exists: entries show Download PDF */
+  has_pdf: boolean;
 };
 /** One entry (GET entries/{id}). */
 export type Entry = {

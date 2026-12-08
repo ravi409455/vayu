@@ -15,6 +15,7 @@ from rest_framework.views import APIView
 
 from apps.accounts import audit
 from apps.bookings.submissions import latest_published
+from apps.reports.entry_pdf import live_template
 from apps.core import log
 from apps.core.errors import fail
 from apps.core.pagination import Pages
@@ -50,7 +51,7 @@ def _form_body(user: Any, form: Form, counts: dict) -> dict[str, Any]:
     return {"id": form.pk, "key": form.key, "name": form.name, "is_active": form.is_active,
             "entry_prefix": form.entry_prefix,
             "can": _can(user, form), "entries": c.get("n", 0), "my_drafts": c.get("mine", 0),
-            "last_at": c.get("last"), "version": c.get("live")}
+            "last_at": c.get("last"), "version": c.get("live"), "has_pdf": c.get("pdf", False)}
 
 
 def _entry_body(user: Any, e: Entry) -> dict[str, Any]:
@@ -105,6 +106,7 @@ class EntryForms(APIView):
                 mine=Count("pk", filter=mine), last=Max("submitted_at"))
             live = latest_published(f)          # what a new entry is filled on
             counts[f.pk]["live"] = live.pk if live else None
+            counts[f.pk]["pdf"] = live_template(f) is not None        # Download PDF shows
         return Response([_form_body(request.user, f, counts) for f in forms])
 
 

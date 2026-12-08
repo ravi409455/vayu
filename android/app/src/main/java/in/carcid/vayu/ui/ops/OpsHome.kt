@@ -135,7 +135,7 @@ fun OpsHome(me: Me, data: OpsData, today: () -> LocalDate, onProfile: () -> Unit
                 pop()
                 if (r.entry == null) push(Route.Entry(saved, r.form))
             }
-            is Route.Entry -> EntryScreen(env, r.id, onBack = { pop() }, onEdit = { push(Route.EntryFill(r.form, it.id)) }, onGone = { pop() })
+            is Route.Entry -> EntryScreen(env, r.id, r.form, onBack = { pop() }, onEdit = { push(Route.EntryFill(r.form, it.id)) }, onGone = { pop() })
             is Route.Form -> BookingFormScreen(env, r.id, onBack = { pop() }) { saved, assign ->
                 pop()
                 if (r.id == null) push(Route.Booking(saved))

@@ -233,10 +233,13 @@ def purge_expired(batch: int = 500) -> int:
                 bookings.add(a.booking_id)
             done += 1
     stale = timezone.now() - timedelta(days=settings.ZIP_LINK_DAYS)
-    for z in MediaZip.objects.filter(Q(booking_id__in=bookings) | Q(created_at__lt=stale)):
-        if z.key:                       # made before the purge, or past its 7 days (F-081)
+    # the cached file goes (made before the purge, or past its 7 days, F-081); the row stays, so
+    # a link still inside the Settings days builds it again when opened
+    for z in MediaZip.objects.filter(Q(booking_id__in=bookings) | Q(created_at__lt=stale)) \
+            .exclude(key="", status="expired"):
+        if z.key:
             storage.delete(z.key)
-        z.delete()
+        MediaZip.objects.filter(pk=z.pk).update(key="", status="expired")
     if done:
         logging.getLogger(__name__).info("purged old media", extra={"files": done})
     return done

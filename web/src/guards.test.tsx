@@ -81,7 +81,7 @@ describe("route guards", () => {
       visibleNav(role, (p) => perms.includes(p)).flatMap((g) => g.items.map((i) => i.label));
     expect(titles("expert", [])).toEqual(["My leads"]);
     const ops = titles("ops", ["bookings.view", "dashboards.view", "forms.view"]);
-    expect(ops).toEqual(["Today", "Bookings", "Needs you", "Dashboard"]);
+    expect(ops).toEqual(["Today", "Bookings", "Needs you", "Dashboard", "Forms"]); // Forms: those filled on their own
     expect(ops).not.toContain("Users");
     expect(ops).not.toContain("My leads");
     expect(titles("admin", ["users.view", "roles.manage", "forms.view"])).toEqual(

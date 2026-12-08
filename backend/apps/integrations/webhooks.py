@@ -210,7 +210,6 @@ def _scoped(answers: dict[str, Any], allowed: list[Any]) -> dict[str, Any]:
 def build_payload(d: Delivery, preview: bool = False) -> dict[str, Any]:
     """The standard JSON body. `preview` shows example ZIP links instead of building a ZIP."""
     from apps.bookings.models import Booking
-    from apps.media import storage as media_storage
     from apps.media import zips
     from apps.media.models import MediaAsset
     from apps.reports.models import Report
@@ -240,9 +239,10 @@ def build_payload(d: Delivery, preview: bool = False) -> dict[str, Any]:
             body["data"]["start"] = (insp.answers.get("start") or {}) if insp else {}
             body["data"]["end"] = (insp.answers.get("end") or {}) if insp else {}
     if integ.include_pdf:
+        from apps.core import links
+
         report = Report.objects.filter(booking=booking, status="ready").first()
-        body["pdf_url"] = (media_storage.presign_get(
-            report.key, report.filename, settings.WEBHOOK_LINK_DAYS * 86400) if report else None)
+        body["pdf_url"] = links.url("pdf", f"booking:{booking.id}") if report else None
     for flag, kind in ((integ.include_image_zip, "image"), (integ.include_video_zip, "video")):
         if flag:
             if preview:
@@ -279,6 +279,12 @@ def _entry_body(d: Delivery) -> dict[str, Any]:
                           if entry.submitted_at else None})
     if integ.include_data:
         body["data"] = {"entry": _scoped(entry.answers, integ.fields)}
+    if integ.include_pdf:                 # made when opened, while the Settings days last
+        from apps.core import links
+        from apps.reports.entry_pdf import live_template
+
+        body["pdf_url"] = links.url("pdf", f"entry:{entry.id}") \
+            if live_template(integ.form) else None
     return body
 
 

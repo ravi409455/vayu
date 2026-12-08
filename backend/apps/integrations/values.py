@@ -553,15 +553,15 @@ class Resolver:
     def _link(self, name: str) -> Any:
         from django.conf import settings
 
-        from apps.media import storage as media_storage
+        from apps.core import links
         from apps.media import zips
         from apps.media.models import MediaAsset
         from apps.reports.models import Report
 
-        b, ttl = self._booking(), settings.WEBHOOK_LINK_DAYS * 86400
+        b = self._booking()
         if name == "pdf":
             report = Report.objects.filter(booking=b, status="ready").first()
-            return (media_storage.presign_get(report.key, report.filename, ttl) if report
+            return (links.url("pdf", f"booking:{b.id}") if report
                     else (f"{settings.PUBLIC_BASE_URL}/example/report.pdf"
                           if self.mode == "preview" else None))
         if name in ("image_zip", "video_zip"):
@@ -581,6 +581,5 @@ class Resolver:
 
                 insp = self.inspection()
                 rows = rows.filter(pk__in=checkin.files(insp) if insp else [])
-            return [media_storage.presign_get(a.key, None, ttl)
-                    for a in rows.order_by("created_at")]
+            return [links.url("file", str(a.id)) for a in rows.order_by("created_at")]
         return None

@@ -154,7 +154,7 @@ def test_old_photos_of_completed_jobs_are_purged_and_the_link_says_so(done, sett
     for a in assets:
         assert not storage.exists(a.key)
         assert not a.preview_key or not storage.exists(a.preview_key)
-    assert not storage.exists(zip_key) and not MediaZip.objects.exists()
+    assert not storage.exists(zip_key) and set(MediaZip.objects.values_list("status", flat=True)) == {"expired"}
     assert set(MediaAsset.objects.values_list("status", flat=True)) == {"purged"}
     assert purge_expired() == 0                                      # once only
     res = client.get(f"/api/v1/verify/{r.token}/photos")

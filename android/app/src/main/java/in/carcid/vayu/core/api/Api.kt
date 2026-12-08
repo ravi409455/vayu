@@ -246,9 +246,15 @@ class Api(private val baseUrl: String, private val tokens: TokenStore,
      * A booking's report PDF through the server, signed in, so the download is logged on the
      * booking; the server redirects to the file (the sign-in header is not sent on to storage).
      */
-    suspend fun reportPdf(bookingId: String, maxBytes: Long = 100L * 1024 * 1024): ByteArray = withContext(Dispatchers.IO) {
+    suspend fun reportPdf(bookingId: String, maxBytes: Long = 100L * 1024 * 1024): ByteArray =
         // our own address from the booking ID, never a link taken from a reply
-        val path = "bookings/" + java.util.UUID.fromString(bookingId) + "/report/download"
+        signedInBytes("bookings/" + java.util.UUID.fromString(bookingId) + "/report/download", maxBytes)
+
+    /** An entry's PDF (a form filled on its own), made by the server when asked. */
+    suspend fun entryPdf(entryId: String, maxBytes: Long = 100L * 1024 * 1024): ByteArray =
+        signedInBytes("entries/" + java.util.UUID.fromString(entryId) + "/pdf", maxBytes)
+
+    private suspend fun signedInBytes(path: String, maxBytes: Long): ByteArray = withContext(Dispatchers.IO) {
         fun get() = http.newCall(Request.Builder().url(baseUrl + path)
             .apply { tokens.access()?.let { header("Authorization", "Bearer $it") } }.build()).execute()
         try {

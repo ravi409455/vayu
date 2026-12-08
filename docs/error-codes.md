@@ -74,12 +74,13 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `INVALID_COUNTS` | 400 | drafts and files must be whole numbers, 0 or more. |
 | `INVALID_CREDENTIALS` | 401 | Invalid username or password. |
 | `INVALID_DEFINITION` | 400 | A field definition needs key, label and type, and only these properties: …. |
+| `INVALID_ENTRY` | 400 | Pick a submitted entry of this form. |
 | `INVALID_EVENT` | 400 | This form cannot use that event. |
 | `INVALID_EXPERT` | 400 | Choose an active expert. |
 | `INVALID_FIELDS` | 400 | fields must be a list of field keys. |
 | `INVALID_FILTERS` | 400 | Filters are text values of: …. |
 | `INVALID_FLAG` | 400 | Say which flag: late or quick. |
-| `INVALID_FORM` | 400 | Choose the booking form, an inspection form or the Check-in form. |
+| `INVALID_FORM` | 400 | Choose the booking form, an inspection form, the Check-in form or a form filled on its own. |
 | `INVALID_HEADERS` | 400 | Headers are a list of up to …. |
 | `INVALID_IDS` | 400 | Send the ids to mark read, or all: true. |
 | `INVALID_IMAGE` | 400 | Choose a picture to upload. |
@@ -157,6 +158,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `NO_MEDIA` | 404 | There is nothing to download. |
 | `NO_REPORT` | 404 | The report is not ready yet. |
 | `NO_REVIEW_FORM` | 409 | Publish the Review form first. |
+| `NO_TEMPLATE` | 404 | This form has no PDF layout yet. |
 | `OLD_BUNDLE` | 400 | … |
 | `OPS_UPLOAD_BLOCKED` | 403 | Admin has blocked uploads by Ops on '…'. |
 | `OPS_UPLOAD_NOT_ALLOWED` | 403 | Ops can add only photos, videos and files. |
@@ -190,7 +192,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `TEMPLATE_EXISTS` | 409 | This form already has a PDF template. |
 | `THROTTLED` | 429 | Too many requests; wait and try again. |
 | `TOO_LARGE` | 400 | A … may be at most … MB. |
-| `TOO_MANY` | 409 | '…' takes at most …. Replace one instead. |
+| `TOO_MANY` | 409 | … entries match: narrow the filters to at most …. |
 | `TYPE_IMMUTABLE` | 400 | A library field's type can never change. |
 | `TYPE_LOCKED` | 409 | The inspection type is locked once the booking has started. |
 | `UNKNOWN_ACTION` | 404 | Use assign, cancel, reschedule or change-type. |
