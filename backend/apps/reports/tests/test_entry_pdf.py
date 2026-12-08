@@ -1,6 +1,7 @@
 """PDFs of entries (forms filled on their own): the same templates and renderer, fed from one
 entry; made fresh on Download; a webhook's PDF link and every link that leaves Vayu work for the
 days set in Settings, checked when opened."""
+import base64
 import io
 from datetime import timedelta
 from types import SimpleNamespace
@@ -98,3 +99,49 @@ def test_the_link_setting_is_checked(penv):
     assert penv.admin.put("/api/v1/settings/links", {"days": 45},
                           format="json").json() == {"days": 45}
     assert penv.ops.put("/api/v1/settings/links", {"days": 9}, format="json").status_code == 403
+
+
+def test_the_designer_previews_an_unsaved_layout_on_an_entry(penv):
+    tv = _publish(penv)
+    r = penv.admin.post(f"/api/v1/pdf-template-versions/{tv.pk}/preview",
+                        {"entry": str(penv.entry.id), "definition": one_page(TEXT)}, format="json")
+    assert r.status_code == 200, r.json()
+    assert "SH0001 for Karan" in _text(base64.b64decode(r.json()["pdf"]))
+    bad = penv.admin.post(f"/api/v1/pdf-template-versions/{tv.pk}/preview",
+                          {"entry": str(penv.entry.id), "definition": {"pages": "x"}},
+                          format="json")
+    assert bad.json()["code"] == "INVALID_TEMPLATE"
+
+
+def test_an_entry_has_no_inspection_values_and_its_hidden_files_stay_out(penv):
+    from apps.forms.models import Field
+    from apps.reports.entry_pdf import EntrySource
+
+    v2 = _version(penv.form, 2, [*FIELDS, ("car_photo", "photo", False)])
+    Field.objects.filter(version=v2, key="car_photo").update(config={"hide_from_customer": True})
+    e = entries.save(penv.entry.created_by, penv.form, None, {
+        "customer_name": "Meera", "registration_no": "DL2", "amount": 5}, submit=True)
+    src = EntrySource(e)
+    assert src.customer_hidden == {"car_photo"} and src.key_checks() == {} \
+        and src.ratings() == {}
+    assert src.values()["sys"]["photo_count"] == "0"
+
+
+def test_a_pdf_link_of_a_booking_opens_its_report_and_a_gone_entry_is_expired(penv, monkeypatch):
+    from apps.reports.models import Report
+    from apps.reports.views import storage
+
+    url = links.url("pdf", f"entry:{penv.entry.id}").split("/api/v1/", 1)[1]
+    penv.entry.delete()
+    assert APIClient().get(f"/api/v1/{url}").json()["code"] == "LINK_EXPIRED"
+    import uuid
+
+    no_pdf = links.url("pdf", f"booking:{uuid.uuid4()}").split("/api/v1/", 1)[1]
+    assert APIClient().get(f"/api/v1/{no_pdf}").status_code == 404        # no ready PDF (yet)
+    report = SimpleNamespace(key="reports/x.pdf", filename="x.pdf")       # a booking's ready PDF
+    monkeypatch.setattr(Report.objects, "filter", lambda **kw: SimpleNamespace(
+        first=lambda: report))
+    monkeypatch.setattr(storage, "presign_get", lambda key, name: f"https://s3/{key}")
+    url = links.url("pdf", f"booking:{uuid.uuid4()}").split("/api/v1/", 1)[1]
+    r = APIClient().get(f"/api/v1/{url}")
+    assert r.status_code == 302 and r["Location"] == f"https://s3/{report.key}"

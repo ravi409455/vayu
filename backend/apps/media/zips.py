@@ -113,6 +113,12 @@ def failed(z: MediaZip) -> bool:
                                     and timezone.now() - z.created_at > BUILD_STUCK)
 
 
+def reusable(z: MediaZip) -> bool:
+    """A cached ZIP that can be handed out again: not failed, young enough, and its file still
+    there (the purge keeps the row as "expired" so a live link builds it again)."""
+    return not failed(z) and fresh(z) and z.status != "expired"
+
+
 def request_zip(booking, kind: str, excluded: list[str] | None = None,
                 only: list[str] | None = None, for_customer: bool = True) -> MediaZip:
     """The cached ZIP if there is a fresh one with the same left-out fields and files, else start
@@ -127,7 +133,7 @@ def request_zip(booking, kind: str, excluded: list[str] | None = None,
     only = sorted(only or [])
     z = MediaZip.objects.filter(booking=booking, kind=kind, excluded=excluded, only=only,
                                 with_hidden=not for_customer).order_by("-created_at").first()
-    if z is not None and not failed(z) and fresh(z):
+    if z is not None and reusable(z):
         return z
     z = MediaZip.objects.create(booking=booking, kind=kind, excluded=excluded, only=only,
                                 with_hidden=not for_customer)
@@ -149,7 +155,7 @@ def request_entry_zip(entry, kind: str) -> MediaZip:
     excluded = sorted(entry_hidden(entry))
     z = MediaZip.objects.filter(entry=entry, kind=kind, excluded=excluded, only=[]) \
         .order_by("-created_at").first()
-    if z is not None and not failed(z) and fresh(z):
+    if z is not None and reusable(z):
         return z
     z = MediaZip.objects.create(entry=entry, kind=kind, excluded=excluded, only=[])
     build_zip.delay(str(z.id))

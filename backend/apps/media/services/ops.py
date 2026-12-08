@@ -1,6 +1,6 @@
 """Ops adding, replacing and removing files on a submitted job."""
 
-from typing import Any
+from typing import Any, cast
 
 from django.db import transaction
 from django.utils import timezone
@@ -125,9 +125,8 @@ def remove(request: Request, asset: MediaAsset) -> None:
                        "saved.", 403)
         drop_file(asset)
         return
-    booking = asset.booking
-    if booking is None:
-        raise fail("NOT_FOUND", "Media not found.", 404)
+    # a file is a booking's or an entry's (a database constraint); an entry's returned above
+    booking = cast(Booking, asset.booking)
     # named by a submitted inspection's file fields (not just any text that quotes the id)
     used = any(str(asset.id) in expected_media(i) for i in booking.inspections.filter(
         status="submitted"))
@@ -158,9 +157,7 @@ def delete_asset(actor: Any, asset: MediaAsset) -> None:
     """Ops remove a file after submission: the object, its preview, its reference in the answers."""
     from apps.scoring import service as scoring
 
-    booking = asset.booking
-    if booking is None:                       # an entry's file leaves when the entry is saved
-        raise fail("UNKNOWN_MEDIA", "This file is not on a booking.")
+    booking = cast(Booking, asset.booking)   # remove() handles an entry's file itself
     with transaction.atomic():
         for insp in booking.inspections.select_for_update().all():
             changed = False

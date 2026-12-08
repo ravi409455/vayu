@@ -53,3 +53,12 @@ def test_a_key_writes_only_its_forms_and_fields(ienv, form):
     assert other.get("/api/v1/ext/entries/SH0001").status_code == 404
     assert other.post(f"/api/v1/ext/forms/{form.pk}/entries", {"answers": FULL},
                       format="json").status_code == 403
+
+
+def test_answers_must_be_an_object(ienv, form):
+    c = client(new_key(ienv, {"forms": {"service_history": ["*"]}}))
+    assert c.post(f"/api/v1/ext/forms/{form.pk}/entries", {"answers": [1]},
+                  format="json").status_code == 400
+    c.post(f"/api/v1/ext/forms/{form.pk}/entries", {"answers": FULL}, format="json")
+    assert c.patch("/api/v1/ext/entries/SH0001", {"answers": "x"},
+                   format="json").status_code == 400

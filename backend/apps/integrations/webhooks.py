@@ -370,6 +370,10 @@ def build_request(d: Delivery, mode: str = "send", types: dict[str, str] | None 
     """The whole request for one delivery. Raises values.MissingPathValue when a value in the URL
     path is empty, and any other error when the body cannot be made."""
     integ = d.integration
+    if d.event == "test.ping" and integ.form.type == FormType.ENTRY and mode == "send":
+        # an entry form's Test button: there is no entry to send, so its made-up values
+        mode = "sample"
+        types = types or {x["ref"]: x["type"] for x in values.catalogue(integ.form, integ.event)}
     resolver = values.Resolver(d, mode, types)
     get = resolver.get
     base, path = re.match(r"(https?://[^/?#]*)(.*)", integ.url, re.S).groups()      # type: ignore

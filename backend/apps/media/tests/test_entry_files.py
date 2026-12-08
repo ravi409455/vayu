@@ -200,3 +200,80 @@ def test_an_entrys_zip_holds_only_its_saved_files_and_goes_with_a_purge(fenv, se
                                                                   "video_days": 0}):
         purge_expired()
     assert MediaZip.objects.get(pk=z.pk).status == "expired"
+
+
+def test_an_entrys_file_is_saved_by_the_entry_never_attached_and_taken_back_only_unsaved(
+        fenv, settings):
+    d = _draft(fenv)
+    photo = _upload(fenv, d["id"], settings)
+    assert fenv.client("ops").post(f"/api/v1/media/{photo}/attach", {},
+                                   format="json").json()["code"] == "UNKNOWN_MEDIA"
+    loose = _upload(fenv, d["id"], settings)
+    _submit(fenv, d, photo)
+    assert fenv.client("ops").delete(f"/api/v1/media/{photo}").status_code == 403   # in use
+    assert fenv.client("admin").delete(f"/api/v1/media/{loose}").status_code == 403  # not theirs
+    assert fenv.client("ops").delete(f"/api/v1/media/{loose}").status_code == 204
+    assert not MediaAsset.objects.filter(pk=loose).exists()
+
+
+def test_an_entry_upload_is_checked_against_its_question(fenv, settings):
+    d = _draft(fenv)
+    c = fenv.client("ops")
+
+    def init(**over):
+        body = {**initiate_body(None, jpeg(), field_key="report_photo"), "entry": d["id"],
+                **over}
+        body.pop("booking")
+        return c.post("/api/v1/media/initiate", body, format="json")
+
+    first = init()
+    retry = init(client_uuid=MediaAsset.objects.get(pk=first.json()["id"]).client_uuid.hex)
+    assert retry.status_code == 200 and retry.json()["id"] == first.json()["id"]   # same request
+    assert init(field_key="nope").json()["code"] == "UNKNOWN_FIELD"
+    assert init(replaces=str(first.json()["id"])).json()["code"] == "UNKNOWN_MEDIA"  # not saved
+    s = c.patch(f"/api/v1/entries/{d['id']}", {"answers": {"report_photo": [first.json()["id"]]},
+                                               "row_version": d["row_version"]}, format="json")
+    assert s.status_code == 200, s.json()
+    assert init().json()["code"] == "TOO_MANY"                    # one photo, and it is saved
+    with mock.patch("apps.media.services.uploads.LOOSE_LIMIT", 0):
+        assert init(replaces=first.json()["id"]).json()["code"] == "TOO_MANY"
+
+
+def test_signed_file_and_entry_zip_links(fenv, settings):
+    from apps.core import links
+    from apps.media import zips
+    from apps.media.models import MediaZip
+
+    d = _draft(fenv)
+    photo = _upload(fenv, d["id"], settings)
+    _submit(fenv, d, photo)
+    anon = APIClient()
+
+    def door(kind, value):
+        return "/api/v1/" + links.url(kind, value).split("/api/v1/", 1)[1]
+
+    assert anon.get(door("file", photo)).status_code == 302
+    assert anon.get("/api/v1/l/file/forged").status_code == 404
+    MediaAsset.objects.filter(pk=photo).update(status="pending")
+    assert anon.get(door("file", photo)).json()["code"] == "NOT_READY"
+    MediaAsset.objects.filter(pk=photo).update(status="purged")
+    assert anon.get(door("file", photo)).status_code == 410
+    MediaAsset.objects.filter(pk=photo).update(status="verified")
+    r = anon.get(door("entry-zip", f"{d['id']}:photo"))
+    assert r.status_code == 302 and "/zip/" in r["Location"]
+    assert anon.get(door("entry-zip", f"{d['id']}:map")).status_code == 404
+    entry = Entry.objects.get(pk=d["id"])
+    z = zips.request_entry_zip(entry, "photo")
+    assert zips.request_entry_zip(entry, "photo").pk == z.pk       # a fresh one is reused
+    MediaZip.objects.filter(pk=z.pk).update(status="expired", key="")
+    assert anon.get(f"/api/v1/zips/{zips.token_for(z.id)}").status_code == 302   # built again
+    # a question set to "Hide from customer" afterwards: the same link leaves it out
+    from apps.forms.models import Field
+
+    ready = zips.request_entry_zip(entry, "photo")                 # the one just built
+    assert ready.status == "ready"
+
+    Field.objects.filter(version__form=fenv.form, key="report_photo").update(
+        config={"hide_from_customer": True})
+    got = anon.get(f"/api/v1/zips/{zips.token_for(ready.id)}?format=json")
+    assert got.json()["code"] == "NO_MEDIA"            # its only photo is now left out

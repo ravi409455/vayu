@@ -61,3 +61,12 @@ def test_questions_that_read_a_booking_cannot_be_published_on_an_entry_form(admi
                          type="form_choice")
     codes = {i.code for i in validate_version(v)}
     assert "NOT_FOR_ENTRY_FORMS" in codes
+
+
+def test_ratings_and_key_checks_are_not_for_an_entry_form(admin):
+    form = _create(admin).json()
+    v = FormVersion.objects.get(form_id=form["id"])
+    FormVersion.objects.filter(pk=v.pk).update(key_checks=[{"key": "fuel", "label": "Fuel"}])
+    v.refresh_from_db()
+    assert any(i.code == "NOT_FOR_ENTRY_FORMS" and i.path == "version"
+               for i in validate_version(v))
