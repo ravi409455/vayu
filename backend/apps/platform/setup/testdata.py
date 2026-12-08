@@ -581,16 +581,17 @@ def admin_bits(admin: User) -> list[str]:
 
 
 SERVICE_ORDERS = [  # (who, answers, then): submitted unless "draft"; "archived" is archived after
-    ("ops", {"customer_name": "Karan Sethi", "customer_phone": "9820112233", "car_brand": "hyundai",
-             "registration_no": "MH02AB1234", "order_type": "just_service_history", "amount": 999,
-             "vendor": "vendor_1", "cancelled": False}, ""),
-    ("ops2", {"customer_name": "Meera Iyer", "customer_phone": "9820445566", "car_brand": "honda",
-              "registration_no": "MH01CD5678", "chassis_no": "MAKGM6", "order_type":
-              "service_history_analysis", "amount": 1499, "vendor": "vendor_2",
-              "cancelled": False}, ""),
-    ("ops", {"customer_name": "Arjun Rao", "customer_phone": "9820778899", "car_brand": "others",
-             "car_brand_other": "Volvo", "registration_no": "KA03EF9012", "order_type":
-             "along_with_inspection", "amount": 499, "cancelled": True}, "archived"),
+    ("ops", {"customer_name": "Karan Sethi", "customer_phone": "9820112233",
+             "car_make_model": "hyundai_creta", "registration_no": "MH02AB1234",
+             "order_type": "just_service_history", "amount": 999, "vendor": "vendor_1",
+             "cancelled": False}, ""),
+    ("ops2", {"customer_name": "Meera Iyer", "customer_phone": "9820445566",
+              "car_make_model": "honda_city", "registration_no": "MH01CD5678",
+              "chassis_no": "MAKGM6", "order_type": "service_history_analysis", "amount": 1499,
+              "vendor": "vendor_2", "cancelled": False}, ""),
+    ("ops", {"customer_name": "Arjun Rao", "customer_phone": "9820778899",
+             "car_make_model": "tata_nexon", "registration_no": "KA03EF9012",
+             "order_type": "along_with_inspection", "amount": 499, "cancelled": True}, "archived"),
     ("ops", {"customer_name": "Sana Khan", "registration_no": "DL8CG4321"}, "draft"),
 ]
 

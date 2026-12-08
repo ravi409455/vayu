@@ -137,6 +137,10 @@ def test_it_fills_every_flow(settings, s3):  # noqa: F811
     assert got == {"SH0001": "submitted", "SH0002": "submitted", "SH0003": "archived",
                    "": "draft"}                                  # a draft is numbered on submit
     assert Entry.objects.get(status="draft").created_by.username == "vikrant"
+    from apps.forms.models import Field          # the car from the shared list (owner, 2026-12-08)
+    car = Field.objects.get(version__form__key="service_history", key="car_make_model")
+    assert (car.type, car.config["list"]) == ("master_list", "car_make_model")
+    assert Entry.objects.get(entry_id="SH0001").answers["car_make_model"] == "hyundai_creta"
 
 
 def test_a_local_settings_flag_never_wipes_a_production_database(settings, s3):  # noqa: F811

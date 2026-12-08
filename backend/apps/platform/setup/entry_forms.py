@@ -1,6 +1,7 @@
 """Forms filled on their own that the setup makes: Service history orders, rebuilt from Clappia's
 Service History app (SER179552, read 2026-12-08; docs/plan-custom-forms-impl.md, appendix).
-Old Clappia entries are not moved. No PDF template (owner)."""
+Old Clappia entries are not moved. No PDF template (owner). The car is picked from the shared
+"Car make/model" master list (owner, 2026-12-08), not Clappia's own brand choices."""
 from typing import Any
 
 from apps.accounts.models import User
@@ -10,9 +11,6 @@ from apps.forms.models import Form, FormType
 from . import build
 from .clappia import slug
 
-BRANDS = ["Audi", "BMW", "Chevrolet", "Citroën", "Fiat", "Ford", "Honda", "Hyundai", "Isuzu",
-          "Jaguar", "Jeep", "Kia", "Mahindra", "Maruti Suzuki", "Mercedes", "MG", "Nissan",
-          "Renault", "Skoda", "Tata", "Toyota", "Volkswagen", "Others"]
 ORDER_TYPES = ["Along with Inspection", "Just service history", "Service history + Analysis"]
 
 
@@ -25,10 +23,8 @@ def service_history_spec() -> dict[str, Any]:
     q: list[dict[str, Any]] = [
         {"key": "customer_name", "label": "Customer name", "type": "short_text"},
         {"key": "customer_phone", "label": "Customer phone", "type": "phone", "required": True},
-        {"key": "car_brand", "label": "Car brand", "type": "single_choice", "required": True,
-         "config": _choices(BRANDS, dropdown=True)},
-        {"key": "car_brand_other", "label": "Car brand name", "type": "short_text",
-         "required": True, "show_if": {"==": [{"var": "entry.car_brand"}, "others"]}},
+        {"key": "car_make_model", "label": "Car make/model", "type": "master_list",
+         "required": True, "config": {"list": "car_make_model"}},
         {"key": "registration_no", "label": "Registration number", "type": "short_text",
          "required": True},
         {"key": "chassis_no", "label": "Chassis number", "type": "short_text"},
