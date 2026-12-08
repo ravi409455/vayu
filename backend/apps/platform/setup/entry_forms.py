@@ -47,9 +47,6 @@ def service_history_spec() -> dict[str, Any]:
     return {"pages": [{"title": "Page 1", "sections": [{"title": "Order details", "fields": q}]}]}
 
 
-COLUMNS = ["customer_name", "car_brand", "registration_no", "order_type", "amount", "cancelled"]
-
-
 def service_history(admin: User) -> str:
     """Made and published once; the Admin's later changes are never overwritten."""
     form = Form.objects.filter(key="service_history").first()
@@ -60,6 +57,6 @@ def service_history(admin: User) -> str:
     result = build.apply(admin, form, service_history_spec())
     if made:
         form_services.save_entry_settings(admin, form, {
-            "entry_columns": COLUMNS, "entry_access": {"ops": ["fill", "see", "edit", "archive"]},
+            "entry_access": {"ops": ["fill", "see", "edit", "archive"]},
             "ops_see": "all"})
     return result

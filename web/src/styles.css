@@ -6502,3 +6502,8 @@ dialog .preview-media {
   padding-top: 12px;
   margin: 12px 0 0;
 }
+/* a picker at the right end of a filter bar opens leftwards, inside the page */
+.pick-end .filter-pop {
+  left: auto;
+  right: 0;
+}

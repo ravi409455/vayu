@@ -7,10 +7,17 @@ import { keys } from "../../api/keys";
 import type { Entry, EntryForm, FormVersion } from "../../api/types";
 import { fmtStamp } from "../../lib/format";
 import { useDebounced } from "../../lib/useDebounced";
+import { dateRange, DATES, type When } from "../../lib/bookingViews";
+import { loadJSON, saveJSON } from "../../lib/store";
+import { useAuth } from "../../auth";
 import { AddAnswer, type AnswerField, AnswerRow, EMPTY, type Filters } from "../../ui/BookingFilters";
 import { MultiPick } from "../../ui/MultiPick";
 import { AnswerValue } from "../../ui/AnswerSheet";
 import { Empty, LoadError, PageHeader, Pill, Tabs } from "../../ui/kit";
+
+const PAST: string[] = ["any", "today", "yesterday", "last7", "month", "custom"];
+const DEFAULT_COLUMNS = 5;
+const NO_COLUMN = ["photo", "video", "file", "signature", "image", "gps"]; // nothing to show in a cell
 
 type Page = { count: number; next: string | null; previous: string | null; results: Entry[] };
 const PAGE = 50; // the server's page size
@@ -55,14 +62,25 @@ export function EntryForms() {
   );
 }
 
-/** One form's entries: the Admin's columns, search, dates, and Entries / My drafts / Archived. */
+/** One form's entries: the person's own columns, filters as on Bookings, and Entries / My drafts / Archived. */
 export function EntryList() {
   const { formId } = useParams();
+  return <FormEntries key={formId} formId={formId!} />; // each form starts with its own columns and filters
+}
+
+function FormEntries({ formId }: { formId: string }) {
   const nav = useNavigate();
   const [status, setStatus] = useState<(typeof STATUSES)[number][0]>("submitted");
   const [q, setQ] = useState("");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
+  // the Date menu of the bookings list, past days only: entries are filled, never booked ahead
+  const [when, setWhen] = useState<When>("any");
+  const [custom, setCustom] = useState({ from: "", to: "" });
+  const { date_from: from, date_to: to } = dateRange(when, custom);
+  const { me } = useAuth();
+  // each person's own columns for this form, kept on this browser (like the bookings layout)
+  const colKey = `vayu:entry-cols:${me?.id}:${formId}`;
+  const [chosen, setChosen] = useState<string[]>(() => loadJSON(colKey, []));
+  useEffect(() => saveJSON(colKey, chosen), [colKey, chosen]);
   const [page, setPage] = useState(1);
   const [by, setBy] = useState<string[]>([]);
   // the answer chips and their format are the bookings list's own (BookingFilters)
@@ -98,8 +116,9 @@ export function EntryList() {
     enabled: !!form?.version,
     queryFn: ({ signal }) => api<FormVersion>(`form-versions/${form!.version}`, { signal }),
   });
-  const fields = (version.data?.pages ?? []).flatMap((p) => p.sections.flatMap((s) => s.fields));
-  const cols = (form?.entry_columns ?? []).map((k) => fields.find((f) => f.key === k)).filter((f) => !!f);
+  const fields = (version.data?.pages ?? []).flatMap((p) => p.sections.flatMap((s) => s.fields)).filter((f) => !NO_COLUMN.includes(f.type));
+  // none chosen: the form's first questions
+  const cols = chosen.length ? fields.filter((f) => chosen.includes(f.key)) : fields.slice(0, DEFAULT_COLUMNS);
   return (
     <>
       <PageHeader title={form?.name ?? "Entries"} subtitle={form ? `Entries numbered ${form.entry_prefix}` : undefined}>
@@ -110,14 +129,29 @@ export function EntryList() {
         )}
       </PageHeader>
       <Tabs tabs={STATUSES.map(([id, label]) => ({ id, label }))} value={status} onChange={setStatus} />
-      <div className="bar">
-        <input aria-label="Search entries" placeholder="Search entry ID or answers" value={q} onChange={(e) => setQ(e.target.value)} />
-        <label className="small">
-          From <input type="date" aria-label="From" value={from} onChange={(e) => setFrom(e.target.value)} />
-        </label>
-        <label className="small">
-          To <input type="date" aria-label="To" value={to} onChange={(e) => setTo(e.target.value)} />
-        </label>
+      <div className="filters">
+        <input
+          aria-label="Filter entries"
+          className={`filter-search${q ? " set" : ""}`}
+          placeholder="Filter: entry ID or answers"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+        <select aria-label="Date" className={when !== "any" ? "set" : ""} value={when} onChange={(e) => setWhen(e.target.value as When)}>
+          {DATES.filter(([k]) => PAST.includes(k)).map(([k, l]) => (
+            <option key={k} value={k}>
+              {l}
+            </option>
+          ))}
+        </select>
+        {when === "custom" && (
+          <label className="date-range">
+            <span className="sr-only">From</span>
+            <input aria-label="From" type="date" value={custom.from} onChange={(e) => setCustom({ ...custom, from: e.target.value })} />
+            <span>to</span>
+            <input aria-label="To" type="date" value={custom.to} onChange={(e) => setCustom({ ...custom, to: e.target.value })} />
+          </label>
+        )}
         <MultiPick
           label="Filled by"
           all="Anyone"
@@ -126,6 +160,16 @@ export function EntryList() {
           onChange={setBy}
         />
         <AddAnswer f={f} fields={filtersOf.data?.answers} onChange={(a) => set({ answers: a })} />
+        <span className="grow" />
+        <span className="pick-end">
+          <MultiPick
+            label="Columns"
+            all="Default columns"
+            options={fields.map((x) => ({ value: x.key, label: x.label || x.key }))}
+            value={chosen}
+            onChange={setChosen}
+          />
+        </span>
       </div>
       <AnswerRow f={f} rules={picked.answers} fields={filtersOf.data?.answers} set={set} />
       {rows.isError && <LoadError error={rows.error} what="entries" onRetry={rows.refetch} />}

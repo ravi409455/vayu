@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { AuthProvider } from "../../auth";
 import { ToastProvider } from "../../ui/kit";
 import { EntryForms, EntryList } from "./EntryForms";
 
@@ -14,7 +15,6 @@ const form = (over: Record<string, unknown>) => ({
   name: "Service history",
   is_active: true,
   entry_prefix: "SH",
-  entry_columns: [],
   can: { fill: true, see: true, edit: true, archive: true, delete: false },
   entries: 42,
   my_drafts: 1,
@@ -58,6 +58,7 @@ describe("Entries list filters", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
       const u = String(url);
       urls.push(u);
+      if (u.includes("auth/me")) return json({ id: 9, username: "vikrant", name: "Vikrant", role: "ops", permissions: {} });
       if (u.includes("/filters")) return json({ answers: [], people: [{ id: 5, name: "Vikrant" }] });
       if (u.includes("/entries?")) return json({ count: 0, next: null, previous: null, results: [] });
       return json([form({})]);
@@ -65,15 +66,17 @@ describe("Entries list filters", () => {
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <ToastProvider>
-          <MemoryRouter initialEntries={["/entry-forms/1"]}>
-            <Routes>
-              <Route path="/entry-forms/:formId" element={<EntryList />} />
-            </Routes>
-          </MemoryRouter>
+          <AuthProvider>
+            <MemoryRouter initialEntries={["/entry-forms/1"]}>
+              <Routes>
+                <Route path="/entry-forms/:formId" element={<EntryList />} />
+              </Routes>
+            </MemoryRouter>
+          </AuthProvider>
         </ToastProvider>
       </QueryClientProvider>,
     );
-    await userEvent.click(await screen.findByRole("button", { name: /Filled by|Anyone/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /Anyone/ }));
     await userEvent.click(await screen.findByLabelText("Vikrant"));
     await vi.waitFor(() => expect(urls.some((u) => u.includes("by=5"))).toBe(true));
   });

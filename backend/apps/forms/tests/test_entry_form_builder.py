@@ -32,17 +32,11 @@ def test_an_entry_form_is_created_with_its_prefix_and_no_inspection_type(admin):
 def test_entry_settings_are_checked_and_audited(admin):
     form = _create(admin).json()
     url = f"/api/v1/forms/{form['id']}/entry-settings"
-    v = FormVersion.objects.get(form_id=form["id"])
-    Field.objects.create(version=v, section=Section.objects.filter(version=v).first(), key="amount", label="Amount",
-                         type="currency")
-    r = admin.patch(url, {"entry_columns": ["amount"], "entry_access": {"ops": ["see", "fill"]},
-                          "ops_see": "own"}, format="json")
+    r = admin.patch(url, {"entry_access": {"ops": ["see", "fill"]}, "ops_see": "own"},
+                    format="json")
     assert r.status_code == 200, r.json()
-    assert (r.json()["entry_columns"], r.json()["entry_access"], r.json()["ops_see"]) == \
-        (["amount"], {"ops": ["fill", "see"]}, "own")
+    assert (r.json()["entry_access"], r.json()["ops_see"]) == ({"ops": ["fill", "see"]}, "own")
     assert AuditLog.objects.filter(action="form.update", summary__contains="entry_access").exists()
-    assert admin.patch(url, {"entry_columns": ["nope"]}, format="json").json()["code"] == \
-        "INVALID_COLUMNS"
     assert admin.patch(url, {"entry_access": {"ops": ["fly"]}},
                        format="json").json()["code"] == "INVALID_ACCESS"
     Form.objects.filter(pk=form["id"]).update(entry_last=3)
@@ -62,7 +56,8 @@ def test_ops_may_not_change_entry_settings(admin, make_user):
 def test_questions_that_read_a_booking_cannot_be_published_on_an_entry_form(admin):
     form = _create(admin).json()
     v = FormVersion.objects.get(form_id=form["id"])
-    Field.objects.create(version=v, section=Section.objects.filter(version=v).first(), key="kind", label="Kind",
+    Field.objects.create(version=v, section=Section.objects.get(version=v), key="kind",
+                         label="Kind",
                          type="form_choice")
     codes = {i.code for i in validate_version(v)}
     assert "NOT_FOR_ENTRY_FORMS" in codes

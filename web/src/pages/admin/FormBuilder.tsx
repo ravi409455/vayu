@@ -421,14 +421,7 @@ export function FormBuilder() {
               </aside>
             </div>
           )}
-          {tab === "entry" && (
-            <EntrySettings
-              form={f}
-              questions={pages.flatMap((p) => p.sections.flatMap((s) => s.fields)).map((x) => ({ key: x.key, label: x.label || x.key }))}
-              edit={can("forms.edit")}
-              onSaved={() => void reload()}
-            />
-          )}
+          {tab === "entry" && <EntrySettings form={f} edit={can("forms.edit")} onSaved={() => void reload()} />}
           {tab === "keychecks" && <KeyChecks version={v} choices={choices} edit={edit} run={(fn) => void run(fn, "Key Checks saved.")} />}
           {tab === "ratings" && (
             <Ratings

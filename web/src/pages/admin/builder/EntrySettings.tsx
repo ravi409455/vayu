@@ -11,22 +11,12 @@ const ACTIONS: [EntryAction, string][] = [
   ["delete", "Delete"],
 ];
 
-/** The Settings tab of a form filled on its own: entry IDs, list columns, On/Off, and what Ops may do. */
-export function EntrySettings({
-  form,
-  questions,
-  edit,
-  onSaved,
-}: {
-  form: FormSummary;
-  questions: { key: string; label: string }[];
-  edit: boolean;
-  onSaved: () => void;
-}) {
+/** The Settings tab of a form filled on its own: entry IDs, On/Off, and what Ops may do (each person
+ *  picks their own list columns on the entries page). */
+export function EntrySettings({ form, edit, onSaved }: { form: FormSummary; edit: boolean; onSaved: () => void }) {
   const { say, fail } = useToast();
   const [prefix, setPrefix] = useState(form.entry_prefix ?? "");
   const [busy, setBusy] = useState(false);
-  const cols = form.entry_columns ?? [];
   const ops = form.entry_access?.ops ?? [];
   const send = async (path: string, body: Record<string, unknown>, done: string) => {
     setBusy(true);
@@ -62,21 +52,6 @@ export function EntrySettings({
                 Save
               </button>
             )}
-          </div>
-        </Field>
-        <Field label="Columns in the entries list" help="Entry ID, Filled by and Submitted always show.">
-          <div className="chip-row" role="group" aria-label="Columns">
-            {questions.map((q) => (
-              <label key={q.key} className="check">
-                <input
-                  type="checkbox"
-                  disabled={!edit || busy}
-                  checked={cols.includes(q.key)}
-                  onChange={() => void settings({ entry_columns: flip(cols, q.key) })}
-                />{" "}
-                {q.label}
-              </label>
-            ))}
           </div>
         </Field>
         <Field label="Form is">

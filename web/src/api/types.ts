@@ -126,7 +126,6 @@ export type FormSummary = {
   published_version: { id: number; number: number; use_start?: boolean; use_end?: boolean } | null;
   /** a form filled on its own (type "entry"): entry IDs, list columns, what Ops may do */
   entry_prefix?: string;
-  entry_columns?: string[];
   entry_access?: { ops?: EntryAction[] };
   ops_see?: "all" | "own";
 };
@@ -272,7 +271,6 @@ export type EntryForm = {
   name: string;
   is_active: boolean;
   entry_prefix: string;
-  entry_columns: string[];
   can: Record<EntryAction, boolean>;
   entries: number;
   my_drafts: number;

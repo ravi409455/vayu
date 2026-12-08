@@ -39,7 +39,7 @@ def _can(user: Any, form: Form, entry: Entry | None = None) -> dict[str, bool]:
 def _form_body(user: Any, form: Form, counts: dict) -> dict[str, Any]:
     c = counts.get(form.pk, {})
     return {"id": form.pk, "key": form.key, "name": form.name, "is_active": form.is_active,
-            "entry_prefix": form.entry_prefix, "entry_columns": form.entry_columns,
+            "entry_prefix": form.entry_prefix,
             "can": _can(user, form), "entries": c.get("n", 0), "my_drafts": c.get("mine", 0),
             "last_at": c.get("last"), "version": c.get("live")}
 

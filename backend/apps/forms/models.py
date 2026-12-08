@@ -89,11 +89,10 @@ class Form(models.Model):
     inspection_type = models.CharField(max_length=64, blank=True)
     # custom forms: which roles may see this form's submissions at all (Admin always can)
     submission_roles = models.JSONField(default=default_submission_roles)
-    # entry forms: entry IDs are the prefix + a number given at submit (SH0001); the columns of
-    # the entries list; what Ops may do ({"ops": ["fill", "see"...]}); whose entries Ops see
+    # entry forms: entry IDs are the prefix + a number given at submit (SH0001); what Ops may do
+    # ({"ops": ["fill", "see"...]}); whose entries Ops see (list columns: each person's own)
     entry_prefix = models.CharField(max_length=4, blank=True)
     entry_last = models.PositiveIntegerField(default=0)
-    entry_columns = models.JSONField(default=list, blank=True)
     entry_access = models.JSONField(default=dict, blank=True)
     ops_see = models.CharField(max_length=4, choices=OpsSee.choices, default=OpsSee.ALL)
     created_at = models.DateTimeField(default=timezone.now)

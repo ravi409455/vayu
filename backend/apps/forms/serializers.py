@@ -113,11 +113,11 @@ class FormSerializer(serializers.ModelSerializer):
     class Meta:
         model = Form
         fields = ["id", "key", "type", "name", "is_active", "inspection_type", "submission_roles",
-                  "draft_version", "published_version", "entry_prefix", "entry_columns",
-                  "entry_access", "ops_see"]
+                  "draft_version", "published_version", "entry_prefix", "entry_access",
+                  "ops_see"]
         # entry settings change through forms/{id}/entry-settings (services.save_entry_settings)
-        read_only_fields = ["type", "inspection_type", "entry_prefix", "entry_columns",
-                            "entry_access", "ops_see"]
+        read_only_fields = ["type", "inspection_type", "entry_prefix", "entry_access",
+                            "ops_see"]
 
     def validate_key(self, value):
         if self.instance is not None and value != self.instance.key:

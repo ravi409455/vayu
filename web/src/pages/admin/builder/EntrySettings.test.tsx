@@ -17,7 +17,6 @@ const FORM: FormSummary = {
   draft_version: null,
   published_version: { id: 3, number: 1 },
   entry_prefix: "SH",
-  entry_columns: ["customer_name"],
   entry_access: { ops: ["fill", "see"] },
   ops_see: "all",
 };
@@ -31,15 +30,7 @@ function setup(edit = true) {
   const onSaved = vi.fn();
   render(
     <ToastProvider>
-      <EntrySettings
-        form={FORM}
-        questions={[
-          { key: "customer_name", label: "Customer name" },
-          { key: "amount", label: "Amount" },
-        ]}
-        edit={edit}
-        onSaved={onSaved}
-      />
+      <EntrySettings form={FORM} edit={edit} onSaved={onSaved} />
     </ToastProvider>,
   );
   return { sent, onSaved };
@@ -50,16 +41,18 @@ describe("EntrySettings", () => {
     const { sent, onSaved } = setup();
     await userEvent.click(screen.getByLabelText("Ops: edit"));
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
-    expect(sent[0]).toMatchObject({ url: "/api/v1/forms/7/entry-settings", method: "PATCH", body: { entry_access: { ops: ["fill", "see", "edit"] } } });
+    expect(sent[0]).toMatchObject({
+      url: "/api/v1/forms/7/entry-settings",
+      method: "PATCH",
+      body: { entry_access: { ops: ["fill", "see", "edit"] } },
+    });
   });
 
-  it("adds a list column and switches Ops to their own entries", async () => {
+  it("switches Ops to their own entries", async () => {
     const { sent } = setup();
-    await userEvent.click(screen.getByLabelText("Amount"));
     await userEvent.click(screen.getByRole("button", { name: "Only their own" }));
-    await waitFor(() => expect(sent).toHaveLength(2));
-    expect(sent[0]!.body).toEqual({ entry_columns: ["customer_name", "amount"] });
-    expect(sent[1]!.body).toEqual({ ops_see: "own" });
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.body).toEqual({ ops_see: "own" });
   });
 
   it("is read-only without the right to edit forms", () => {

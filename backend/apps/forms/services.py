@@ -88,8 +88,9 @@ def _entry_prefix(value: Any, form: Form | None = None) -> str:
 
 @transaction.atomic
 def save_entry_settings(actor: Any, form: Form, body: Any) -> Form:
-    """A form filled on its own: its entry ID prefix (fixed once it has entries), list columns,
-    what Ops may do and whose entries they see. Audited: it decides who sees what."""
+    """A form filled on its own: its entry ID prefix (fixed once it has entries), what Ops may
+    do and whose entries they see (each person picks their own list columns). Audited: it
+    decides who sees what."""
     form = Form.objects.select_for_update().get(pk=form.pk)
     if form.type != FormType.ENTRY:
         raise fail("NOT_AN_ENTRY_FORM", "Only a form filled on its own has these settings.")
@@ -101,13 +102,6 @@ def save_entry_settings(actor: Any, form: Form, body: Any) -> Form:
             raise fail("PREFIX_LOCKED", "The prefix can't change once there are entries.", 409)
         form.entry_prefix = _entry_prefix(body["entry_prefix"], form)
         changed.append("entry_prefix")
-    if "entry_columns" in body:
-        cols = body["entry_columns"]
-        known = set(Field.objects.filter(version__form=form).values_list("key", flat=True))
-        if not isinstance(cols, list) or any(c not in known for c in cols) \
-                or len(set(cols)) != len(cols):
-            raise fail("INVALID_COLUMNS", "Columns are questions of this form, each once.")
-        form.entry_columns, changed = cols, [*changed, "entry_columns"]
     if "entry_access" in body:
         ops = body["entry_access"].get("ops") if isinstance(body["entry_access"], dict) else None
         if not isinstance(ops, list) or set(ops) - set(EntryAction.values):
