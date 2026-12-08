@@ -35,7 +35,7 @@ Tick a line when it is done. Details: `docs/plan-deploy.md` (Phase 7, §5, §12)
 - [x] Staging checks 6.1 to 6.12 (2026-12-08)
 - [x] Beta round 1 with the team; its fixes merged (PR 119, 120, 121) and live on staging (`3574995`)
 - [x] PR 122 merged (Forms without a booking, and the real staff list `staff.csv` that production's first setup uses)
-- [x] New staging app with the beta fixes: 0.5.19 (116) published 2026-12-08, not required
+- [x] New staging app with the beta fixes: 0.5.19 (116) published 2026-12-08, made the required update
 - [ ] Owner: quick check of 0.5.19 on a phone (update, a lead, the Forms tab)
 - [ ] Merge PR 66 (this log)
 
@@ -856,7 +856,9 @@ green by the old automatic rule as Green, once), media 0012–0013, entries 0001
 (guide step 60) after `27abda8` deployed and before `57871e3`: the **real staff** from
 `staff.csv` (19 logins; the made-up ones are gone), 51 bookings, Service history SH0001–SH0003
 and a draft, car make/model list with typed answers. App **0.5.19 (116)** published by "publish
-app" (run 48101594532), not required: the minimum stays 0.5.18 (115). Production untouched.
+app" (run 48101594532) as not required; then, at the owner's word, made the **required update**
+by hand (`manage.py app_minimum 116`; the server says minimum 116): older apps finish started
+work but cannot start a new lead. Production untouched.
 All twelve checks are now done: 6.1 web, 6.2 phone, 6.3 push, 6.4 update prompt, 6.5 Sentry,
 6.6 headers and CSP, 6.7 load test, 6.8 restore drill (5.3), 6.9 rollback (4.2), 6.10 reboot,
 6.11 on-demand cycle, 6.12 welcome pages.
