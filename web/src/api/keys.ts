@@ -12,6 +12,8 @@ export const keys = {
   /** What a person's signed-in phones last reported (deactivate and sign-out warnings). */
   userPhone: (id: Id) => ["users", "phone", id],
   forms: () => ["forms"],
+  /** Work → Forms: the forms, one form's entries, one entry and its log (all start "entries"). */
+  entries: (...rest: unknown[]) => ["entries", ...rest],
   form: (id: Id) => ["forms", "one", id],
   /** Form versions, one or several at a time: one family, so a save refreshes every copy. */
   formVersion: (id?: Id) => with_("form-versions", id),

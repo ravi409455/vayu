@@ -60,6 +60,8 @@ def attach(request: Request, new: MediaAsset, replaces: Any=None) -> None:
     history, Admin can still open it) or added to the field. The report is marked out of date."""
     from apps.scoring import service as scoring
 
+    if new.booking_id is None:               # an entry takes its files when it is saved
+        raise fail("UNKNOWN_MEDIA", "This file is not on a booking.")
     user = request.user
     with transaction.atomic():
         booking = Booking.objects.select_for_update().get(pk=new.booking_id)
@@ -111,9 +113,21 @@ def attach(request: Request, new: MediaAsset, replaces: Any=None) -> None:
 def remove(request: Request, asset: MediaAsset) -> None:
     """Nobody deletes a submitted file (Ops replace it instead). Anyone may only take back a file
     they uploaded themselves that no submitted inspection uses yet (the expert's Remove button, an
-    Ops upload that was never attached), so a retake is never blocked by an unwanted file."""
+    Ops upload that was never attached), so a retake is never blocked by an unwanted file. An
+    entry's file leaves its answers when the entry is saved without it; here only an own upload
+    not in its answers yet."""
     user = request.user
+    if asset.entry is not None:
+        values = asset.entry.answers.get(asset.field_key)
+        used = str(asset.id) in (values if isinstance(values, list) else [values])
+        if asset.uploaded_by_id != user.pk or used:
+            raise fail("DELETE_NOT_ALLOWED", "You can only take back your own file before it is "
+                       "saved.", 403)
+        drop_file(asset)
+        return
     booking = asset.booking
+    if booking is None:
+        raise fail("NOT_FOUND", "Media not found.", 404)
     # named by a submitted inspection's file fields (not just any text that quotes the id)
     used = any(str(asset.id) in expected_media(i) for i in booking.inspections.filter(
         status="submitted"))
@@ -125,12 +139,30 @@ def remove(request: Request, asset: MediaAsset) -> None:
     delete_asset(user, asset)
 
 
+def drop_file(asset: MediaAsset) -> None:
+    """The row now; its objects (and an unfinished upload) once the change is really saved."""
+    keys = asset_keys(asset)
+    upload, key = asset.upload_id, asset.key
+    asset.delete()
+
+    def clean_storage() -> None:
+        for k in keys:
+            storage.delete(k)
+        if upload:
+            storage.abort_multipart(key, upload)
+
+    core_tasks.after_commit(clean_storage)
+
+
 def delete_asset(actor: Any, asset: MediaAsset) -> None:
     """Ops remove a file after submission: the object, its preview, its reference in the answers."""
     from apps.scoring import service as scoring
 
+    booking = asset.booking
+    if booking is None:                       # an entry's file leaves when the entry is saved
+        raise fail("UNKNOWN_MEDIA", "This file is not on a booking.")
     with transaction.atomic():
-        for insp in asset.booking.inspections.select_for_update().all():
+        for insp in booking.inspections.select_for_update().all():
             changed = False
             for part in PARTS:
                 answers = dict(insp.answers.get(part) or {})
@@ -149,16 +181,6 @@ def delete_asset(actor: Any, asset: MediaAsset) -> None:
                 insp.save()
                 scoring.recompute(insp)
         drop_zips(MediaZip.objects.filter(booking=asset.booking))  # cached ZIPs no longer match
-        keys = asset_keys(asset)
-        upload = asset.upload_id
-        asset.delete()
-
-        def clean_storage() -> None:              # only once the database change is really saved
-            for key in keys:
-                storage.delete(key)
-            if upload:
-                storage.abort_multipart(asset.key, upload)
-
-        core_tasks.after_commit(clean_storage)
+        drop_file(asset)
     events.emit("media.deleted", booking=str(asset.booking_id), field_key=asset.field_key)
     check_completion(asset.booking_id)        # the removed file may have been the one holding it up

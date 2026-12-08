@@ -1,6 +1,7 @@
 """Entries of forms filled on their own (docs/plan-custom-forms-impl.md, step 1): who may do
 what, drafts, submit with its entry ID, edits on the newest version (answers to dropped
 questions archived, never lost), archive, restore and delete, each one logged."""
+import uuid
 from typing import Any
 
 from django.db import transaction
@@ -30,8 +31,9 @@ STAFF = ("admin", "ops")
 
 def may(user: Any, form: Form, action: str, entry: Entry | None = None) -> bool:
     """Experts never; Admin always; Ops when the form gives them [action]. A switched-off form
-    is read-only. A draft is only its maker's. Ops see someone else's entry only with "see" and when the form shows them
-    everyone's; filling a form always lets them see (and, with "edit", change) their own."""
+    is read-only. A draft is only its maker's. Ops see someone else's entry only with "see" and
+    when the form shows them everyone's; filling a form always lets them see (and, with "edit",
+    change) their own. Nobody changes an entry they can't see."""
     if user.role not in STAFF or form.type != FormType.ENTRY:
         return False
     if action != EntryAction.SEE and not form.is_active:      # switched off: read-only
@@ -82,11 +84,40 @@ def visible(user: Any, form: Form) -> QuerySet[Entry]:
 
 # ------------------------------------------------------------------ saving
 
-def _live(form: Form) -> FormVersion:
+def live_version(form: Form) -> FormVersion:
     version = latest_published(form)
     if version is None:
         raise fail("ENTRY_FORM_NOT_PUBLISHED", "This form has no published version yet.", 409)
     return version
+
+
+def _find(entry_id: Any) -> Entry:
+    try:
+        pk = uuid.UUID(str(entry_id))
+    except ValueError:
+        pk = None
+    entry = Entry.objects.select_related("form").filter(pk=pk).first() if pk else None
+    if entry is None:
+        raise fail("NOT_FOUND", "Entry not found.", 404)
+    return entry
+
+
+def readable(user: Any, entry_id: Any) -> Entry:
+    """The entry if this person may see it (its files too)."""
+    entry = _find(entry_id)
+    _need(user, entry.form, EntryAction.SEE, entry)
+    return entry
+
+
+def editable(user: Any, entry_id: Any) -> Entry:
+    """The entry if this person may change it now: fill their draft, or edit a submitted one."""
+    entry = _find(entry_id)
+    _writable(entry.form)
+    if entry.status == EntryStatus.ARCHIVED:
+        raise fail("ENTRY_ARCHIVED", "Restore this entry before changing it.", 409)
+    _need(user, entry.form, EntryAction.FILL if entry.status == EntryStatus.DRAFT
+          else EntryAction.EDIT, entry)
+    return entry
 
 
 def _writable(form: Form) -> None:
@@ -135,6 +166,46 @@ def _labels_of(entry: Entry) -> None:
             entry.archived_answers[k]["label"] = names.get(k, k)
 
 
+def _file_ids(value: Any) -> list[str]:
+    return [str(x) for x in (value if isinstance(value, list) else [value]) if x]
+
+
+def _check_files(entry: Entry, fields: dict[str, Field], answers: dict[str, Any]) -> None:
+    """A file answer names only files uploaded to this entry's question and not replaced."""
+    from apps.media.models import KINDS, MediaAsset
+
+    named = {k: _file_ids(v) for k, v in answers.items() if k in fields and fields[k].type in KINDS}
+    if not any(named.values()):
+        return
+    have = set() if entry._state.adding else {
+        (str(i), k) for i, k in MediaAsset.objects.filter(entry=entry, replaced_at__isnull=True)
+        .exclude(status__in=("failed", "purged")).values_list("id", "field_key")}
+    bad = sorted(k for k, ids in named.items() if any((i, k) not in have for i in ids))
+    if bad:
+        raise fail("UNKNOWN_MEDIA", "A file is not one uploaded to this entry.", keys=bad)
+
+
+def _retire_files(entry: Entry, old: dict[str, Any], fields: dict[str, Field]) -> None:
+    """Files the answers no longer name stay as history (like Ops' replace), out of the lists."""
+    from apps.media.models import KINDS, MediaAsset
+
+    kept = {i for k, v in entry.answers.items() if fields.get(k) and fields[k].type in KINDS
+            for i in _file_ids(v)}
+    gone = {i for k, v in old.items() if fields.get(k) is None or fields[k].type in KINDS
+            for i in _file_ids(v) if isinstance(v, (list, str))} - kept
+    if gone:
+        MediaAsset.objects.filter(entry=entry, pk__in=[g for g in gone if _is_uuid(g)],
+                                  replaced_at__isnull=True).update(replaced_at=timezone.now())
+
+
+def _is_uuid(v: str) -> bool:
+    try:
+        uuid.UUID(v)
+        return True
+    except ValueError:
+        return False
+
+
 def _next_id(form: Form) -> str:
     """The next entry ID; the form row is locked so two submits never get the same number."""
     locked = Form.objects.select_for_update().get(pk=form.pk)
@@ -160,7 +231,7 @@ def save(actor: Any, form: Form, entry: Entry | None, answers: Any, row_version:
     _writable(form)
     if entry is None:
         _need(actor, form, EntryAction.FILL)
-        entry = Entry(form=form, version=_live(form), created_by=actor)
+        entry = Entry(form=form, version=live_version(form), created_by=actor)
     else:
         entry = Entry.objects.select_for_update().get(pk=entry.pk)
         if entry.status == EntryStatus.ARCHIVED:
@@ -171,7 +242,7 @@ def save(actor: Any, form: Form, entry: Entry | None, answers: Any, row_version:
                           "Someone changed this entry since you opened it.", who=True)
     draft = entry.status == EntryStatus.DRAFT and not submit
     old, was = dict(entry.answers), getattr(entry.version, "number", 0)
-    entry.version = _live(form)
+    entry.version = live_version(form)
     fields = {f.key: f for f in Field.objects.filter(version=entry.version)}
     archived = _archive_dropped(entry, fields, was)
     messages: dict[str, str] = {}
@@ -182,6 +253,7 @@ def save(actor: Any, form: Form, entry: Entry | None, answers: Any, row_version:
     if errors:
         raise fail("INVALID_ANSWERS", "Some answers are invalid.", errors=errors,
                    messages={k: messages.get(k, v) for k, v in errors.items()})
+    _check_files(entry, fields, cleaned)
     changes = {k: [short(old.get(k)), short(cleaned.get(k))]
                for k in sorted(set(cleaned) | set(old)) if old.get(k) != cleaned.get(k)
                and k not in archived}
@@ -197,6 +269,7 @@ def save(actor: Any, form: Form, entry: Entry | None, answers: Any, row_version:
     entry.search_text = _search_text(entry.entry_id, fields, entry.answers)
     stamp(entry, actor, sorted(changes) or ["entry"])
     entry.save()
+    _retire_files(entry, old, fields)
     if first:
         _log(entry, actor, "created")
     if archived:
@@ -237,10 +310,16 @@ def delete(actor: Any, entry: Entry) -> None:
     entry = Entry.objects.select_for_update().select_related("form").get(pk=entry.pk)
     _writable(entry.form)
     _need(actor, entry.form, EntryAction.DELETE, entry)     # a draft: only its maker
+    from apps.core import tasks as core_tasks
+    from apps.media.services import asset_keys
+    from apps.media.tasks import delete_files
+
+    keys = [k for a in entry.media.all() for k in asset_keys(a)]
     name = entry.entry_id or "a draft"
     audit.record(actor, "entry.delete", "entry", entry.id, f"Deleted {name} of {entry.form.key}")
     log.event("entry.deleted", user=actor, entry=str(entry.id))
     entry.delete()
+    core_tasks.after_commit(lambda: delete_files.delay(keys))
 
 
 def activity(user: Any, entry: Entry) -> list[dict[str, Any]]:

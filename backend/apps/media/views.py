@@ -18,9 +18,14 @@ from .models import MediaAsset
 
 
 def _asset(request, pk, *, write=True) -> MediaAsset:
-    asset = MediaAsset.objects.select_related("booking").filter(pk=pk).first()
+    asset = MediaAsset.objects.select_related("booking", "entry__form").filter(pk=pk).first()
     if asset is None:
         raise fail("NOT_FOUND", "Media not found.", 404)
+    if asset.entry_id is not None:          # an entry's file: the entry's own rules
+        from apps.entries import services as entries
+
+        (entries.editable if write else entries.readable)(request.user, asset.entry_id)
+        return asset
     if asset.uploaded_by_id == request.user.pk:     # one's own upload, even on a job moved away
         services.writable_booking(request, asset.booking_id, moved_ok=True)
     else:                                           # anyone else's: only on one's own jobs
@@ -132,7 +137,8 @@ class Url(APIView):
 
     def get(self, request, pk):
         asset = _asset(request, pk, write=False)
-        refusal = _refusal(request.user, asset, services.hidden_fields(request.user, asset.booking))
+        hidden = services.hidden_fields(request.user, asset.booking) if asset.booking else set()
+        refusal = _refusal(request.user, asset, hidden)
         if refusal is not None:
             raise refusal
         return Response(_link(asset))

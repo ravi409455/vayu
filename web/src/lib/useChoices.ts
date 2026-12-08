@@ -11,7 +11,8 @@ type Want = { ns: string; id: number };
 type Tree = { ns: string; v: FormVersion };
 
 /** The name a form's answers go by in rules: the custom form is "inspection". */
-export const nsOf = (type: string) => (type === "custom" ? "inspection" : type) as "booking" | "start" | "end" | "inspection" | "review";
+export const nsOf = (type: string) =>
+  (type === "custom" ? "inspection" : type) as "booking" | "start" | "end" | "inspection" | "review" | "entry";
 
 /** A custom form offers start / end only while it begins / ends with them (otherwise a rule on them
  *  cannot be published). */
@@ -52,7 +53,14 @@ export function useRefChoices(customFormId?: number): RefChoice[] {
   const own = forms.find((f) => f.id === customFormId);
   const ownV = own?.draft_version ?? own?.published_version;
   const want = forms
-    .filter((f) => (f.type === "custom" ? f.id === customFormId : offers(f.type, ownV)))
+    // a form filled on its own reads only itself; no other form reads one
+    .filter((f) =>
+      own?.type === "entry"
+        ? f.id === customFormId
+        : f.type === "custom"
+          ? f.id === customFormId
+          : f.type !== "entry" && offers(f.type, ownV),
+    )
     .map((f) => ({ ns: nsOf(f.type), id: (f.draft_version?.id ?? f.published_version?.id)! }))
     .filter((x) => x.id);
   const trees = useVersions(want);
@@ -100,13 +108,15 @@ export function useFieldChoices(f: FormSummary | undefined, v: FormVersion | und
   const want = forms
     // the Review reads every part, custom forms included (as "inspection"); nothing reads the Review
     .filter((x) =>
-      f?.type === "review"
-        ? x.type !== "review" && !!x.published_version
-        : x.type !== "custom" &&
-          x.type !== "review" &&
-          x.type !== f?.type &&
-          !!x.published_version &&
-          (f?.type !== "custom" || offers(x.type, v)),
+      f?.type === "entry" || x.type === "entry"
+        ? false // a form filled on its own: only its own questions, the version being edited
+        : f?.type === "review"
+          ? x.type !== "review" && !!x.published_version
+          : x.type !== "custom" &&
+            x.type !== "review" &&
+            x.type !== f?.type &&
+            !!x.published_version &&
+            (f?.type !== "custom" || offers(x.type, v)),
     )
     .map((x) => ({ ns: nsOf(x.type), id: x.published_version!.id }));
   const trees = useVersions(want);

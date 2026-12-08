@@ -13,6 +13,7 @@ from apps.accounts.permissions import scope_for
 from apps.bookings.models import Booking
 from apps.core import log
 from apps.core.errors import fail
+from apps.forms.models import Field
 
 from .. import storage
 from ..models import KINDS, MediaAsset
@@ -68,20 +69,8 @@ def _body(asset: MediaAsset, with_urls: bool) -> dict[str, Any]:
     return out
 
 
-def initiate(request: Any, data: dict[str, Any]) -> tuple[dict[str, Any], bool]:
-    """Returns (body, created). Retrying with the same client_uuid returns the same asset."""
-    user = request.user
-    booking = writable_booking(request, data.get("booking"), moved_ok=True)   # a new own upload
-    manager = is_manager(user, request)
-    # a closed booking takes files only for an expert's work that has not arrived yet (done
-    # offline before it was cancelled, or before Ops moved it and the other expert finished):
-    # never anything added to an inspection already submitted
-    closed = booking.stage == "cancelled" or (booking.stage == "completed" and not manager)
-    closed = closed and (manager or booking.inspections.filter(
-        expert=user, status__in=("submitted", "superseded")).exists())
-    refusal = fail("BOOKING_CLOSED", f"A {booking.stage} {word(user)} takes no new files.", 409)
-    if closed and booking.stage == "cancelled":
-        raise refusal
+def _facts(data: dict[str, Any]) -> tuple[str, str, int, str, str, uuid.UUID]:
+    """kind, content type, size, sha256, source and client_uuid of a new upload, checked."""
     kind, ctype = data.get("kind"), data.get("content_type")
     size, sha = data.get("size"), data.get("sha256")
     if kind not in KINDS:
@@ -102,26 +91,64 @@ def initiate(request: Any, data: dict[str, Any]) -> tuple[dict[str, Any], bool]:
         client_uuid = uuid.UUID(str(data.get("client_uuid")))
     except ValueError as e:
         raise fail("INVALID_MEDIA", "client_uuid must be a UUID.") from e
-    existing = MediaAsset.objects.filter(client_uuid=client_uuid).first()
-    if existing is not None:
-        if existing.booking_id != booking.id or existing.uploaded_by_id != user.pk:
-            raise fail("UUID_CONFLICT", "That request ID belongs to another request.", 409)
-        if existing.status == "failed":   # failed checksum: start the upload again
-            existing.status, existing.upload_id = "pending", storage.create_multipart(
-                existing.key, existing.content_type)
-            existing.sha256, existing.size = sha, size
-            existing.save()
-        # a file the expert registered before Ops finished: its bytes may still come (the phone
-        # asks again before each send), and are added to the booking (N-1)
-        return _body(existing, existing.status == "pending"), False
-    if closed:
-        raise refusal
-    field = field_for(booking, data.get("field_key", ""))
+    return kind, ctype, size, sha, source, client_uuid
+
+
+def _again(existing: MediaAsset, same_owner: bool, user: Any, sha: str,
+           size: int) -> dict[str, Any]:
+    """A retried request: the same asset (a failed checksum starts its upload again)."""
+    if not same_owner or existing.uploaded_by_id != user.pk:
+        raise fail("UUID_CONFLICT", "That request ID belongs to another request.", 409)
+    if existing.status == "failed":
+        existing.status, existing.upload_id = "pending", storage.create_multipart(
+            existing.key, existing.content_type)
+        existing.sha256, existing.size = sha, size
+        existing.save()
+    return _body(existing, existing.status == "pending")
+
+
+def _check_field(field: Field, kind: str, ctype: str) -> None:
     if field.type != kind:
         raise fail("WRONG_KIND", f"'{field.key}' takes {field.type}, not {kind}.")
     if kind == "file" and ctype not in set().union(
             *(FILE_TYPES[a] for a in field.config.get("allowed", ["image", "pdf"]))):
         raise fail("INVALID_CONTENT_TYPE", f"'{field.label}' does not take {ctype}.")
+
+
+def _start(asset: MediaAsset, folder: str) -> MediaAsset:
+    asset.key = f"{folder}/{asset.id}"
+    asset.upload_id = storage.create_multipart(asset.key, asset.content_type)
+    asset.save()
+    return asset
+
+
+def initiate(request: Any, data: dict[str, Any]) -> tuple[dict[str, Any], bool]:
+    """Returns (body, created). Retrying with the same client_uuid returns the same asset.
+    {"entry": id} instead of {"booking": id}: a file for an entry (initiate_for_entry)."""
+    if data.get("entry"):
+        return initiate_for_entry(request.user, data)
+    user = request.user
+    booking = writable_booking(request, data.get("booking"), moved_ok=True)   # a new own upload
+    manager = is_manager(user, request)
+    # a closed booking takes files only for an expert's work that has not arrived yet (done
+    # offline before it was cancelled, or before Ops moved it and the other expert finished):
+    # never anything added to an inspection already submitted
+    closed = booking.stage == "cancelled" or (booking.stage == "completed" and not manager)
+    closed = closed and (manager or booking.inspections.filter(
+        expert=user, status__in=("submitted", "superseded")).exists())
+    refusal = fail("BOOKING_CLOSED", f"A {booking.stage} {word(user)} takes no new files.", 409)
+    if closed and booking.stage == "cancelled":
+        raise refusal
+    kind, ctype, size, sha, source, client_uuid = _facts(data)
+    existing = MediaAsset.objects.filter(client_uuid=client_uuid).first()
+    if existing is not None:
+        # a file the expert registered before Ops finished: its bytes may still come (the phone
+        # asks again before each send), and are added to the booking (N-1)
+        return _again(existing, existing.booking_id == booking.id, user, sha, size), False
+    if closed:
+        raise refusal
+    field = field_for(booking, data.get("field_key", ""))
+    _check_field(field, kind, ctype)
     replaces = data.get("replaces")
     if manager:      # Ops: the limit is what the submitted answers hold (checked again on attach)
         check_ops_upload(booking, field, user)
@@ -153,17 +180,49 @@ def initiate(request: Any, data: dict[str, Any]) -> tuple[dict[str, Any], bool]:
                 status="failed").exclude(status="pending", created_at__lt=stale).count() \
                 >= max_count(field):
             raise fail("TOO_MANY", f"'{field.key}' takes at most {max_count(field)}.", 409)
-        asset = MediaAsset(client_uuid=client_uuid, booking=booking, uploaded_by=user,
-                           field_key=field.key, kind=kind, content_type=ctype, size=size,
-                           sha256=sha, source=source)
-        asset.key = f"bookings/{booking.id}/{asset.id}"
-        asset.upload_id = storage.create_multipart(asset.key, ctype)
-        asset.save()
+        asset = _start(MediaAsset(client_uuid=client_uuid, booking=booking, uploaded_by=user,
+                                  field_key=field.key, kind=kind, content_type=ctype, size=size,
+                                  sha256=sha, source=source), f"bookings/{booking.id}")
     log.event("upload.initiated", user=user, booking=str(booking.id), media=str(asset.id),
               kind=kind, size=size)
     return _body(asset, True), True
 
 
+def initiate_for_entry(user: Any, data: dict[str, Any]) -> tuple[dict[str, Any], bool]:
+    """A file for an entry's question: whoever may fill (a draft) or edit (a submitted entry)
+    it. The answer takes the file when the entry is saved (entries.services checks it is this
+    entry's). Its newest version's question decides the kind and the count."""
+    from apps.entries import services as entries
+
+    entry = entries.editable(user, data.get("entry"))
+    kind, ctype, size, sha, source, client_uuid = _facts(data)
+    existing = MediaAsset.objects.filter(client_uuid=client_uuid).first()
+    if existing is not None:
+        return _again(existing, existing.entry_id == entry.id, user, sha, size), False
+    field = Field.objects.filter(version=entries.live_version(entry.form),
+                                 key=data.get("field_key", "")).first()
+    if field is None:
+        raise fail("UNKNOWN_FIELD", f"'{data.get('field_key', '')}' is not a field of this form.")
+    _check_field(field, kind, ctype)
+    ids = [str(x) for x in (entry.answers.get(field.key) or [])]
+    replaces = data.get("replaces")
+    if replaces is not None and str(replaces) not in ids:
+        raise fail("UNKNOWN_MEDIA", "The file to replace is not on this field.")
+    if replaces is None and len(ids) >= max_count(field):
+        raise fail("TOO_MANY", f"'{field.label}' takes at most {max_count(field)}. "
+                   "Replace one instead.", 409)
+    loose = MediaAsset.objects.filter(entry=entry, field_key=field.key, uploaded_by=user,
+                                      replaced_at__isnull=True).exclude(pk__in=ids) \
+        .exclude(status="failed").count()
+    if loose >= LOOSE_LIMIT:
+        raise fail("TOO_MANY", "Too many uploads on this field are not saved yet. Wait for "
+                   "them to finish, or reload the page.", 409)
+    asset = _start(MediaAsset(client_uuid=client_uuid, entry=entry, uploaded_by=user,
+                              field_key=field.key, kind=kind, content_type=ctype, size=size,
+                              sha256=sha, source=source), f"entries/{entry.id}")
+    log.event("upload.initiated", user=user, entry=str(entry.id), media=str(asset.id),
+              kind=kind, size=size)
+    return _body(asset, True), True
 
 
 def progress(asset: MediaAsset) -> dict[str, Any]:
@@ -209,4 +268,5 @@ def stuck_uploads(hours: int | None = None) -> Any:
     cutoff = timezone.now() - timedelta(hours=hours or settings.STUCK_UPLOAD_HOURS)
     return MediaAsset.objects.exclude(status__in=("verified", "purged", "failed")) \
         .filter(created_at__lt=cutoff, replaced_at__isnull=True) \
-        .exclude(booking__stage__in=("completed", "cancelled"))
+        .exclude(booking__stage__in=("completed", "cancelled")) \
+        .filter(booking__isnull=False)            # an entry's: its screen shows it waiting

@@ -21,11 +21,15 @@ export function AddFieldDialog({
   onClose,
   onAdd,
   onLibrary,
+  skip = [],
 }: {
   sectionTitle: string;
   onClose: () => void;
   onAdd: (body: Record<string, unknown>) => void;
-  onLibrary: (itemId: number, link: boolean) => void;
+  /** absent: no Library (a form filled on its own keeps its own questions) */
+  onLibrary?: (itemId: number, link: boolean) => void;
+  /** field types this form can't have */
+  skip?: string[];
 }) {
   const [tab, setTab] = useState<"new" | "library">("new");
   const [q, setQ] = useState("");
@@ -60,14 +64,16 @@ export function AddFieldDialog({
     >
       {!type && (
         <>
-          <Tabs
-            value={tab}
-            onChange={setTab}
-            tabs={[
-              { id: "new", label: "New question" },
-              { id: "library", label: "From the library" },
-            ]}
-          />
+          {onLibrary && (
+            <Tabs
+              value={tab}
+              onChange={setTab}
+              tabs={[
+                { id: "new", label: "New question" },
+                { id: "library", label: "From the library" },
+              ]}
+            />
+          )}
           <div className="searchbox">
             <Search size={15} aria-hidden />
             <input
@@ -82,7 +88,7 @@ export function AddFieldDialog({
       {!type &&
         tab === "new" &&
         groups.map((g) => {
-          const types = FIELD_TYPES.filter((t) => t.group === g && match(t.label + t.id));
+          const types = FIELD_TYPES.filter((t) => t.group === g && !skip.includes(t.id) && match(t.label + t.id));
           return types.length === 0 ? null : (
             <div key={g}>
               <h3>{g}</h3>
@@ -102,7 +108,7 @@ export function AddFieldDialog({
             </div>
           );
         })}
-      {!type && tab === "library" && (
+      {!type && tab === "library" && onLibrary && (
         <>
           {(lib.data ?? [])
             .filter((i) => !i.archived && match(i.name + i.key))
@@ -173,7 +179,8 @@ export function AddSectionDialog({
 }: {
   onClose: () => void;
   onBlank: (title: string) => void;
-  onLibrary: (itemId: number, link: boolean) => void;
+  /** absent: no Library */
+  onLibrary?: (itemId: number, link: boolean) => void;
 }) {
   const [title, setTitle] = useState("");
   const lib = useList<LibItem>(keys.library(), "library", { kind: "section" });
@@ -199,23 +206,24 @@ export function AddSectionDialog({
           onKeyDown={(e) => e.key === "Enter" && title.trim() && onBlank(title.trim())}
         />
       </Field>
-      <h3>Or start from the library</h3>
-      {items.map((i) => (
-        <div className="bar card" key={i.id} style={{ padding: 10, marginBottom: 8 }}>
-          <div className="grow">
-            <strong>{i.name}</strong>
-            <div className="muted small">
-              {(i.definition.fields ?? []).length} fields · r{i.revision}
+      {onLibrary && <h3>Or start from the library</h3>}
+      {onLibrary &&
+        items.map((i) => (
+          <div className="bar card" key={i.id} style={{ padding: 10, marginBottom: 8 }}>
+            <div className="grow">
+              <strong>{i.name}</strong>
+              <div className="muted small">
+                {(i.definition.fields ?? []).length} fields · r{i.revision}
+              </div>
             </div>
+            <button onClick={() => onLibrary(i.id, true)}>
+              <Link2 size={14} aria-hidden /> Link
+            </button>
+            <button onClick={() => onLibrary(i.id, false)}>Copy</button>
           </div>
-          <button onClick={() => onLibrary(i.id, true)}>
-            <Link2 size={14} aria-hidden /> Link
-          </button>
-          <button onClick={() => onLibrary(i.id, false)}>Copy</button>
-        </div>
-      ))}
-      {lib.isError && <LoadError error={lib.error} what="the library" onRetry={lib.refetch} />}
-      {lib.isSuccess && items.length === 0 && <p className="muted small">No library sections yet.</p>}
+        ))}
+      {onLibrary && lib.isError && <LoadError error={lib.error} what="the library" onRetry={lib.refetch} />}
+      {onLibrary && lib.isSuccess && items.length === 0 && <p className="muted small">No library sections yet.</p>}
     </Modal>
   );
 }

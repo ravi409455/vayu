@@ -1,5 +1,6 @@
 """Form rules: create a form, drafts, publish, reorder, draft settings (switches, ratings, Key
 Checks) and duplicate."""
+import re
 from typing import Any
 
 from django.db import transaction
@@ -10,15 +11,17 @@ from django.utils import timezone
 from apps.accounts import audit
 from apps.core import events
 from apps.core.concurrency import check_row_version
-from apps.core.errors import CodedError
+from apps.core.errors import CodedError, fail
 
 from . import promote
 from .formula import parse
 from .models import (
+    EntryAction,
     Field,
     Form,
     FormType,
     FormVersion,
+    OpsSee,
     Page,
     Section,
     VersionCheck,
@@ -54,12 +57,70 @@ def _build_first_version(form: Form) -> FormVersion:
 
 
 @transaction.atomic
-def create_form(actor: Any, *, key: str, name: str, inspection_type: str = "") -> Form:
-    """Admins create custom forms only; the booking, start and end forms exist from the start."""
-    form = Form.objects.create(key=key, type=FormType.CUSTOM, name=name,
-                               inspection_type=inspection_type or key)
+def create_form(actor: Any, *, key: str, name: str, inspection_type: str = "",
+                kind: str = FormType.CUSTOM, entry_prefix: str = "") -> Form:
+    """Admins create inspection forms (custom) and forms filled on their own (entry); the
+    booking, start and end forms exist from the start."""
+    if kind == FormType.ENTRY:
+        form = Form.objects.create(key=key, type=kind, name=name,
+                                   entry_prefix=_entry_prefix(entry_prefix))
+    else:
+        form = Form.objects.create(key=key, type=FormType.CUSTOM, name=name,
+                                   inspection_type=inspection_type or key)
     _build_first_version(form)
     audit.record(actor, "form.create", "form", form.id, f"Created form {key}")
+    return form
+
+
+ENTRY_PREFIX = re.compile(r"[A-Z]{2,4}")
+
+
+def _entry_prefix(value: Any, form: Form | None = None) -> str:
+    if not isinstance(value, str) or not ENTRY_PREFIX.fullmatch(value):
+        raise fail("INVALID_PREFIX", "The entry ID prefix is 2 to 4 capital letters, e.g. SH.")
+    taken = Form.objects.filter(type=FormType.ENTRY, entry_prefix=value)
+    if form is not None:
+        taken = taken.exclude(pk=form.pk)
+    if taken.exists():
+        raise fail("INVALID_PREFIX", f"Another form already uses {value}.", 409)
+    return value
+
+
+@transaction.atomic
+def save_entry_settings(actor: Any, form: Form, body: Any) -> Form:
+    """A form filled on its own: its entry ID prefix (fixed once it has entries), list columns,
+    what Ops may do and whose entries they see. Audited: it decides who sees what."""
+    form = Form.objects.select_for_update().get(pk=form.pk)
+    if form.type != FormType.ENTRY:
+        raise fail("NOT_AN_ENTRY_FORM", "Only a form filled on its own has these settings.")
+    if not isinstance(body, dict):
+        raise fail("INVALID", "Send an object.")
+    changed = []
+    if "entry_prefix" in body and body["entry_prefix"] != form.entry_prefix:
+        if form.entry_last:
+            raise fail("PREFIX_LOCKED", "The prefix can't change once there are entries.", 409)
+        form.entry_prefix = _entry_prefix(body["entry_prefix"], form)
+        changed.append("entry_prefix")
+    if "entry_columns" in body:
+        cols = body["entry_columns"]
+        known = set(Field.objects.filter(version__form=form).values_list("key", flat=True))
+        if not isinstance(cols, list) or any(c not in known for c in cols) \
+                or len(set(cols)) != len(cols):
+            raise fail("INVALID_COLUMNS", "Columns are questions of this form, each once.")
+        form.entry_columns, changed = cols, [*changed, "entry_columns"]
+    if "entry_access" in body:
+        ops = body["entry_access"].get("ops") if isinstance(body["entry_access"], dict) else None
+        if not isinstance(ops, list) or set(ops) - set(EntryAction.values):
+            raise fail("INVALID_ACCESS", "Ops get some of: " + ", ".join(EntryAction.values) + ".")
+        form.entry_access, changed = {"ops": sorted(set(ops))}, [*changed, "entry_access"]
+    if "ops_see" in body:
+        if body["ops_see"] not in OpsSee.values:
+            raise fail("INVALID_ACCESS", "Ops see all entries or only their own.")
+        form.ops_see, changed = body["ops_see"], [*changed, "ops_see"]
+    if changed:
+        form.save(update_fields=changed)
+        audit.record(actor, "form.update", "form", form.id,
+                     f"Changed {', '.join(changed)} of {form.key}")
     return form
 
 

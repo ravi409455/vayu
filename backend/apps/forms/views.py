@@ -20,6 +20,7 @@ from .models import (
     Field,
     Form,
     FormAsset,
+    FormType,
     FormVersion,
     LibraryItem,
     MasterList,
@@ -129,7 +130,10 @@ class FormViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Creat
         s = self.get_serializer(data=request.data)
         s.is_valid(raise_exception=True)
         d = s.validated_data
-        form = services.create_form(request.user, key=d["key"], name=d["name"])
+        body = request.data if isinstance(request.data, dict) else {}
+        form = services.create_form(request.user, key=d["key"], name=d["name"],
+                                    kind=body.get("type", FormType.CUSTOM),
+                                    entry_prefix=body.get("entry_prefix", ""))
         return Response(self.get_serializer(form).data, status=status.HTTP_201_CREATED)
 
     def perform_update(self, serializer):
@@ -140,6 +144,12 @@ class FormViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Creat
         if changed:
             audit.record(self.request.user, "form.update", "form", form.id,
                          f"Changed {', '.join(changed)} of {form.key}")
+
+    @action(detail=True, methods=["patch"], url_path="entry-settings",
+            permission_classes=[perm("forms.edit")])
+    def entry_settings(self, request, pk=None):
+        form = services.save_entry_settings(request.user, self.get_object(), request.data)
+        return Response(self.get_serializer(form).data)
 
     @action(detail=True, methods=["delete"], url_path="draft")
     def discard_draft(self, request, pk=None):

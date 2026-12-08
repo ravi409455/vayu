@@ -682,6 +682,30 @@ def _cycle_issues(version, own: str) -> list[Issue]:
     return issues
 
 
+# questions that read a booking or an inspection: nothing to read on a form filled on its own
+NOT_IN_ENTRY_FORMS = ("show_answer", "form_choice")
+
+
+def _entry_form_issues(version) -> list[Issue]:
+    """A form filled on its own: only its own questions, no Library, no ratings or Key Checks."""
+    from .models import Field, Section
+
+    out = [Issue(f"fields.{f.key}.type", "NOT_FOR_ENTRY_FORMS",
+                 f"'{f.label}' reads a booking; a form filled on its own can't have it.")
+           for f in Field.objects.filter(version=version, type__in=NOT_IN_ENTRY_FORMS)]
+    out += [Issue(f"fields.{f.key}", "LIBRARY_IN_ENTRY_FORM",
+                  f"'{f.label}' comes from the Library; this form keeps its own questions only.")
+            for f in Field.objects.filter(version=version, library_item__isnull=False)]
+    out += [Issue(f"sections.{s.id}", "LIBRARY_IN_ENTRY_FORM",
+                  f"Section '{s.title}' comes from the Library; this form keeps its own "
+                  "questions only.")
+            for s in Section.objects.filter(version=version, library_item__isnull=False)]
+    if version.rating_config or version.key_checks:
+        out.append(Issue("version", "NOT_FOR_ENTRY_FORMS",
+                         "Ratings and Key Checks are for inspections only."))
+    return out
+
+
 def validate_version(version) -> list[Issue]:
     from .models import Field, Page, Section, VersionCheck
 
@@ -732,6 +756,8 @@ def validate_version(version) -> list[Issue]:
             if k not in known[own]:
                 issues.append(Issue(f"checks.{c.id}.fields", "UNKNOWN_FIELD",
                                     f"'{k}' is not a field of this form."))
+    if version.form.type == "entry":
+        issues.extend(_entry_form_issues(version))
     issues.extend(_cycle_issues(version, own))
     issues.extend(_calc_cycle_issues(list(Field.objects.filter(version=version, type="calc")),
                                      own))

@@ -10,6 +10,7 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.bookings.submissions import latest_published
 from apps.core.errors import fail
 from apps.core.pagination import Pages
 from apps.forms.models import EntryAction, Form, FormType
@@ -39,7 +40,7 @@ def _form_body(user: Any, form: Form, counts: dict) -> dict[str, Any]:
     return {"id": form.pk, "key": form.key, "name": form.name, "is_active": form.is_active,
             "entry_prefix": form.entry_prefix, "entry_columns": form.entry_columns,
             "can": _can(user, form), "entries": c.get("n", 0), "my_drafts": c.get("mine", 0),
-            "last_at": c.get("last")}
+            "last_at": c.get("last"), "version": c.get("live")}
 
 
 def _entry_body(user: Any, e: Entry) -> dict[str, Any]:
@@ -62,6 +63,8 @@ class EntryForms(APIView):
             counts[f.pk] = services.visible(request.user, f).aggregate(
                 n=Count("pk", filter=Q(status=EntryStatus.SUBMITTED)),
                 mine=Count("pk", filter=mine), last=Max("submitted_at"))
+            live = latest_published(f)          # what a new entry is filled on
+            counts[f.pk]["live"] = live.pk if live else None
         return Response([_form_body(request.user, f, counts) for f in forms])
 
 

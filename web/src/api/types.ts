@@ -113,7 +113,7 @@ export type RatingConfig = {
   thresholds?: Record<string, number>;
 };
 /** booking, start and end always exist once (Admins name them); custom forms are what Admins build. */
-export type FormType = "booking" | "start" | "end" | "review" | "custom";
+export type FormType = "booking" | "start" | "end" | "review" | "custom" | "entry";
 export type FormSummary = {
   id: number;
   key: string;
@@ -124,7 +124,13 @@ export type FormSummary = {
   submission_roles?: string[];
   draft_version: { id: number; number: number; use_start?: boolean; use_end?: boolean } | null;
   published_version: { id: number; number: number; use_start?: boolean; use_end?: boolean } | null;
+  /** a form filled on its own (type "entry"): entry IDs, list columns, what Ops may do */
+  entry_prefix?: string;
+  entry_columns?: string[];
+  entry_access?: { ops?: EntryAction[] };
+  ops_see?: "all" | "own";
 };
+export type EntryAction = "fill" | "see" | "edit" | "archive" | "delete";
 export type MasterList = {
   id: number;
   key: string;
@@ -258,3 +264,36 @@ export type ApiKeyRow = {
   key?: string;
 };
 export type PermissionRow = { key: string; group: string; label: string; scoped: boolean; grantable: boolean };
+
+/** A form filled on its own, as Work → Forms lists it (GET entry-forms). */
+export type EntryForm = {
+  id: number;
+  key: string;
+  name: string;
+  is_active: boolean;
+  entry_prefix: string;
+  entry_columns: string[];
+  can: Record<EntryAction, boolean>;
+  entries: number;
+  my_drafts: number;
+  last_at: string | null;
+  /** the live version: what a new entry is filled on (null: not published yet) */
+  version: number | null;
+};
+/** One entry (GET entries/{id}). */
+export type Entry = {
+  id: string;
+  form: number;
+  version: number;
+  version_number: number;
+  entry_id: string;
+  status: "draft" | "submitted" | "archived";
+  answers: Record<string, unknown>;
+  row_version: number;
+  created_by: { id: number; name: string };
+  created_at: string;
+  submitted_at: string | null;
+  last_change: { by?: string; at?: string; keys?: string[] };
+  can: Record<EntryAction, boolean>;
+};
+export type EntryLogRow = { kind: string; changes: Record<string, [unknown, unknown]>; at: string; by: string };
