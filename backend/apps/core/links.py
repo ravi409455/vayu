@@ -30,5 +30,6 @@ def unsign(kind: str, token: str) -> str | None:
 
 
 def url(kind: str, value: str) -> str:
-    """The public address of a link (served by apps.media.views.LinkOpen)."""
+    """The public address of a link; its door is /api/v1/l/<kind>/<token> (apps.media and
+    apps.reports urls)."""
     return f"{settings.PUBLIC_BASE_URL}/api/v1/l/{kind}/{sign(kind, value)}"

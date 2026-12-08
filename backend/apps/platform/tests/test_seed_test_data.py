@@ -132,6 +132,11 @@ def test_it_fills_every_flow(settings, s3):  # noqa: F811
     Booking.objects.create(booking_id="BY-HAND", answers={}, inspection_type="pdi")
     call_command("seed_test_data", confirm="staging-1", password=PW)
     assert not Booking.objects.filter(booking_id="BY-HAND").exists()
+    from apps.entries.models import Entry  # Service history, SH0001 on
+    got = dict(Entry.objects.values_list("entry_id", "status"))
+    assert got == {"SH0001": "submitted", "SH0002": "submitted", "SH0003": "archived",
+                   "": "draft"}                                  # a draft is numbered on submit
+    assert Entry.objects.get(status="draft").created_by.username == "vikrant"
 
 
 def test_a_local_settings_flag_never_wipes_a_production_database(settings, s3):  # noqa: F811

@@ -578,3 +578,33 @@ def admin_bits(admin: User) -> list[str]:
                                 last_attempt_at=now - timedelta(minutes=20 * (n + 1)))
     made.append("Integration 'Partner: PDF ready' with 3 deliveries")
     return made
+
+
+SERVICE_ORDERS = [  # (who, answers, then): submitted unless "draft"; "archived" is archived after
+    ("ops", {"customer_name": "Karan Sethi", "customer_phone": "9820112233", "car_brand": "hyundai",
+             "registration_no": "MH02AB1234", "order_type": "just_service_history", "amount": 999,
+             "vendor": "vendor_1", "cancelled": False}, ""),
+    ("ops2", {"customer_name": "Meera Iyer", "customer_phone": "9820445566", "car_brand": "honda",
+              "registration_no": "MH01CD5678", "chassis_no": "MAKGM6", "order_type":
+              "service_history_analysis", "amount": 1499, "vendor": "vendor_2",
+              "cancelled": False}, ""),
+    ("ops", {"customer_name": "Arjun Rao", "customer_phone": "9820778899", "car_brand": "others",
+             "car_brand_other": "Volvo", "registration_no": "KA03EF9012", "order_type":
+             "along_with_inspection", "amount": 499, "cancelled": True}, "archived"),
+    ("ops", {"customer_name": "Sana Khan", "registration_no": "DL8CG4321"}, "draft"),
+]
+
+
+def service_entries(users: dict[str, User]) -> list[str]:
+    """Service history orders to look at (SH0001 on): two submitted, one archived, and a draft
+    only vikrant sees (numbered when submitted). The form has no photo questions, so no photos."""
+    from apps.entries import services as entries
+
+    form = Form.objects.get(key="service_history")
+    made = []
+    for who, answers, then in SERVICE_ORDERS:
+        e = entries.save(users[who], form, None, answers, submit=then != "draft")
+        if then == "archived":
+            e = entries.set_archived(users["admin"], e, True, e.row_version)
+        made.append(f"{e.entry_id or 'a draft'} ({then or 'submitted'}, {users[who].username})")
+    return [f"Service history: {', '.join(made)}"]
