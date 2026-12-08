@@ -200,7 +200,7 @@ fun EntryListScreen(env: OpsEnv, form: EntryFormRow, onBack: () -> Unit, onOpen:
  *  saved entry, sent as soon as they are taken or picked; a new entry is saved as a draft first, as on the web. */
 @Composable
 fun EntryFillScreen(env: OpsEnv, form: EntryFormRow, entryId: String?, onBack: () -> Unit,
-                    /** the entry's id; [editing]: a draft was saved, it stays open to go on (files can be added now) */
+                    /** the entry's id; [editing]: a new entry was saved as a draft, open it to go on (files can be added now) */
                     onSaved: (id: String, editing: Boolean) -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -385,10 +385,17 @@ fun EntryFillScreen(env: OpsEnv, form: EntryFormRow, entryId: String?, onBack: (
                     errors = e.answerErrors().mapValues { (_, v) -> v.ifBlank { null }?.let { refusalText(it) } ?: e.message }
                     words = e.message
                 }) { r ->
+                val o = r as? JsonObject
+                val stay = !submit && draft
+                if (stay && entry != null) {          // a draft saved again: it stays open, on its new row version
+                    base = o?.int("row_version") ?: base; restored = false
+                    scope.launch(Dispatchers.IO) { env.data.forgetTyped(form.id, entryId) }
+                    return@send
+                }
                 taken = true
                 // not this screen's scope: the screen closes now, the copy must still go
                 kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch { env.data.forgetTyped(form.id, entryId) }
-                (r as? JsonObject)?.s("id")?.let { onSaved(it, !submit && draft) }
+                o?.s("id")?.let { onSaved(it, stay) }
             }
         }
         Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

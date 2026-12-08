@@ -998,4 +998,33 @@ class OpsFlowTest {
         assertEquals(m1, body["answers"]!!.jsonObject["car_photo"]!!.jsonArray.single().jsonPrimitive.content)
         compose.waitUntil(5_000) { afterPause(); data.typed(1, e1) == null }               // the server took it
     }
+
+    @Test fun aNewEntrySavedAsADraftStaysOpenForFilesAndKeepsWhatIsTypedNext() {
+        val e2 = "eeeeeeee-0000-0000-0000-000000000002"
+        server.on("GET entry-forms", """[{"id":1,"key":"handover","name":"Handover check","is_active":true,"entry_prefix":"HC",
+            "can":{"fill":true,"see":true,"edit":true,"archive":true,"delete":false},"entries":0,"my_drafts":0,"last_at":null,"version":9}]""")
+        server.on("GET form-versions/9", """{"id":9,"checks":[],"pages":[{"id":1,"title":"Handover","visible":true,"gate":false,
+            "sections":[{"id":1,"title":"Car","visible":true,"fields":[
+              {"key":"customer_name","label":"Customer name","type":"short_text","config":{},"visible":true,"level":"edit"},
+              {"key":"car_photo","label":"Car photo","type":"photo","config":{"max_count":3},"visible":true,"level":"edit"}]}]}]}""")
+        server.on("GET entry-forms/1/entries", """{"count":0,"next":null,"previous":null,"results":[]}""")
+        val draft = """{"id":"$e2","form":1,"version":9,"version_number":1,"entry_id":"","status":"draft",
+            "answers":{"customer_name":"Asha"},"row_version":1,"created_by":{"id":5,"name":"Priya Ops"},
+            "created_at":"2026-11-24T05:30:00Z","submitted_at":null,"last_change":{},
+            "can":{"fill":true,"see":true,"edit":true,"archive":false,"delete":false}}"""
+        server.on("POST entry-forms/1/entries", draft)
+        server.on("GET entries/$e2", draft)
+        show()
+        waitFor("of 5 completed")
+        compose.onNodeWithText("Forms").performClick()
+        waitFor("Handover check"); compose.onNodeWithText("Handover check").performClick()
+        waitFor("+ New entry"); compose.onNodeWithText("+ New entry").performClick()
+        waitFor("Car photo: save the draft first to add files.")
+        compose.onNodeWithContentDescription("Customer name").performTextReplacement("Asha")
+        compose.onNodeWithText("Save draft").performClick()
+        compose.waitUntil(5_000) { afterPause(); compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Take a photo")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Customer name").performTextReplacement("Asha Rao")   // the saved draft, still open
+        afterPause()
+        compose.waitUntil(5_000) { afterPause(); data.typed(1, e2)?.second?.get("customer_name") == "Asha Rao" }
+    }
 }
