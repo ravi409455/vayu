@@ -29,12 +29,66 @@ function ShownAnswer({ f, p }: { f: FormField; p: RenderProps }) {
   const value = own ? p.values[key] : (p.ctx as Record<string, Record<string, unknown> | undefined> | undefined)?.[ns]?.[key];
   if (!source && ns === "booking" && value != null && value !== "") return <div className="shown-answer">{String(value)}</div>; // the booking form isn't loaded here
   if (!source) return <p className="muted">This question isn't in this booking's forms.</p>;
+  // set "Can be edited here" and this person may change the original: its own input
+  if (p.editableSources?.includes(ref) && p.onSourceChange && (!MEDIA_TYPES.includes(source.type) || p.sourceMedia))
+    return <ShownEdit source={source} value={value} part={ns} sourceRef={ref} onChange={(v) => p.onSourceChange!(ref, v)} p={p} />;
   if (value == null || value === "" || (Array.isArray(value) && value.length === 0)) return <p className="muted">Not answered yet</p>;
   if (MEDIA_TYPES.includes(source.type) && Array.isArray(value) && value.length > 0)
     return <ShownFiles label={source.label || source.key} ids={value.map(String)} video={source.type === "video"} />;
   return (
     <div className="shown-answer">
       <AnswerValue f={source} v={value} />
+    </div>
+  );
+}
+
+const PART_NAME: Record<string, string> = { booking: "Booking", start: "Check-in", inspection: "Inspection", end: "Wrap-up" };
+
+/** A shown answer that may be changed here: the original question's input; a change goes there. */
+function ShownEdit({
+  source,
+  value,
+  part,
+  sourceRef,
+  onChange,
+  p,
+}: {
+  source: FormField;
+  value: unknown;
+  part: string;
+  sourceRef: string;
+  onChange: (v: unknown) => void;
+  p: RenderProps;
+}) {
+  const common = { disabled: false, "aria-label": source.label || source.key };
+  const input = MEDIA_TYPES.includes(source.type)
+    ? p.sourceMedia!(source, sourceRef)
+    : (INPUTS[source.type] ?? INPUTS.short_text!)({
+        f: source,
+        value,
+        str: (value ?? "") as string | number,
+        derived: undefined,
+        readOnly: false,
+        onChange,
+        p,
+        common,
+      });
+  const where = PART_NAME[part] ?? part;
+  const waiting = p.sourceErrors?.[sourceRef];
+  return (
+    <div className="shown-edit">
+      {input}
+      {waiting && (
+        <span className="error">
+          Not saved yet · {waiting}{" "}
+          <button type="button" className="link" onClick={() => p.onSourceUndo?.(sourceRef)}>
+            Undo
+          </button>
+        </span>
+      )}
+      <span className="answer-note">
+        From {where} · changing it changes the {where.toLowerCase()} answer
+      </span>
     </div>
   );
 }

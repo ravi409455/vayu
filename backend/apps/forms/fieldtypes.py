@@ -197,6 +197,8 @@ def _check_show_answer(type: str, config: dict) -> None:
 
     if not isinstance(config.get("source"), str) or not REF_RE.fullmatch(config["source"]):
         raise ConfigError("source is required: the question to show, as form.key.")
+    if not isinstance(config.get("editable", False), bool):
+        raise ConfigError("editable must be true or false.")
 
 
 def validate_config(type: str, config: Any) -> None:
@@ -534,7 +536,9 @@ TYPES: dict[str, FieldType] = {
     "calc": FieldType(_keys("formula", "ast", "decimals", "money", "overwrite"), _clean_calc,
                       _check_calc, worked_out=True),
     # shows another form's answer (source: "start.selfie"), photos and videos too; no answer
-    "show_answer": FieldType(_keys("source"), _no_answer, _check_show_answer, value=False),
+    # editable: the Review may change the original answer there (beta round 2)
+    "show_answer": FieldType(_keys("source", "editable"), _no_answer, _check_show_answer,
+                             value=False),
 }
 ALLOWED_KEYS: dict[str, set[str]] = {t: set(s.config_keys) for t, s in TYPES.items()}
 NOT_VALUES = frozenset(t for t, s in TYPES.items() if not s.value)     # photo, video, ... image

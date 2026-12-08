@@ -437,6 +437,25 @@ export function FieldEditor({
                 </select>
               </Field>
             )}
+            {!locked && field.type === "show_answer" && kind === "review" && (
+              <label className="switch-row">
+                <span className="grow">
+                  Can be edited here{" "}
+                  <InfoTip label="About Can be edited here">
+                    People who may change the original answer can change it here too. The change is saved to the original answer, logged,
+                    and the report goes out of date. Photos and videos stay view only.
+                  </InfoTip>
+                </span>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  className="switch"
+                  checked={cfg.editable === true}
+                  onChange={(e) => setCfg({ editable: e.target.checked })}
+                  aria-label="Can be edited here"
+                />
+              </label>
+            )}
             {extra}
           </>
         )}

@@ -1,5 +1,6 @@
 package `in`.carcid.vayu.ui.ops
 
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.foundation.text.TextAutoSize
 import `in`.carcid.vayu.core.ops.allPages
 import `in`.carcid.vayu.core.ops.ListItem
@@ -39,10 +40,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Directions
+import androidx.compose.material.icons.automirrored.outlined.FactCheck
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.Search
@@ -184,8 +185,11 @@ fun BookingScreen(env: OpsEnv, id: String, onBack: () -> Unit, onPart: (Part) ->
             val place = listOf(b.a("address"), env.labels.city(b.a("city"))).filter { it.isNotBlank() }.joinToString(", ")
             Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Tile(Icons.Outlined.Call, "Call", digits.isNotEmpty()) { uri.openUri("tel:" + (if (b.phone.trimStart().startsWith("+")) "+" else "") + digits) }
-                Tile(Icons.AutoMirrored.Outlined.Chat, "WhatsApp", digits.isNotEmpty()) { uri.openUri("https://wa.me/$digits") }
-                Tile(Icons.Outlined.Directions, "Directions", place.isNotEmpty()) { uri.openUri("https://www.google.com/maps/search/?api=1&query=" + URLEncoder.encode(place, "UTF-8")) }
+                Tile(androidx.compose.ui.graphics.vector.ImageVector.vectorResource(`in`.carcid.vayu.R.drawable.ic_whatsapp), "WhatsApp", digits.isNotEmpty()) { uri.openUri("https://wa.me/$digits") }
+                // Ops don't travel: the third button opens the Review; directions sit on the Address row (beta round 2)
+                if (env.can("review.fill")) Tile(Icons.AutoMirrored.Outlined.FactCheck, "Review", true, dim = !b.t.checkedIn) {
+                    if (b.t.checkedIn) onPart(Part.REVIEW_FORM) else env.say("The Review opens once the expert has checked in.")
+                }
             }
             OfflineNote(load.value)
             if (b.conflict.isNotEmpty()) {
@@ -227,23 +231,23 @@ fun BookingScreen(env: OpsEnv, id: String, onBack: () -> Unit, onPart: (Part) ->
             if (insp != null) {
                 val sc = insp.scores
                 val word = sc.o("overall").s("word").replaceFirstChar { it.uppercase() }
-                Section("Ratings")
                 val nRatings = sc.o("ratings").size; val nChecks = sc.o("key_checks").size
                 val ov = insp.overrides; val changed = ov.o("ratings").size + (if (ov["overall"] != null) 1 else 0) +
                     sc.o("key_checks").values.count { (it as? JsonObject)?.s("edited") == "true" }
-                NavRow("Overall: ${word.ifBlank { "—" }}", listOfNotNull("$nChecks Key Check${if (nChecks == 1) "" else "s"}".takeIf { nChecks > 0 },
+                // one row like the others; the overall word as a coloured tag (beta round 2, design B)
+                NavRow("Ratings", listOfNotNull("$nChecks Key Check${if (nChecks == 1) "" else "s"}".takeIf { nChecks > 0 },
                     "$nRatings rating${if (nRatings == 1) "" else "s"}".takeIf { nRatings > 0 },
-                    "$changed changed by Ops".takeIf { changed > 0 }).joinToString(" · ")) { onPart(Part.REVIEW) }
-            }
-            // Ops' Review (expert pay): only with Fill review, never experts; open from the check-in on
-            if (env.can("review.fill") && b.t.checkedIn) {
-                Section("Review")
-                NavRow("Review", "Expert conduct, payment and pay") { onPart(Part.REVIEW_FORM) }
+                    "$changed changed by Ops".takeIf { changed > 0 }).joinToString(" · "),
+                    trailing = { if (word.isNotBlank()) Chip(word, overallTone(word)) }) { onPart(Part.REVIEW) }
             }
             timeRows(b, java.time.Instant.ofEpochMilli(env.data.clock())).takeIf { it.isNotEmpty() }?.let { Section("Times"); TimesCard(it) }
             Section("Details")
             Detail("Car", env.labels.car(b.a("car_make_model")))
-            Detail("Address", place)
+            Detail("Address", place) {
+                if (place.isNotEmpty()) IconButton(onClick = { uri.openUri("https://www.google.com/maps/search/?api=1&query=" + URLEncoder.encode(place, "UTF-8")) }) {
+                    Icon(Icons.Outlined.Directions, "Directions", tint = Vayu.colors.ink)
+                }
+            }
             Detail("Phone", phoneLabel(b.phone))
             Detail("Expert", env.labels.person(b.expert).ifBlank { "Not assigned" }) {
                 if (env.can("bookings.assign") && b.stage in setOf("draft", "assigned")) IconButton(onClick = { action = "assign" }, enabled = online) {
@@ -374,13 +378,23 @@ private fun Detail(label: String, value: String, actions: @Composable () -> Unit
     HorizontalDivider(color = Vayu.colors.line)
 }
 
+/** The overall word's colour: good news green, middling amber, bad red. */
+internal fun overallTone(word: String): Tone? = when (word.lowercase()) {   // the server's WORDS
+    "excellent", "good" -> Tone.OK
+    "average" -> Tone.WARN
+    "bad" -> Tone.BAD
+    else -> null
+}
+
 @Composable
-private fun NavRow(title: String, sub: String, subColor: androidx.compose.ui.graphics.Color = Vayu.colors.muted, onClick: () -> Unit) {
+private fun NavRow(title: String, sub: String, subColor: androidx.compose.ui.graphics.Color = Vayu.colors.muted,
+                   trailing: @Composable () -> Unit = {}, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).clickable(role = Role.Button, onClick = onClick).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, color = Vayu.colors.ink, fontWeight = FontWeight.SemiBold)
             if (sub.isNotBlank()) Text(sub, fontSize = 13.sp, color = subColor)
         }
+        trailing()
         Icon(Icons.Outlined.ChevronRight, null, tint = Vayu.colors.muted)
     }
     HorizontalDivider(color = Vayu.colors.line)
@@ -401,8 +415,9 @@ internal fun Chip(text: String, tone: Tone? = null) {
 }
 
 @Composable
-private fun RowScope.Tile(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
-    val tint = if (enabled) Vayu.colors.ink else Vayu.colors.muted
+private fun RowScope.Tile(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean,
+                          /** looks off but still answers a tap (to say why) */ dim: Boolean = false, onClick: () -> Unit) {
+    val tint = if (enabled && !dim) Vayu.colors.ink else Vayu.colors.muted
     Column(Modifier.weight(1f).heightIn(min = 64.dp).clip(RoundedCornerShape(14.dp)).background(Vayu.colors.soft)
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {

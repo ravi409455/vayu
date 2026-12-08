@@ -7,7 +7,7 @@ from django.db import transaction
 
 from apps.core import events, log
 from apps.core.concurrency import check_row_version
-from apps.core.errors import fail
+from apps.core.errors import CodedError, fail
 from apps.forms.access import levels_for
 from apps.forms.fieldtypes import AnswerError, clean_answer
 from apps.forms.models import Field, FormType, FormVersion
@@ -17,7 +17,7 @@ from . import activity, timing
 from .changes import stamp
 from .models import Booking, BookingReview
 from .services import today
-from .submissions import system_version
+from .submissions import own_filter, system_version
 
 # the stages a checked-in booking can be reviewed at: from the check-in on, and after a cancel
 # that came after it (the expert went there: Ops decide what they are paid, owner 2026-12-07)
@@ -101,6 +101,107 @@ def _last(review: BookingReview | None) -> dict[str, str] | None:
             "at": review.last_edited_at.isoformat()}
 
 
+def _editable_sources(user, b: Booking, version: FormVersion, shown: dict) -> set[str]:
+    """The "Show answer" questions of the Review set to "Can be edited here" whose original
+    answer this person may change now (beta round 2): their source refs, like "end.paid".
+    The original's own access decides, as if they edited it where it was asked."""
+    from apps.accounts.permissions import scope_for
+    from apps.forms.access import hidden_inspection_forms
+
+    from .services import booking_form_version
+
+    refs = {f.config["source"] for f in Field.objects.filter(version=version, type="show_answer")
+            if f.config.get("editable") and shown.get(f.key, "hidden") != "hidden"}
+    if not refs:
+        return set()
+    insp = _inspection(b)
+    out = set()
+    for ref in refs:
+        part, _, key = ref.partition(".")
+        if part == "booking":
+            scope = scope_for(user, "bookings.edit")
+            # "own": only bookings of theirs, as the booking's own edit allows
+            if scope is None or b.stage == "in_progress" or (scope == "own" and not Booking.objects
+                                                              .filter(own_filter(user), pk=b.pk)
+                                                              .exists()):
+                continue
+            src = booking_form_version()
+        else:
+            if insp is None or scope_for(user, "submissions.edit") != "all" or (
+                    insp.form_version.form_id in hidden_inspection_forms(user)) or (
+                    insp.status == "draft" and insp.taken_over_at is None):
+                continue
+            src = insp.pinned().get(part)
+        if src is not None and levels_for(src, user.role, b.stage).get(
+                key, "edit" if user.role == "admin" else "hidden") == "edit":
+            out.add(ref)
+    return out
+
+
+def _needed(b: Booking, insp, by_part: dict, errors: dict) -> str:
+    """The labels of the questions the original form refused over, for a person to read."""
+    from .services import booking_form_version
+
+    versions = [booking_form_version()] if "booking" in by_part else []
+    versions += [v for p, v in (insp.pinned() if insp else {}).items() if p in by_part and v]
+    labels = dict(Field.objects.filter(version__in=versions, key__in=errors)
+                  .values_list("key", "label"))
+    return ", ".join(labels.get(k) or k for k in sorted(errors))
+
+
+def _save_sources(actor, b: Booking, version: FormVersion, sent: Any, shown: dict) -> None:
+    """Write edits made on the Review to the original answers ({ref: [seen, new]}), each
+    exactly as editing it where it was asked would: logged, the report out of date."""
+    from . import services, submissions
+
+    if not sent:
+        return
+    if not isinstance(sent, dict) or not all(isinstance(v, list) and len(v) == 2
+                                             for v in sent.values()):
+        raise fail("INVALID_SOURCES", "sources must be {ref: [seen, new]}.")
+    allowed = _editable_sources(actor, b, version, shown)
+    refused = sorted(r for r in sent if r not in allowed)
+    if refused:
+        raise fail("FIELD_ACCESS", "You cannot change these fields.", 403, keys=refused)
+    insp = _inspection(b)
+    by_part: dict[str, dict] = {}
+    for ref, (seen, new) in sent.items():
+        part, _, key = ref.partition(".")
+        now = (b.answers if part == "booking" else (insp.answers.get(part) or {})).get(key)
+        if now != seen:                  # changed by someone else since this Review was opened
+            raise fail("STALE_ANSWER", "Someone changed this answer since you opened it. "
+                       "Reload to see it.", 409, keys=[ref])
+        by_part.setdefault(part, {})[key] = new
+    try:
+        if "booking" in by_part:
+            b.refresh_from_db()
+            services.edit(actor, b, by_part["booking"], b.row_version)
+        if set(by_part) - {"booking"}:
+            insp.refresh_from_db()
+            submissions.edit_inspection(actor, insp, {p: v for p, v in by_part.items()
+                                                      if p != "booking"}, insp.row_version)
+            insp.refresh_from_db()
+    except CodedError as e:
+        if e.code != "INVALID_ANSWERS":
+            raise
+        # its own form needs more with this answer (another required question): not saved, and
+        # the missing questions are named
+        errors = e.payload.get("errors") or {}
+        raise fail("SOURCE_NEEDS_MORE", f"Also needed: {_needed(b, insp, by_part, errors)}.",
+                   400, keys=sorted(sent)) from e
+    b.refresh_from_db()
+
+    def kept(part: str) -> dict:
+        return b.answers if part == "booking" else (insp.answers.get(part) or {})
+
+    # a rule of its own form hides the question now, so the answer was dropped there: say so
+    lost = sorted(f"{part}.{k}" for part, kv in by_part.items() for k, v in kv.items()
+                  if kept(part).get(k) is None and v not in (None, "", []))
+    if lost:
+        raise fail("SOURCE_NOT_ASKED", "Not saved: its own form doesn't ask this now (another "
+                   "answer there hides it).", 409, keys=lost)
+
+
 def read(user, b: Booking) -> dict[str, Any]:
     """What the Review tab shows. Answers and typed-over values of questions hidden from the
     role are left out."""
@@ -120,6 +221,8 @@ def read(user, b: Booking) -> dict[str, Any]:
                          if shown.get(k) == "edit"},
             "overrides": {"calc": visible((review.overrides if review else {}).get("calc", {}))},
             "row_version": review.row_version if review else 0,
+            # "Show answer" questions this person may change here (beta round 2)
+            "editable_sources": sorted(_editable_sources(user, b, version, shown)),
             "last": _last(review)}
 
 
@@ -143,7 +246,8 @@ def _overwrites(version: FormVersion, sent: Any, levels: dict) -> dict[str, Any]
 
 
 @transaction.atomic
-def save(actor, b: Booking, answers: Any, calc: Any, row_version: Any) -> BookingReview:
+def save(actor, b: Booking, answers: Any, calc: Any, row_version: Any,
+         sources: Any = None) -> BookingReview:
     """Save Review answers (only those sent change) and Calculation overwrites, checked like
     any form (field access, types, rules) except that a required question may still be empty;
     Calculations worked out again; each change logged."""
@@ -168,6 +272,8 @@ def save(actor, b: Booking, answers: Any, calc: Any, row_version: Any) -> Bookin
         levels[k] == "hidden" or (levels[k] != "edit" and v != review.answers.get(k))))
     if locked:
         raise fail("FIELD_ACCESS", "You cannot change these fields.", 403, keys=locked)
+    # edits to the original answers first: the Review then reads them (Calculations too)
+    _save_sources(actor, b, version, sources, levels)
     typed = {**(review.overrides.get("calc") or {}),
              **_overwrites(version, {} if calc is None else calc, levels)}
     typed = {k: v for k, v in typed.items() if v is not None}

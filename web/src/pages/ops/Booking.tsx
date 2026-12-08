@@ -24,7 +24,7 @@ import { BookingTab } from "./booking/BookingTab";
 import { ConflictBanner } from "./booking/ConflictBanner";
 import { InspectionTab } from "./booking/InspectionTab";
 import { MediaTab } from "./booking/MediaTab";
-import { ReportTab, useReport } from "./booking/ReportTab";
+import { OutOfDate, ReportTab, useReport } from "./booking/ReportTab";
 import { ReviewTab } from "./booking/ReviewTab";
 import { ReviewFormTab, useReview } from "./booking/ReviewFormTab";
 import { TimingCard } from "./booking/TimingCard";
@@ -162,7 +162,7 @@ function Detail({ id }: { id: string }) {
                 <Pill tone="warn">Time not verified</Pill>
               </span>
             )}
-            {report.data?.out_of_date && <Pill tone="warn">PDF out of date</Pill>}
+            {report.data?.out_of_date && <OutOfDate label="PDF out of date" changes={report.data.changes ?? []} />}
             {timingFlags(booking.timing).map((f) => (
               <Pill key={f.flag} tone="warn">
                 {f.words}

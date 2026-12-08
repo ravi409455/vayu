@@ -27,7 +27,7 @@ from apps.forms.access import may_see_submissions
 from apps.forms.models import Form, FormType, MasterListItem
 from apps.media import storage
 
-from . import service, shared, tasks, transfer
+from . import changes, service, shared, tasks, transfer
 from .definition import validate_definition
 from .models import PdfTemplate, PdfTemplateVersion, Report, SharedItem
 
@@ -281,6 +281,10 @@ class BookingReport(APIView):
                          "updating": bool(r.render_started_at),       # being made right now
                          # something it shows changed since: Ops press Regenerate
                          "out_of_date": r.stale,
+                         # what changed since, for the "Out of date" pop-up (beta round 2)
+                         # only for who may see the booking's history (the same rows)
+                         "changes": changes.since_report(b, request.user, r)
+                         if scope_for(request.user, "bookings.view", request) else [],
                          "regenerate": {"allowed": blocked is None, "reason": blocked},
                          "generated_at": r.generated_at, "filename": r.filename, "error": r.error,
                          "verify_url": f"{settings.VERIFY_BASE_URL}/{r.token}",
