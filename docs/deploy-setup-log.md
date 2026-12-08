@@ -35,7 +35,8 @@ Tick a line when it is done. Details: `docs/plan-deploy.md` (Phase 7, §5, §12)
 - [x] Staging checks 6.1 to 6.12 (2026-12-08)
 - [x] Beta round 1 with the team; its fixes merged (PR 119, 120, 121) and live on staging (`3574995`)
 - [x] PR 122 merged (Forms without a booking, and the real staff list `staff.csv` that production's first setup uses)
-- [ ] Publish a new staging app with the beta fixes (0.5.18 is older than PR 119 and 120), quick check on a phone
+- [x] New staging app with the beta fixes: 0.5.19 (116) published 2026-12-08, not required
+- [ ] Owner: quick check of 0.5.19 on a phone (update, a lead, the Forms tab)
 - [ ] Merge PR 66 (this log)
 
 **Production build (Phase 7)**
@@ -848,6 +849,14 @@ one full inspection on a phone (photos + video → PDF → QR), and the app inst
 `/welcome/engineers`. **Beta round 1 ✅**: the team tested on staging; the fixes are PR 119 (round 1),
 PR 120 (round 2) and PR 121, all live on staging (`main` `3574995`, health ok, 2026-12-08). The
 staging app is still 0.5.18 (115, 2026-12-03), older than the Android changes of PR 119 and 120.
+**PR 122 on staging (2026-12-08, by the custom-forms session):** staging runs `main` `57871e3`
+(PR 122 Forms without a booking, PR 123 and 124 phone-test fixes, PR 125 faster CI), deployed by
+the pipeline after CI; health ok. New migrations: forms 0030–0032 (0032 marks answers that were
+green by the old automatic rule as Green, once), media 0012–0013, entries 0001–0002. Reseeded
+(guide step 60) after `27abda8` deployed and before `57871e3`: the **real staff** from
+`staff.csv` (19 logins; the made-up ones are gone), 51 bookings, Service history SH0001–SH0003
+and a draft, car make/model list with typed answers. App **0.5.19 (116)** published by "publish
+app" (run 48101594532), not required: the minimum stays 0.5.18 (115). Production untouched.
 All twelve checks are now done: 6.1 web, 6.2 phone, 6.3 push, 6.4 update prompt, 6.5 Sentry,
 6.6 headers and CSP, 6.7 load test, 6.8 restore drill (5.3), 6.9 rollback (4.2), 6.10 reboot,
 6.11 on-demand cycle, 6.12 welcome pages.
