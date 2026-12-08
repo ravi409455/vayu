@@ -320,7 +320,16 @@ PUBLIC_OR_AUTHENTICATED_ONLY = {"HealthView", "LoginView", "DeviceCheckedRefresh
                                 # API-key views: authorised by the key and its scope
                                 "Bookings", "BookingDetail", "BulkBookings", "FormAssetShow",
                                 "BookingInspection", "BookingAction", "Forms", "Submissions",
-                                "Users"}
+                                "Users",
+                                # forms filled on their own: each form's own access decides
+                                # (entries.services.may, per role and action); FormEntries and
+                                # EntryDetail are also the API-key views of the same names
+                                "EntryForms", "FormEntries", "FormFilters", "MyColumns",
+                                "EntriesExport", "EntryDetail", "EntryArchive", "EntryRestore",
+                                "EntryLog", "EntryPdf",
+                                # links that left Vayu: the signed link is the credential, for the
+                                # days set in Settings (apps.core.links)
+                                "FileLink", "EntryZipLink", "PdfLink"}
 
 
 def _all_views():
