@@ -133,6 +133,12 @@ class OpsFlowTest {
     }
 
     // 15 s: the first test in a cold test JVM loads much slower than the rest
+    /** A button whose words follow a tap just made ("Done · 1 chosen"): wait until it says so, then tap it. */
+    private fun tapWhenShown(text: String) {
+        waitFor(text)
+        compose.onNodeWithText(text).performClick()
+    }
+
     private fun waitFor(text: String) = compose.waitUntil(15_000) { compose.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty() }
     private fun shot(name: String) { settled(); compose.onNode(isRoot()).captureRoboImage("src/test/screenshots/$name.png", roborazziOptions = options) }
 
@@ -346,7 +352,7 @@ class OpsFlowTest {
         compose.onNodeWithContentDescription("Status: any").performClick()
         compose.onNodeWithText("Unassigned · 1").assertExists()                       // each status says how many today
         compose.onNodeWithText("In progress · 1").performClick()
-        compose.onNodeWithText("Done · 1 chosen").performClick()
+        tapWhenShown("Done · 1 chosen")
         compose.waitUntil(5_000) { compose.onAllNodes(hasText("Rohit Sharma")).fetchSemanticsNodes().isEmpty() }   // unassigned hidden
         waitFor("Ravi Expert")                       // the list reloads after the chip: wait for the row
         compose.onNode(hasText("Ravi Expert", substring = true)).performClick()
@@ -356,7 +362,7 @@ class OpsFlowTest {
         shot("ops_today_in_progress")
         compose.onNodeWithContentDescription("Status: In progress").performClick()
         compose.onNodeWithText("Unassigned · 1").performClick()                        // a second status on top
-        compose.onNodeWithText("Done · 2 chosen").performClick()
+        tapWhenShown("Done · 2 chosen")
         waitFor("Rohit Sharma")                                                         // unassigned is back
         waitFor("Farhan Ali")                                                           // in progress still there
         assertTrue(compose.onAllNodes(hasText("Arjun Mehta")).fetchSemanticsNodes().isEmpty())   // assigned: still not listed
@@ -379,7 +385,7 @@ class OpsFlowTest {
         waitFor("of 5 completed")
         compose.onNodeWithContentDescription("Experts: any").performClick()
         compose.onAllNodes(hasText("Ravi Expert")).onLast().performClick()             // the row in the sheet, over the list
-        compose.onNodeWithText("Done · 1 chosen").performClick()
+        tapWhenShown("Done · 1 chosen")
         compose.waitUntil(5_000) { compose.onAllNodes(hasText("Meera Expert")).fetchSemanticsNodes().isEmpty() }
         assertTrue(compose.onAllNodes(hasText("Rohit Sharma")).fetchSemanticsNodes().isEmpty())   // nobody's yet: not this expert's
         compose.onNodeWithContentDescription("Experts: 1 chosen").assertIsDisplayed()
@@ -387,7 +393,7 @@ class OpsFlowTest {
         // the two chips together can leave nothing: the screen says so and one tap shows the whole day again
         compose.onNodeWithContentDescription("Status: any").performClick()
         compose.onNodeWithText("Completed · 1").performClick()
-        compose.onNodeWithText("Done · 1 chosen").performClick()
+        tapWhenShown("Done · 1 chosen")
         waitFor("No bookings today match these filters.")
         compose.onNodeWithText("Show all").performClick()
         waitFor("Meera Expert")
@@ -402,18 +408,18 @@ class OpsFlowTest {
         compose.onNodeWithContentDescription("Status: any").performClick()
         compose.onAllNodes(hasText("Assigned")).onLast().performClick()               // the sheet, over the list
         compose.onAllNodes(hasText("In progress")).onLast().performClick()
-        compose.onNodeWithText("Done · 2 chosen").performClick()
+        tapWhenShown("Done · 2 chosen")
         waitFor("Today · 2 statuses")
         compose.waitUntil(5_000) { server.queries.any { "stage=assigned,in_progress" in it } }
         compose.onNodeWithContentDescription("Status: 2 chosen").performClick()
         compose.onAllNodes(hasText("In progress")).onLast().performClick()            // untick: one status reads as its word
-        compose.onNodeWithText("Done · 1 chosen").performClick()
+        tapWhenShown("Done · 1 chosen")
         waitFor("Today · Assigned")
         compose.waitUntil(5_000) { server.queries.any { "stage=assigned&" in "$it&" } }
         compose.onNodeWithContentDescription("Experts: any").performClick()
         compose.onNodeWithText("Ravi Expert").performClick()
         compose.onNodeWithText("Meera Expert").performClick()
-        compose.onNodeWithText("Done · 2 chosen").performClick()
+        tapWhenShown("Done · 2 chosen")
         // what the person sees first, then the request: under Robolectric with Compose 1.11 the list
         // behind a closed sheet redraws only once the screen is read (on a phone the request leaves in
         // 0.2-0.4 s, checked 15 times on the OnePlus)
@@ -998,8 +1004,7 @@ class OpsFlowTest {
         compose.onNodeWithText("1 entry").assertIsDisplayed()
         shot("ops_forms")
         compose.onNodeWithText("Service history").performClick()
-        waitFor("SH0001")
-        compose.onNodeWithText("Karan Sethi · ₹999").assertIsDisplayed()       // the form's first two answers
+        waitFor("Karan Sethi · ₹999")              // the form's first two answers, once its questions have loaded
         compose.onNodeWithText("+ New entry").assertIsDisplayed()
         shot("ops_entries")
         compose.onNodeWithText("SH0001").performClick()
@@ -1126,7 +1131,7 @@ class OpsFlowTest {
         compose.onNodeWithText("Forms").performClick()
         waitFor("1 entry"); shot("ops_forms_dark")
         compose.onNodeWithText("Service history").performClick()
-        waitFor("SH0001"); shot("ops_entries_dark")
+        waitFor("Karan Sethi"); shot("ops_entries_dark")      // its answer line too, not only the ID
         compose.onNodeWithText("SH0001").performClick()
         waitFor("page 1 of 1"); shot("ops_entry_dark")
         compose.onNodeWithContentDescription("More").performClick()
