@@ -106,4 +106,21 @@ class OpsDataTest {
         assertEquals(false, Booking(stage = "cancelled").checkedIn)      // cancelled before arrival
         assertEquals(false, Booking(stage = "assigned").checkedIn)
     }
+
+    @Test fun whatWasTypedIntoAnEntryIsKeptUntilTheServerTakesItOrSignOut() {
+        val dir = Files.createTempDirectory("ops").toFile()
+        val data = OpsData(Api(server.url, MemoryTokenStore()), dir)
+        assertNull(data.typed(1, null))
+        data.keepTyped(1, null, null, mapOf("customer_name" to "Karan", "photos" to listOf("m1")))
+        data.keepTyped(1, "eeeeeeee-0000-0000-0000-000000000001", 4, mapOf("amount" to 999.0))
+        assertEquals(null to mapOf("customer_name" to "Karan", "photos" to listOf("m1")), data.typed(1, null))
+        assertEquals(4 to mapOf("amount" to 999.0), data.typed(1, "eeeeeeee-0000-0000-0000-000000000001"))
+        assertNull(data.typed(2, null))                                         // per form
+        data.keepTyped(1, "../../x", 1, mapOf("a" to "b"))                      // never a file outside its folder
+        assertEquals(dir, dir.walk().first { it.name.endsWith(".typed") && "x" in it.name }.parentFile)
+        data.forgetTyped(1, null)
+        assertNull(data.typed(1, null))
+        data.clear()                                                            // sign-out
+        assertNull(data.typed(1, "eeeeeeee-0000-0000-0000-000000000001"))
+    }
 }

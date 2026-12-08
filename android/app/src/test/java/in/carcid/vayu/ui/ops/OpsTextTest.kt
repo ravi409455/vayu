@@ -161,6 +161,7 @@ class OpsTextTest {
         val root = kotlin.io.path.createTempDirectory("vayu").toFile(); val cache = kotlin.io.path.createTempDirectory("cache").toFile()
         java.io.File(cache, "media-1").writeText("x"); java.io.File(cache, "reports").mkdirs(); java.io.File(cache, "reports/r.pdf").writeText("x")
         java.io.File(cache, "a.up").writeText("x"); java.io.File(cache, "keep.txt").writeText("x")
+        java.io.File(cache, "entry-files").mkdirs(); java.io.File(cache, "entry-files/p.jpg").writeText("x")   // Forms photos
         val tokens = `in`.carcid.vayu.core.auth.MemoryTokenStore()
         `in`.carcid.vayu.Graph(`in`.carcid.vayu.core.api.Api("http://localhost/", tokens), tokens, root, {}, cache).forgetCopies(5)
         assertEquals(listOf("keep.txt"), cache.list()!!.toList())

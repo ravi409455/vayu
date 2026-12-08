@@ -1,6 +1,27 @@
 package `in`.carcid.vayu.ui.ops
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import `in`.carcid.vayu.core.api.ApiError
+import `in`.carcid.vayu.core.api.ENTRY_OWNER
+import `in`.carcid.vayu.core.draft.LocalFile
+import `in`.carcid.vayu.core.draft.transfer
+import `in`.carcid.vayu.core.media.copyIn
+import `in`.carcid.vayu.core.media.shrinkPhoto
+import `in`.carcid.vayu.ui.expert.CameraScreen
+import `in`.carcid.vayu.ui.expert.FieldEnv
+import `in`.carcid.vayu.ui.expert.FileReview
+import `in`.carcid.vayu.ui.expert.SignatureScreen
+import `in`.carcid.vayu.ui.expert.newFile
+import `in`.carcid.vayu.ui.expert.sha256
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.UUID
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -174,17 +195,133 @@ fun EntryListScreen(env: OpsEnv, form: EntryFormRow, onBack: () -> Unit, onOpen:
 }
 
 /** Filling a new entry (nothing exists until Save draft or Submit) or changing a draft or a submitted one.
- *  Changes go onto the form's newest version, as on the web. Photos and files: on the web for now. */
+ *  Changes go onto the form's newest version, as on the web. What is typed is also kept on the phone until
+ *  the server takes it (the app may be closed meanwhile). Photos, videos, files and signatures go to a
+ *  saved entry, sent as soon as they are taken or picked; a new entry is saved as a draft first, as on the web. */
 @Composable
-fun EntryFillScreen(env: OpsEnv, form: EntryFormRow, entryId: String?, onBack: () -> Unit, onSaved: (String) -> Unit) {
+fun EntryFillScreen(env: OpsEnv, form: EntryFormRow, entryId: String?, onBack: () -> Unit,
+                    /** the entry's id; [editing]: a draft was saved, it stays open to go on (files can be added now) */
+                    onSaved: (id: String, editing: Boolean) -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val dir = remember { File(ctx.cacheDir, "entry-files").apply { mkdirs() } }
     val entryLoad = rememberLoad(env, entryId?.let { "entries/$it" })
     val entry = (entryLoad.value?.data as? JsonObject)?.let(EntryRow::of)
     val tree = rememberLoad(env, form.version?.let { "form-versions/$it" }).value?.data?.let { FormTree.parse(it as JsonObject) }
-    // kept across a turn of the phone and a trip to the background; sent only on Save / Submit
+    // kept across a turn of the phone and a trip to the background, and in a file until the server takes it
     var values by rememberSaveable(entryId) { mutableStateOf<Map<String, Any?>?>(null) }
+    var base by rememberSaveable(entryId) { mutableStateOf<Int?>(null) }        // the row version the typing began on
+    var restored by rememberSaveable(entryId) { mutableStateOf(false) }
     var errors by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var words by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(entry?.rowVersion) { if (values == null && (entryId == null || entry != null)) values = entry?.answers ?: emptyMap() }
+    var files by remember { mutableStateOf<Map<String, LocalFile>>(emptyMap()) }
+    var tool by remember { mutableStateOf<EntryTool?>(null) }
+    var picking by remember { mutableStateOf<Field?>(null) }
+    var taken by remember { mutableStateOf(false) }           // the server took it: keep no copy
+    val media = tree?.fields.orEmpty().filter { it.type in FILE_KINDS }.associateBy { it.key }
+    LaunchedEffect(entry?.rowVersion) {
+        if (values != null || (entryId != null && entry == null)) return@LaunchedEffect
+        val kept = withContext(Dispatchers.IO) { env.data.typed(form.id, entryId) }
+        if (kept != null) { values = kept.second; base = kept.first; restored = true }
+        else { values = entry?.answers ?: emptyMap(); base = entry?.rowVersion }
+    }
+    // files on their way when the screen was rebuilt (a turn of the phone) went with it: out of the answers
+    LaunchedEffect(values != null, media.size) {
+        values?.let { v -> if (media.isNotEmpty()) values = v.filterKeys { it !in media } + arrivedOnly(v.filterKeys { it in media }, media.keys) }
+    }
+    // keep what is typed: written a moment after the last change; none when it matches the server's
+    LaunchedEffect(values) {
+        val v = values ?: return@LaunchedEffect
+        if (entryId != null && entry == null) return@LaunchedEffect
+        delay(300)
+        if (taken) return@LaunchedEffect
+        val clean = arrivedOnly(v, media.keys)
+        withContext(Dispatchers.IO) {
+            if (clean == arrivedOnly(entry?.answers ?: emptyMap(), media.keys)) env.data.forgetTyped(form.id, entryId)
+            else env.data.keepTyped(form.id, entryId, base, clean)
+        }
+    }
+    // the entry's files already on the server: small copies for the tiles
+    val onServer = values.orEmpty().filterKeys { it in media }.flatMap { (k, v) -> fileIds(v).filterNot { it.startsWith(LOCAL) }.map { it to k } }
+    LaunchedEffect(onServer) {
+        onServer.filter { (id, _) -> id !in files }.forEach { (id, key) ->
+            val f = media[key] ?: return@forEach
+            val shown = if (f.type in setOf("photo", "signature")) mediaBytes(env, ctx.cacheDir, id, preview = true) else null
+            files = files + (id to LocalFile(id, NS, key, f.type, shown?.path ?: "", if (shown != null) "image/jpeg" else "", "server",
+                0, "", f.label, serverId = id, sent = true, verified = true))
+        }
+    }
+
+    /** Send a taken or picked file to the saved entry; it shows at once, its answer holds it once it arrived. */
+    fun add(f: Field, file: File, type: String, source: String) {
+        val e = entry
+        val v = values
+        if (e == null || v == null || (f.type != "signature" && fileIds(v[f.key]).size >= f.maxCount)) { file.delete(); return }
+        val client = UUID.randomUUID().toString()
+        val local = LocalFile(LOCAL + client, NS, f.key, f.type, file.path, type, source, file.length(), "", f.label, progress = .01f)
+        files = files + (local.id to local)
+        values = v + (f.key to withFile(f, v[f.key], local.id))
+        scope.launch {
+            try {
+                val hash = withContext(Dispatchers.IO) { sha256(file) }
+                val init = env.data.api.mediaInitiate(ENTRY_OWNER + e.id, client, f.key, f.type, type, file.length(), hash, source)
+                val arrived = transfer(env.data.api, init, file, type) { p ->
+                    files[local.id]?.let { files = files + (local.id to it.copy(progress = p.coerceAtLeast(.01f))) }
+                }
+                if (!arrived) throw ApiError("UPLOAD_FAILED", "The file arrived damaged. Try again.", 0)
+                val id = init.s("id")
+                files = files - local.id + (id to local.copy(id = id, serverId = id, sent = true, progress = 1f))
+                values = values?.let { now -> now + (f.key to swapFile(now[f.key], local.id, id)) }
+            } catch (x: ApiError) {
+                files[local.id]?.let { files = files + (local.id to it.copy(error = x.message)) }
+                env.say(x.message)
+            }
+        }
+    }
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        val f = picking ?: return@rememberLauncherForActivityResult
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val raw = newFile(dir, "pick")
+            val type = withContext(Dispatchers.IO) { copyIn(ctx, uri, raw) } ?: return@launch
+            if (f.type == "photo" && type.startsWith("image/")) {
+                val out = newFile(dir, "jpg")
+                withContext(Dispatchers.Default) { shrinkPhoto(raw, out); raw.delete() }
+                add(f, out, "image/jpeg", "gallery")
+            } else add(f, raw, type, "gallery")
+        }
+    }
+    val document = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val f = picking ?: return@rememberLauncherForActivityResult
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val raw = newFile(dir, "file")
+            val type = withContext(Dispatchers.IO) { copyIn(ctx, uri, raw) } ?: return@launch
+            add(f, raw, type, "gallery")
+        }
+    }
+    when (val t = tool) {
+        is EntryTool.Camera -> {
+            CameraScreen(t.f, fileIds(values?.get(t.f.key)).size, entry?.entryId?.ifBlank { null } ?: form.name, env.me.name,
+                { java.time.Instant.now() }, false, dir, onTaken = { file, type -> add(t.f, file, type, "camera") }, onDone = { tool = null })
+            return
+        }
+        is EntryTool.Sign -> {
+            SignatureScreen(t.f, dir, onSigned = { file -> add(t.f, file, "image/png", "camera"); tool = null }, onClose = { tool = null })
+            return
+        }
+        is EntryTool.Review -> {
+            val ids = fileIds(values?.get(t.f.key))
+            val live = files[t.file.id] ?: t.file
+            val drop = { values = values?.let { v -> v + (t.f.key to withoutFile(t.f, v[t.f.key], live.id)) } }
+            FileReview(t.f, live, ids.indexOf(live.id) + 1, ids.size, false,
+                onDelete = { drop(); tool = null },
+                onRetake = { drop(); tool = if (t.f.type == "signature") EntryTool.Sign(t.f) else EntryTool.Camera(t.f) },
+                onClose = { tool = null })
+            return
+        }
+        null -> {}
+    }
     BackHandler(onBack = onBack)
     val shown = values
     Column(Modifier.fillMaxSize().background(Vayu.colors.bg)) {
@@ -193,6 +330,24 @@ fun EntryFillScreen(env: OpsEnv, form: EntryFormRow, entryId: String?, onBack: (
         val draft = entry == null || entry.draft
         val offline = entryLoad.value?.offline == true
         val filled = Filled(mapOf(NS to tree), mapOf(NS to shown), emptyMap(), env.today().toString())
+        val ops = opsFieldEnv(env)
+        val fieldEnv = FieldEnv(ops.locked, ops.list, ops.types, files, ops.now,
+            onCamera = { tool = EntryTool.Camera(it) },
+            onGallery = { picking = it; gallery.launch(PickVisualMediaRequest(
+                if (it.type == "video") ActivityResultContracts.PickVisualMedia.VideoOnly else ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            onPickFile = { picking = it; document.launch(arrayOf("image/jpeg", "image/png", "application/pdf")) },
+            onSign = { tool = EntryTool.Sign(it) }, onScan = ops.onScan,
+            onOpenFile = { f, file -> tool = EntryTool.Review(f, file) },
+            onLocate = ops.onLocate, asset = ops.asset, people = ops.people, typedList = ops.typedList)
+        if (restored) Row(Modifier.fillMaxWidth().background(Vayu.colors.soft).padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text("What you typed earlier is back.", fontSize = 13.sp, color = Vayu.colors.ink2, modifier = Modifier.weight(1f))
+            Text("Discard", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Vayu.colors.brand,
+                modifier = Modifier.clickable(role = Role.Button) {
+                    scope.launch(Dispatchers.IO) { env.data.forgetTyped(form.id, entryId) }
+                    values = entry?.answers ?: emptyMap(); base = entry?.rowVersion; restored = false; errors = emptyMap(); words = null
+                }.padding(vertical = 6.dp))
+        }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
             filled.visiblePages(NS).forEach { page ->
                 page.sections.forEach { sec ->
@@ -200,11 +355,11 @@ fun EntryFillScreen(env: OpsEnv, form: EntryFormRow, entryId: String?, onBack: (
                     if (fields.isEmpty()) return@forEach
                     Text(sec.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Vayu.colors.ink2, modifier = Modifier.padding(top = 12.dp))
                     fields.forEach { f ->
-                        if (f.type in FILE_KINDS) {
-                            Text("${f.label}: add photos and files on the web.", fontSize = 13.sp, color = Vayu.colors.muted, modifier = Modifier.padding(vertical = 10.dp))
+                        if (f.type in FILE_KINDS && entry == null) {
+                            Text("${f.label}: save the draft first to add files.", fontSize = 13.sp, color = Vayu.colors.muted, modifier = Modifier.padding(vertical = 10.dp))
                             return@forEach
                         }
-                        Question(f, shown[f.key], filled.required(NS, f.key), false, errors[f.key] ?: answerProblem(f, shown[f.key]), false, opsFieldEnv(env)) {
+                        Question(f, shown[f.key], filled.required(NS, f.key), false, errors[f.key] ?: answerProblem(f, shown[f.key]), false, fieldEnv) {
                             values = shown + (f.key to it); errors = errors - f.key
                         }
                     }
@@ -213,20 +368,28 @@ fun EntryFillScreen(env: OpsEnv, form: EntryFormRow, entryId: String?, onBack: (
             Spacer(Modifier.height(16.dp))
         }
         words?.let { Text(it, fontSize = 13.sp, color = Vayu.colors.bad, modifier = Modifier.padding(horizontal = 20.dp)) }
-        if (offline) Text("No signal. What you typed stays here; tap again when you're back online.", fontSize = 13.sp,
+        if (offline) Text("No signal. What you typed stays on this phone; tap again when you're back online.", fontSize = 13.sp,
             color = Vayu.colors.muted, modifier = Modifier.padding(horizontal = 20.dp))
         fun save(submit: Boolean) {
+            if (files.values.any { it.id.startsWith(LOCAL) && it.error == null && it.id in shown.values.flatMap(::fileIds) }) {
+                words = "Wait until the files finish sending."; return
+            }
             val body = buildJsonObject {
-                put("answers", JsonLogic.toJson(shown.filterValues { !FormRules.isEmpty(it) }))
+                put("answers", JsonLogic.toJson(arrivedOnly(shown, media.keys).filterValues { !FormRules.isEmpty(it) }))
                 put("submit", submit)
-                entry?.let { put("row_version", it.rowVersion) }
+                if (entry != null) put("row_version", base ?: entry.rowVersion)
             }
             val (method, path) = if (entry == null) "POST" to "entry-forms/${form.id}/entries" else "PATCH" to "entries/${entry.id}"
             env.actions.send(method, path, body, if (submit) "Submitted." else if (draft) "Draft saved. Only you can see it." else "Saved.",
                 refused = { e ->
                     errors = e.answerErrors().mapValues { (_, v) -> v.ifBlank { null }?.let { refusalText(it) } ?: e.message }
                     words = e.message
-                }) { r -> (r as? JsonObject)?.s("id")?.let(onSaved) }
+                }) { r ->
+                taken = true
+                // not this screen's scope: the screen closes now, the copy must still go
+                kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch { env.data.forgetTyped(form.id, entryId) }
+                (r as? JsonObject)?.s("id")?.let { onSaved(it, !submit && draft) }
+            }
         }
         Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (draft) SoftButton("Save draft", { save(false) }, Modifier.weight(1f))

@@ -131,9 +131,10 @@ fun OpsHome(me: Me, data: OpsData, today: () -> LocalDate, onProfile: () -> Unit
             }
             is Route.EntryList -> EntryListScreen(env, r.form, onBack = { pop() }, onOpen = { push(Route.Entry(it, r.form)) },
                 onNew = { push(Route.EntryFill(r.form, null)) })
-            is Route.EntryFill -> EntryFillScreen(env, r.form, r.entry, onBack = { pop() }) { saved ->
+            is Route.EntryFill -> EntryFillScreen(env, r.form, r.entry, onBack = { pop() }) { saved, editing ->
                 pop()
-                if (r.entry == null) push(Route.Entry(saved, r.form))
+                // a saved draft stays open (as on the web); a new entry submitted opens to read
+                if (editing) push(Route.EntryFill(r.form, saved)) else if (r.entry == null) push(Route.Entry(saved, r.form))
             }
             is Route.Entry -> EntryScreen(env, r.id, r.form, onBack = { pop() }, onEdit = { push(Route.EntryFill(r.form, it.id)) }, onGone = { pop() })
             is Route.Form -> BookingFormScreen(env, r.id, onBack = { pop() }) { saved, assign ->

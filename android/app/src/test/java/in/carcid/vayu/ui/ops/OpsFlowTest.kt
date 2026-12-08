@@ -31,6 +31,7 @@ import `in`.carcid.vayu.ui.theme.ThemeMode
 import `in`.carcid.vayu.ui.theme.VayuTheme
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
@@ -947,5 +948,54 @@ class OpsFlowTest {
         waitFor("page 1 of 1")
         compose.onNodeWithText("Order").assertIsDisplayed()
         shot("ops_entry")
+    }
+
+    @Test fun anEntryBeingChangedShowsItsPhotosAndKeepsWhatWasTypedUntilSaved() {
+        val e1 = "eeeeeeee-0000-0000-0000-000000000001"
+        val m1 = "dddddddd-0000-0000-0000-000000000001"
+        server.on("GET entry-forms", """[{"id":1,"key":"service_history","name":"Service history","is_active":true,"entry_prefix":"SH",
+            "can":{"fill":true,"see":true,"edit":true,"archive":true,"delete":false},"entries":1,"my_drafts":0,"last_at":null,"version":9}]""")
+        server.on("GET form-versions/9", """{"id":9,"checks":[],"pages":[{"id":1,"title":"Order","visible":true,"gate":false,
+            "sections":[{"id":1,"title":"Order details","visible":true,"fields":[
+              {"key":"customer_name","label":"Customer name","type":"short_text","config":{},"visible":true,"level":"edit"},
+              {"key":"car_photo","label":"Car photo","type":"photo","config":{"max_count":3},"visible":true,"level":"edit"}]}]}]}""")
+        val entry = """{"id":"$e1","form":1,"version":9,"version_number":1,"entry_id":"SH0001","status":"submitted",
+            "answers":{"customer_name":"Karan Sethi","car_photo":["$m1"]},"row_version":2,"created_by":{"id":5,"name":"Priya Ops"},
+            "created_at":"2026-11-24T05:30:00Z","submitted_at":"2026-11-24T05:31:00Z","last_change":{},
+            "can":{"fill":true,"see":true,"edit":true,"archive":true,"delete":false}}"""
+        server.on("GET entry-forms/1/entries", """{"count":1,"next":null,"previous":null,"results":[$entry]}""")
+        server.on("GET entries/$e1", entry)
+        server.on("GET entries/$e1/activity", "[]")
+        server.on("PATCH entries/$e1", entry)
+        fun edit() {
+            waitFor("SH0001"); compose.onNodeWithText("SH0001").performClick()
+            waitFor("page 1 of 1"); compose.onNodeWithContentDescription("More").performClick()
+            compose.onNodeWithText("Edit").performClick()
+            waitFor("Customer name")
+        }
+        show()
+        waitFor("of 5 completed")
+        compose.onNodeWithText("Forms").performClick()
+        waitFor("Service history"); compose.onNodeWithText("Service history").performClick()
+        edit()
+        compose.waitUntil(5_000) {                                                      // the photo already there
+            compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Car photo, sent")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Take a photo").assertExists()             // and more can be added
+        compose.onNodeWithContentDescription("Customer name").performTextReplacement("Karan S.")
+        afterPause()
+        compose.waitUntil(5_000) { data.typed(1, e1) != null }
+        compose.onNodeWithContentDescription("Back").performClick()                     // left without saving
+        compose.onNodeWithContentDescription("Back").performClick()
+        edit()
+        waitFor("What you typed earlier is back.")
+        compose.onNodeWithText("Karan S.").assertExists()
+        shot("ops_entry_fill")
+        compose.onNodeWithText("Save").performClick()
+        compose.waitUntil(5_000) { server.bodiesOf("PATCH entries/$e1").isNotEmpty() }
+        val body = Json.parseToJsonElement(server.bodiesOf("PATCH entries/$e1").single()).jsonObject
+        assertEquals(2, body["row_version"]!!.jsonPrimitive.int)
+        assertEquals("Karan S.", body["answers"]!!.jsonObject["customer_name"]!!.jsonPrimitive.content)
+        assertEquals(m1, body["answers"]!!.jsonObject["car_photo"]!!.jsonArray.single().jsonPrimitive.content)
+        compose.waitUntil(5_000) { afterPause(); data.typed(1, e1) == null }               // the server took it
     }
 }

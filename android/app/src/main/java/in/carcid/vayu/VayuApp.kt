@@ -109,7 +109,7 @@ class Graph(val api: Api, val tokens: TokenStore, private val root: File,
     }
 
     private fun clearDownloads() {
-        cache?.listFiles()?.filter { it.name.startsWith("media-") || it.name == "reports" || it.name.endsWith(".up") }
+        cache?.listFiles()?.filter { it.name.startsWith("media-") || it.name in setOf("reports", "entry-files") || it.name.endsWith(".up") }
             ?.forEach { it.deleteRecursively() }
     }
 
