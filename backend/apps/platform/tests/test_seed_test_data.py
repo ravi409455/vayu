@@ -45,7 +45,7 @@ def test_it_fills_every_flow(settings, s3):  # noqa: F811
     assert len(staff["priyanshu021"].cities) == 8 and "noida" in staff["priyanshu021"].cities
     assert staff["mitesh072"].cities == ["ahmedabad"] and staff["vikrant141"].cities == []
     for b in Booking.objects.exclude(assigned_expert=None):
-        assert b.answers["city"] in b.assigned_expert.cities, b.booking_id
+        assert b.assigned_expert and b.answers["city"] in b.assigned_expert.cities, b.booking_id
     assert not Booking.objects.filter(inspection_type="tour").exists()    # the form, no bookings
     quick = Booking.objects.filter(inspection_type="quick_pdi")
     assert sorted(quick.values_list("stage", flat=True)) == \
