@@ -1004,8 +1004,7 @@ class OpsFlowTest {
         compose.onNodeWithText("1 entry").assertIsDisplayed()
         shot("ops_forms")
         compose.onNodeWithText("Service history").performClick()
-        waitFor("SH0001")
-        compose.onNodeWithText("Karan Sethi · ₹999").assertIsDisplayed()       // the form's first two answers
+        waitFor("Karan Sethi · ₹999")              // the form's first two answers, once its questions have loaded
         compose.onNodeWithText("+ New entry").assertIsDisplayed()
         shot("ops_entries")
         compose.onNodeWithText("SH0001").performClick()
@@ -1132,7 +1131,7 @@ class OpsFlowTest {
         compose.onNodeWithText("Forms").performClick()
         waitFor("1 entry"); shot("ops_forms_dark")
         compose.onNodeWithText("Service history").performClick()
-        waitFor("SH0001"); shot("ops_entries_dark")
+        waitFor("Karan Sethi"); shot("ops_entries_dark")      // its answer line too, not only the ID
         compose.onNodeWithText("SH0001").performClick()
         waitFor("page 1 of 1"); shot("ops_entry_dark")
         compose.onNodeWithContentDescription("More").performClick()
