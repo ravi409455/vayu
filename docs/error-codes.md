@@ -31,7 +31,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `APP_TOO_OLD` | 426 | Update the app to start new leads. |
 | `ARCHIVED` | 409 | This library item is archived. |
 | `AUTHENTICATION_FAILED` | 401 | The token or key is not valid. |
-| `BAD_FILTER` | 400 | status is one of submitted, draft, archived. |
+| `BAD_FILTER` | 400 | Choose one of the question's answers. |
 | `BAD_ORIGIN` | 403 | Sign in from the Vayu page itself. |
 | `BOOKING_CLOSED` | 409 | A … … takes no new files. |
 | `BOOKING_LOCKED` | 409 | Booking details can't be changed while the inspection is in progress. |
@@ -68,7 +68,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `INVALID_BUNDLE` | 400 | A picture in the bundle is damaged. |
 | `INVALID_CHECK` | 400 | A check needs a message. |
 | `INVALID_COLUMN` | 400 | '…' is not a column you can add, or is twice. |
-| `INVALID_COLUMNS` | 400 | Columns are questions of this form, each once. |
+| `INVALID_COLUMNS` | 400 | Columns are up to … questions of this form, each once. |
 | `INVALID_CONFIG` | 400 | Unknown field type '…'. |
 | `INVALID_CONTENT_TYPE` | 400 | … is not allowed for a …. |
 | `INVALID_COUNTS` | 400 | drafts and files must be whole numbers, 0 or more. |

@@ -65,3 +65,16 @@ class EntryActivity(models.Model):
 
     class Meta:
         ordering = ["-created_at", "-id"]
+
+
+class EntryColumns(models.Model):
+    """The entries-list columns one person picked for one form (owner, 2026-12-08: each person
+    their own, kept on the server so they follow the person to any device). Question keys."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    form = models.ForeignKey("forms.Form", on_delete=models.CASCADE, related_name="+")
+    keys = models.JSONField(default=list)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "form"],
+                                               name="one_column_choice_per_person_and_form")]

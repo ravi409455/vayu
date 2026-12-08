@@ -269,3 +269,36 @@ def test_filters_by_answer_and_by_who_filled_it(ev):
     f = ev.client("admin").get(f"/api/v1/entry-forms/{ev.form.pk}/filters").json()
     assert [q["field"] for q in f["answers"]] == ["status"]
     assert {p["id"] for p in f["people"]} == {ev.users["ops"].pk, ev.users["ops2"].pk}
+
+
+def test_each_person_keeps_their_own_columns(ev):
+    url = f"/api/v1/entry-forms/{ev.form.pk}/my-columns"
+    assert ev.client("ops").get(url).json() == {"keys": []}
+    r = ev.client("ops").put(url, {"keys": ["amount", "customer_name"]}, format="json")
+    assert r.status_code == 200, r.json()
+    assert ev.client("ops").get(url).json() == {"keys": ["amount", "customer_name"]}
+    assert ev.client("ops2").get(url).json() == {"keys": []}               # someone else's own
+    bad = ev.client("ops").put(url, {"keys": ["nope"]}, format="json")
+    assert bad.status_code == 400 and bad.json()["code"] == "INVALID_COLUMNS"
+    assert ev.client("expert").get(url).status_code == 403
+
+
+def test_export_gives_the_filtered_entries_with_the_chosen_columns(ev):
+    import io
+
+    import openpyxl
+
+    new(ev)
+    new(ev, who="ops2", answers={**FULL, "customer_name": "Meera"})
+    url = (f"/api/v1/entry-forms/{ev.form.pk}/export?columns=customer_name,amount"
+           f"&by={ev.users['ops2'].pk}")
+    r = ev.client("ops").get(url)
+    assert r.status_code == 200
+    ws = openpyxl.load_workbook(io.BytesIO(r.content)).active
+    rows = [[c.value for c in row] for row in ws.iter_rows()]
+    assert rows[0] == ["Entry", "Customer Name", "Amount", "Filled by", "Submitted"]
+    assert len(rows) == 2 and rows[1][:3] == ["SH0002", "Meera", "999"]   # a plain number, as in Reports
+    assert AuditLog.objects.filter(action="entries.exported").exists()
+    bad = ev.client("ops").get(f"/api/v1/entry-forms/{ev.form.pk}/export?columns=nope")
+    assert bad.json()["code"] == "INVALID_COLUMNS"
+    assert ev.client("expert").get(url).status_code == 403

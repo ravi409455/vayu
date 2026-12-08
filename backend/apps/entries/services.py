@@ -19,7 +19,7 @@ from apps.core.errors import fail
 from apps.forms.models import EntryAction, Field, Form, FormType, FormVersion, OpsSee
 from apps.forms.rules import validate_answers
 
-from .models import Entry, EntryActivity, EntryStatus
+from .models import Entry, EntryActivity, EntryColumns, EntryStatus
 
 NUMBER_DIGITS = 4                       # SH0001; more digits once past 9999
 TEXT_TYPES = ("short_text", "long_text", "phone")
@@ -324,6 +324,29 @@ def delete(actor: Any, entry: Entry) -> None:
     log.event("entry.deleted", user=actor, entry=str(entry.id))
     entry.delete()
     core_tasks.after_commit(lambda: delete_files.delay(keys))
+
+
+MAX_COLUMNS = 30
+
+
+def columns(user: Any, form: Form) -> list[str]:
+    """The list columns this person picked for [form] ([]: the form's first questions)."""
+    _need(user, form, EntryAction.SEE)
+    row = EntryColumns.objects.filter(user=user, form=form).first()
+    return row.keys if row else []
+
+
+def save_columns(user: Any, form: Form, keys: Any) -> list[str]:
+    """Each person's own choice: question keys of the form, each once ([] goes back to the
+    default). Keys a later version drops are simply not shown."""
+    _need(user, form, EntryAction.SEE)
+    known = set(Field.objects.filter(version__form=form).values_list("key", flat=True))
+    if not isinstance(keys, list) or len(keys) > MAX_COLUMNS or len(set(keys)) != len(keys) \
+            or any(k not in known for k in keys):
+        raise fail("INVALID_COLUMNS", f"Columns are up to {MAX_COLUMNS} questions of this form, "
+                   "each once.")
+    EntryColumns.objects.update_or_create(user=user, form=form, defaults={"keys": keys})
+    return keys
 
 
 def activity(user: Any, entry: Entry) -> list[dict[str, Any]]:

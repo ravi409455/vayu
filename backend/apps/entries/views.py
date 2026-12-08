@@ -4,22 +4,31 @@ services.may, so experts get nothing."""
 from datetime import date
 from typing import Any
 
-from django.db.models import Count, Max, Q
+from django.db.models import Count, Max, Q, QuerySet
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from django.utils.http import content_disposition_header
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.accounts import audit
 from apps.bookings.submissions import latest_published
+from apps.core import log
 from apps.core.errors import fail
 from apps.core.pagination import Pages
-from apps.forms.models import EntryAction, Form, FormType
+from apps.exports.build import XLSX, workbook
+from apps.exports.columns import Names, cell, file_links
+from apps.forms.models import EntryAction, Field, Form, FormType
+from apps.media.models import KINDS
 
 from . import filters, services
 from .models import Entry, EntryStatus
 
 ACTIONS = [a.value for a in EntryAction]
 MAX_PEOPLE = 50
+MAX_EXPORT = 5000          # one Excel file; past that, narrow the filters
 LIST_STATUSES = {"submitted": EntryStatus.SUBMITTED, "draft": EntryStatus.DRAFT,
                  "archived": EntryStatus.ARCHIVED}
 
@@ -53,6 +62,35 @@ def _entry_body(user: Any, e: Entry) -> dict[str, Any]:
             "last_change": e.last_change, "can": _can(user, e.form, e)}
 
 
+def _filtered(request: Any, form: Form) -> QuerySet[Entry]:
+    """The entries the list shows for these query parameters (the export takes the same)."""
+    p = request.query_params
+    want = LIST_STATUSES.get(p.get("status", "submitted"))
+    if want is None:
+        raise fail("BAD_FILTER", "status is one of submitted, draft, archived.")
+    qs = services.visible(request.user, form).filter(status=want) \
+        .select_related("version", "created_by", "form")
+    if q := p.get("q", "").strip().lower():
+        # ponytail: a scan of one form's entries; a trigram index if lists get slow
+        qs = qs.filter(search_text__contains=q)
+    when = "created_at" if want == EntryStatus.DRAFT else "submitted_at"   # as the list shows
+    for key, op in (("from", "gte"), ("to", "lte")):
+        if p.get(key):
+            try:
+                day = date.fromisoformat(p[key])
+            except ValueError:
+                raise fail("BAD_FILTER", f"{key} must be a date (YYYY-MM-DD).") from None
+            qs = qs.filter(**{f"{when}__date__{op}": day})
+    if by := [x for x in p.get("by", "").split(",") if x]:
+        if len(by) > MAX_PEOPLE or not all(x.isascii() and x.isdigit() for x in by):
+            raise fail("BAD_FILTER", f"by is up to {MAX_PEOPLE} people's ids.")
+        qs = qs.filter(created_by_id__in=[int(x) for x in by])
+    if p.get("answers"):
+        qs = filters.by_answers(qs, services.live_version(form), p["answers"],
+                                p.get("match", "all"))
+    return qs
+
+
 class EntryForms(APIView):
     """The entry forms this person may fill or see, with their counts."""
 
@@ -76,31 +114,7 @@ class FormEntries(APIView):
     POST {answers, submit}: a new entry (a draft unless submit)."""
 
     def get(self, request: Any, pk: Any) -> Response:
-        form = _form(pk)
-        p = request.query_params
-        want = LIST_STATUSES.get(p.get("status", "submitted"))
-        if want is None:
-            raise fail("BAD_FILTER", "status is one of submitted, draft, archived.")
-        qs = services.visible(request.user, form).filter(status=want) \
-            .select_related("version", "created_by", "form")
-        if q := p.get("q", "").strip().lower():
-            # ponytail: a scan of one form's entries; a trigram index if lists get slow
-            qs = qs.filter(search_text__contains=q)
-        when = "created_at" if want == EntryStatus.DRAFT else "submitted_at"   # as the list shows
-        for key, op in (("from", "gte"), ("to", "lte")):
-            if p.get(key):
-                try:
-                    day = date.fromisoformat(p[key])
-                except ValueError:
-                    raise fail("BAD_FILTER", f"{key} must be a date (YYYY-MM-DD).") from None
-                qs = qs.filter(**{f"{when}__date__{op}": day})
-        if by := [x for x in p.get("by", "").split(",") if x]:
-            if len(by) > MAX_PEOPLE or not all(x.isascii() and x.isdigit() for x in by):
-                raise fail("BAD_FILTER", f"by is up to {MAX_PEOPLE} people's ids.")
-            qs = qs.filter(created_by_id__in=[int(x) for x in by])
-        if p.get("answers"):
-            qs = filters.by_answers(qs, services.live_version(form), p["answers"],
-                                    p.get("match", "all"))
+        qs = _filtered(request, _form(pk))
         pages = Pages()
         page = pages.paginate_queryset(qs, request, view=self)
         return pages.get_paginated_response([_entry_body(request.user, e) for e in page or []])
@@ -147,6 +161,17 @@ class EntryLog(APIView):
         return Response(services.activity(request.user, services.readable(request.user, pk)))
 
 
+class MyColumns(APIView):
+    """GET / PUT {keys}: the entries-list columns this person picked for this form."""
+
+    def get(self, request: Any, pk: Any) -> Response:
+        return Response({"keys": services.columns(request.user, _form(pk))})
+
+    def put(self, request: Any, pk: Any) -> Response:
+        d = request.data if isinstance(request.data, dict) else {}
+        return Response({"keys": services.save_columns(request.user, _form(pk), d.get("keys"))})
+
+
 class FormFilters(APIView):
     """What the entries list can be filtered by: the questions with set answers, and the people
     who filled entries this person may see."""
@@ -160,3 +185,38 @@ class FormFilters(APIView):
             "answers": filters.answer_fields(services.live_version(form)),
             "people": sorted(({"id": i, "name": n or u} for i, n, u in people),
                              key=lambda x: x["name"].lower())})
+
+
+class EntriesExport(APIView):
+    """GET with the list's own parameters and ?columns=key,key: the entries the list shows, as an
+    Excel file with those columns (one click on the entries page; owner, 2026-12-08)."""
+
+    def get(self, request: Any, pk: Any) -> HttpResponse:
+        form = _form(pk)
+        qs = _filtered(request, form)
+        n = qs.count()
+        if n > MAX_EXPORT:
+            raise fail("TOO_MANY", f"{n} entries match: narrow the filters to at most "
+                       f"{MAX_EXPORT}.", 409)
+        fields = {f.key: f for f in Field.objects.filter(version=services.live_version(form))}
+        keys = [k for k in request.query_params.get("columns", "").split(",") if k]
+        if len(keys) > services.MAX_COLUMNS or any(k not in fields for k in keys):
+            raise fail("INVALID_COLUMNS", "Columns are questions of this form.")
+        rows = list(qs)
+        files = [k for k in keys if fields[k].type in KINDS]
+        links = file_links([e.answers.get(k) for e in rows for k in files])
+        names = Names()
+        cols = [{"header": "Entry"}, *({"header": fields[k].label or k} for k in keys),
+                {"header": "Filled by"}, {"header": "Submitted"}]
+        out = [[e.entry_id or "Draft",
+                *(cell(k in files, fields[k], e.answers.get(k), names, links) for k in keys),
+                e.created_by.shown_name,
+                names.text(None, e.submitted_at or e.created_at)] for e in rows]
+        # customer data leaves Vayu in this file: who took which entries
+        audit.record(request.user, "entries.exported", "form", form.id,
+                     f"{form.name}: {len(out)} entries")
+        log.event("entries.exported", user=request.user, form=form.key, rows=len(out))
+        response = HttpResponse(workbook(form.name, cols, out), content_type=XLSX)
+        response["Content-Disposition"] = content_disposition_header(
+            True, f"{form.name}_{timezone.localdate():%d-%m-%Y}.xlsx") or "attachment"
+        return response

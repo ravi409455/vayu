@@ -1,19 +1,18 @@
 import { useEffect, useState } from "react";
+import { Download } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../../api/client";
-import { useList } from "../../api/hooks";
+import { useList, useRefresh } from "../../api/hooks";
 import { keys } from "../../api/keys";
 import type { Entry, EntryForm, FormVersion } from "../../api/types";
 import { fmtStamp } from "../../lib/format";
 import { useDebounced } from "../../lib/useDebounced";
 import { dateRange, DATES, type When } from "../../lib/bookingViews";
-import { loadJSON, saveJSON } from "../../lib/store";
-import { useAuth } from "../../auth";
 import { AddAnswer, type AnswerField, AnswerRow, EMPTY, type Filters } from "../../ui/BookingFilters";
 import { MultiPick } from "../../ui/MultiPick";
 import { AnswerValue } from "../../ui/AnswerSheet";
-import { Empty, LoadError, PageHeader, Pill, Tabs } from "../../ui/kit";
+import { Empty, LoadError, PageHeader, Pill, Tabs, useToast } from "../../ui/kit";
 
 const PAST: string[] = ["any", "today", "yesterday", "last7", "month", "custom"];
 const DEFAULT_COLUMNS = 5;
@@ -76,11 +75,19 @@ function FormEntries({ formId }: { formId: string }) {
   const [when, setWhen] = useState<When>("any");
   const [custom, setCustom] = useState({ from: "", to: "" });
   const { date_from: from, date_to: to } = dateRange(when, custom);
-  const { me } = useAuth();
-  // each person's own columns for this form, kept on this browser (like the bookings layout)
-  const colKey = `vayu:entry-cols:${me?.id}:${formId}`;
-  const [chosen, setChosen] = useState<string[]>(() => loadJSON(colKey, []));
-  useEffect(() => saveJSON(colKey, chosen), [colKey, chosen]);
+  // each person's own columns for this form, kept on the server: they follow the person anywhere
+  const { fail } = useToast();
+  const refresh = useRefresh();
+  const mine = useQuery({
+    queryKey: keys.entries("columns", formId),
+    queryFn: ({ signal }) => api<{ keys: string[] }>(`entry-forms/${formId}/my-columns`, { signal }),
+  });
+  const chosen = mine.data?.keys ?? [];
+  const setChosen = (next: string[]) =>
+    api(`entry-forms/${formId}/my-columns`, { method: "PUT", body: { keys: next } }).then(
+      () => refresh(keys.entries("columns", formId)),
+      fail,
+    );
   const [page, setPage] = useState(1);
   const [by, setBy] = useState<string[]>([]);
   // the answer chips and their format are the bookings list's own (BookingFilters)
@@ -105,6 +112,7 @@ function FormEntries({ formId }: { formId: string }) {
     ...(by.length ? { by: by.join(",") } : {}),
     ...(picked.answers.length ? { answers: JSON.stringify(picked.answers), match: picked.match } : {}),
   };
+  const { page: _page, ...rest } = query; // the export takes every page
   // a new search or filter starts again at page 1
   useEffect(() => setPage(1), [status, typed, from, to, by, picked]);
   const rows = useQuery({
@@ -122,6 +130,16 @@ function FormEntries({ formId }: { formId: string }) {
   return (
     <>
       <PageHeader title={form?.name ?? "Entries"} subtitle={form ? `Entries numbered ${form.entry_prefix}` : undefined}>
+        {rows.data && rows.data.count > 0 && (
+          // the entries shown (every page), with the columns shown, as one Excel file
+          <a
+            className="btn"
+            href={`/api/v1/entry-forms/${formId}/export?${new URLSearchParams({ ...rest, columns: cols.map((c) => c.key).join(",") })}`}
+            download
+          >
+            <Download size={14} aria-hidden /> Export to Excel
+          </a>
+        )}
         {form?.can.fill && form.is_active && (
           <button className="primary" onClick={() => nav(`/entry-forms/${formId}/new`)}>
             New entry

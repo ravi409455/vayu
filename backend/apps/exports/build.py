@@ -65,6 +65,9 @@ def _sortable(v: Any) -> Any:
     return v if isinstance(v, int | float) else str(v or "").lower()
 
 
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
 def workbook(name: str, cols: list[dict], out: list[list[Any]]) -> bytes:
     buf = io.BytesIO()
     wb = xlsxwriter.Workbook(buf, {"in_memory": True})
