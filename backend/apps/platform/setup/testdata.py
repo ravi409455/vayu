@@ -433,6 +433,23 @@ def field_tour(admin) -> None:
     demo_forms.build_quick_pdi(admin)
 
 
+def fill_idle(bl: Builder) -> list[str]:
+    """Every expert the scenarios leave without work (the other cities, newer people) gets one
+    finished yesterday and one to do tomorrow, in a city of their own, so no sign-in is empty."""
+    today, refs = timezone.localdate(), []
+    idle = [bl.u[key] for key, row in TEAM if row["role"] == "expert"
+            and not Booking.objects.filter(assigned_expert=bl.u[key]).exists()]
+    for n, e in enumerate(idle):
+        city, itype = e.cities[n % len(e.cities)], TYPES[n % len(TYPES)]
+        for day, hour in ((today - timedelta(days=1), 10.0), (today + timedelta(days=1), 12.0)):
+            b = bl.booking(day, hhmm(hour), itype, city=city)
+            services.assign(bl.ops, b, e.id)
+            if day < today:
+                bl.done(b, e, at_hour(day, hour), 75)
+            refs.append(b.booking_id)
+    return refs
+
+
 def build_days(bl: Builder) -> dict[str, list[str]]:
     """The scenarios. Returns {what: [booking IDs]} for the summary. Nothing is left in progress
     (owner, 2026-11-29): a seeded "in progress" ages on Ops' Today page and looks stuck for hours.
@@ -521,6 +538,7 @@ def build_days(bl: Builder) -> dict[str, list[str]]:
         finished("quick pdi: completed", "expert", 16, "quick_pdi", 35, day=yesterday)
         finished("quick pdi: completed", "expert2", 16, "quick_pdi", 40, day=yesterday,
                  defects=0.5)
+    out["the other experts: one done, one to do"] = fill_idle(bl)
     return out
 
 

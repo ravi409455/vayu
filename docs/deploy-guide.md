@@ -509,7 +509,7 @@ ssh -o ServerAliveInterval=30 deploy@vayu-staging.carcid.in 'cd /srv/vayu && bas
 It wipes the server (bookings made by hand too), then sets up every form, report and list, the
 real staff of `backend/apps/platform/setup/staff.csv` (sign-in name = first name + the last three
 digits of the phone: `nitish690` Admin, `vikrant141` Ops, `priyanshu021` Expert…; password for
-all: Phase `STAGING_TESTER_PASSWORD`) and about 40 bookings: finished ones up to the moment of
+all: Phase `STAGING_TESTER_PASSWORD`) and about 55 bookings: finished ones up to the moment of
 seeding, the rest of today and tomorrow still to do, none in progress. It refuses on
 production. Do not look at full process lists (`ps`, `docker top`) while it runs: the password is
 visible there. Check: sign in at https://vayu-staging.carcid.in as `vikrant141`.

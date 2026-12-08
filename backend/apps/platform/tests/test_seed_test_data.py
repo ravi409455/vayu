@@ -44,6 +44,12 @@ def test_it_fills_every_flow(settings, s3):  # noqa: F811
     assert all(u.username.endswith(u.phone[-3:]) for u in staff.values())
     assert len(staff["priyanshu021"].cities) == 8 and "noida" in staff["priyanshu021"].cities
     assert staff["mitesh072"].cities == ["ahmedabad"] and staff["vikrant141"].cities == []
+    for u in staff.values():                                  # no expert's sign-in is empty
+        if u.role == "expert":
+            mine = set(Booking.objects.filter(assigned_expert=u).values_list("stage", flat=True))
+            assert mine, u.username
+    assert {"assigned", "completed"} <= set(Booking.objects.filter(
+        assigned_expert=staff["mitesh072"]).values_list("stage", flat=True))
     for b in Booking.objects.exclude(assigned_expert=None):
         assert b.assigned_expert and b.answers["city"] in b.assigned_expert.cities, b.booking_id
     assert not Booking.objects.filter(inspection_type="tour").exists()    # the form, no bookings
