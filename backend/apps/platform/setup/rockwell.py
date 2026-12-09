@@ -70,7 +70,9 @@ KEY_FORMS = ("pdi", "used_car", "ev")
 # the Review: the conveyance km it works out from the check-ins, and Approved? it reads before an
 # expert's day goes to Slack. ponytail: a key's scope is read and write together, so the key could
 # also write Approved?; rockwell never sends it. A read-only part of a scope, if one is ever needed
-REVIEW_FIELDS = ["from_where", "km_to_here", "km_back_home", "conveyance_problem", "approved"]
+REVIEW_FIELDS = ["from_where", "km_to_here", "km_back_home", "conveyance_problem", "approved",
+                 # read for the 9 PM post (rockwell vayu_bridge/eod.py); it never writes them
+                 "conveyance", "adjustment", "adjustment_reason"]
 # the expert's day it reads (ext/forms/{check-in}/submissions) and their home and ₹ per km
 # (ext/users): the same pipeline as Clappia's, Vayu in and out (rockwell vayu_bridge/conveyance.py)
 START_FIELDS = ["checkin_gps", "checkin_time", "coming_from", "previous_booking"]
@@ -113,10 +115,14 @@ def apply(admin: User) -> tuple[str, str | None]:
         shown, prefix, hashed = apikeys.generate()
         ApiKey.objects.create(name=KEY_NAME, prefix=prefix, key_hash=hashed, created_by=admin,
                               scope=_scope())
-    elif "start" not in old.scope.get("forms", {}):
-        # a key from before the conveyance: it gets the check-ins and users, the rest untouched
-        old.scope = {**old.scope, "forms": {**old.scope.get("forms", {}),
-                                            "start": list(START_FIELDS)}, "users": True}
+    elif "start" not in old.scope.get("forms", {}) or \
+            not set(REVIEW_FIELDS) <= set(old.scope.get("forms", {}).get("review", [])):
+        # a key from before the conveyance: it gets the check-ins, users and Review fields it
+        # reads, the rest untouched
+        forms = old.scope.get("forms", {})
+        old.scope = {**old.scope, "users": True, "forms": {
+            **forms, "start": list(START_FIELDS),
+            "review": sorted(set(forms.get("review", [])) | set(REVIEW_FIELDS))}}
         old.save(update_fields=["scope"])
     done = f"webhooks made: {', '.join(made) or 'none (already there)'}"
     return done + ("; API key made" if shown else "; API key already there"), shown

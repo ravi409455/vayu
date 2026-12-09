@@ -134,7 +134,8 @@ def test_the_setup_connects_rockwell_once_when_its_address_is_set(tmp_path, s3, 
     assert key.scope["forms"]["used_car"] == ["manufacturing_date", "car_company", "variant",
                                                "report_cover_photo", "slack_thread"]
     assert key.scope["forms"]["review"] == ["from_where", "km_to_here", "km_back_home",
-                                             "conveyance_problem", "approved"]
+                                             "conveyance_problem", "approved", "conveyance",
+                                             "adjustment", "adjustment_reason"]
     assert key.scope["forms"]["start"] == ["checkin_gps", "checkin_time", "coming_from",
                                             "previous_booking"]
     assert key.scope["users"] is True
