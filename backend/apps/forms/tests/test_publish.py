@@ -320,3 +320,48 @@ def test_dependents_check_ignores_forms_without_a_live_version_and_unrelated_pro
     FormVersion.objects.filter(pk=iv).update(status="published")
     b2 = admin.post(f"/api/v1/forms/{booking['id']}/drafts").json()["id"]
     assert publish_api(admin, b2).status_code == 200
+
+
+def _at_once(url: str) -> list[int]:
+    """Two admins send the same request at the same moment (Sentry VAYU-SERVER-G)."""
+    results: list[int] = []
+    barrier = threading.Barrier(2)
+
+    def go():
+        try:
+            from rest_framework.test import APIClient
+
+            from apps.accounts.models import User
+
+            client = APIClient()
+            client.force_authenticate(user=User.objects.filter(role=Role.ADMIN).first())
+            barrier.wait(timeout=5)
+            results.append(client.post(url, {}, format="json").status_code)
+        finally:
+            connection.close()
+
+    threads = [threading.Thread(target=go) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=20)
+    return sorted(results)
+
+
+@pytest.mark.django_db(transaction=True, serialized_rollback=True)
+def test_two_new_drafts_at_once_make_one_and_the_other_hears_it_exists(admin, make_form):
+    from apps.reports import service
+    from apps.reports.models import PdfTemplateVersion
+
+    form = make_form()
+    assert publish_api(admin, form["draft_version"]["id"]).status_code == 200
+    assert _at_once(f"/api/v1/forms/{form['id']}/drafts") == [201, 409]
+    assert FormVersion.objects.filter(form_id=form["id"], status="draft").count() == 1
+
+    from apps.accounts.models import User
+    from apps.forms.models import Form
+
+    t = service.create_template(User.objects.filter(role=Role.ADMIN).first(), Form.objects.get(pk=form["id"]))
+    t.versions.update(status="published")
+    assert _at_once(f"/api/v1/pdf-templates/{t.id}/drafts") == [201, 409]
+    assert PdfTemplateVersion.objects.filter(template=t, status="draft").count() == 1

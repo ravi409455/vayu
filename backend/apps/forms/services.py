@@ -136,6 +136,7 @@ def ensure_system_forms() -> None:
 @transaction.atomic
 def create_draft(actor: Any, form: Form) -> FormVersion:
     """New draft = deep copy of the latest published version (new ids, same keys)."""
+    form = Form.objects.select_for_update().get(pk=form.pk)  # 2 at once: 2nd waits, gets 409
     if form.versions.filter(status=VersionStatus.DRAFT).exists():
         raise CodedError("DRAFT_EXISTS", "This form already has a draft.", 409)
     source = form.versions.filter(status=VersionStatus.PUBLISHED).order_by("-number").first()
