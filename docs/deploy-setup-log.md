@@ -42,6 +42,21 @@ Tick a line when it is done. Details: `docs/plan-deploy.md` (Phase 7, §5, §12)
 - [x] Ops booking page PRs 128 + 129 (web only) live on staging (`6da408e`), 2026-12-09
 - [ ] Merge PR 66 (this log)
 
+**Rockwell and conveyance (Vayu PR 133, rockwell PR 1)** — flow: `docs/flow-vayu-end-to-end.md`
+- [ ] Merge Vayu PR 133 and rockwell PR 1 (owner)
+- [ ] App with the Lookup field published as a **required** update; `LOOKUP_APP_BUILD` = its build in Phase; deploy; `setup_platform --force` (the check-in gets its Travel section)
+- [ ] Staging re-seeded (the Review's `conveyance` changed type)
+- [ ] Setup run on each server: experts get their home and ₹ per km from `staff.csv` (copied once from Clappia's Expert Master; later changes in Admin › Users)
+- [ ] Rockwell's API key copied out of the container (`runbook-new-server.md` step 2) into rockwell's `VAYU_API_KEY`
+- [ ] Rockwell deployed with `VAYU_URL`, `VAYU_API_KEY`, `VAYU_WEBHOOK_TOKEN`, `VAYU_SLACK_CHANNEL_INSPECTIONS`, `VAYU_SLACK_CHANNEL_ATTENDANCE` (and `CONVEYANCE_SLACK_CHANNEL` only for a test channel)
+- [ ] **Later (owner):** schedule `python -m vayu_bridge.eod` at 9 PM IST, next to Clappia's 7 PM conveyance run
+- [ ] First real day checked in Slack: check-in cards, a conveyance problem line, the 9 PM summary or "held", `@hisabvayu`
+
+**Accepted risks (owner, 2026-12-10)** — known, left as they are
+- Rockwell does not check Slack's request signature: someone who finds its Slack events URL could post fake `@hisabvayu` / `@hisabkaro` commands (Maps calls, channel noise; no money moves)
+- The Google Maps key is written in rockwell's code (`conveyance_automation/constants.py`)
+- Experts' home locations are in `staff.csv` in this **public** repo
+
 **Production build (Phase 7)**
 - [ ] 7.1 Owner: droplet `vayu-prod`, BLR1, 2 vCPU / 2 GB ($18, owner's choice 2026-11-29), Monitoring on, tag `vayu-web`, owner SSH key
 - [ ] 7.1 Claude: `infra/bootstrap.sh` on it

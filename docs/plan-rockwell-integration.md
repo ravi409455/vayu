@@ -201,6 +201,20 @@ editable as a form, today's layout, one row per Show answer):
 | 3.7 | Exceptions only to Slack, plus the `@hisabvayu` command. |
 | 3.8 | **Test days** (money): home mid-day, last booking, cancelled on arrival, offline check-in, missing GPS, previous booking already used, adjustment. |
 
+**Rockwell P3 built 2026-12-09/10** (rockwell PR 1; flow in [flow-vayu-end-to-end.md](flow-vayu-end-to-end.md)):
+- **Reuse, not a rewrite:** Vayu check-ins run through Clappia's own pipeline (`process_expert_day`: the same
+  checks, km maths and Maps service). Only fetch and write differ (`vayu_bridge/conveyance.py`): the day from
+  `ext/forms/{check-in}/submissions`, home and ₹/km from `ext/users`, km to each booking's Review.
+- **Each check-in** works the expert's whole day out again. The newest check-in is the day's last at once (gets
+  the trip home, which moves to the next check-in). A problem posts one line in the conveyance channel (once:
+  the Review's Problem note remembers it) and goes into the Problem note. Missing GPS: 0 km plus a note.
+- **9 PM** (`python -m vayu_bridge.eod`): every rule once more; the day's summary when every Review is approved,
+  else "Conveyance held" naming the bookings. A held day posts only with `@hisabvayu <name> <DD-MM-YYYY>`.
+- **Found by the test days:** Clappia's "lead closed" rule passes for Vayu (approving the Review is that gate);
+  two overlapping runs no longer get 409 on the Review (a write without `row_version` takes the latest, locked).
+- **Real run** on local Vayu with real Maps into a test channel: all 7 days as expected.
+- **Homes and rates:** copied once from Clappia's Expert Master into `staff.csv`; setup fills them where none is set.
+
 ---
 
 ## P4 — Then
