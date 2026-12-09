@@ -372,7 +372,8 @@ class InspectionLookup(InspectionDetail):
     @extend_schema(responses={200: {"type": "array",
                                     "items": {"type": "object", "additionalProperties": {}}}})
     def get(self, request, *args, **kwargs):
-        return Response(submissions.lookup_options(self.get_object(), kwargs["key"]))
+        return Response(submissions.lookup_options(self.get_object(), kwargs["part"],
+                                                   kwargs["key"]))
 
 
 class InspectionOverrides(generics.GenericAPIView):

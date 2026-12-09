@@ -50,8 +50,11 @@ object Lookup {
 
     /** As the server's label writes them: numbers without a trailing .0, a date and time in India time. */
     private fun words(v: Any): String = when {
+        v is Boolean -> if (v) "Yes" else "No"
         v is Double && v % 1.0 == 0.0 -> v.toLong().toString()
-        v is String && "T" in v -> runCatching { java.time.OffsetDateTime.parse(v).atZoneSameInstant(IST).format(WHEN) }.getOrDefault(v)
+        // a time without an offset is India time, as the server reads it
+        v is String && "T" in v -> runCatching { java.time.OffsetDateTime.parse(v).atZoneSameInstant(IST).format(WHEN) }
+            .recoverCatching { java.time.LocalDateTime.parse(v).format(WHEN) }.getOrDefault(v)
         else -> v.toString()
     }
 

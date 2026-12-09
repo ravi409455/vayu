@@ -77,6 +77,14 @@
           "submitted": "hidden",
           "completed": "hidden",
           "cancelled": "hidden"
+         },
+         "admin": {
+          "draft": "view",
+          "assigned": "view",
+          "in_progress": "view",
+          "submitted": "view",
+          "completed": "view",
+          "cancelled": "view"
          }
         }
        }

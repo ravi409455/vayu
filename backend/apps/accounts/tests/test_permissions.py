@@ -320,7 +320,7 @@ PUBLIC_OR_AUTHENTICATED_ONLY = {"HealthView", "LoginView", "DeviceCheckedRefresh
                                 # API-key views: authorised by the key and its scope
                                 "Bookings", "BookingDetail", "BulkBookings", "FormAssetShow",
                                 "BookingInspection", "BookingAction", "Forms", "Submissions",
-                                "Users",
+                                "Users", "BookingReportAgain", "BookingReviewAnswers", "BookingInspectionFile",
                                 # forms filled on their own: each form's own access decides
                                 # (entries.services.may, per role and action); FormEntries and
                                 # EntryDetail are also the API-key views of the same names

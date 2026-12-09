@@ -561,7 +561,9 @@ OPS_PAGE = "Additional Checks"
 OWN_CHECKS = 5
 STAGES = ("draft", "assigned", "in_progress", "submitted", "completed", "cancelled")
 NOT_FOR_EXPERTS = {"expert": {stage: "hidden" for stage in STAGES}}
-NOT_FOR_OPS = {"ops": {stage: "hidden" for stage in STAGES}}         # Admin only
+# Admin sees it, nobody changes it (the system writes it: where rockwell posted)
+SYSTEM_ONLY = {"ops": {stage: "hidden" for stage in STAGES},
+               "admin": {stage: "view" for stage in STAGES}}
 
 
 def _text(key: str, label: str, kind: str = "short_text") -> dict:
@@ -594,7 +596,7 @@ def ops_sections() -> dict[str, dict]:
                 {**_text("report_cover_photo", "Report cover photo", "photo"),
                  "config": {"max_count": 1},
                  "helper_text": "The report's cover. Empty: the first car photo is used."},
-                {**_text("slack_thread", "Slack thread"), "access": NOT_FOR_OPS,
+                {**_text("slack_thread", "Slack thread"), "access": SYSTEM_ONLY,
                  "helper_text": "Where the system posted this inspection in Slack (channel|ts)."}],
             "Key Checks": pairs}
     return {clappia.slug(name): {

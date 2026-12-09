@@ -7541,7 +7541,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-  /api/v1/inspections/{id}/lookup/{key}:
+  /api/v1/inspections/{id}/lookup/{part}/{key}:
     get:
       operationId: inspections_lookup_retrieve
       description: |-
@@ -7556,6 +7556,11 @@ paths:
         required: true
       - in: path
         name: key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: part
         schema:
           type: string
         required: true

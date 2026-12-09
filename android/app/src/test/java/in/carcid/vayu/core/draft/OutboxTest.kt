@@ -22,6 +22,7 @@ import java.io.File
 import java.nio.file.Files
 
 const val BOOKING = "00000000-0000-0000-0000-000000000002"
+private const val OTHER = "00000000-0000-0000-0000-000000000003"
 
 class OutboxTest {
     private val server = FakeServer()
@@ -106,6 +107,19 @@ class OutboxTest {
         now = start.plusSeconds(121 * 60)
         box.run(); box.run()
         assertEquals(3, server.bodiesOf("POST bookings/$BOOKING/progress").size)           // the 2 h one, once
+    }
+
+    @Test fun aCheckInWaitsForTheLeadItPickedToBeSentFirst() = runBlocking {
+        ready()
+        // the lead picked in this check-in's Lookup is still on the phone, its check-in not sent
+        drafts.save(Draft(OTHER, "DEMO-1", "Asha", mapOf("start" to 1), "pdi", answers = emptyMap()))
+        drafts.update(BOOKING) { it.copy(answers = it.answers + ("start" to mapOf("travel" to "car",
+            "previous_booking" to mapOf("id" to OTHER, "label" to "DEMO-1")))) }
+        assertFalse(outbox.run())                                       // tried again later
+        assertTrue(server.bodiesOf("POST bookings/$BOOKING/start").isEmpty())
+        drafts.update(OTHER) { it.copy(startSent = true) }
+        outbox.run()
+        assertEquals(1, server.bodiesOf("POST bookings/$BOOKING/start").size)
     }
 
     @Test fun runningAgainSendsNothingTwice() = runBlocking {

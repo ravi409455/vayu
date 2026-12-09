@@ -27,7 +27,6 @@ fun lookupRows(f: Field, part: String, draft: Draft, drafts: List<Draft>, jobs: 
             if (s["checkin_time"] == null && job?.arrivedAt != null) s + ("checkin_time" to job.arrivedAt) else s }
         val at = when (source) {
             "start" -> instant(start["checkin_time"]) ?: instant(d?.startedAt) ?: return@mapNotNull null
-            "booking" -> null
             else -> instant(d?.submittedAt)?.takeIf { source == "end" || d?.inspectionType == source } ?: return@mapNotNull null
         }
         LookupEntry(id, mine = d != null || job?.assignedToMe == true, at = at, parts = mapOf(

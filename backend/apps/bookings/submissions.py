@@ -420,25 +420,24 @@ def _clean_parts(b: Booking, pinned: dict, raw: dict, before: dict, kept: dict |
     return cleaned, errors, messages
 
 
-def lookup_options(insp: Inspection, key: str) -> list[dict]:
-    """What a Lookup question of this inspection lists (docs/plan-lookup-field.md), built for
-    its expert and check-in time as the phone built it, so Ops editing see the expert's list;
-    the current answer always listed."""
+def lookup_options(insp: Inspection, part: str, key: str) -> list[dict]:
+    """What a Lookup question of this inspection's [part] lists (docs/plan-lookup-field.md),
+    built for its expert and check-in time as the phone built it, so Ops editing see the
+    expert's list; the current answer always listed."""
     from apps.forms import lookup
     from apps.forms.models import Field
 
-    for part, version in insp.pinned().items():
-        f = Field.objects.filter(version=version, key=key, type="lookup").first() \
-            if version else None
-        if f is None:
-            continue
+    version = insp.pinned().get(part)
+    f = Field.objects.filter(version=version, key=key, type="lookup").first() if version else None
+    if f is not None:
         mine = (insp.answers or {}).get(part) or {}
         held = mine.get(key)
         here = lookup.Here(insp.expert_id, lookup.when(((insp.answers or {}).get("start") or {})
                                                        .get("checkin_time")) or timezone.now(),
                            booking=str(insp.booking_id), answers=mine)
         return lookup.options(f, here, held.get("id") if isinstance(held, dict) else None)
-    raise fail("NOT_FOUND", "This inspection has no Lookup question with that key.", 404)
+    raise fail("NOT_FOUND", "This part of the inspection has no Lookup question with that key.",
+               404)
 
 
 def recalc(insp: Inspection) -> bool:

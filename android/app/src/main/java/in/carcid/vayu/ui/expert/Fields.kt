@@ -92,6 +92,7 @@ import `in`.carcid.vayu.ui.components.ToggleChip
 import `in`.carcid.vayu.ui.components.wholeAboveKeyboard
 import `in`.carcid.vayu.ui.theme.Vayu
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.LocalDate
@@ -379,8 +380,12 @@ private fun LookupInput(f: Field, value: Any?, readOnly: Boolean, env: FieldEnv,
     var rows by remember { mutableStateOf<List<`in`.carcid.vayu.core.forms.LookupRow>?>(null) }
     val label = ((value as? Map<*, *>)?.get("label") as? String)?.takeIf { it.isNotBlank() }
     val chosen = (value as? Map<*, *>)?.get("id") as? String
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // the list reads every draft from storage: off the main thread
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(12.dp)).background(Vayu.colors.soft)
-        .clickable(enabled = !readOnly, role = Role.Button) { rows = env.lookup(f) }.padding(horizontal = 14.dp),
+        .clickable(enabled = !readOnly, role = Role.Button) {
+            scope.launch { rows = withContext(Dispatchers.IO) { env.lookup(f) } }
+        }.padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Text(label ?: if (readOnly) "—" else "Choose…", color = if (label == null) Vayu.colors.muted else Vayu.colors.ink,
             modifier = Modifier.weight(1f))

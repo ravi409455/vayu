@@ -377,7 +377,6 @@ class Resolver:
         self._cache: dict[str, Any] = {}
         self._insp: Any = False
         self._names: Any = None                 # forms.labels.Names, loaded at the first | label
-        self._versions: dict[str, Any] = {}     # part -> the form version its labels come from
         self._fields: dict[str, Any] = {}       # part -> {key: question}, read once per part
         self._timing: Any = None                # timing.flags, worked out once
         # a check-in's delivery, or the Test button of a check-in integration
@@ -468,7 +467,11 @@ class Resolver:
             from apps.bookings import timing
 
             if self._timing is None:
-                self._timing = timing.flags(b, timing.config())
+                f = timing.flags(b, timing.config())
+                # unknown before the arrival / the finish (as the Review reads them)
+                f["late"] = f["late"] if b.late_minutes is not None else None
+                f["quick"] = f["quick"] if b.duration_minutes is not None else None
+                self._timing = f
             return self._timing[TIMING[f"job.{name}"]]
         if name == "link":
             from django.conf import settings
@@ -571,22 +574,20 @@ class Resolver:
         return self._fields[part].get(key)
 
     def _version(self, part: str) -> Any:
-        if part not in self._versions:
-            version = None
-            if part == "booking":
-                from apps.bookings.submissions import latest_published
-                from apps.forms.models import Form, FormType
+        """The form version a part's labels come from (called once per part, by _field)."""
+        if part == "booking":
+            from apps.bookings.submissions import latest_published
+            from apps.forms.models import Form, FormType
 
-                form = Form.objects.filter(type=FormType.BOOKING).first()
-                version = latest_published(form) if form else None
-            elif part in ("start", "inspection", "end") and not self.limited:
-                insp = self.inspection()
-                version = {"inspection": insp.form_version, "start": insp.start_version,
-                           "end": insp.end_version}[part] if insp else None
-            elif part == "entry" and self.entry is not None:
-                version = self.entry.version
-            self._versions[part] = version
-        return self._versions[part]
+            form = Form.objects.filter(type=FormType.BOOKING).first()
+            return latest_published(form) if form else None
+        if part in ("start", "inspection", "end") and not self.limited:
+            insp = self.inspection()
+            return {"inspection": insp.form_version, "start": insp.start_version,
+                    "end": insp.end_version}[part] if insp else None
+        if part == "entry" and self.entry is not None:
+            return self.entry.version
+        return None
 
     def _answer(self, part: str, key: str) -> Any:
         from apps.forms.models import Field

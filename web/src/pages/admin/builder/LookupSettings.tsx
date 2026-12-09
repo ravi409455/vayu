@@ -1,76 +1,119 @@
 import { useList } from "../../../api/hooks";
 import { keys } from "../../../api/keys";
 import type { FormSummary } from "../../../api/types";
-import { Field } from "../../../ui/kit";
+import { MAX_COPY, MAX_SHOW, NOT_TEXT, SOURCE_TYPES } from "../../../lib/lookup";
+import { fieldsOnly, nsOf, useVersions, type RefChoice } from "../../../lib/useChoices";
+import { Field, LoadError } from "../../../ui/kit";
 import { MultiPick } from "../../../ui/MultiPick";
 
 type Cfg = Record<string, unknown>;
 type Rule = { op: string; ref?: string; value?: unknown; field?: string };
-type Choice = { value: string; label: string; type?: string };
-
-/** The parts an entry of a source answers (the server's lookup.parts_of). */
-export function partsOf(f: FormSummary | undefined): string[] {
-  if (!f) return [];
-  if (f.type === "entry") return ["entry"];
-  return f.type === "booking" ? ["booking"] : ["booking", "start", "inspection", "end"];
-}
 
 /** The rules that compare with the entry being filled (docs/plan-lookup-field.md). */
 const RELATIVE: [op: string, words: string][] = [
-  ["same_person", "Submitted by the same person as this entry"],
-  ["same_day", "On the same day as this entry"],
-  ["before", "Earlier than this entry"],
+  ["same_person", "Done by the same expert as this one"],
+  ["same_day", "On the same day as this one"],
+  ["before", "Earlier than this one"],
 ];
-const NOT_TEXT = ["photo", "video", "file", "signature", "image", "show_answer", "lookup"];
+
+/** The forms a Lookup may read (the check-in, the wrap-up, an inspection form), and the questions
+ *  of the one chosen: its own and the booking's, as the server names them (booking.x, start.x). */
+export function useSource(source: unknown) {
+  const forms = useList<FormSummary>(keys.forms(), "forms");
+  const sources = (forms.data ?? []).filter((f) => SOURCE_TYPES.includes(f.type) && f.is_active);
+  const chosen = sources.find((f) => f.key === source);
+  const booking = (forms.data ?? []).find((f) => f.type === "booking");
+  const want = [booking, chosen]
+    .filter((f): f is FormSummary => !!f?.published_version)
+    .map((f) => ({ ns: nsOf(f.type), id: f.published_version!.id }));
+  const trees = useVersions(want);
+  const choices: RefChoice[] = chosen ? fieldsOnly(trees ?? []) : [];
+  const pick = (c: RefChoice) => ({ value: c.value, label: c.label });
+  return {
+    forms,
+    sources,
+    // a row reads as text; photos can be copied too (their ids at the pick)
+    shown: choices.filter((c) => !NOT_TEXT.includes(c.type)).map(pick),
+    copyable: choices.filter((c) => c.type === "photo" || !NOT_TEXT.includes(c.type)).map(pick),
+  };
+}
+
+function SourceSelect({ value, onChange, sources }: { value: unknown; onChange: (key: string) => void; sources: FormSummary[] }) {
+  return (
+    <Field label="Look up entries of" tip="Earlier check-ins, inspections or wrap-ups (this form's too).">
+      <select aria-label="Look up entries of" value={String(value ?? "")} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Choose a form…</option>
+        {sources.map((f) => (
+          <option key={f.key} value={f.key}>
+            {f.name}
+          </option>
+        ))}
+      </select>
+    </Field>
+  );
+}
+
+/** Step 2 of Add field for a Lookup: the source and the first answer a row shows, so the new
+ *  question is complete when it is made (the server refuses one without them). */
+export function LookupStart({ cfg, setCfg }: { cfg: Cfg; setCfg: (c: Cfg) => void }) {
+  const s = useSource(cfg.source);
+  if (s.forms.isError) return <LoadError error={s.forms.error} what="the forms" onRetry={s.forms.refetch} />;
+  const first = Array.isArray(cfg.show) ? String(cfg.show[0] ?? "") : "";
+  return (
+    <>
+      <SourceSelect value={cfg.source} sources={s.sources} onChange={(source) => setCfg({ source, show: [], copy: [] })} />
+      {!!cfg.source && (
+        <Field label="Each row shows" tip="The answer that names the entry in the list. Add more later.">
+          <select aria-label="Each row shows" value={first} onChange={(e) => setCfg({ show: e.target.value ? [e.target.value] : [] })}>
+            <option value="">{s.shown.length ? "Choose an answer…" : "Loading…"}</option>
+            {s.shown.map((c) => (
+              <option key={c.value} value={c.value}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+    </>
+  );
+}
 
 /** A Lookup question's settings: whose entries, what a row shows and copies, which are listed. */
-export function LookupSettings({ cfg, setCfg, choices }: { cfg: Cfg; setCfg: (c: Cfg) => void; choices: Choice[] }) {
-  const forms = useList<FormSummary>(keys.forms(), "forms");
-  const sources = (forms.data ?? []).filter((f) => f.type !== "review" && f.is_active);
-  const source = sources.find((f) => f.key === cfg.source);
-  const parts = partsOf(source);
-  const ofSource = choices.filter((c) => parts.includes(c.value.split(".")[0]!));
-  const pick = (c: Choice) => ({ value: c.value, label: c.label });
-  // a row reads as text; photos can be copied too (their ids at the pick)
-  const refs = ofSource.filter((c) => !NOT_TEXT.includes(c.type ?? "")).map(pick);
-  const copyable = ofSource.filter((c) => c.type === "photo" || !NOT_TEXT.includes(c.type ?? "")).map(pick);
+export function LookupSettings({ cfg, setCfg }: { cfg: Cfg; setCfg: (c: Cfg) => void }) {
+  const s = useSource(cfg.source);
   const rules = (Array.isArray(cfg.rules) ? cfg.rules : []) as Rule[];
   const has = (op: string) => rules.some((r) => r.op === op);
   const toggle = (op: string, on: boolean) => setCfg({ rules: on ? [...rules, { op }] : rules.filter((r) => r.op !== op) });
   const list = (k: "show" | "copy") => (Array.isArray(cfg[k]) ? (cfg[k] as string[]) : []);
-
+  if (s.forms.isError) return <LoadError error={s.forms.error} what="the forms" onRetry={s.forms.refetch} />;
+  if (s.forms.isLoading) return <p className="muted">Loading the forms…</p>;
   return (
     <>
-      <Field label="Look up entries of" tip="Only submitted entries. Any form, this one too (not the Review).">
-        <select
-          aria-label="Look up entries of"
-          value={String(cfg.source ?? "")}
-          onChange={(e) => setCfg({ source: e.target.value, show: [], copy: [] })}
-        >
-          <option value="">Choose a form…</option>
-          {sources.map((f) => (
-            <option key={f.key} value={f.key}>
-              {f.name}
-            </option>
-          ))}
-        </select>
-      </Field>
-      <Field label="Each row in the list shows" tip="Up to 4 answers of the entry, the first one first.">
+      <SourceSelect value={cfg.source} sources={s.sources} onChange={(source) => setCfg({ source, show: [], copy: [] })} />
+      <Field
+        label="Each row in the list shows"
+        tip="The entry's answers, the first one first."
+        help={list("show").length >= MAX_SHOW ? `That's the most: ${MAX_SHOW}.` : `Up to ${MAX_SHOW}.`}
+      >
         <MultiPick
           label="Each row shows"
           all="Choose answers…"
-          options={refs}
+          options={s.shown}
           value={list("show")}
-          onChange={(v) => setCfg({ show: v.slice(0, 4) })}
+          onChange={(v) => setCfg({ show: v.slice(0, MAX_SHOW) })}
         />
       </Field>
-      <Field label="Copied in when picked" tip="Saved with the answer and shown read-only. They never change after the pick. Up to 8.">
+      <Field
+        label="Copied in when picked"
+        tip="Saved with the answer and shown read-only. They never change after the pick."
+        help={list("copy").length >= MAX_COPY ? `That's the most: ${MAX_COPY}.` : `Up to ${MAX_COPY}.`}
+      >
         <MultiPick
           label="Copied in"
           all="Nothing copied"
-          options={copyable}
+          options={s.copyable}
           value={list("copy")}
-          onChange={(v) => setCfg({ copy: v.slice(0, 8) })}
+          onChange={(v) => setCfg({ copy: v.slice(0, MAX_COPY) })}
         />
       </Field>
       <fieldset className="plain">

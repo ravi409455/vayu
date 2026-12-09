@@ -9,7 +9,8 @@ router = SimpleRouter(trailing_slash=False)
 router.register("bookings", BookingViewSet, basename="booking")
 urlpatterns = [path("inspections/<uuid:pk>", InspectionDetail.as_view()),
                path("inspections/<uuid:pk>/overrides", InspectionOverrides.as_view()),
-               path("inspections/<uuid:pk>/lookup/<str:key>", InspectionLookup.as_view()),
+               path("inspections/<uuid:pk>/lookup/<str:part>/<str:key>",
+                    InspectionLookup.as_view()),
                path("dashboards/volume", DashboardVolume.as_view()),
                path("dashboards/summary", DashboardSummary.as_view()),
                path("sync/jobs", SyncJobs.as_view()), *router.urls]

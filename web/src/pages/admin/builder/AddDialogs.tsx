@@ -4,6 +4,7 @@ import { useList } from "../../../api/hooks";
 import { defaultConfig, FIELD_TYPES, iconFor, slugKey, typeLabel } from "../../../lib/fieldTypes";
 import { Field, LoadError, Modal, Tabs } from "../../../ui/kit";
 import { keys } from "../../../api/keys";
+import { LookupStart } from "./LookupSettings";
 
 type LibItem = {
   id: number;
@@ -37,6 +38,8 @@ export function AddFieldDialog({
   const [label, setLabel] = useState("");
   const [key, setKey] = useState("");
   const [file, setFile] = useState<File | null>(null);
+  // a Lookup is made complete: its source and the first answer a row shows (H2)
+  const [lookup, setLookup] = useState<Record<string, unknown>>({});
   const lib = useList<LibItem>(keys.library(), "library", { kind: "field" });
   // Key Checks now live on their own tab: the old Yes/No field is no longer offered
   const groups = useMemo(() => [...new Set(FIELD_TYPES.map((t) => t.group))].filter((g) => g !== "Old"), []);
@@ -51,8 +54,18 @@ export function AddFieldDialog({
             <button onClick={() => setType(null)}>Back</button>
             <button
               className="primary"
-              disabled={!label || !key || (type === "image" && !file)}
-              onClick={() => onAdd({ key, label, type, config: defaultConfig(type), ...(file ? { __file: file } : {}) })}
+              disabled={
+                !label || !key || (type === "image" && !file) || (type === "lookup" && !(Array.isArray(lookup.show) && lookup.show.length))
+              }
+              onClick={() =>
+                onAdd({
+                  key,
+                  label,
+                  type,
+                  config: { ...defaultConfig(type), ...(type === "lookup" ? lookup : {}) },
+                  ...(file ? { __file: file } : {}),
+                })
+              }
             >
               Add field
             </button>
@@ -157,6 +170,7 @@ export function AddFieldDialog({
           >
             <input value={key} onChange={(e) => setKey(e.target.value)} />
           </Field>
+          {type === "lookup" && <LookupStart cfg={lookup} setCfg={(c) => setLookup((x) => ({ ...x, ...c }))} />}
           {type === "image" && (
             <Field label="Picture" tip="PNG or JPEG, up to 2 MB, shown to the expert in the form." help="Choose the picture to show.">
               <input

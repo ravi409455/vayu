@@ -270,7 +270,7 @@ export function FieldEditor({
                 </select>
               </Field>
             )}
-            {!locked && field.type === "lookup" && <LookupSettings cfg={cfg} setCfg={setCfg} choices={choices} />}
+            {!locked && field.type === "lookup" && <LookupSettings cfg={cfg} setCfg={setCfg} />}
             {!locked && field.type === "user_picker" && (
               <Field label="People from role">
                 <select value={String(cfg.role ?? "expert")} onChange={(e) => setCfg({ role: e.target.value })}>

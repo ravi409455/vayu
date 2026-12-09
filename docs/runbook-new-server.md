@@ -105,7 +105,10 @@ C() { VAYU_TAG=$(cat .deployed) bash -c 'source infra/lib.sh; compose "$@"' _ "$
 C cp staff.csv api:/tmp/staff.csv
 C exec api python manage.py setup_platform --users /tmp/staff.csv
 C cp api:/tmp/staff.csv.passwords ./staff.csv.passwords && chmod 600 ./staff.csv.passwords
-C exec api rm /tmp/staff.csv /tmp/staff.csv.passwords
+# only when ROCKWELL_URL / ROCKWELL_TOKEN are set: rockwell's API key, made once (put it in
+# rockwell's VAYU_API_KEY, then delete it); it is lost with the container if not copied now
+C cp api:/tmp/rockwell-api-key.txt ./rockwell-api-key.txt 2>/dev/null && chmod 600 ./rockwell-api-key.txt
+C exec api rm -f /tmp/staff.csv /tmp/staff.csv.passwords /tmp/rockwell-api-key.txt
 ```
 - Without `--users`, a server with no Admin yet gets the real staff
   (`backend/apps/platform/setup/staff.csv`, 19 people from the Clappia users); their passwords

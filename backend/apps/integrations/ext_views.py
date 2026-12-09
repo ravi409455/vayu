@@ -344,7 +344,7 @@ class BookingInspectionFile(ExtView):
                          "status": asset.status}, status=201)
 
 
-class BookingReport(ExtView):
+class BookingReportAgain(ExtView):
     """Make the report again from today's answers, as Ops' Regenerate does (one new PDF, one
     pdf.ready). For a key with the booking's inspection form in its scope: rockwell asks once
     after it filled the inspection in. Not completed yet: 409 (the report is made at completion,

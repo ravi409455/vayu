@@ -91,14 +91,14 @@ def test_ops_see_the_expert_s_list_and_once_is_left_to_rockwell(lenv):
     # check-ins) is not refused; rockwell's day check flags it
     third, r = check_in(lenv, "LK022", previous_booking={"id": first["id"]})
     assert r.status_code == 200, r.json()
-    listed = lenv.ops.get(f"/api/v1/inspections/{insp(third).id}/lookup/previous_booking").json()
+    listed = lenv.ops.get(f"/api/v1/inspections/{insp(third).id}/lookup/start/previous_booking").json()
     assert [o["label"].split(" · ")[0] for o in listed] == ["LK021", "LK020"]  # its own pick too
     fourth, _ = check_in(lenv, "LK023")
-    listed = lenv.ops.get(f"/api/v1/inspections/{insp(fourth).id}/lookup/previous_booking").json()
+    listed = lenv.ops.get(f"/api/v1/inspections/{insp(fourth).id}/lookup/start/previous_booking").json()
     assert [o["label"].split(" · ")[0] for o in listed] == ["LK022", "LK021"]   # LK020 taken
-    assert lenv.expert.get(f"/api/v1/inspections/{insp(fourth).id}/lookup/previous_booking") \
+    assert lenv.expert.get(f"/api/v1/inspections/{insp(fourth).id}/lookup/start/previous_booking") \
         .status_code == 403                                 # experts build the list on the phone
-    assert lenv.ops.get(f"/api/v1/inspections/{insp(fourth).id}/lookup/nope").status_code == 404
+    assert lenv.ops.get(f"/api/v1/inspections/{insp(fourth).id}/lookup/start/nope").status_code == 404
 
 
 def test_a_bad_lookup_setup_is_refused(ienv):

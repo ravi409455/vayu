@@ -65,7 +65,9 @@ data class ReviewData(val open: Boolean, val version: Int?, val answers: Map<Str
                       /** the Calculations Ops typed over (their number is in [answers]) */
                       val typedOver: Set<String> = emptySet(),
                       /** Show answer questions this person may change here ("form.key"; beta round 2) */
-                      val editableSources: Set<String> = emptySet()) {
+                      val editableSources: Set<String> = emptySet(),
+                      /** the assigned expert's facts its formulas read ({expert.travel_rate}) */
+                      val expert: Map<String, Any?> = emptyMap()) {
     /** What a question shows: its answer, else its suggestion. */
     val values: Map<String, Any?> get() = defaults + answers
 
@@ -80,7 +82,8 @@ data class ReviewData(val open: Boolean, val version: Int?, val answers: Map<Str
             last = (o["last"] as? JsonObject)?.let { it.s("by") to it.s("at") },
             typedOver = o.o("overrides").o("calc").keys,
             editableSources = (o["editable_sources"] as? kotlinx.serialization.json.JsonArray).orEmpty()
-                .map { it.toString().trim('"') }.toSet())
+                .map { it.toString().trim('"') }.toSet(),
+            expert = (JsonLogic.fromJson(o["expert"]) as? Map<String, Any?>).orEmpty())
     }
 }
 
@@ -164,7 +167,7 @@ fun ReviewFormScreen(env: OpsEnv, id: String, onBack: () -> Unit) {
         val timing = mapOf("late" to tm?.lateMinutes?.let { tm.late }, "late_minutes" to tm?.lateMinutes,
             "quick" to tm?.durationMinutes?.let { tm.quick }, "duration_minutes" to tm?.durationMinutes)
         val shown = review.values + (review.values.keys + auto.unsent.keys + auto.sending.keys).filter { auto.has(it) }.associateWith { auto.value(it) }
-        val filled = Filled(data.trees + ("review" to tree), data.answers + mapOf("review" to shown, "timing" to timing),
+        val filled = Filled(data.trees + ("review" to tree), data.answers + mapOf("review" to shown, "timing" to timing, "expert" to review.expert),
             booking, env.today().toString())
         // the Review may show its own questions too
         val sources = questionsOf(data.trees + ("booking" to bookingTree) + ("review" to tree))

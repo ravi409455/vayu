@@ -140,10 +140,13 @@ class Command(BaseCommand):
                 f"Passwords made for {len(printed)} user(s) are in {path} (readable by you only; "
                 "they change them at first sign-in). Delete the file once handed out."))
         if rockwell_key:             # shown once: a file only the operator can read, as above
-            fd = os.open("rockwell-api-key.txt", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            # beside the users file (the runbook copies both out of the container at once)
+            key_path = os.path.join(os.path.dirname(users) if users and not builtin else "",
+                                    "rockwell-api-key.txt")
+            fd = os.open(key_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             with os.fdopen(fd, "w") as f:
                 f.write(rockwell_key + "\n")
             self.stdout.write(self.style.WARNING(
-                "Rockwell's API key is in rockwell-api-key.txt (readable by you only): put it in "
+                f"Rockwell's API key is in {key_path} (readable by you only): put it in "
                 "rockwell's VAYU_API_KEY, then delete the file."))
         self.stdout.write(self.style.SUCCESS("Setup done."))

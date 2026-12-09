@@ -4,6 +4,7 @@ import { api } from "../api/client";
 import { useList } from "../api/hooks";
 import type { FormSummary, FormVersion } from "../api/types";
 import { keys } from "../api/keys";
+import { words } from "./lookup";
 
 /** [options]: the answers of a "choose one" question */
 export type RefChoice = { value: string; label: string; type: string; options?: { key: string; label: string }[] };
@@ -20,7 +21,7 @@ const offers = (type: string, own: { use_start?: boolean; use_end?: boolean } | 
   !(type === "start" && own?.use_start === false) && !(type === "end" && own?.use_end === false);
 
 /** The given form versions, fetched together. */
-function useVersions(want: Want[]): Tree[] | undefined {
+export function useVersions(want: Want[]): Tree[] | undefined {
   const ids = want.map((x) => `${x.ns}:${x.id}`).join(",");
   return useQuery({
     queryKey: keys.formVersions("set", ids),
@@ -34,10 +35,6 @@ function useVersions(want: Want[]): Tree[] | undefined {
  *  Lookup's copied answers too ("start.previous_booking.copied.booking.km"), for rules and formulas. */
 function fieldsOf(trees: Tree[]): RefChoice[] {
   const plain = fieldsOnly(trees);
-  const words = (ref: string) => {
-    const k = ref.split(".").pop() ?? ref;
-    return k.charAt(0).toUpperCase() + k.slice(1).replace(/_/g, " ");
-  };
   const copied = trees.flatMap((t) =>
     t.v.pages.flatMap((p) =>
       p.sections.flatMap((s) =>
@@ -61,7 +58,7 @@ function fieldsOf(trees: Tree[]): RefChoice[] {
   return [...plain, ...copied];
 }
 
-function fieldsOnly(trees: Tree[]): RefChoice[] {
+export function fieldsOnly(trees: Tree[]): RefChoice[] {
   return trees.flatMap((t) =>
     t.v.pages.flatMap((p) =>
       p.sections.flatMap((s) =>

@@ -62,7 +62,11 @@ class Outbox(
      * checking a file, an unexpected error), true when done. One draft that fails never stops
      * the others; a signed-out phone stops at once.
      */
+    /** A check-in held this run for the lead it picked: run again once that one is sent. */
+    private var waited = false
+
     suspend fun run(): Boolean {
+        waited = false
         var done = true
         for (d in drafts.all().filter { it.unsent }) {
             try {
@@ -81,7 +85,7 @@ class Outbox(
                 done = false
             }
         }
-        return done
+        return done && !waited
     }
 
     private fun note(id: String, e: ApiError?) = drafts.update(id) { d ->
@@ -234,6 +238,7 @@ class Outbox(
         if (d.startSent || d.startedAt == null) return
         val filled = filledOf(d) ?: return
         val start = outgoing(d, filled, "start") ?: return          // a check-in file not registered yet
+        if (waitsForPicked(d.answers["start"].orEmpty())) { waited = true; return }
         try {
             api.start(id, d.startUuid, d.startedAt, d.inspectionType, start, appVersion, d.versions, d.unverifiedTime,
                 (filled.answers["timing"]?.get("late_minutes") as? Number)?.toInt())
@@ -246,6 +251,13 @@ class Outbox(
             drafts.update(id) { it.copy(problem = if (errors.isEmpty()) e.message else "The check-in was refused. Fix the answers marked in red.",
                 problemCode = e.code, fieldErrors = it.fieldErrors + errors, startedAt = if (errors.isEmpty()) it.startedAt else null) }
         }
+    }
+
+    /** A Lookup picked a lead of this phone whose check-in has not reached the server yet: the
+     *  server lists only sent ones and would refuse the pick, so this check-in waits for it (H5). */
+    private fun waitsForPicked(answers: Map<String, Any?>): Boolean = answers.values.any { v ->
+        val picked = (v as? Map<*, *>)?.get("id") as? String ?: return@any false
+        runCatching { drafts.get(picked) }.getOrNull()?.let { !it.startSent } ?: false
     }
 
     /** The Start inspection tap, once the check-in is on the server (it needs the check-in first). */

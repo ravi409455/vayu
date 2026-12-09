@@ -125,7 +125,7 @@
         "label": "Previous booking",
         "type": "lookup",
         "required": false,
-        "helper_text": "The booking you came here from today.",
+        "helper_text": "The lead you came here from today.",
         "show_if": {
          "==": [
           {

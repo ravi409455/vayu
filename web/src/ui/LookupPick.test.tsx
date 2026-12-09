@@ -34,10 +34,13 @@ function mount(p: Partial<RenderProps>, readOnly = false) {
 
 describe("a Lookup question", () => {
   it("lets Ops pick again from the expert's list, with what it copies", async () => {
-    const onChange = mount({ lookupFor: "insp1", bookingId: "b1" });
+    const onChange = mount({ lookupFor: "insp1", bookingId: "b1", kind: "start" });
     const box = await screen.findByRole("combobox", { name: "Previous booking" });
     await waitFor(() => expect(box).toBeEnabled());
-    expect(globalThis.fetch).toHaveBeenCalledWith(expect.stringContaining("inspections/insp1/lookup/previous_booking"), expect.anything());
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      expect.stringContaining("inspections/insp1/lookup/start/previous_booking"),
+      expect.anything(),
+    );
     await userEvent.selectOptions(box, "i2");
     expect(onChange).toHaveBeenCalledWith({
       id: "i2",
