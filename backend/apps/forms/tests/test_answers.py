@@ -7,7 +7,7 @@ from apps.forms.models import Field, MasterList, MasterListItem
 
 pytestmark = pytest.mark.django_db
 
-OPTS = [{"key": "ok", "label": "Ok"},
+OPTS: list[dict] = [{"key": "ok", "label": "Ok"},
         {"key": "dent", "label": "Dent", "is_defect": True, "severity": "major"}]
 
 
@@ -44,6 +44,13 @@ def test_single_choice():
 def test_multi_choice():
     ok(f("multi_choice", options=OPTS), ["ok", "dent"])
     bad(f("multi_choice", options=OPTS), ["ok", "ok"], "DUPLICATE_OPTION")
+    # "Clears the other answers" (owner 2026-12-08): OK stands alone
+    alone = f("multi_choice", options=[{**OPTS[0], "alone": True}, *OPTS[1:]])
+    bad(alone, ["ok", "dent"], "ONLY_ALONE")
+    ok(alone, ["ok"])
+    ok(alone, ["dent"])
+    both = f("multi_choice", options=[{**OPTS[0], "alone": True}, {**OPTS[1], "alone": True}])
+    bad(both, ["ok", "dent"], "ONLY_ALONE")                       # several may each stand alone
     bad(f("multi_choice", options=OPTS), ["nope"], "INVALID_OPTION")
     bad(f("multi_choice", options=OPTS), "ok", "INVALID_TYPE")
 
@@ -222,3 +229,8 @@ def test_config_allow_typed_must_be_a_boolean():
     validate_config("single_choice", {"options": OPTS, "allow_typed": True})
     with pytest.raises(ConfigError):
         validate_config("multi_choice", {"options": OPTS, "allow_typed": "yes"})
+    alone = [{**OPTS[0], "alone": True}, OPTS[1]]
+    validate_config("multi_choice", {"options": alone})
+    for kind, opts in (("single_choice", alone), ("multi_choice", [{**OPTS[0], "alone": 1}])):
+        with pytest.raises(ConfigError):              # multi choice only, and only true
+            validate_config(kind, {"options": opts})

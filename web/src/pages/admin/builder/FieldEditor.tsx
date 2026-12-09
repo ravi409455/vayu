@@ -1,4 +1,4 @@
-import { Link2, Trash2 } from "lucide-react";
+import { CircleDot, Link2, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { Access, Check as Validation, FormField, Option } from "../../../api/types";
 import { uploadFile } from "../../../api/client";
@@ -245,6 +245,7 @@ export function FieldEditor({
                 onChange={(options) => setCfg({ options })}
                 savedKeys={new Set((((field.config as Record<string, unknown>).options as Option[] | undefined) ?? []).map((o) => o.key))}
                 display={field.type === "single_choice" ? String(cfg.display ?? "") : null}
+                multi={field.type === "multi_choice"}
                 onDisplay={(display) => setCfg({ display })}
               />
             )}
@@ -611,7 +612,9 @@ function OptionsEditor({
   display,
   onDisplay,
   savedKeys,
+  multi = false,
 }: {
+  multi?: boolean;
   options: Option[];
   onChange: (o: Option[]) => void;
   display: string | null;
@@ -685,6 +688,19 @@ function OptionsEditor({
                     </option>
                   ))}
                 </select>
+                {multi && (
+                  <button
+                    type="button"
+                    className="opt-alone"
+                    aria-pressed={!!o.alone}
+                    aria-label={`Only this: ${o.label || "this choice"}`}
+                    title="Clears the other answers: picking it un-ticks the rest, and picking another un-ticks it"
+                    onClick={() => set(i, { alone: o.alone ? undefined : true })}
+                  >
+                    <CircleDot size={14} aria-hidden />
+                    Only this
+                  </button>
+                )}
                 <MoreMenu
                   label={`More for ${o.label || "this choice"}`}
                   items={[

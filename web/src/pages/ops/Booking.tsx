@@ -17,7 +17,7 @@ import { Avatar } from "../../ui/Avatar";
 import { FormRenderer } from "../../ui/FormRenderer";
 import { MoreMenu } from "../../ui/Menu";
 import { useCrumb } from "../../ui/crumb";
-import { LoadError, Pill, Tabs, useToast } from "../../ui/kit";
+import { Confirm, LoadError, Pill, Tabs, useToast } from "../../ui/kit";
 import { Actions } from "./booking/Actions";
 import { ActivityCard } from "./booking/ActivityCard";
 import { BookingTab } from "./booking/BookingTab";
@@ -29,7 +29,7 @@ import { ReviewTab } from "./booking/ReviewTab";
 import { ReviewFormTab, useReview } from "./booking/ReviewFormTab";
 import { TimingCard } from "./booking/TimingCard";
 import { WaitingFiles } from "./booking/WaitingFiles";
-import { type Activity, idsOf, labelOf, mediaFields, type Part } from "./booking/parts";
+import { type Activity, idsOf, labelOf, mediaFields, optionText, type Part } from "./booking/parts";
 
 export function BookingPage() {
   const id = useParams().id!;
@@ -103,6 +103,9 @@ function Detail({ id }: { id: string }) {
     queryFn: ({ signal }) => api<Activity[]>(`bookings/${id}/activity`, { signal }),
   });
   const [tab, setTab] = useState<Tab | null>(null);
+  // unsaved inspection edits: a tab switch asks before throwing them away (owner, 2026-12-09)
+  const [unsaved, setUnsaved] = useState(0);
+  const [leaving, setLeaving] = useState<Tab | null>(null);
   const [action, setAction] = useState<null | ActionKind>(null);
   const [rail, setRail] = useState(() => {
     try {
@@ -207,9 +210,25 @@ function Detail({ id }: { id: string }) {
       {booking.stage === "submitted" && can("media.manage") && (
         <WaitingFiles booking={booking} fields={mediaFields(pinned)} expert={expert?.name || expert?.username || ""} onFinished={reload} />
       )}
+      {leaving && (
+        <Confirm
+          title={`Discard ${unsaved} change${unsaved === 1 ? "" : "s"}?`}
+          confirmLabel="Discard"
+          cancelLabel="Keep editing"
+          danger
+          onConfirm={() => {
+            setUnsaved(0);
+            setTab(leaving);
+            setLeaving(null);
+          }}
+          onCancel={() => setLeaving(null)}
+        >
+          {null}
+        </Confirm>
+      )}
       <Tabs
         value={current}
-        onChange={setTab}
+        onChange={(t) => (unsaved && t !== current ? setLeaving(t) : setTab(t))}
         tabs={[
           { id: "booking", label: "Booking" },
           { id: "inspection", label: "Inspection" },
@@ -288,6 +307,13 @@ function Detail({ id }: { id: string }) {
                 if (p === "review") return labelOf(reviewTree.data, f!);
                 return f ? labelOf(pinned[p as Part], f) : labelOf(trees.booking, k);
               }}
+              option={(k, v) => {
+                const [p, f] = k.split(".");
+                const lists = { car_make_model: car, city, cancel_reason: cancelLabel };
+                if (p === "check") return undefined;
+                if (p === "review") return optionText(reviewTree.data, f!, v, lists);
+                return f ? optionText(pinned[p as Part], f, v, lists) : optionText(trees.booking, k, v, lists);
+              }}
               typeLabel={typeLabel}
               cancelReason={booking.stage === "cancelled" ? cancelLabel(booking.cancel_reason) : undefined}
             />
@@ -309,6 +335,7 @@ function Detail({ id }: { id: string }) {
                   activity={activity.data ?? []}
                   onSaved={reload}
                   expertName={experts.data?.find((u) => u.id === insp?.expert)?.name}
+                  onUnsaved={setUnsaved}
                 />
               )}
           {!insps.isError && current === "media" && <MediaTab booking={booking} insp={insp} trees={pinned} onChanged={reload} />}

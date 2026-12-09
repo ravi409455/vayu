@@ -32,7 +32,14 @@ export type User = {
 };
 export type Access = Record<string, Record<string, "hidden" | "view" | "edit">>;
 /** tone: the colour of this answer in the PDF report (green, amber, red, grey); unset = from the meaning. */
-export type Option = { key: string; label: string; is_defect?: boolean; severity?: string | null; tone?: "ok" | "warn" | "bad" | "muted" };
+export type Option = {
+  key: string;
+  label: string;
+  is_defect?: boolean;
+  severity?: string | null;
+  tone?: "ok" | "warn" | "bad" | "muted";
+  alone?: true;
+};
 export type FormField = {
   id: number;
   section: number;

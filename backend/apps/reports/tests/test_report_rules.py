@@ -128,7 +128,10 @@ def test_every_change_only_marks_the_report_out_of_date(done, settings):
             Report.objects.filter(pk=r.pk).update(stale=False)
             on_event(name, {"booking": b["id"]})
             assert Report.objects.get(pk=r.pk).stale is True
-        on_event("booking.created", {"booking": b["id"]})               # not about the report
+        Report.objects.filter(pk=r.pk).update(stale=False)
+        for name in ("booking.created", "review.updated"):              # not about the report
+            on_event(name, {"booking": b["id"]})
+        assert Report.objects.get(pk=r.pk).stale is False
         assert env.ops.patch(f"/api/v1/bookings/{b['id']}", {
             "answers": {"customer_name": "Asha K"},
             "row_version": Booking.objects.get(pk=b["id"]).row_version},

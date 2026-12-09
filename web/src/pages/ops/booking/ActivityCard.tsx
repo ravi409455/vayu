@@ -89,6 +89,8 @@ export function activityDetails(
   expertName: (id: unknown) => string,
   label: (k: string) => string,
   typeLabel: (k: unknown) => string,
+  /** A choice's label for this answer key, when it is one. */
+  option: (k: string, v: unknown) => string | undefined = () => undefined,
 ): string[] {
   if (NO_DETAIL_KINDS.has(r.kind)) return [];
   const show = (k: string, v: unknown): string => {
@@ -96,7 +98,9 @@ export function activityDetails(
     if (k === "assigned_expert") return expertName(v);
     if (k === "inspection_type") return typeLabel(v);
     if (typeof v === "boolean") return v ? "Yes" : "No";
-    if (Array.isArray(v)) return v.map((x) => show("", x)).join(", ");
+    if (Array.isArray(v)) return v.map((x) => show(k, x)).join(", ");
+    const o = option(k, v);
+    if (o) return o;
     if (typeof v === "object") return JSON.stringify(v);
     return String(v);
   };
@@ -114,12 +118,14 @@ export function ActivityCard({
   experts,
   labels,
   typeLabel,
+  option,
   cancelReason,
 }: {
   rows: Activity[];
   experts: User[];
   labels: (k: string) => string;
   typeLabel: (k: unknown) => string;
+  option?: (k: string, v: unknown) => string | undefined;
   /** The booking's cancel reason, as its label (a booking is cancelled once, so it is that row's). */
   cancelReason?: string;
 }) {
@@ -138,7 +144,7 @@ export function ActivityCard({
           <li key={i} className={r.kind === "inspection_edited" || r.kind === "edited" ? "edit" : r.changes.stage ? "stage" : ""}>
             <ActivityLine
               text={activityText(r, name, labels, typeLabel, cancelReason)}
-              details={activityDetails(r, name, labels, typeLabel)}
+              details={activityDetails(r, name, labels, typeLabel, option)}
             />
             {typeof r.changes.media?.[0] === "string" && (
               <button className="link small" onClick={() => openOld(String(r.changes.media![0]))}>

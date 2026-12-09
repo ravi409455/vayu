@@ -101,8 +101,11 @@ def _check_choices(type: str, config: dict) -> None:
         if o["key"] in seen:
             raise ConfigError(f"Duplicate option key '{o['key']}'.")
         seen.add(o["key"])
-        if set(o) - {"key", "label", "is_defect", "severity", "tone"}:
+        if set(o) - {"key", "label", "is_defect", "severity", "tone", "alone"}:
             raise ConfigError(f"Option '{o['key']}' has unknown properties.")
+        if "alone" in o and (type != "multi_choice" or o["alone"] is not True):
+            raise ConfigError(f"Option '{o['key']}': 'Only this' is for multi-choice "
+                              "questions only.")
         if o.get("tone", "ok") not in TONES:
             raise ConfigError(f"Option '{o['key']}': tone must be one of {', '.join(TONES)}.")
         defect, severity = o.get("is_defect", False), o.get("severity")
@@ -362,6 +365,9 @@ def _clean_multi(field, value: Any) -> Any:
     value = [v if v in options else _typed(allowed, v, labels) for v in value]
     if len({v.lower() for v in value}) != len(value):
         raise AnswerError("DUPLICATE_OPTION", "An option was chosen twice.")
+    alone = next((v for v in value if options.get(v, {}).get("alone")), None)
+    if alone and len(value) > 1:          # "OK" with "Damaged" (owner 2026-12-08)
+        raise AnswerError("ONLY_ALONE", f"'{labels[alone]}' can't be picked with other answers.")
     return value
 
 

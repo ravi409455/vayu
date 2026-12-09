@@ -243,6 +243,7 @@ export function Field({
   bare,
   tip,
   ids,
+  anchor,
 }: {
   label: string;
   help?: string;
@@ -251,6 +252,8 @@ export function Field({
   bare?: boolean;
   tip?: ReactNode;
   ids?: { help: string; error: string };
+  /** the question's key, so a page can scroll to it (data-field) */
+  anchor?: string;
 }) {
   const auto = useId();
   const single = isValidElement<{ id?: string }>(children) && typeof children.type === "string";
@@ -274,7 +277,7 @@ export function Field({
     </span>
   );
   return (
-    <div className="field">
+    <div className="field" data-field={anchor}>
       {head}
       {control}
       {help && (

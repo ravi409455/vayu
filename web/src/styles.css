@@ -1909,6 +1909,70 @@ button.sm {
 .bad-text {
   color: var(--bad);
 }
+/* Assign: experts with their day, Free / Busy (as the phone's AssignSheet) */
+.expert-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.expert-find {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  padding: 0 10px;
+  color: var(--muted);
+}
+.expert-find input {
+  border: 0;
+  outline: 0;
+  padding: 8px 0;
+  flex: 1;
+  background: transparent;
+}
+.expert-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 340px;
+  overflow-y: auto;
+}
+.expert-row {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.expert-row:hover {
+  background: var(--hover);
+}
+.expert-row.on {
+  background: var(--info-tint);
+  box-shadow: inset 0 0 0 1px var(--info-line);
+}
+.expert-row:focus-visible {
+  outline: 2px solid var(--info-line);
+}
+.expert-row .grow {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.expert-row .avatar {
+  width: 34px;
+  height: 34px;
+  font-size: 12px;
+  background: var(--brand-tint);
+  color: var(--brand);
+}
+.expert-name {
+  font-weight: 600;
+}
 .ok-text {
   color: var(--ok);
 }
@@ -1947,17 +2011,26 @@ button.sm {
   align-items: flex-start;
   flex-wrap: wrap;
 }
+/* the inspection's Show filter stays under the top bar while the answers scroll (owner, 2026-12-09) */
+.sheet-filters {
+  position: sticky;
+  top: 52px;
+  z-index: 4;
+  margin-top: 0;
+  padding: 8px 0;
+  background: var(--bg);
+}
 .review-index {
   flex: 0 1 200px;
   min-width: 0;
   padding: 8px;
   position: sticky;
-  top: 68px;
+  top: 116px;
   display: flex;
   flex-direction: column;
   gap: 1px;
   margin: 0;
-  max-height: calc(100vh - 90px);
+  max-height: calc(100vh - 138px);
   overflow: auto;
 }
 .review-index a {
@@ -1982,7 +2055,16 @@ button.sm {
 }
 .card.sheet {
   padding: 0;
-  overflow: hidden;
+  overflow: clip; /* rounded corners without becoming a scroll box: the heading can stick */
+}
+/* a section's heading (with Edit) stays under the Show filter while its answers scroll by
+   (owner, 2026-12-09); the next section's heading takes its place */
+.sheet-filters ~ .review .card.sheet > .sheet-head {
+  position: sticky;
+  top: 103px;
+  z-index: 3;
+  background: var(--panel);
+  border-radius: 12px 12px 0 0;
 }
 .sheet-head {
   display: flex;
@@ -2045,6 +2127,70 @@ button.sm {
   display: inline-flex;
   gap: 4px;
   align-items: center;
+}
+/* editing a section: Save / Cancel pinned to the bottom of the screen (owner, 2026-12-09) */
+.card.sheet:has(.sheet-edit) {
+  overflow: visible;
+}
+.edit-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px -16px -12px;
+  padding: 10px 16px;
+  padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  background: var(--panel);
+  border-top: 1px solid var(--line-strong);
+  border-radius: 0 0 12px 12px;
+  font-size: 13px;
+}
+.edit-bar.refused {
+  background: var(--bad-tint);
+  color: var(--bad);
+  border-top-color: var(--bad-line);
+}
+.edit-bar .link {
+  color: inherit;
+  text-decoration: underline;
+}
+/* what the page scrolls to lands below the top bar and the sticky filter */
+.sheet-page,
+.sheet-edit,
+.sheet-edit .field {
+  scroll-margin-top: 124px;
+}
+.sheet-edit .field:has(.error) {
+  outline: 2px solid var(--bad-line);
+  outline-offset: 6px;
+  border-radius: 6px;
+}
+/* a chosen answer in its colour, as on the chips and the phone */
+.ans-tag {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-weight: 600;
+  background: var(--info-tint);
+  color: var(--info);
+}
+.ans-tag.ok {
+  background: var(--ok-tint);
+  color: var(--ok);
+}
+.ans-tag.warn {
+  background: var(--warn-tint);
+  color: var(--warn);
+}
+.ans-tag.bad {
+  background: var(--bad-tint);
+  color: var(--bad);
+}
+.ans-tag.muted {
+  background: var(--hover);
+  color: var(--ink-2);
 }
 .sheet-edit {
   padding: 12px 16px;
@@ -3646,6 +3792,32 @@ fieldset.plain legend {
 }
 .opt-tone.tone-muted {
   background: var(--faint) !important;
+}
+/* "Clears the other answers" (multi choice): the same small toggle on every row, lit when on */
+.opt-main .opt-alone {
+  flex: none;
+  height: 30px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  white-space: nowrap;
+  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+  background: var(--panel);
+  color: var(--muted);
+  cursor: pointer;
+}
+.opt-main .opt-alone:hover {
+  border-color: var(--info-line);
+  color: var(--info);
+}
+.opt-main .opt-alone[aria-pressed="true"] {
+  background: var(--info-tint);
+  border-color: var(--info-line);
+  color: var(--info);
+  font-weight: 600;
 }
 .opt-sub {
   display: flex;
