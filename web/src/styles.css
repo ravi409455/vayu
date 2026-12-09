@@ -1991,7 +1991,16 @@ button.sm {
 }
 .card.sheet {
   padding: 0;
-  overflow: hidden;
+  overflow: clip; /* rounded corners without becoming a scroll box: the heading can stick */
+}
+/* a section's heading (with Edit) stays under the Show filter while its answers scroll by
+   (owner, 2026-12-09); the next section's heading takes its place */
+.sheet-filters ~ .review .card.sheet > .sheet-head {
+  position: sticky;
+  top: 103px;
+  z-index: 3;
+  background: var(--panel);
+  border-radius: 12px 12px 0 0;
 }
 .sheet-head {
   display: flex;
@@ -2085,14 +2094,9 @@ button.sm {
 }
 /* what the page scrolls to lands below the top bar and the sticky filter */
 .sheet-page,
-.sheet-edit .field,
-[data-row] {
+.sheet-edit,
+.sheet-edit .field {
   scroll-margin-top: 124px;
-}
-.sheet-edit .field.is-focus {
-  outline: 2px solid var(--info-line);
-  outline-offset: 6px;
-  border-radius: 6px;
 }
 .sheet-edit .field:has(.error) {
   outline: 2px solid var(--bad-line);
@@ -2123,23 +2127,6 @@ button.sm {
 .ans-tag.muted {
   background: var(--hover);
   color: var(--ink-2);
-}
-.sheet-row.can-edit {
-  cursor: pointer;
-}
-button.sheet-label {
-  all: unset;
-  flex: 0 0 42%;
-  color: var(--muted);
-  cursor: pointer;
-}
-button.sheet-label:focus-visible {
-  outline: 2px solid var(--info-line);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
-.sheet-row.can-edit:hover {
-  background: var(--hover);
 }
 .sheet-edit {
   padding: 12px 16px;

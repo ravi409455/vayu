@@ -173,8 +173,7 @@ export function AnswerSheet({
   part: SheetPart;
   filter?: SheetFilter;
   edited?: Set<string>;
-  /** edit a section; [focus]: the answer clicked, to open it at that question */
-  onEdit?: (page: FormPage, section: FormSection, focus?: string) => void;
+  onEdit?: (page: FormPage, section: FormSection) => void;
   editing?: { sectionId: number; node: ReactNode } | null;
   anchor?: (page: FormPage) => string;
   /** something to do with one answer (Ops typing over a Calculation), shown after it */
@@ -232,29 +231,8 @@ export function AnswerSheet({
                       const sev = defectOf(f, v);
                       const changed = edited?.has(f.key);
                       return (
-                        // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- the label button is the keyboard path
-                        <div
-                          key={f.key}
-                          data-row={`${part.kind}.${f.key}`}
-                          className={`sheet-row${sev ? " defect" : ""}${changed ? " edited" : ""}${onEdit ? " can-edit" : ""}`}
-                          // a click on the answer opens its section at it (a mouse shortcut: the label is the
-                          // button keyboards and screen readers use); links, photos and buttons keep their own click
-                          onClick={(e) => {
-                            if (onEdit && !(e.target as Element).closest("a, button, img, video, input")) onEdit(page, s, f.key);
-                          }}
-                        >
-                          {onEdit ? (
-                            <button
-                              type="button"
-                              className="sheet-label"
-                              aria-label={`Edit ${f.label || f.key}`}
-                              onClick={() => onEdit(page, s, f.key)}
-                            >
-                              {f.label || f.key}
-                            </button>
-                          ) : (
-                            <div className="sheet-label">{f.label || f.key}</div>
-                          )}
+                        <div key={f.key} className={`sheet-row${sev ? " defect" : ""}${changed ? " edited" : ""}`}>
+                          <div className="sheet-label">{f.label || f.key}</div>
                           <div className="sheet-value">
                             <AnswerValue f={f} v={v} />
                             {sev && <span className="pill bad">{sev}</span>}

@@ -17,7 +17,7 @@ import { CalcOverwrite } from "./CalcOverwrite";
 import { SectionEditor } from "./SectionEditor";
 import { type Activity, NO_ANSWERS, onlySection, type Part, PART_ORDER, type Parts, toMediaField, type Trees } from "./parts";
 
-type Editing = { part: Part; page: FormPage; section: FormSection; focus?: string };
+type Editing = { part: Part; page: FormPage; section: FormSection };
 
 /** Every "part.key" a rule reads. */
 function varsOf(rule: unknown): string[] {
@@ -105,8 +105,6 @@ export function InspectionTab({
   const [refused, setRefused] = useState<string | null>(null);
   // what waits for "Discard N changes?": opening another section, Cancel / Esc, or a link
   const [asking, setAsking] = useState<{ then: () => void } | null>(null);
-  // the answer the page goes back to after Save or Cancel (owner: reach the exact checkpoint)
-  const back = useRef<string | null>(null);
   const navigate = useNavigate();
   const [saving, setSaving] = useState(false);
   const [completing, setCompleting] = useState(false);
@@ -174,20 +172,9 @@ export function InspectionTab({
     document.addEventListener("keydown", esc);
     return () => document.removeEventListener("keydown", esc);
   }, [editing]);
-  // open at the answer that was clicked (outlined); after Save or Cancel, back to it in the read view
+  // opening a section brings its first question into view
   useEffect(() => {
-    requestAnimationFrame(() => {
-      if (editing) {
-        const el = editing.focus
-          ? document.querySelector(`.sheet-edit [data-field="${CSS.escape(editing.focus)}"]`)
-          : document.querySelector(".sheet-edit");
-        el?.scrollIntoView({ block: editing.focus ? "center" : "start" });
-        el?.classList.toggle("is-focus", !!editing.focus);
-      } else if (back.current) {
-        document.querySelector(`[data-row="${CSS.escape(back.current)}"]`)?.scrollIntoView({ block: "center" });
-        back.current = null;
-      }
-    });
+    if (editing) requestAnimationFrame(() => document.querySelector(".sheet-edit")?.scrollIntoView({ block: "start" }));
   }, [editing]);
   if (!insp) return <Empty title="No inspection yet">It shows here once the expert submits it.</Empty>;
   const ctxFor = (part: Part) => ({
@@ -222,7 +209,6 @@ export function InspectionTab({
     setStaged(staged.filter(keep));
   };
   const close = () => {
-    if (editing) back.current = editing.focus ? `${editing.part}.${editing.focus}` : null;
     setRefused(null);
     setEditing(null);
   };
@@ -239,7 +225,6 @@ export function InspectionTab({
   const open = (next: Editing) => {
     const go = () => {
       cancel();
-      back.current = null;
       setEditing(next);
     };
     if (unsaved) setAsking({ then: go });
@@ -542,7 +527,7 @@ export function InspectionTab({
                   />
                 ) : null
               }
-              onEdit={canEdit ? (page, section, focus) => open({ part, page, section, focus }) : undefined}
+              onEdit={canEdit ? (page, section) => open({ part, page, section }) : undefined}
               editing={
                 editing?.part === part
                   ? {
