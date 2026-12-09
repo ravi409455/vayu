@@ -82,7 +82,7 @@ export function KeyChecks({
               : "This version is live and cannot change. Start a new draft (top right) to add Key Checks."}
           </Empty>
         ) : (
-          <div className="kc-list">
+          <div className="kc-admin">
             {items.map((k, i) => (
               <div
                 key={i}
@@ -94,9 +94,7 @@ export function KeyChecks({
                   if (e.key === "Enter" && e.target === e.currentTarget) setSel(i);
                 }}
               >
-                <span className="grow ellipsis">
-                  <strong>{k.label || k.key}</strong>
-                </span>
+                <span className="grow ellipsis">{k.label || k.key}</span>
                 <span className="type-tag">{typeLabel(k.type)}</span>
                 {k.in_report === false && <span className="type-tag">not in report</span>}
                 {edit && (
