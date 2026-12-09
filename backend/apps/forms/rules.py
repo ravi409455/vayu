@@ -23,10 +23,14 @@ from .formula import Choice, Outcome
 from .formula import evaluate as evaluate_formula
 from .formula import refs as formula_refs
 
-FORMS = ("booking", "start", "end", "inspection", "review", "timing", "settings", "entry")
+FORMS = ("booking", "start", "end", "inspection", "review", "timing", "settings", "entry",
+         "expert")
 # what Vayu itself knows about a booking's timing (bookings/timing.py), for the Review's formulas
 TIMING_FACTS = {"late": "yes_no", "late_minutes": "number", "quick": "yes_no",
                 "duration_minutes": "number"}
+# what the Review knows of the booking's assigned expert (their profile, Admin › Users), for
+# its formulas: ₹ per km for the conveyance (docs/plan-clappia-coexistence.md §2.4)
+EXPERT_FACTS = {"travel_rate": "number"}
 # what a check-in knows of its timing: how late the phone saw the arrival (beta #13)
 CHECKIN_FACTS = {"late_minutes": "number"}
 # Settings values any form's rules may read (owner, 2026-12-07): settings.<key>
@@ -550,6 +554,7 @@ def _known_fields(version) -> dict[str, dict[str, str]]:
     if own.type == "review":           # the review reads every part; inspection: any custom form
         wanted += ["start", "end"]
         known["timing"] = dict(TIMING_FACTS)
+        known["expert"] = dict(EXPERT_FACTS)
         known["inspection"] = dict(Field.objects.filter(
             version__in=[v for f in Form.objects.filter(type="custom")
                          if (v := FormVersion.objects.filter(form=f).order_by("-number").first())]

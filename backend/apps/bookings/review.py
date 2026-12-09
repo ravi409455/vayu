@@ -61,6 +61,13 @@ def _timing(b: Booking) -> dict[str, Any]:
             "duration_minutes": b.duration_minutes}
 
 
+def _expert(b: Booking) -> dict[str, Any]:
+    """What the Review knows of the assigned expert (rules.EXPERT_FACTS); None while not set."""
+    e = b.assigned_expert
+    rate = e.travel_rate if e is not None else None
+    return {"travel_rate": float(rate) if rate is not None else None}
+
+
 def _inspection(b: Booking):
     """The inspection the Review reads: the counted one (as the report and the API use); before
     any is sent, the assigned expert's draft, so a cancelled or half-done booking still shows
@@ -71,9 +78,11 @@ def _inspection(b: Booking):
 
 def _context(b: Booking, insp=None) -> dict:
     """Every part a Review question can read: the booking, check-in, inspection, wrap-up and the
-    booking's timing facts. [insp]: the inspection, when already looked up."""
+    booking's timing facts and the assigned expert's ₹ per km. [insp]: the inspection, when
+    already looked up."""
     insp = insp or _inspection(b)
-    return {"booking": b.answers, **((insp.answers or {}) if insp else {}), "timing": _timing(b)}
+    return {"booking": b.answers, **((insp.answers or {}) if insp else {}), "timing": _timing(b),
+            "expert": _expert(b)}
 
 
 def _defaults(version: FormVersion, answers: dict) -> dict[str, Any]:
@@ -223,7 +232,11 @@ def read(user, b: Booking) -> dict[str, Any]:
             "row_version": review.row_version if review else 0,
             # "Show answer" questions this person may change here (beta round 2)
             "editable_sources": sorted(_editable_sources(user, b, version, shown)),
-            "last": _last(review)}
+            # what this person sees but may not change (km the system fills, for Ops)
+            "view_only": sorted(k for k, level in shown.items() if level == "view"),
+            "last": _last(review),
+            # the assigned expert's facts its formulas read, so the tab works them out live
+            "expert": _expert(b)}
 
 
 def _overwrites(version: FormVersion, sent: Any, levels: dict) -> dict[str, Any]:

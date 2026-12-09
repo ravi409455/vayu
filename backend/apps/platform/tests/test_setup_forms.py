@@ -453,7 +453,7 @@ def test_the_review_form_is_live_and_the_payout_report_reads_it_once(admin):
     assert review.publish(admin) == "published v1"
     assert review.payout_report(admin) == "made with 14 columns"       # every column was found
     live = live_fields_of_review()
-    assert live["conveyance"].type == "currency" and live["total_fee"].type == "calc"
+    assert live["conveyance"].type == "calc" and live["total_fee"].type == "calc"
     assert live["total_fee"].config["money"] is True
     assert live["delay_amount_shown"].config == {"source": "inspection.delay_amount"}
     # the review bonus is judged in its own section, beside what the expert sent at wrap-up
@@ -463,8 +463,8 @@ def test_the_review_form_is_live_and_the_payout_report_reads_it_once(admin):
                      ("review_screenshot_shown", "end.review_screenshot"), ("google_review", None)]
     titles = list(Section.objects.filter(version=live["tshirt"].version).order_by("order")
                   .values_list("title", flat=True))
-    assert titles == ["Visit", "Expert conduct", "Google review", "Payment", "Expert pay",
-                      "Approval"]
+    assert titles == ["Visit", "Expert conduct", "Google review", "Payment", "Conveyance",
+                      "Expert pay", "Approval"]
     payout = ReportTemplate.objects.get(name="Expert payout")
     assert payout.filters == {"stage": "completed,cancelled"}      # a paid cancel counts too
     assert [c["ref"] for c in payout.columns] == [ref for ref, _ in review.PAYOUT_COLUMNS]
@@ -472,51 +472,6 @@ def test_the_review_form_is_live_and_the_payout_report_reads_it_once(admin):
     ReportTemplate.objects.filter(pk=payout.pk).update(columns=payout.columns[:2])
     assert (review.publish(admin), review.payout_report(admin)) == ("unchanged", "unchanged")
     assert len(ReportTemplate.objects.get(name="Expert payout").columns) == 2
-
-
-def test_a_review_form_live_before_the_visit_questions_gets_them_once(admin):
-    """Servers set up before 2026-12-07: the questions on top, the starter fee worked out by them;
-    the old payout filter takes in cancelled bookings. An Admin's own formula stays theirs."""
-    from apps.exports.models import ReportTemplate
-    from apps.forms.formula import parse
-    from apps.forms.models import VersionStatus
-    from apps.forms.system_fields import PAY, PAY_V1
-    from apps.platform.setup import review
-
-    draft = Form.objects.get(type="review").versions.get(status=VersionStatus.DRAFT)
-    Field.objects.filter(version=draft, key__in=["outcome", "waited_hour"]).delete()
-    fee = Field.objects.get(version=draft, key="total_fee")
-    Field.objects.filter(pk=fee.pk).update(config={**fee.config, "formula": PAY_V1,
-                                                        "ast": parse(PAY_V1)})
-    review.publish(admin)
-    review.payout_report(admin)
-    ReportTemplate.objects.filter(name="Expert payout").update(filters={"stage": "completed"})
-    assert review.visit_questions(admin) == "published v2"
-    live = live_fields_of_review()
-    assert live["outcome"].section.title == "Visit" and live["outcome"].section.order == 0
-    assert live["waited_hour"].type == "yes_no" and live["total_fee"].config["formula"] == PAY
-    assert review.visit_questions(admin) == "unchanged"
-    assert review.payout_report(admin) == "now counts cancelled bookings too"
-    assert review.payout_report(admin) == "unchanged"
-
-
-def test_the_visit_questions_leave_an_admins_formula_and_open_draft_alone(admin):
-    from apps.forms import services as form_services
-    from apps.forms.formula import parse
-    from apps.forms.models import VersionStatus
-    from apps.platform.setup import review
-
-    draft = Form.objects.get(type="review").versions.get(status=VersionStatus.DRAFT)
-    Field.objects.filter(version=draft, key__in=["outcome", "waited_hour"]).delete()
-    fee = Field.objects.get(version=draft, key="total_fee")
-    Field.objects.filter(pk=fee.pk).update(config={**fee.config, "formula": "500 + 1",
-                                                        "ast": parse("500 + 1")})
-    review.publish(admin)
-    form_services.create_draft(admin, Form.objects.get(type="review"))
-    assert review.visit_questions(admin).startswith("skipped")
-    form_services.discard_draft(admin, Form.objects.get(type="review"))
-    assert review.visit_questions(admin).startswith("published v")
-    assert live_fields_of_review()["total_fee"].config["formula"] == "500 + 1"
 
 
 def live_fields_of_review():

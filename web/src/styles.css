@@ -240,6 +240,18 @@ textarea {
   min-height: 84px;
   resize: vertical;
 }
+/* an answer this person may see but not change (view-only access, or set by its own action):
+   greyed out, still readable */
+input:disabled,
+select:disabled,
+textarea:disabled,
+input[readonly],
+textarea[readonly] {
+  background: var(--hover);
+  border-color: var(--line);
+  color: var(--ink-2);
+  cursor: not-allowed;
+}
 input[type="checkbox"],
 input[type="radio"] {
   width: auto;

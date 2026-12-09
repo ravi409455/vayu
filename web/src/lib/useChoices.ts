@@ -92,6 +92,9 @@ const TIMING: RefChoice[] = [
   { value: "timing.duration_minutes", label: "timing: Inspection minutes", type: "number" },
 ];
 
+/** The booking's assigned expert, from their profile (the server's EXPERT_FACTS): only the Review reads it. */
+const EXPERT: RefChoice[] = [{ value: "expert.travel_rate", label: "expert: ₹ per km", type: "number" }];
+
 /** What a check-in knows of its timing (the server's CHECKIN_FACTS): how late the phone saw it. */
 const CHECKIN_TIMING: RefChoice[] = [{ value: "timing.late_minutes", label: "timing: Minutes late", type: "number" }];
 
@@ -126,7 +129,7 @@ export function useFieldChoices(f: FormSummary | undefined, v: FormVersion | und
       [
         ...(v ? fieldsOf([{ ns: f ? nsOf(f.type) : "inspection", v }]) : []),
         ...fieldsOf((trees ?? []).filter((t) => nsList.split(",").includes(t.ns))),
-        ...(f?.type === "review" ? TIMING : f?.type === "start" ? CHECKIN_TIMING : []),
+        ...(f?.type === "review" ? [...TIMING, ...EXPERT] : f?.type === "start" ? CHECKIN_TIMING : []),
         ...(f && ["start", "end", "custom"].includes(f.type) ? SETTINGS : []), // where the server gives them
       ].filter((c, i, all) => all.findIndex((x) => x.value === c.value) === i), // one per question: forms can share keys
 

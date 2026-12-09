@@ -17,6 +17,8 @@ export type Ctx = {
   review?: Answers;
   /** the booking's timing facts (the server's TIMING_FACTS), for people who may see timing */
   timing?: Answers;
+  /** the assigned expert's facts (the server's EXPERT_FACTS): only the Review reads them */
+  expert?: Answers;
   /** Settings values rules may read (the server's SETTINGS_FACTS) */
   settings?: Answers;
   /** Calculations Ops typed over: key -> their number */
@@ -72,6 +74,7 @@ export function evaluateTree(kind: Kind, tree: Pick<FormVersion, "pages" | "chec
       review: ctx.review,
       timing: ctx.timing,
       settings: ctx.settings,
+      expert: ctx.expert,
       [kind]: values,
     },
     today(),
