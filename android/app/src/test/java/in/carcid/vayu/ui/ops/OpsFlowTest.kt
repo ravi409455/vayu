@@ -384,6 +384,8 @@ class OpsFlowTest {
         show()
         waitFor("of 5 completed")
         compose.onNodeWithContentDescription("Experts: any").performClick()
+        // the sheet's rows come from the experts list, which loads on its own: wait for the row (exact words: not the list's)
+        compose.waitUntil(15_000) { compose.onAllNodes(hasText("Ravi Expert")).fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodes(hasText("Ravi Expert")).onLast().performClick()             // the row in the sheet, over the list
         tapWhenShown("Done · 1 chosen")
         compose.waitUntil(5_000) { compose.onAllNodes(hasText("Meera Expert")).fetchSemanticsNodes().isEmpty() }
@@ -613,7 +615,7 @@ class OpsFlowTest {
         waitFor("Manoj Pillai"); compose.onNodeWithText("Manoj Pillai").performClick()
         waitFor("Inspection Data"); compose.onNodeWithText("Inspection Data").performScrollTo().performClick()
         waitFor("Chassis number")
-        compose.onNodeWithText("page 2 of 4").assertExists()          // Vehicle: the second page of the whole inspection
+        waitFor("page 2 of 4")          // Vehicle: the second page of the whole inspection (once Check-in and Wrap-up have loaded)
         compose.onNodeWithText("Only problems · 1").assertExists()
         compose.onNodeWithContentDescription("Jump to a page").performClick()
         waitFor("Pages")
