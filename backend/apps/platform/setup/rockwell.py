@@ -56,8 +56,10 @@ CHECKIN = {
     "missing_files": "{{checkin.missing_files}}", "lead_owner": "{{booking.lead_owner | label}}",
     "link": "{{job.link}}",
 }
-HOOKS = [("pdi", "inspection.submitted", INSPECTION), ("used_car", "inspection.submitted", USED_CAR),
-         ("ev", "inspection.submitted", INSPECTION), ("start", "checkin.completed", CHECKIN)]
+HOOKS = [("pdi", "inspection.submitted", INSPECTION),
+         ("used_car", "inspection.submitted", USED_CAR),
+         ("ev", "inspection.submitted", INSPECTION),
+         ("start", "checkin.completed", CHECKIN)]
 KEY_NAME = "Rockwell"
 # what rockwell writes back (vayu_bridge/enrich.py); nothing else
 KEY_FIELDS = ["manufacturing_date", "car_company", "variant", "report_cover_photo", "slack_thread"]
