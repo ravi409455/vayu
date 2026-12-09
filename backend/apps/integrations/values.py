@@ -12,8 +12,16 @@ from urllib.parse import quote
 
 from apps.forms.fieldtypes import NOT_VALUES
 
-# {{ref}}, or {{ref | text}} to send the value as text
-TOKEN = re.compile(r"\{\{\s*([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_\-]+)+)(\s*\|\s*text)?\s*\}\}")
+# {{ref}}; {{ref | text}} sends the value as text; {{ref | label}} as people read it (a choice's
+# label, a list item's or a person's name, a date as dd-mm-yyyy), like the Excel reports
+TOKEN = re.compile(
+    r"\{\{\s*([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_\-]+)+)(\s*\|\s*(text|label))?\s*\}\}")
+LABEL = "|label"          # a ref asked for as a label reaches `get` as "<ref>|label"
+
+
+def _asked(m: re.Match[str]) -> str:
+    """The ref `get` is asked for: with LABEL when the token says `| label`."""
+    return m.group(1) + (LABEL if m.group(3) == "label" else "")
 MAX_NODES, MAX_HEADERS, MAX_QUERY, MAX_DEPTH = 500, 20, 30, 8
 
 GROUPS = {"booking": "Booking form", "start": "Check-in (start)", "inspection": "Inspection",
@@ -229,11 +237,11 @@ def render(text: str, get: Callable[[str], Any], *, as_text: bool = False, sep: 
     one = TOKEN.fullmatch(text)
     as_text = as_text or bool(one and one.group(2))
     if one and not as_text and not encode:
-        v = get(one.group(1))
+        v = get(_asked(one))
         return None if v == "" else v
 
     def fill(m: re.Match[str]) -> str:
-        s = text_of(get(m.group(1)), sep)
+        s = text_of(get(_asked(m)), sep)
         if encode:
             if not s:
                 raise MissingPathValue(m.group(1))
@@ -241,7 +249,7 @@ def render(text: str, get: Callable[[str], Any], *, as_text: bool = False, sep: 
         return s
 
     out = TOKEN.sub(fill, text)
-    if one and as_text and get(one.group(1)) is None:
+    if one and as_text and get(_asked(one)) is None:
         return None
     return out
 
@@ -357,6 +365,8 @@ class Resolver:
         self.limited = self.booking is None or d.event == "booking.deleted"
         self._cache: dict[str, Any] = {}
         self._insp: Any = False
+        self._names: Any = None                 # exports' Names, loaded at the first | label
+        self._versions: dict[str, Any] = {}     # part -> the form version its labels come from
         # a check-in's delivery, or the Test button of a check-in integration
         integ = getattr(d, "integration", None)
         self.checkin = "checkin.completed" in (d.event, getattr(integ, "event", None))
@@ -397,6 +407,8 @@ class Resolver:
         return self._insp
 
     def _get(self, ref: str) -> Any:
+        if ref.endswith(LABEL):
+            return self._label(ref[: -len(LABEL)])
         head, _, rest = ref.partition(".")
         if head == "event":
             return self._event(rest)
@@ -498,6 +510,52 @@ class Resolver:
         return [f"link.photos.{k}" for k in Field.objects.filter(
             version=version, type="photo").order_by("id").values_list("key", flat=True)] \
             if version else []
+
+    # question types whose stored value is a key or a format people do not read as it is
+    NAMED = ("single_choice", "multi_choice", "master_list", "user_picker", "form_choice", "gps",
+             "date", "datetime")
+
+    def _label(self, ref: str) -> Any:
+        """An answer as people read it, as the Excel reports write it; any other value as text.
+        A booking answer reads its labels from the latest published booking form (bookings do
+        not pin a version), as the picker does."""
+        v = self.get(ref)
+        if v is None:
+            return None
+        part, _, key = ref.partition(".")
+        field = self._field(part, key) if self.mode != "sample" else None
+        if field is None or field.type not in self.NAMED:
+            return text_of(v) or None
+        if self._names is None:             # every person, list item and type: once, when needed
+            from apps.exports.columns import Names
+
+            self._names = Names()
+        return self._names.text(field, v) or None
+
+    def _field(self, part: str, key: str) -> Any:
+        """The question behind an answer ref (booking / start / inspection / end / entry)."""
+        from apps.forms.models import Field
+
+        version = self._version(part)
+        return Field.objects.filter(version=version, key=key).first() if version else None
+
+    def _version(self, part: str) -> Any:
+        if part not in self._versions:
+            version = None
+            if part == "booking":
+                from apps.bookings.submissions import latest_published
+                from apps.forms.models import Form, FormType
+
+                form = Form.objects.filter(type=FormType.BOOKING).first()
+                version = latest_published(form) if form else None
+            elif part in ("start", "inspection", "end") and not self.limited:
+                insp = self.inspection()
+                version = {"inspection": insp.form_version, "start": insp.start_version,
+                           "end": insp.end_version}[part] if insp else None
+            elif part == "entry" and self.entry is not None:
+                version = self.entry.version
+            self._versions[part] = version
+        return self._versions[part]
 
     def _answer(self, part: str, key: str) -> Any:
         from apps.forms.models import Field

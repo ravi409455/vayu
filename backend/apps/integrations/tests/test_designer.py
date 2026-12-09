@@ -143,6 +143,10 @@ def test_a_custom_body_is_built_from_the_job(ienv, http, booking):
     make(ienv, ienv.form_id, event="inspection.submitted", body_mode="custom", body={
         "ref": "{{job.booking_id}}", "odo": "{{inspection.odometer}}",
         "odo_text": "{{ inspection.odometer | text }}",
+        "door_label": "{{inspection.door | label}}", "city_label": "{{ booking.city | label }}",
+        "date_label": "{{booking.inspection_date | label}}", "odo_label": "{{inspection.odometer|label}}",
+        "id_label": "{{job.booking_id | label}}", "none_label": "{{job.previous_booking_id | label}}",
+        "line_label": "{{booking.city | label}}: {{inspection.door | label}}",
         "line": "{{booking.customer_name}} drove {{inspection.odometer}} km",
         "earlier": "{{job.previous_booking_id}}",
         "fixed_n": 7, "fixed_b": True, "fixed_t": "x", "fixed_null": None,
@@ -155,6 +159,11 @@ def test_a_custom_body_is_built_from_the_job(ienv, http, booking):
     body = json.loads(calls(http)[-1].request.body)
     assert body["ref"] == "SA37926" and body["odo"] == 45 and body["odo_text"] == "45"
     assert body["line"] == "Asha drove 45 km" and body["earlier"] is None
+    # | label: the words people read (choice label, list item name, dd-mm-yyyy), else text
+    assert body["door_label"] == "Ok" and body["city_label"] == "Delhi"
+    assert body["date_label"] == "14-10-2026" and body["odo_label"] == "45"
+    assert body["id_label"] == "SA37926" and body["none_label"] is None
+    assert body["line_label"] == "Delhi: Ok"
     assert body["fixed_n"] == 7 and body["fixed_b"] is True and body["fixed_t"] == "x"
     assert body["fixed_null"] is None
     assert body["list"] == ["delhi", 3, {"deep": "inspection.submitted"}]

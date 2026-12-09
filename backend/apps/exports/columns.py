@@ -168,7 +168,7 @@ def _fact(b: Booking, key: str, insp: Inspection | None) -> Any:
 class Names:
     """Words for stored keys (a city, a car, a person, an inspection type), loaded once."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.lists = {(i.list.key, i.key): i.label
                       for i in MasterListItem.objects.select_related("list")}
         self.people = {str(u.pk): u.name or u.username for u in User.objects.all()}

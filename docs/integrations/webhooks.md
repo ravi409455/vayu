@@ -76,7 +76,9 @@ that does not exist is `null`. Nothing of a **deleted** booking leaves except it
 list, nested as deep as you like), e.g.
 `{"ref": "{{job.booking_id}}", "customer": {"name": "{{booking.customer_name}}"}}`. Type `{{` inside
 a string and the values of this form and event are suggested. A string that is exactly one
-`{{value}}` keeps the value's type; `{{value | text}}` sends it as text; other JSON (numbers,
+`{{value}}` keeps the value's type; `{{value | text}}` sends it as text; `{{value | label}}` sends it
+as people read it (a choice's label, a list item's or person's name, a date as dd-mm-yyyy, the same
+words as the Excel reports); other JSON (numbers,
 true/false, null) is sent as written. Only strings are filled in, names are plain text.
 
 **Authentication.** There is no signature. Put the token your receiver expects in a header (for

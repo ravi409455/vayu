@@ -3,7 +3,7 @@ export type CatalogueEntry = { group: string; ref: string; label: string; type: 
 /** A string with {{ref}} tokens, taken apart: text and values alternate, always starting and ending with text. */
 export type Part = { t: string } | { r: string };
 
-const TOKEN = /\{\{\s*([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_-]+)+)(?:\s*\|\s*text)?\s*\}\}/g;
+const TOKEN = /\{\{\s*([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_-]+)+)(?:\s*\|\s*(?:text|label))?\s*\}\}/g;
 
 export function parseParts(s: string): Part[] {
   const out: Part[] = [];
