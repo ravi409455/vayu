@@ -5664,11 +5664,12 @@ label.link {
   color: var(--muted);
   border-color: var(--line);
 }
-/* Key Checks: the admin list and the Review tab rows */
-.kc-list {
+/* Key Checks: the admin list (rows as in the form builder's question list) and the Review tab rows;
+   its own class, so the booking page's .kc-list rows (a line under each, no side padding) stay out */
+.kc-admin {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 2px;
 }
 .kc-rows {
   display: flex;
