@@ -362,15 +362,20 @@ def _has_calcs(pinned: dict) -> bool:
 
 def _clean_all(b: Booking, pinned: dict, answers: dict, kept: dict | None = None,
                calc_overrides: dict | None = None, allow_missing: bool = False,
-               late: int | None = None):
+               late: int | None = None, expert: int | None = None):
     """Validate each part against the version it was started on. A part with no version (its
     form is not used) holds no answers. [kept]: the answers stored before an Ops edit (see
     validate_answers). [calc_overrides]: Ops' Calculation overwrites by part. With
     Calculations, a second pass works them out again from every part's cleaned answers (a
     Calculation may read another part's). [late]: how late the phone saw the check-in
-    (timing.late_minutes; rules read it with settings.*, beta #13). Returns (cleaned by part,
-    errors)."""
+    (timing.late_minutes; rules read it with settings.*, beta #13). [expert]: whose inspection
+    (default the assigned expert), for Lookup questions. Returns (cleaned by part, errors)."""
+    from apps.forms import lookup
+
     raw = {part: answers.get(part) or {} for part in PARTS}
+    here = lookup.Here(expert if expert is not None else b.assigned_expert_id,
+                       lookup.when(raw["start"].get("checkin_time")) or timezone.now(),
+                       booking=str(b.id))
     facts = {"settings": settings_facts(), "timing": {"late_minutes": late}}
     unused = [part for part, v in pinned.items() if v is None and raw[part]]
     if unused:
@@ -379,7 +384,7 @@ def _clean_all(b: Booking, pinned: dict, answers: dict, kept: dict | None = None
     cleaned: dict[str, dict] = {}
     for _pass in range(2 if _has_calcs(pinned) else 1):
         cleaned, errors, messages = _clean_parts(b, pinned, raw, cleaned, kept,
-                                                 calc_overrides or {}, facts)
+                                                 calc_overrides or {}, facts, here)
     from apps.media.services import reference_errors
 
     errors = {**errors, **reference_errors(
@@ -393,7 +398,7 @@ def _clean_all(b: Booking, pinned: dict, answers: dict, kept: dict | None = None
 
 
 def _clean_parts(b: Booking, pinned: dict, raw: dict, before: dict, kept: dict | None,
-                 calc_overrides: dict, facts: dict) -> tuple[dict, dict, dict]:
+                 calc_overrides: dict, facts: dict, here: Any) -> tuple[dict, dict, dict]:
     """One pass of _clean_all. Other parts are read as cleaned in this pass, else as cleaned in
     the pass [before], else as sent."""
     cleaned: dict[str, dict] = {}
@@ -409,9 +414,31 @@ def _clean_parts(b: Booking, pinned: dict, raw: dict, before: dict, kept: dict |
         cleaned[part], e = validate_answers(version, {**context, part: raw[part]}, today(),
                                             kept=None if kept is None else kept.get(part) or {},
                                             messages=messages,
-                                            calc_overrides=calc_overrides.get(part))
+                                            calc_overrides=calc_overrides.get(part),
+                                            here=here)
         errors = {**errors, **e}
     return cleaned, errors, messages
+
+
+def lookup_options(insp: Inspection, key: str) -> list[dict]:
+    """What a Lookup question of this inspection lists (docs/plan-lookup-field.md), built for
+    its expert and check-in time as the phone built it, so Ops editing see the expert's list;
+    the current answer always listed."""
+    from apps.forms import lookup
+    from apps.forms.models import Field
+
+    for part, version in insp.pinned().items():
+        f = Field.objects.filter(version=version, key=key, type="lookup").first() \
+            if version else None
+        if f is None:
+            continue
+        mine = (insp.answers or {}).get(part) or {}
+        held = mine.get(key)
+        here = lookup.Here(insp.expert_id, lookup.when(((insp.answers or {}).get("start") or {})
+                                                       .get("checkin_time")) or timezone.now(),
+                           booking=str(insp.booking_id), answers=mine)
+        return lookup.options(f, here, held.get("id") if isinstance(held, dict) else None)
+    raise fail("NOT_FOUND", "This inspection has no Lookup question with that key.", 404)
 
 
 def recalc(insp: Inspection) -> bool:
@@ -539,7 +566,7 @@ def _submit(actor, b: Booking, submission_uuid, answers: dict, form_version_id,
     answers = {p: stamp_auto(pinned[p], answers.get(p) or {}) for p in PARTS}
     insp.answers = _clean_all(b, pinned, answers,
                               calc_overrides=(insp.overrides or {}).get("calc"),
-                              late=insp.checkin_late_minutes)
+                              late=insp.checkin_late_minutes, expert=insp.expert_id)
     insp.client_submission_uuid = submission_uuid
     return _finish(actor, b, insp, client_submitted_at, unverified_time)
 
@@ -584,7 +611,8 @@ def save_progress(actor, b: Booking, answers: dict) -> Inspection | None:
     merged = {**(insp.answers or {}),
               "inspection": stamp_auto(pinned["inspection"], sent["inspection"])}
     insp.answers = _clean_all(b, pinned, merged, calc_overrides=(insp.overrides or {}).get("calc"),
-                              allow_missing=True, late=insp.checkin_late_minutes)
+                              allow_missing=True, late=insp.checkin_late_minutes,
+                              expert=insp.expert_id)
     insp.progress_at = timezone.now()
     insp.row_version += 1             # an Ops edit opened before this copy must reload
     insp.save(update_fields=["answers", "progress_at", "row_version"])
@@ -655,7 +683,7 @@ def complete_progress(actor, b: Booking) -> Booking:
     answers = {p: stamp_auto(pinned[p], (insp.answers or {}).get(p) or {}) for p in PARTS}
     insp.answers = _clean_all(b, pinned, answers, kept=insp.answers,
                               calc_overrides=(insp.overrides or {}).get("calc"),
-                              late=insp.checkin_late_minutes)
+                              late=insp.checkin_late_minutes, expert=insp.expert_id)
     activity.log(b, actor, "completed_by_ops", {})
     log.event("inspection.completed_by_ops", user=actor, booking=str(b.id), inspection=str(insp.id))
     # the expert's work, ended when their last copy arrived
@@ -757,7 +785,7 @@ def edit_inspection(actor, insp: Inspection, answers: dict, row_version: int) ->
     new = _clean_all(b, pinned, merged, kept=insp.answers,
                      calc_overrides=(insp.overrides or {}).get("calc"),
                      allow_missing=insp.status == "draft",   # filling a half-done one (beta #19)
-                     late=insp.checkin_late_minutes)
+                     late=insp.checkin_late_minutes, expert=insp.expert_id)
     changed = [(part, k) for part in PARTS
                for k in sorted(set(new[part]) | set(insp.answers.get(part) or {}))
                if new[part].get(k) != (insp.answers.get(part) or {}).get(k)]

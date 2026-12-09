@@ -120,6 +120,8 @@ class InspectionEnv(
     /** Ops took it over (beta #19), as the phone last heard it. */
     val takenOver: () -> Boolean = { false },
     val refresh: () -> Unit = {},
+    /** What a Lookup question of this draft may pick, from the phone's own leads and drafts. */
+    val lookup: (Field, String, Draft) -> List<`in`.carcid.vayu.core.forms.LookupRow> = { _, _, _ -> emptyList() },
 )
 
 /**
@@ -363,7 +365,7 @@ private fun Wizard(env: InspectionEnv, draft: Draft, filled: Filled, onClose: ()
                                     onOpenFile = { fld, file -> tool = Tool.Review(part, fld, file) },
                                     onViewFile = { fld, file -> tool = Tool.View(fld, file) },
                                     onLocate = { _, done -> scope.launch { done(Locator.fix(ctx)?.let(Locator::answer)) } },
-                                    asset = env.asset)) { v ->
+                                    asset = env.asset, lookup = { env.lookup(it, part, model.draft) })) { v ->
                                 model.set(part, f.key, v, typed = f.isTyped)
                                 // a tap answer moves the eye to the next question still open on this page
                                 if (f.type in setOf("single_choice", "yes_no") && v != null) {

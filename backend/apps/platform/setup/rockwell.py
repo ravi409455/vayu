@@ -55,6 +55,8 @@ CHECKIN = {
     "late_minutes": "{{job.late_minutes}}", "late_reason": "{{start.late_reason | label}}",
     "missing_files": "{{checkin.missing_files}}", "lead_owner": "{{booking.lead_owner | label}}",
     "link": "{{job.link}}",
+    # for the conveyance: where the expert came from (the Lookup's {id, label, copied})
+    "coming_from": "{{start.coming_from}}", "previous_booking": "{{start.previous_booking}}",
 }
 HOOKS = [("pdi", "inspection.submitted", INSPECTION),
          ("used_car", "inspection.submitted", USED_CAR),

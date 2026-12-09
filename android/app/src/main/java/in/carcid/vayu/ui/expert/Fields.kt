@@ -127,10 +127,12 @@ class FieldEnv(
     val typedList: (String) -> Boolean = { false },
     /** Open a file only to look at it (a Show answer question's): no delete, no retake. */
     val onViewFile: (Field, LocalFile) -> Unit = { _, _ -> },
+    /** What a Lookup question may pick, built from the phone's own jobs (empty where nothing is filled in). */
+    val lookup: (Field) -> List<`in`.carcid.vayu.core.forms.LookupRow> = { emptyList() },
 ) {
     /** The same, but opening a file only shows it. */
     fun viewing() = FieldEnv(locked, list, types, files, now, onCamera, onGallery, onPickFile, onSign, onScan,
-        onViewFile, onLocate, asset, people, typedList, onViewFile)
+        onViewFile, onLocate, asset, people, typedList, onViewFile, lookup)
 }
 
 /** One question: label (with * when needed), its input, help or what is missing. */
@@ -192,6 +194,7 @@ private fun Input(f: Field, value: Any?, missing: Boolean, readOnly: Boolean, en
         Kind.USER -> if (env.people.isEmpty()) Text(if (value == null) "—" else "Set by Ops", color = Vayu.colors.muted)
             else SingleChoice(f.label, env.people.filter { it.third == (f.config["role"] as? String ?: "expert") }.map { Option(it.first, it.second, false, null) },
                 (value as? Number)?.toLong()?.toString(), readOnly, { onChange((it as? String)?.toDouble()) }, forceList = true)
+        Kind.LOOKUP -> LookupInput(f, value, readOnly, env, onChange)
         Kind.GPS -> Gps(f, value, readOnly, env, onChange)
         Kind.MEDIA -> MediaTiles(f, value, readOnly, env)
         Kind.SIGNATURE -> Signature(f, value as? String, readOnly, env)
@@ -367,6 +370,28 @@ fun SingleChoice(label: String, options: List<Option>, value: String?, readOnly:
     }
     if (open) PickSheet(label, options, listOfNotNull(value), multi = false, typed = typed, search = options.size > 8 || typed,
         onPick = { k -> pick(k); open = false }, onClose = { open = false })
+}
+
+/** A Lookup question: the picked entry as its row read; a tap opens the list the phone built from its
+ *  own jobs (docs/plan-lookup-field.md). Nothing can be typed, so only a listed entry gets in. */
+@Composable
+private fun LookupInput(f: Field, value: Any?, readOnly: Boolean, env: FieldEnv, onChange: (Any?) -> Unit) {
+    var rows by remember { mutableStateOf<List<`in`.carcid.vayu.core.forms.LookupRow>?>(null) }
+    val label = ((value as? Map<*, *>)?.get("label") as? String)?.takeIf { it.isNotBlank() }
+    val chosen = (value as? Map<*, *>)?.get("id") as? String
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(12.dp)).background(Vayu.colors.soft)
+        .clickable(enabled = !readOnly, role = Role.Button) { rows = env.lookup(f) }.padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(label ?: if (readOnly) "—" else "Choose…", color = if (label == null) Vayu.colors.muted else Vayu.colors.ink,
+            modifier = Modifier.weight(1f))
+        if (!readOnly) Icon(Icons.Outlined.ExpandMore, contentDescription = null, tint = Vayu.colors.muted)
+    }
+    rows?.let { list ->
+        if (list.isEmpty()) Text("Nothing to pick yet.", color = Vayu.colors.muted, modifier = Modifier.padding(top = 6.dp))
+        else PickSheet(f.label, list.map { Option(it.id, it.label.ifBlank { it.id }, false, null) }, listOfNotNull(chosen),
+            multi = false, typed = false, search = list.size > 8,
+            onPick = { k -> list.firstOrNull { it.id == k }?.let { onChange(it.answer) }; rows = null }, onClose = { rows = null })
+    }
 }
 
 /** "+ Type your own" under a short list that takes typed answers: opens the pick sheet. */

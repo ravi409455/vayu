@@ -10,6 +10,7 @@ import { NOT_ASKED_TYPES, optionTone, WORKED_OUT_TYPES } from "../lib/fieldTypes
 import { fmtCalc } from "./Calc";
 import { isEmpty } from "../rules/rules";
 import { keys } from "../api/keys";
+import { lookupLabel } from "../lib/lookup";
 
 export type SheetFilter = "all" | "defects" | "edited" | "empty";
 const SKIP = NOT_ASKED_TYPES; // shown on the Ratings tab, or nothing to read
@@ -120,6 +121,7 @@ export const READERS: Record<string, (a: ReadArgs) => ReactNode> = {
   phone: ({ v }) => <>{fmtPhone(v)}</>,
   master_list: ({ f, v }) => <ListLabel list={String(f.config.list ?? "")} value={v} />,
   user_picker: ({ f, v }) => <UserName role={String(f.config.role ?? "expert")} id={v} />,
+  lookup: ({ v }) => <>{lookupLabel(v)}</>,
   gps: ({ v }) => {
     const g = v as { lat: number; lng: number };
     return (

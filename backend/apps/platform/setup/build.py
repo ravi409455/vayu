@@ -196,8 +196,8 @@ def _place(admin, v: FormVersion, sec: Section, order: int, f: dict, system: dic
         return
     Field.objects.create(version=v, section=sec, order=order, key=f["key"], label=f["label"],
                          type=f["type"], config=f["config"], required=f["required"],
-                         show_if=f.get("show_if"), helper_text=f.get("helper_text") or "",
-                         access=f.get("access") or {})
+                         show_if=f.get("show_if"), required_if=f.get("required_if"),
+                         helper_text=f.get("helper_text") or "", access=f.get("access") or {})
 
 
 def ensure_form(admin, *, key: str, name: str, itype: str) -> Form:

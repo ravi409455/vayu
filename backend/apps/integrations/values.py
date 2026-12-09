@@ -535,8 +535,8 @@ class Resolver:
             if version else []
 
     # question types whose stored value is a key or a format people do not read as it is
-    NAMED = ("single_choice", "multi_choice", "master_list", "user_picker", "form_choice", "gps",
-             "date", "datetime")
+    NAMED = ("single_choice", "multi_choice", "master_list", "user_picker", "form_choice", "lookup",
+             "gps", "date", "datetime")
 
     def _label(self, ref: str) -> Any:
         """An answer as people read it, as the Excel reports write it; any other value as text.

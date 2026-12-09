@@ -309,8 +309,11 @@ def test_a_late_start_is_a_library_page_of_every_inspection_form_after_ops_pages
 
     put_all(admin)
     start = live_fields("start")                  # all of it required (owner, 2026-11-29)
-    assert set(start) == {"selfie", "checkin_gps", "checkin_time", "late_reason", "late_known"}
-    assert all(f.required for f in start.values())
+    assert set(start) == {"selfie", "checkin_gps", "checkin_time", "late_reason", "late_known",
+                          "coming_from", "previous_booking"}           # Travel (2026-12-09)
+    # Previous booking: required only when the expert came from one
+    assert all(f.required for k, f in start.items() if k != "previous_booking")
+    assert start["previous_booking"].required_if == start["previous_booking"].show_if
     paying = ("delay_amount", "delay_payment_mode", "delay_pay_qr", "delay_payment_screenshot")
     for key in ("pdi", "used_car", "ev"):
         v = Form.objects.get(key=key).versions.get(status="published")

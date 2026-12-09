@@ -361,6 +361,20 @@ class InspectionDetail(generics.RetrieveUpdateAPIView):
         return Response(InspectionSerializer(insp, context=self.get_serializer_context()).data)
 
 
+class InspectionLookup(InspectionDetail):
+    """GET: what a Lookup question of this inspection may pick, for Ops changing the answer
+    (the phone builds the same list from its own jobs)."""
+    http_method_names = ["get", "head", "options"]
+
+    def get_permissions(self):
+        return [perm("submissions.edit")()]
+
+    @extend_schema(responses={200: {"type": "array",
+                                    "items": {"type": "object", "additionalProperties": {}}}})
+    def get(self, request, *args, **kwargs):
+        return Response(submissions.lookup_options(self.get_object(), kwargs["key"]))
+
+
 class InspectionOverrides(generics.GenericAPIView):
     permission_classes = [perm("ratings.override")]
     serializer_class = InspectionSerializer

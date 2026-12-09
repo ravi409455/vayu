@@ -75,6 +75,8 @@ def _shown(f, value) -> str:
     if f.type == "master_list":
         return (MasterListItem.objects.filter(list__key=f.config.get("list"), key=value)
                 .values_list("label", flat=True).first() or str(value))
+    if f.type == "lookup" and isinstance(value, dict):
+        return str(value.get("label") or "—")
     if f.type == "user_picker":
         u = User.objects.filter(pk=value).first()
         return u.shown_name if u else str(value)

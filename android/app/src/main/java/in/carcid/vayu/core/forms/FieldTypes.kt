@@ -1,7 +1,7 @@
 package `in`.carcid.vayu.core.forms
 
 /** What kind of answer a field takes; screens draw and word answers by kind (Q3: one place per type). */
-enum class Kind { TEXT, NUMBER, WHEN, YES_NO, CHOICE, MULTI, LIST, FORM_CHOICE, USER, GPS, MEDIA, SIGNATURE, IMAGE, SYSTEM, CALC, SHOW }
+enum class Kind { TEXT, NUMBER, WHEN, YES_NO, CHOICE, MULTI, LIST, FORM_CHOICE, USER, LOOKUP, GPS, MEDIA, SIGNATURE, IMAGE, SYSTEM, CALC, SHOW }
 
 /** Which of the server's answer checks the phone runs while the expert types (Checks.kt). */
 enum class Check { NONE, PHONE, NUMBER, CURRENCY, SHORT_TEXT, LONG_TEXT }
@@ -32,6 +32,8 @@ object FieldTypes {
         FieldType("master_list", Kind.LIST),
         FieldType("form_choice", Kind.FORM_CHOICE),
         FieldType("user_picker", Kind.USER),
+        // an entry already submitted, picked from a list built on the phone (Lookup.kt)
+        FieldType("lookup", Kind.LOOKUP),
         FieldType("gps", Kind.GPS),
         FieldType("photo", Kind.MEDIA, media = true), FieldType("video", Kind.MEDIA, media = true),
         FieldType("file", Kind.MEDIA, media = true),

@@ -7541,6 +7541,69 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/inspections/{id}/lookup/{key}:
+    get:
+      operationId: inspections_lookup_retrieve
+      description: |-
+        GET: what a Lookup question of this inspection may pick, for Ops changing the answer
+        (the phone builds the same list from its own jobs).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: key
+        schema:
+          type: string
+        required: true
+      tags:
+      - inspections
+      security:
+      - deviceToken: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: {}
+          description: ''
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict with the current state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/v1/inspections/{id}/overrides:
     patch:
       operationId: inspections_overrides_partial_update
@@ -13724,6 +13787,7 @@ components:
       - yes_no
       - master_list
       - user_picker
+      - lookup
       - short_text
       - long_text
       - number
@@ -13749,6 +13813,7 @@ components:
         * `yes_no` - Yes No
         * `master_list` - Master List
         * `user_picker` - User Picker
+        * `lookup` - Lookup
         * `short_text` - Short Text
         * `long_text` - Long Text
         * `number` - Number

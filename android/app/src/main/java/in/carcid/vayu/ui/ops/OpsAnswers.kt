@@ -329,6 +329,7 @@ internal fun answerText(f: Field, v: Any?, env: OpsEnv): String = when (f.fieldT
         names?.get(it) ?: if (names.isNullOrEmpty()) it else typed(it) } ?: "—"
     Kind.FORM_CHOICE -> (v as? String)?.let(env.labels::type) ?: "—"
     Kind.USER -> (v as? Number)?.let { env.labels.person(it.toInt()) } ?: "—"
+    Kind.LOOKUP -> ((v as? Map<*, *>)?.get("label") as? String)?.ifBlank { null } ?: "—"
     Kind.NUMBER -> if (v == null) "—" else if (f.type == "currency") "₹" + shown(v) else shown(v) + ((f.config["unit"] as? String)?.let { " $it" } ?: "")
     Kind.WHEN -> (v as? String)?.let { when (f.type) {
         "date" -> dayLabel(it, env.today()).ifBlank { it }; "time" -> time12(it).ifBlank { it }; else -> whenStamp(it, env.today()) } } ?: "—"

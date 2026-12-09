@@ -348,7 +348,7 @@ RULE_WORDS = {"required": "This is required.", "UNKNOWN_FIELD": "Not a field of 
 
 def validate_answers(version, answers: dict, today: str, overrides: dict | None = None,
                      kept: dict | None = None, messages: dict | None = None,
-                     calc_overrides: dict | None = None) -> tuple[dict, dict]:
+                     calc_overrides: dict | None = None, here: Any = None) -> tuple[dict, dict]:
     """Full server-side validation of one form's answers. Returns (cleaned, errors).
     [messages], when given, is filled with the words for each error (F-007): the field's own
     (a pattern's message), the Admin's check message, or the rule's, so no client rewrites them.
@@ -357,7 +357,12 @@ def validate_answers(version, answers: dict, today: str, overrides: dict | None 
 
     Type errors win over rule errors; answers to hidden fields are dropped unchecked. [kept]: the
     values stored before an edit; one sent back unchanged whose option was archived or whose user
-    was deactivated since is accepted (every other check, rules included, still runs)."""
+    was deactivated since is accepted (every other check, rules included, still runs).
+    [here]: the entry being filled (lookup.Here: whose and when), which a Lookup's pick is
+    checked for; unknown, a pick passes only rules that name no person."""
+    from dataclasses import replace
+
+    from . import lookup
     from .models import Field
 
     own = version.form.ns
@@ -375,7 +380,13 @@ def validate_answers(version, answers: dict, today: str, overrides: dict | None 
         if is_empty(value):
             continue
         try:
-            cleaned[key] = clean_answer(fields[key], value)
+            if fields[key].type == "lookup":
+                # sent back unchanged: what it copied at the pick stays (never changes after)
+                cleaned[key] = value if kept is not None and kept.get(key) == value else \
+                    lookup.pick(fields[key], clean_answer(fields[key], value),
+                                replace(here or lookup.Here(None), answers=raw))
+            else:
+                cleaned[key] = clean_answer(fields[key], value)
         except AnswerError as e:
             if e.code in GONE_STALE and kept is not None and kept.get(key) == value:
                 cleaned[key] = value

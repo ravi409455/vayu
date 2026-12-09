@@ -6764,3 +6764,20 @@ dialog .preview-media {
   left: auto;
   right: 0;
 }
+/* a Lookup answer: what was copied from the picked entry, read-only */
+.lookup-copied {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 14px;
+  margin: 8px 0 0;
+  font-size: 13px;
+}
+.lookup-copied > div {
+  display: contents;
+}
+.lookup-copied dt {
+  color: var(--muted);
+}
+.lookup-copied dd {
+  margin: 0;
+}

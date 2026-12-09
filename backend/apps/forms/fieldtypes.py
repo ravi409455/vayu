@@ -234,6 +234,54 @@ def _check_show_answer(type: str, config: dict) -> None:
         raise ConfigError("editable must be true or false.")
 
 
+def _check_lookup(type: str, config: dict) -> None:
+    """docs/plan-lookup-field.md: which form's entries, what a row shows and copies, the rules."""
+    from . import lookup
+
+    src = lookup.source_form(config.get("source"))
+    if src is None:
+        raise ConfigError("source is required: a live form (not the Review), by its key.")
+    parts = lookup.parts_of(src)
+
+    def refs(name: str, most: int, least: int) -> None:
+        got = config.get(name, [])
+        if not isinstance(got, list) or not least <= len(got) <= most or not all(
+                isinstance(r, str) and r.partition(".")[0] in parts
+                and KEY_RE.fullmatch(r.partition(".")[2]) for r in got):
+            raise ConfigError(f"{name}: {least} to {most} answers of the source, as "
+                              f"{' / '.join(parts)}.key.")
+    refs("show", lookup.MAX_SHOW, 1)
+    refs("copy", lookup.MAX_COPY, 0)
+    rules = config.get("rules", [])
+    if not isinstance(rules, list) or not all(isinstance(r, dict) for r in rules):
+        raise ConfigError("rules must be a list of {op, ...}.")
+    for r in rules:
+        op, ref = r.get("op"), r.get("ref")
+        if op not in lookup.OPS:
+            raise ConfigError(f"A rule's op is one of: {', '.join(lookup.OPS)}.")
+        if op in ("equals", "equals_field") and not (
+                isinstance(ref, str) and ref.partition(".")[0] in parts
+                and KEY_RE.fullmatch(ref.partition(".")[2])):
+            raise ConfigError("An equals rule names an answer of the source as part.key (ref).")
+        if op == "equals" and not isinstance(r.get("value"), str | int | float | bool):
+            raise ConfigError("An equals rule needs a value (text, number or yes/no).")
+        if op == "equals_field" and not (isinstance(r.get("field"), str)
+                                         and KEY_RE.fullmatch(r["field"])):
+            raise ConfigError("An equals_field rule names a question of this form (field).")
+    if not isinstance(config.get("once", False), bool):
+        raise ConfigError("once must be true or false.")
+    if config.get("order", "newest") not in lookup.ORDERS:
+        raise ConfigError("order is newest or oldest.")
+
+
+def _clean_lookup(field, value: Any) -> Any:
+    """Only the shape here: which entry and whether it may be picked is checked with the entry
+    being filled (rules.validate_answers, lookup.pick)."""
+    if not isinstance(value, dict) or not isinstance(value.get("id"), str) or not value["id"]:
+        raise AnswerError("INVALID_TYPE", "Pick one from the list.")
+    return value
+
+
 def validate_config(type: str, config: Any) -> None:
     if not isinstance(config, dict):
         raise ConfigError("config must be an object.")
@@ -548,6 +596,10 @@ TYPES: dict[str, FieldType] = {
     "master_list": FieldType(_keys("list", "default"), _clean_master_list, _check_master_list),
     "form_choice": FieldType(_keys("default"), _clean_form_choice),
     "user_picker": FieldType(_keys("role", "default"), _clean_user, _check_user_picker),
+    # picks an entry already submitted in a form and copies answers from it (docs/plan-lookup-
+    # field.md); the answer is {id, label, copied}
+    "lookup": FieldType(_keys("source", "show", "copy", "rules", "once", "order"), _clean_lookup,
+                        _check_lookup),
     # scan: the Android app offers to read it with the camera (the expert can still type over it)
     "short_text": FieldType(_keys("max_length", "pattern", "pattern_message", "scan", "default"),
                             _clean_text, _check_text),

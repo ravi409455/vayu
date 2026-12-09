@@ -96,6 +96,82 @@
         }
        }
       ]
+     },
+     {
+      "title": "Travel",
+      "fields": [
+       {
+        "key": "coming_from",
+        "label": "Coming from",
+        "type": "single_choice",
+        "required": true,
+        "helper_text": "",
+        "config": {
+         "options": [
+          {
+           "key": "home",
+           "label": "Home"
+          },
+          {
+           "key": "previous_booking",
+           "label": "Previous booking"
+          }
+         ],
+         "display": "buttons"
+        }
+       },
+       {
+        "key": "previous_booking",
+        "label": "Previous booking",
+        "type": "lookup",
+        "required": false,
+        "helper_text": "The booking you came here from today.",
+        "show_if": {
+         "==": [
+          {
+           "var": "start.coming_from"
+          },
+          "previous_booking"
+         ]
+        },
+        "required_if": {
+         "==": [
+          {
+           "var": "start.coming_from"
+          },
+          "previous_booking"
+         ]
+        },
+        "config": {
+         "source": "start",
+         "show": [
+          "booking.booking_id",
+          "booking.customer_name",
+          "booking.address",
+          "start.checkin_time"
+         ],
+         "copy": [
+          "booking.booking_id",
+          "booking.customer_name",
+          "booking.address",
+          "start.checkin_time"
+         ],
+         "rules": [
+          {
+           "op": "same_person"
+          },
+          {
+           "op": "same_day"
+          },
+          {
+           "op": "before"
+          }
+         ],
+         "once": true,
+         "order": "newest"
+        }
+       }
+      ]
      }
     ],
     "gate": true

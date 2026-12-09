@@ -551,6 +551,7 @@ export function InspectionTab({
                             sources={sourcesOf({ inspection: trees.inspection, start: trees.start, end: trees.end })}
                             errors={errors}
                             bookingId={booking.id}
+                            lookupFor={insp.id}
                             onChange={change(part)}
                             mediaEditor={(f, ids) => (
                               <OpsMediaEditor

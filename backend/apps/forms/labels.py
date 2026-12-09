@@ -47,6 +47,8 @@ class Names:
             return self.lists.get((f.config.get("list"), v), str(v))
         if f.type == "user_picker":
             return self.people.get(str(v), str(v))
+        if f.type == "lookup" and isinstance(v, dict):   # the picked entry, as its row read
+            return str(v.get("label") or "")
         if f.type == "form_choice":
             return self.types.get(v, str(v))
         if f.type == "gps" and isinstance(v, dict):
