@@ -103,8 +103,13 @@ class Command(BaseCommand):
             try:
                 report["booking"] = build.apply(admin, build.system_form("booking"),
                                                 forms.booking(), force=force)
-                report["start"] = build.apply(admin, build.system_form("start"), forms.start(),
-                                              force=force)
+                travel = forms.travel_ready()
+                report["start"] = build.apply(admin, build.system_form("start"),
+                                              forms.start(travel), force=force)
+                if not travel:
+                    report["check-in Travel section"] = (
+                        "waits: publish the app with Lookup as a required update and set "
+                        "LOOKUP_APP_BUILD to its build, then run setup again with --force")
                 report["end"] = build.apply(admin, build.system_form("end"), forms.end(admin),
                                             force=force)
                 made_lib = build.library(admin, forms.library(admin), force=force)
@@ -121,7 +126,7 @@ class Command(BaseCommand):
                 report["Service history form"] = entry_forms.service_history(admin)
                 # the webhooks to rockwell and its API key (ROCKWELL_URL / ROCKWELL_TOKEN)
                 report["rockwell"], rockwell_key = rockwell.apply(admin)
-            except (build.SetupRefused, rockwell.RockwellRefused) as e:
+            except build.SetupRefused as e:
                 raise CommandError(str(e)) from e
         for k, v in report.items():
             self.stdout.write(f"  {k}: {v}")

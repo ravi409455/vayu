@@ -7,6 +7,7 @@ values the Slack card needs (rockwell's vayu_bridge/messages.py lists the keys).
 import os
 
 from apps.accounts.models import User
+from apps.core.errors import CodedError
 from apps.forms.models import Form
 from apps.integrations import apikeys
 from apps.integrations.models import ApiKey, Integration
@@ -72,10 +73,6 @@ KEY_FORMS = ("pdi", "used_car", "ev")
 REVIEW_FIELDS = ["from_where", "km_to_here", "km_back_home", "conveyance_problem", "approved"]
 
 
-class RockwellRefused(Exception):
-    """A webhook the setup could not make (its message says which and why)."""
-
-
 def apply(admin: User) -> tuple[str, str | None]:
     """(what was done, the new API key shown once or None)."""
     url, token = os.environ.get("ROCKWELL_URL", ""), os.environ.get("ROCKWELL_TOKEN", "")
@@ -93,8 +90,13 @@ def apply(admin: User) -> tuple[str, str | None]:
             "form": form.id, "name": name, "event": event, "method": "POST", "url": url,
             "headers": [{"key": "Authorization", "value": f"Bearer {token}"}],
             "body_mode": "custom", "body": body, "include_data": True})
-        if not s.is_valid():
-            raise RockwellRefused(f"{name}: {s.errors}")
+        try:
+            why = None if s.is_valid() else s.errors
+        except CodedError as e:                       # the address check (DNS, blocked host)
+            why = e.detail
+        if why:
+            # rockwell is optional: the rest of setup goes on; run it again once fixed
+            return f"skipped: {name}: {why}", None
         Integration.objects.create(**s.validated_data, created_by=admin)
         made.append(form.name)
     shown = None

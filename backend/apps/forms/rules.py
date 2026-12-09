@@ -732,6 +732,7 @@ def _entry_form_issues(version) -> list[Issue]:
 
 
 def validate_version(version) -> list[Issue]:
+    from . import lookup
     from .models import Field, Page, Section, VersionCheck
 
     own = version.form.ns
@@ -759,6 +760,9 @@ def validate_version(version) -> list[Issue]:
             check_rule(f.config.get("rule"), f"fields.{f.key}.config.rule")
         if f.type == "calc":
             issues.extend(_calc_issues(f, own, known))
+        if f.type == "lookup" and version.form.type not in lookup.PLACES:
+            issues.append(Issue(f"fields.{f.key}.type", "NOT_HERE", "A Lookup can be asked only "
+                                "on the check-in, an inspection form or the wrap-up."))
         if f.type == "show_answer":       # in any form; only the Review may show the Review
             source = f.config.get("source", "")
             form, _, key = source.partition(".")

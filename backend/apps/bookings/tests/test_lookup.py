@@ -134,3 +134,59 @@ def test_rules_and_formulas_read_what_the_pick_copied(ienv, settings):
     second, r = check_in(ienv, "LK032", previous_booking={"id": first["id"]}, why_asha="Again")
     assert r.status_code == 200, r.json()
     assert insp(second).answers["start"]["same_customer"] == 1
+
+
+def test_a_saved_pick_stays_as_picked_when_the_picked_booking_changes(lenv):
+    """Review of PR 133 (H1): a pick is checked once; later saves keep it and its copies, even
+    when the picked booking is released or its answers change."""
+    from apps.bookings.models import Booking
+
+    from .test_submissions import submit
+
+    first, _ = check_in(lenv, "LK040")
+    second, _ = check_in(lenv, "LK041", previous_booking={"id": first["id"]})
+    held = insp(second).answers["start"]["previous_booking"]
+    b = Booking.objects.get(pk=first["id"])
+    Booking.objects.filter(pk=b.pk).update(answers={**b.answers, "customer_name": "Changed"})
+    Inspection.objects.filter(booking_id=first["id"]).update(status="released")
+    r = submit(lenv.expert, second)
+    assert r.status_code == 200, r.json()
+    assert insp(second).answers["start"]["previous_booking"] == held
+
+
+def test_a_refused_pick_says_why(lenv):
+    first, _ = check_in(lenv, "LK050")
+    Inspection.objects.filter(booking_id=first["id"]).update(
+        answers={"start": {"checkin_time": "2020-01-01T09:00:00+05:30"}})
+    _, r = check_in(lenv, "LK051", previous_booking={"id": first["id"]})
+    assert r.json()["messages"]["previous_booking"] == "Only one from the same day can be picked."
+    _, r = check_in(lenv, "LK052", previous_booking={"id": "00000000-0000-0000-0000-000000000000"})
+    assert "isn't in the list" in r.json()["messages"]["previous_booking"]
+
+
+def test_a_lookup_is_asked_only_on_inspection_parts_and_shows_nothing_hidden(ienv):
+    """Owner, 2026-12-09: only the check-in, inspection forms and the wrap-up (the phone lists
+    from its own leads); a question hidden from experts is never shown or copied."""
+    from apps.forms.models import Field
+
+    form = Form.objects.get(type="booking")
+    v = form.versions.filter(status="draft").first() \
+        or form_services.create_draft(ienv.admin_user, form)
+    sec = ienv.admin.get(f"/api/v1/form-versions/{v.id}").json()["pages"][0]["sections"][0]["id"]
+    assert ienv.admin.post(f"/api/v1/sections/{sec}/fields", {
+        "key": "earlier", "label": "Earlier", "type": "lookup", "config": CONFIG},
+        format="json").status_code == 201
+    v.refresh_from_db()
+    r = ienv.admin.post(f"/api/v1/form-versions/{v.id}/publish", {"row_version": v.row_version},
+                        format="json")
+    assert r.status_code == 400 and "NOT_HERE" in str(r.json())
+    Field.objects.filter(version__form=form, key="earlier").delete()
+    Field.objects.filter(version__form=form, version__status="published",
+                         key="customer_phone").update(access={"expert": {
+        s: "hidden" for s in ("draft", "assigned", "in_progress", "submitted", "completed",
+                              "cancelled")}})
+    from apps.forms import access
+
+    access._published_levels.cache_clear()
+    r = publish_start(ienv.admin, {**CONFIG, "copy": ["booking.customer_phone"]})
+    assert r.status_code == 400 and "booking.customer_phone" in str(r.json())

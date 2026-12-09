@@ -4,6 +4,12 @@ from apps.forms.models import FormType
 
 
 def on_event(name: str, payload: dict) -> None:
+    if name == "user.travel_changed":
+        from .tasks import recalc_reviews
+
+        # an expert's ₹ per km changed: their open Reviews' stored conveyance follows it
+        expert = payload["user"]
+        core_tasks.after_commit(lambda: recalc_reviews.delay(expert))
     if name == "form.published" and payload["form_type"] == FormType.REVIEW:
         from .tasks import recalc_reviews
 

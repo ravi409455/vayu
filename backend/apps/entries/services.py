@@ -16,7 +16,6 @@ from apps.bookings.submissions import latest_published
 from apps.core import events, log
 from apps.core.concurrency import check_row_version
 from apps.core.errors import fail
-from apps.forms import lookup
 from apps.forms.models import EntryAction, Field, Form, FormType, FormVersion, OpsSee
 from apps.forms.rules import validate_answers
 
@@ -266,10 +265,8 @@ def save(actor: Any, form: Form, entry: Entry | None, answers: Any, row_version:
     # an answer to a question the form dropped, sent back as loaded: archived above, not new
     answers = {k: v for k, v in answers.items() if k in fields or k not in held}
     messages: dict[str, str] = {}
-    here = lookup.Here(entry.created_by_id, entry.submitted_at or timezone.now(),
-                       entry=str(entry.id))                    # for its Lookup questions
     cleaned, errors = validate_answers(entry.version, {"entry": {**entry.answers, **answers}},
-                                       today(), kept=entry.answers, messages=messages, here=here)
+                                       today(), kept=entry.answers, messages=messages)
     if draft:
         errors = {k: v for k, v in errors.items() if v != "required"}
     if errors:

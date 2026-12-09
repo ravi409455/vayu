@@ -8,7 +8,11 @@ from django.utils import timezone
 
 from apps.accounts.models import User
 
+from .fieldtypes import IST
 from .models import Field, Form, FormType, MasterListItem
+
+WHEN_FORMAT = "%d-%m-%Y %I:%M %p"         # a date and time as people write it (reports, Lookups)
+__all__ = ["IST", "WHEN_FORMAT", "Names"]
 
 
 class Names:
@@ -29,7 +33,7 @@ class Names:
             return "Yes" if v else "No"
         if isinstance(v, datetime):           # India time; one saved without a zone as it is
             return (timezone.localtime(v) if timezone.is_aware(v) else v).strftime(
-                "%d-%m-%Y %I:%M %p")
+                WHEN_FORMAT)
         named = self._named(f, v) if f is not None else None
         if named is not None:
             return named

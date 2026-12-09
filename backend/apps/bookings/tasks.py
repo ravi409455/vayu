@@ -25,15 +25,17 @@ def checkin_due() -> int:
 
 
 @shared_task(soft_time_limit=600, time_limit=660)
-def recalc_reviews() -> int:
-    """A new Review form was published: every Review not yet approved follows it, so its
-    Calculations are worked out again (each booking in its own transaction)."""
+def recalc_reviews(expert: int | None = None) -> int:
+    """A new Review form was published, or [expert]'s ₹ per km changed: every Review not yet
+    approved (that expert's only) is worked out again (each booking in its own transaction)."""
     from . import review
     from .models import Booking
 
     approved = {review.APPROVED: True}
-    ids = list(Booking.objects.filter(review__isnull=False, stage__in=review.OPEN_STAGES)
-               .exclude(review__answers__contains=approved).values_list("pk", flat=True))
+    qs = Booking.objects.filter(review__isnull=False, stage__in=review.OPEN_STAGES)
+    if expert is not None:
+        qs = qs.filter(assigned_expert_id=expert)
+    ids = list(qs.exclude(review__answers__contains=approved).values_list("pk", flat=True))
     for pk in ids:
         review.recalc(Booking.objects.get(pk=pk))
     return len(ids)

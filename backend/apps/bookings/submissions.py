@@ -564,7 +564,8 @@ def _submit(actor, b: Booking, submission_uuid, answers: dict, form_version_id,
     if "start" not in answers:
         answers = {**answers, "start": (insp.answers or {}).get("start")}
     answers = {p: stamp_auto(pinned[p], answers.get(p) or {}) for p in PARTS}
-    insp.answers = _clean_all(b, pinned, answers,
+    # kept: what is already stored stays as it was (a Lookup's pick is never re-checked)
+    insp.answers = _clean_all(b, pinned, answers, kept=insp.answers,
                               calc_overrides=(insp.overrides or {}).get("calc"),
                               late=insp.checkin_late_minutes, expert=insp.expert_id)
     insp.client_submission_uuid = submission_uuid
@@ -610,7 +611,8 @@ def save_progress(actor, b: Booking, answers: dict) -> Inspection | None:
         raise fail("FIELD_ACCESS", "You cannot change these fields.", 403, keys=locked)
     merged = {**(insp.answers or {}),
               "inspection": stamp_auto(pinned["inspection"], sent["inspection"])}
-    insp.answers = _clean_all(b, pinned, merged, calc_overrides=(insp.overrides or {}).get("calc"),
+    insp.answers = _clean_all(b, pinned, merged, kept=insp.answers,
+                              calc_overrides=(insp.overrides or {}).get("calc"),
                               allow_missing=True, late=insp.checkin_late_minutes,
                               expert=insp.expert_id)
     insp.progress_at = timezone.now()

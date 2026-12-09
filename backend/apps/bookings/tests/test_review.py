@@ -755,3 +755,15 @@ def test_an_adjustment_must_say_why_before_the_review_is_approved(renv):
     assert r.status_code == 400, r.json()
     r = save(renv.ops, renv.b, {**ANSWERS, "approved": True})            # with its reason
     assert r.status_code == 200, r.json()
+
+
+def test_a_new_rate_works_the_expert_s_open_reviews_out_again(renv):
+    """Review of PR 133 (M5): Excel and the API read the stored conveyance, so a changed ₹ per
+    km must reach the expert's Reviews that are not approved yet."""
+    rockwell_km(renv, renv.b, to=6, back=8)
+    save(renv.ops, renv.b, {**ANSWERS, "adjustment": 0})
+    assert BookingReview.objects.get(booking_id=renv.b["id"]).answers["conveyance"] == 56
+    r = renv.admin.patch(f"/api/v1/users/{renv.expert_user.pk}", {"travel_rate": "5.00"},
+                         format="json")
+    assert r.status_code == 200, r.json()
+    assert BookingReview.objects.get(booking_id=renv.b["id"]).answers["conveyance"] == 70
