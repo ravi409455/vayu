@@ -145,7 +145,7 @@ def test_ops_own_page_comes_first_and_experts_never_see_it(admin):
         assert not first.gate                    # every page opens freely (owner, 2026-12-07)
         assert [s.title for s in pages[0].sections.order_by("order")] == [
             "Expert Comments", "Additional Details", "Key Checks"]
-        mine = ["expert_comments", "manufacturing_date", "price_estimate"] + [
+        mine = ["expert_comments", "manufacturing_date", "price_estimate", "report_cover_photo"] + [
             f"key_check_{n}_{x}" for n in range(1, 6) for x in ("label", "value")]
         if key == "used_car":             # its own Ops-only page of service history comes next
             assert pages[1].title == "Service History"
@@ -155,6 +155,10 @@ def test_ops_own_page_comes_first_and_experts_never_see_it(admin):
             assert {levels[k] for k in mine} == {"hidden"}, (key, stage)
         for stage in ("submitted", "completed"):
             assert {levels_for(v, "ops", stage)[k] for k in mine} == {"edit"}
+            # rockwell's Slack thread: Admin only (and the API key that writes it)
+            assert levels_for(v, "ops", stage)["slack_thread"] == "hidden"
+            assert levels_for(v, "admin", stage)["slack_thread"] == "edit"
+        assert levels_for(v, "expert", "in_progress")["slack_thread"] == "hidden"
         # the Key Checks are these and no others; each starts from its own value
         want = ["Tyre Manufacturing Year", "Scratches And Dents", "Repainted Panels",
                 "Rusting in Body"]
@@ -162,7 +166,8 @@ def test_ops_own_page_comes_first_and_experts_never_see_it(admin):
             ["Accidental History"] if key == "used_car" else []) + want
         assert {kc["label"]: kc["default"] for kc in v.key_checks}["Tyre Manufacturing Year"] \
             == "2026"
-    # Manufacturing Date is asked on PDI and EV, Price Estimate on a Used Car (one shared section)
+    # Manufacturing Date on every type (rockwell fills it, owner 2026-12-09), Price Estimate on a
+    # Used Car (one shared section)
     from django.utils import timezone
 
     from apps.forms.rules import evaluate_form, spec_from_version
@@ -171,7 +176,7 @@ def test_ops_own_page_comes_first_and_experts_never_see_it(admin):
         spec = spec_from_version(Form.objects.get(key=key).versions.get(status="published"))
         r = evaluate_form(spec, {"booking": {"inspection_type": key}, "inspection": {}},
                           timezone.localdate().isoformat())
-        assert r.visible["manufacturing_date"] is (key != "used_car")
+        assert r.visible["manufacturing_date"] is True
         assert r.visible["price_estimate"] is (key == "used_car")
 
 
@@ -389,6 +394,12 @@ def test_each_inspection_gets_its_report_in_the_pdi_design(admin, s3):  # noqa: 
     assert d["filename"].endswith("PPI.pdf") and "Battery & Charger" not in titles
     ev = latest("ev")
     assert "Battery & Charger" in [p["title"] for p in ev["pages"]]
+    # the cover photo: rockwell's / Ops' cut-out when filled, else the first car photo
+    photos = d["pages"][0]["parts"][0]["columns"][0]["parts"]
+    assert photos[0]["source"]["fields"] == ["inspection.report_cover_photo"]
+    assert photos[0]["show_if"] == {"!!": [{"var": "inspection.report_cover_photo"}]}
+    assert photos[1]["show_if"] == {"!": photos[0]["show_if"]}
+    assert photos[1]["source"]["fields"] != photos[0]["source"]["fields"]
 
 
 def test_the_production_setup_never_imports_demo_code():

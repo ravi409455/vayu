@@ -70,7 +70,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `INVALID_COLUMN` | 400 | '…' is not a column you can add, or is twice. |
 | `INVALID_COLUMNS` | 400 | Columns are up to … questions of this form, each once. |
 | `INVALID_CONFIG` | 400 | Unknown field type '…'. |
-| `INVALID_CONTENT_TYPE` | 400 | … is not allowed for a …. |
+| `INVALID_CONTENT_TYPE` | 400 | Send the photo as one of: …. |
 | `INVALID_COUNTS` | 400 | drafts and files must be whole numbers, 0 or more. |
 | `INVALID_CREDENTIALS` | 401 | Invalid username or password. |
 | `INVALID_DEFINITION` | 400 | A field definition needs key, label and type, and only these properties: …. |
@@ -88,7 +88,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `INVALID_INSPECTION` | 400 | Choose one of this booking's submitted inspections. |
 | `INVALID_KEY` | 400 | Field keys are 2-63 chars: a-z, 0-9, _, starting with a letter. |
 | `INVALID_KEY_CHECKS` | 400 | … |
-| `INVALID_MEDIA` | 400 | kind must be one of …. |
+| `INVALID_MEDIA` | 400 | The request body is the photo itself. |
 | `INVALID_METHOD` | 400 | Pick POST, PUT, PATCH, GET or DELETE. |
 | `INVALID_NAME` | 400 | Give the integration a name (up to 100 characters). |
 | `INVALID_OVERRIDES` | 400 | calc must be {key: number or null}. |
@@ -195,7 +195,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `SYSTEM_LIST` | 409 | The app itself uses this list, so it cannot be deleted. |
 | `TEMPLATE_EXISTS` | 409 | This form already has a PDF template. |
 | `THROTTLED` | 429 | Too many requests; wait and try again. |
-| `TOO_LARGE` | 400 | A … may be at most … MB. |
+| `TOO_LARGE` | 400 | A photo may be at most … MB. |
 | `TOO_MANY` | 409 | … entries match: narrow the filters to at most …. |
 | `TYPE_IMMUTABLE` | 400 | A library field's type can never change. |
 | `TYPE_LOCKED` | 409 | The inspection type is locked once the booking has started. |

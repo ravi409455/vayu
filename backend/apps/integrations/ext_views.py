@@ -267,6 +267,70 @@ class BookingInspection(ExtView):
                          "data": only(insp.answers.get("inspection") or {}, allowed)})
 
 
+class BookingInspectionFile(ExtView):
+    """A photo put straight into a photo question of the submitted inspection: the request body
+    is the image itself (JPEG, PNG, WebP or HEIC). A full question has its last photo replaced
+    (kept as history), as Ops' Replace does; the report goes out of date. Rockwell's cover
+    photo (docs/plan-rockwell-integration.md). The key's scope is the gate: it may fill any
+    photo question in it, also one Ops may only view (the key acts as the service Admin)."""
+
+    @extend_schema(operation_id="ext_bookings_inspection_file_update",
+                   request={t: {"type": "string", "format": "binary"}
+                            for t in ("image/jpeg", "image/png", "image/webp", "image/heic")},
+                   responses={201: {"type": "object", "additionalProperties": {}}})
+    def put(self, request: Any, ref: Any, key: str) -> Response:
+        import hashlib
+
+        from apps.media import storage
+        from apps.media.models import MediaAsset
+        from apps.media.services import answers as media_answers
+        from apps.media.services import ops as media_ops
+        from apps.media.services.access import field_for
+        from apps.media.services.uploads import LIMITS
+        from apps.media.tasks import verify_asset
+
+        b = find(ref)
+        need_keys(need_form(request, inspection_form(b)), [key])
+        field = field_for(b, key)
+        if field.type != "photo":
+            raise CodedError("WRONG_KIND", f"'{key}' takes {field.type}, not a photo.", 400)
+        limit, types = LIMITS["photo"]
+        ctype = (request.content_type or "").split(";")[0].strip()
+        if ctype not in types:
+            raise CodedError("INVALID_CONTENT_TYPE", f"Send the photo as one of: "
+                             f"{', '.join(sorted(types))}.", 400)
+        # read from the stream with our own cap: request.body stops at Django's 2.5 MB
+        # (DATA_UPLOAD_MAX_MEMORY_SIZE), far below a phone photo's 25 MB
+        data = request._request.read(limit + 1)
+        if not data:
+            raise CodedError("INVALID_MEDIA", "The request body is the photo itself.", 400)
+        if len(data) > limit:
+            raise CodedError("TOO_LARGE", f"A photo may be at most {limit // (1024 * 1024)} MB.",
+                             400)
+        _, _, ids = media_answers.submitted_answer(b, field)
+        # ponytail: picked before attach's lock; two PUTs on one full field at once can clash
+        # (409), fine for one writer (rockwell, once per booking)
+        replaces = (media_answers.first_unarrived(b, ids) or ids[-1]) \
+            if ids and len(ids) >= media_answers.max_count(field) else None
+        asset = MediaAsset(booking=b, uploaded_by=request.user, field_key=key, kind="photo",
+                           content_type=ctype, size=len(data),
+                           sha256=hashlib.sha256(data).hexdigest(), source="gallery",
+                           client_uuid=uuid.uuid4(), status="uploaded")
+        asset.key = f"bookings/{b.id}/{asset.id}"
+        try:
+            storage.put(asset.key, data, ctype)
+            asset.save()
+            media_ops.attach(request, asset, replaces=replaces)
+        except Exception:
+            # nothing half-added (no row, no stored file), unless the answers already name it
+            if str(asset.id) not in media_answers.submitted_answer(b, field)[2]:
+                MediaAsset.objects.filter(pk=asset.pk).delete()
+                storage.delete(asset.key)
+            raise
+        verify_asset.delay(str(asset.id))      # previews, as for any upload
+        return Response({"id": str(asset.id), "field_key": key, "replaced": replaces}, status=201)
+
+
 def _entry_body(request: Any, e: Any) -> dict[str, Any]:
     allowed = need_form(request, e.form)
     return {"entry": {"id": str(e.id), "entry_id": e.entry_id, "status": e.status},

@@ -125,6 +125,13 @@ Each changed booking fires its own webhook.
 - `PATCH /api/v1/ext/bookings/<ref>/inspection` with `{"answers": {...}, "row_version"?}` changes
   the submitted inspection (an Ops-style edit). Not submitted yet: `409 NOT_SUBMITTED`; a stale
   `row_version`: `409 STALE_INSPECTION`.
+- `PUT /api/v1/ext/bookings/<ref>/inspection/files/<field key>` with the photo itself as the body
+  (`Content-Type: image/jpeg`, `image/png`, `image/webp` or `image/heic`, at most 25 MB) puts it
+  into a photo question of the submitted inspection, as Ops' upload does: checked and given
+  previews like any upload, the report goes out of date. A full question has its last photo
+  replaced (kept as history). Answers `201 {"id", "field_key", "replaced"}`. Not submitted yet:
+  `409 NOT_SUBMITTED`; not a photo question: `400 WRONG_KIND`; another type: `400 INVALID_CONTENT_TYPE`; too big:
+  `400 TOO_LARGE`.
 
 ### Forms and their submissions (read only)
 
