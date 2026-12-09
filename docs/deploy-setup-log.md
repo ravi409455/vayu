@@ -37,6 +37,9 @@ Tick a line when it is done. Details: `docs/plan-deploy.md` (Phase 7, §5, §12)
 - [x] PR 122 merged (Forms without a booking, and the real staff list `staff.csv` that production's first setup uses)
 - [x] New staging app with the beta fixes: 0.5.19 (116) published 2026-12-08, made the required update
 - [ ] Owner: quick check of 0.5.19 on a phone (update, a lead, the Forms tab)
+- [x] Beta round 3 (PR 127) merged and live on staging (`4bd6853`); app 0.5.20 (117) the required update; reseeded (2026-12-09)
+- [ ] Owner: quick check of 0.5.20 on a phone (update; Battery: "Ok" then "Damaged" leaves only "Damaged")
+- [ ] Production: turn "Only this" on in the Library by hand, or run setup with `--force` (setup keeps existing forms); after the app update
 - [ ] Merge PR 66 (this log)
 
 **Production build (Phase 7)**
@@ -859,6 +862,19 @@ and a draft, car make/model list with typed answers. App **0.5.19 (116)** publis
 app" (run 48101594532) as not required; then, at the owner's word, made the **required update**
 by hand (`manage.py app_minimum 116`; the server says minimum 116): older apps finish started
 work but cannot start a new lead. Production untouched.
+**Beta round 3 on staging (2026-12-09, this session):** PR 127 merged as `4bd6853` (Review
+changes never make a report out of date; the activity log shows answer labels; multi-choice
+**"Only this"** answers, seeded on every Ok / Not Applicable / Not Able to Check / Not Available
+and both EV insurance answers; the test seed spreads Lead owners). The pipeline deployed it to
+staging after CI (deploy run 48136120311, staging ✅, production waits for Approve); no migrations.
+App **0.5.20 (117)** published by "publish app" (run 48136823485) as **required** (the server's
+newest release 117, required). Reseeded (guide step 60): 55 bookings, Lead owners vikrant141 27,
+amit764 14, piyush006 14; 211 published multi-choice questions with "Only this"; Service history
+SH0001–SH0003 and a draft. Checked on staging, server side (changes rolled back) and by hand in
+the browser as nitish690 and vikrant141: "Ok" + "Damaged" refused (`ONLY_ALONE`), the Library
+toggle and preview taps, a Review change leaves the PDF current (an inspection change still dates
+it), the activity tooltip reads "Cancelled after waiting", Mine 21 / All 37 on Vikrant's
+dashboard. No server errors in the logs. The phone on 0.5.20 not tried yet. Production untouched.
 All twelve checks are now done: 6.1 web, 6.2 phone, 6.3 push, 6.4 update prompt, 6.5 Sentry,
 6.6 headers and CSP, 6.7 load test, 6.8 restore drill (5.3), 6.9 rollback (4.2), 6.10 reboot,
 6.11 on-demand cycle, 6.12 welcome pages.
