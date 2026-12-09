@@ -36,10 +36,10 @@ Tick a line when it is done. Details: `docs/plan-deploy.md` (Phase 7, §5, §12)
 - [x] Beta round 1 with the team; its fixes merged (PR 119, 120, 121) and live on staging (`3574995`)
 - [x] PR 122 merged (Forms without a booking, and the real staff list `staff.csv` that production's first setup uses)
 - [x] New staging app with the beta fixes: 0.5.19 (116) published 2026-12-08, made the required update
-- [ ] Owner: quick check of 0.5.19 on a phone (update, a lead, the Forms tab)
+- [x] ~~Owner: quick check of 0.5.19 on a phone~~: replaced by the 0.5.20 check below
 - [x] Beta round 3 (PR 127) merged and live on staging (`4bd6853`); app 0.5.20 (117) the required update; reseeded (2026-12-09)
 - [ ] Owner: quick check of 0.5.20 on a phone (update; Battery: "Ok" then "Damaged" leaves only "Damaged")
-- [ ] Production: turn "Only this" on in the Library by hand, or run setup with `--force` (setup keeps existing forms); after the app update
+- [ ] Production's first `setup_platform` comes after PR 127, so its forms already have "Only this": check one (Battery) in the Library. Only if production's forms were made before PR 127: turn it on by hand or `--force`, after the app update
 - [ ] Merge PR 66 (this log)
 
 **Production build (Phase 7)**
