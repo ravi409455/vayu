@@ -376,7 +376,7 @@ class Resolver:
         self.limited = self.booking is None or d.event == "booking.deleted"
         self._cache: dict[str, Any] = {}
         self._insp: Any = False
-        self._names: Any = None                 # exports' Names, loaded at the first | label
+        self._names: Any = None                 # forms.labels.Names, loaded at the first | label
         self._versions: dict[str, Any] = {}     # part -> the form version its labels come from
         self._fields: dict[str, Any] = {}       # part -> {key: question}, read once per part
         self._timing: Any = None                # timing.flags, worked out once
@@ -554,7 +554,7 @@ class Resolver:
         if field is None or field.type not in self.NAMED:
             return text_of(v) or None
         if self._names is None:             # every person, list item and type: once, when needed
-            from apps.exports.columns import Names
+            from apps.forms.labels import Names
 
             self._names = Names()
         return self._names.text(field, v) or None
