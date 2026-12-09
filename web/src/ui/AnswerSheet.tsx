@@ -6,7 +6,7 @@ import type { FormField, FormPage, FormSection, FormVersion, Option, User } from
 import { evaluateTree, type Answers, type Ctx, type Kind } from "../lib/formSpec";
 import { fmtDay, fmtPhone, fmtStamp, fmtTime, mapsUrl } from "../lib/format";
 import { OpenThumbs } from "./PreviewMedia";
-import { NOT_ASKED_TYPES, WORKED_OUT_TYPES } from "../lib/fieldTypes";
+import { NOT_ASKED_TYPES, optionTone, WORKED_OUT_TYPES } from "../lib/fieldTypes";
 import { fmtCalc } from "./Calc";
 import { isEmpty } from "../rules/rules";
 import { keys } from "../api/keys";
@@ -76,7 +76,7 @@ function TypeName({ v }: { v: unknown }) {
 /** Names the Admin never changed ("Page 1", "Section 1") say nothing to a reader. */
 export const generic = (title: string) => /^(page|section)\s*\d+$/i.test(title.trim());
 
-type ReadArgs = { f: FormField; v: unknown; opt: (k: unknown) => ReactNode };
+type ReadArgs = { f: FormField; v: unknown; opt: (k: unknown) => ReactNode; tag: (k: unknown, i: number) => ReactNode };
 const text = ({ v }: ReadArgs) => <>{String(v)}</>;
 const files = ({ f, v }: ReadArgs) => {
   const ids = Array.isArray(v) ? (v as string[]) : [String(v)];
@@ -101,9 +101,9 @@ export const READERS: Record<string, (a: ReadArgs) => ReactNode> = {
   long_text: text,
   derived: text,
   image: text,
-  single_choice: ({ v, opt }) => <>{opt(v)}</>,
+  single_choice: ({ v, tag }) => <>{tag(v, 0)}</>,
   form_choice: text,
-  multi_choice: ({ v, opt }) => <>{joined((v as unknown[]).map(opt))}</>,
+  multi_choice: ({ v, tag }) => <>{(v as unknown[]).map(tag)}</>,
   yes_no: ({ v }) => <>{v ? "Yes" : "No"}</>,
   number: ({ f, v }) => (
     <>
@@ -139,7 +139,22 @@ export function AnswerValue({ f, v }: { f: FormField; v: unknown }) {
   if (f.key === "inspection_type") return <TypeName v={v} />;
   const opts = (f.config.options as Option[] | undefined) ?? [];
   const opt = (k: unknown): ReactNode => opts.find((o) => o.key === k)?.label ?? typed(k);
-  return <>{(READERS[f.type] ?? text)({ f, v, opt })}</>;
+  // a chosen answer in the colour it has on the phone and in the form (owner, 2026-12-09)
+  const tag = (k: unknown, i: number): ReactNode => {
+    const o = opts.find((x) => x.key === k);
+    const tone = o ? optionTone(o) : null;
+    return tone ? (
+      <span key={i} className={`ans-tag ${tone}`}>
+        {o!.label}
+      </span>
+    ) : (
+      <span key={i}>
+        {i ? ", " : ""}
+        {opt(k)}
+      </span>
+    );
+  };
+  return <>{(READERS[f.type] ?? text)({ f, v, opt, tag })}</>;
 }
 
 export type SheetPart = { kind: Kind; tree: Pick<FormVersion, "pages" | "checks">; values: Answers; ctx?: Ctx };
@@ -158,7 +173,8 @@ export function AnswerSheet({
   part: SheetPart;
   filter?: SheetFilter;
   edited?: Set<string>;
-  onEdit?: (page: FormPage, section: FormSection) => void;
+  /** edit a section; [focus]: the answer clicked, to open it at that question */
+  onEdit?: (page: FormPage, section: FormSection, focus?: string) => void;
   editing?: { sectionId: number; node: ReactNode } | null;
   anchor?: (page: FormPage) => string;
   /** something to do with one answer (Ops typing over a Calculation), shown after it */
@@ -216,8 +232,29 @@ export function AnswerSheet({
                       const sev = defectOf(f, v);
                       const changed = edited?.has(f.key);
                       return (
-                        <div key={f.key} className={`sheet-row${sev ? " defect" : ""}${changed ? " edited" : ""}`}>
-                          <div className="sheet-label">{f.label || f.key}</div>
+                        // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- the label button is the keyboard path
+                        <div
+                          key={f.key}
+                          data-row={`${part.kind}.${f.key}`}
+                          className={`sheet-row${sev ? " defect" : ""}${changed ? " edited" : ""}${onEdit ? " can-edit" : ""}`}
+                          // a click on the answer opens its section at it (a mouse shortcut: the label is the
+                          // button keyboards and screen readers use); links, photos and buttons keep their own click
+                          onClick={(e) => {
+                            if (onEdit && !(e.target as Element).closest("a, button, img, video, input")) onEdit(page, s, f.key);
+                          }}
+                        >
+                          {onEdit ? (
+                            <button
+                              type="button"
+                              className="sheet-label"
+                              aria-label={`Edit ${f.label || f.key}`}
+                              onClick={() => onEdit(page, s, f.key)}
+                            >
+                              {f.label || f.key}
+                            </button>
+                          ) : (
+                            <div className="sheet-label">{f.label || f.key}</div>
+                          )}
                           <div className="sheet-value">
                             <AnswerValue f={f} v={v} />
                             {sev && <span className="pill bad">{sev}</span>}

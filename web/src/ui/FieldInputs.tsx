@@ -345,7 +345,7 @@ export function FieldInput({
   const input = (INPUTS[f.type] ?? INPUTS.short_text!)({ f, value, str, derived, readOnly, onChange, p, common });
   const note = p.notes?.[f.key];
   return (
-    <Field bare label={label} help={f.helper_text || undefined} error={err} ids={ids}>
+    <Field bare label={label} help={f.helper_text || undefined} error={err} ids={ids} anchor={f.key}>
       {input}
       {p.action?.(f)}
       {note && <span className="answer-note">{note}</span>}
