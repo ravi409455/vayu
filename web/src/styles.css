@@ -2464,6 +2464,30 @@ a.btn:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* a long multi-choice answer (past 8, as the phone): a full-width box like a select */
+.answer-pick {
+  display: flex;
+  width: 100%;
+}
+.answer-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 10px;
+  text-align: left;
+  font-size: 15px;
+  background: var(--panel);
+  color: var(--ink);
+}
+.answer-box .muted {
+  color: var(--muted);
+}
+.answer-pop {
+  width: min(320px, 100%);
+}
 .pick-pop {
   left: 0;
   right: auto;

@@ -1,5 +1,5 @@
 /** One input per field type, and the field wrapper (label, help, error) the renderer draws. */
-import { MapPin } from "lucide-react";
+import { ChevronDown, MapPin } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { fetchAll } from "../api/hooks";
@@ -15,6 +15,7 @@ import { CalcOutcome } from "./Calc";
 import { AnswerValue } from "./AnswerSheet";
 import { Thumb } from "./MediaThumb";
 import { MediaViewer } from "./PreviewMedia";
+import { usePopover } from "./MultiPick";
 import { MEDIA_TYPES, optionTone } from "../lib/fieldTypes";
 import type { Outcome } from "../rules/formula";
 
@@ -225,6 +226,16 @@ export const INPUTS: Record<string, (a: InputArgs) => ReactNode> = {
     const opts = (f.config.options as Option[]) ?? [];
     const chosen = Array.isArray(value) ? (value as string[]) : [];
     const onChange = (next: unknown) => set(pickMulti(opts, chosen, next as string[]));
+    // past 8 answers the phone shows a box that opens a list with ticks (Fields.kt MultiChoice): so does the web
+    if (opts.length > 8)
+      return (
+        <>
+          <AnswerPick label={f.label} options={opts} chosen={chosen} disabled={readOnly} onChange={onChange} />
+          {f.config.allow_typed === true && (
+            <TypedMore label={f.label} options={opts} chosen={chosen} disabled={readOnly} onChange={onChange} />
+          )}
+        </>
+      );
     return (
       <div role="group" aria-label={f.label} style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         {/* the same chips as one choice and the expert's phone: each takes its answer's colour */}
@@ -350,6 +361,64 @@ export function FieldInput({
       {p.action?.(f)}
       {note && <span className="answer-note">{note}</span>}
     </Field>
+  );
+}
+
+/** A long multi-choice question, as on the phone: one box with the chosen answers ("Minor
+ *  Scratches, Rusted"); a click opens the list with ticks and a search. */
+function AnswerPick({
+  label,
+  options,
+  chosen,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  options: Option[];
+  chosen: string[];
+  disabled: boolean;
+  onChange: (next: string[]) => void;
+}) {
+  const [open, setOpen, box] = usePopover();
+  const [find, setFind] = useState("");
+  const text = chosen.map((k) => options.find((o) => o.key === k)?.label ?? k).join(", ");
+  const shown = find ? options.filter((o) => o.label.toLowerCase().includes(find.toLowerCase())) : options;
+  return (
+    <span className="multi-pick answer-pick" ref={box}>
+      <button
+        type="button"
+        className="answer-box"
+        disabled={disabled}
+        aria-label={`${label}: ${text || "nothing chosen"}`}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => {
+          setFind("");
+          setOpen(!open);
+        }}
+      >
+        <span className={`pick-text${text ? "" : " muted"}`}>{text || "Choose one or more…"}</span>
+        <ChevronDown size={16} aria-hidden />
+      </button>
+      {open && (
+        <div className="filter-pop pick-pop answer-pop" role="dialog" aria-label={label}>
+          <input autoFocus aria-label={`Find in ${label}`} placeholder="Find…" value={find} onChange={(e) => setFind(e.target.value)} />
+          <div className="pick-list">
+            {shown.map((o) => (
+              <label key={o.key}>
+                <input
+                  type="checkbox"
+                  checked={chosen.includes(o.key)}
+                  onChange={() => onChange(chosen.includes(o.key) ? chosen.filter((x) => x !== o.key) : [...chosen, o.key])}
+                />
+                {o.label}
+              </label>
+            ))}
+            {shown.length === 0 && <p className="muted small">Nothing matches.</p>}
+          </div>
+        </div>
+      )}
+    </span>
   );
 }
 
