@@ -14710,14 +14710,23 @@ components:
           type: array
           items:
             type: string
+        view_only:
+          type: array
+          items:
+            type: string
+        expert:
+          type: object
+          additionalProperties: {}
       required:
       - answers
       - defaults
       - editable_sources
+      - expert
       - open
       - overrides
       - row_version
       - version
+      - view_only
       - who
     RoleEnum:
       enum:

@@ -305,7 +305,9 @@ class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
                                  answers=s_.DictField(), defaults=s_.DictField(),
                                  overrides=s_.DictField(),
                                  row_version=s_.IntegerField(), who=s_.DictField(),
-                                 editable_sources=s_.ListField(child=s_.CharField())))
+                                 editable_sources=s_.ListField(child=s_.CharField()),
+                                 view_only=s_.ListField(child=s_.CharField()),
+                                 expert=s_.DictField()))
     @action(detail=True, methods=["get", "patch"])
     def review(self, request, pk=None):
         """Ops' Review of a completed booking (never experts: review.fill is not theirs)."""
