@@ -24,7 +24,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from apps.accounts.models import Role, User
-from apps.platform.setup import build, entry_forms, forms, lists, reports, review
+from apps.platform.setup import build, entry_forms, forms, lists, reports, review, rockwell
 from apps.platform.setup.clappia import slug
 
 ROLES = {r.value for r in Role}
@@ -120,7 +120,9 @@ class Command(BaseCommand):
                 report["review visit questions"] = review.visit_questions(admin)
                 report["Expert payout report"] = review.payout_report(admin)
                 report["Service history form"] = entry_forms.service_history(admin)
-            except build.SetupRefused as e:
+                # the webhooks to rockwell and its API key (ROCKWELL_URL / ROCKWELL_TOKEN)
+                report["rockwell"], rockwell_key = rockwell.apply(admin)
+            except (build.SetupRefused, rockwell.RockwellRefused) as e:
                 raise CommandError(str(e)) from e
         for k, v in report.items():
             self.stdout.write(f"  {k}: {v}")
@@ -133,4 +135,11 @@ class Command(BaseCommand):
             self.stdout.write(self.style.WARNING(
                 f"Passwords made for {len(printed)} user(s) are in {path} (readable by you only; "
                 "they change them at first sign-in). Delete the file once handed out."))
+        if rockwell_key:             # shown once: a file only the operator can read, as above
+            fd = os.open("rockwell-api-key.txt", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w") as f:
+                f.write(rockwell_key + "\n")
+            self.stdout.write(self.style.WARNING(
+                "Rockwell's API key is in rockwell-api-key.txt (readable by you only): put it in "
+                "rockwell's VAYU_API_KEY, then delete the file."))
         self.stdout.write(self.style.SUCCESS("Setup done."))

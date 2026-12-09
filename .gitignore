@@ -42,3 +42,7 @@ perf/.cloud/
 perf/results/
 perf/local/results/
 perf/local/.cpuset
+
+# shown once by setup_platform (rockwell's API key, new staff passwords): never committed
+rockwell-api-key.txt
+*.passwords

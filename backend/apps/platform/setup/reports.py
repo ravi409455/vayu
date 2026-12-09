@@ -265,7 +265,9 @@ def definition(version, form_key: str, logo: str, watermark: str) -> dict:
         rows = [(SHORT.get(f.label, f.label), {"field": f"inspection.{f.key}"},
                  None if f.key == "chassis_no" else _filled(f.key))
                 for f in details if f.label != VARIANT][:10]
-        if by_title.get(OPS_DETAILS) is not None:      # from the chassis number (rockwell, Ops)
+        # from the chassis number (rockwell, Ops); a Used Car's report leaves it out: its
+        # registration year says it (owner, 2026-12-09)
+        if by_title.get(OPS_DETAILS) is not None and form_key != "used_car":
             rows.insert(1, ("Mfg. Date", {"field": "inspection.manufacturing_date"},
                             _filled("manufacturing_date")))
         kv_rows += rows

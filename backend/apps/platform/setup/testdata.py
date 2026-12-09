@@ -572,13 +572,12 @@ def ops_review(bl: Builder, refs: list[str]) -> None:
                     "key_check_1_label": "Service history",
                     "key_check_1_value": "Verified, 3 services",
                     "key_check_2_label": "Second key", "key_check_2_value": "Available"}
+            mine["manufacturing_date"] = "March, 2024"   # every type: rockwell's, from the VIN
             if b.inspection_type == "used_car":       # the price and the service centre's record
                 mine.update(price_estimate="₹ 12,50,000 - ₹ 13,50,000",
                             last_service_date="12-08-2026", total_services="6",
                             last_odometer_reading="36,400 km",
                             service_history_analysis="Serviced on time at the authorised centre.")
-            else:
-                mine["manufacturing_date"] = "March 2026"
             submissions.edit_inspection(u["ops"], insp, {"inspection": mine}, insp.row_version)
         activity.log(b, u["ops"], "report_downloaded", {"revision": 1})
         if n == 0:

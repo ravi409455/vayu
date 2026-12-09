@@ -33,7 +33,10 @@ Every customer QR link is `https://<address>/report/verify/<code>`.
    - the secrets: `DJANGO_SECRET_KEY`, `DB_PASSWORD`, `SENTRY_DSN`, `S3_ENDPOINT_URL`,
      `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `BACKUP_ACCESS_KEY_ID`,
      `BACKUP_SECRET_ACCESS_KEY`, `BACKUP_PUBLIC_KEY`, `FIREBASE_SERVICE_ACCOUNT_JSON` (the whole
-     JSON file), and later `BACKUP_HEARTBEAT_URL`, `WORKERS_HEARTBEAT_URL`.
+     JSON file), and later `BACKUP_HEARTBEAT_URL`, `WORKERS_HEARTBEAT_URL`, and with
+     `ROCKWELL_URL` the `ROCKWELL_TOKEN` (the Bearer token rockwell's `VAYU_WEBHOOK_TOKEN` holds).
+   With both, `setup_platform` makes the four "Rockwell: Slack" webhooks and the "Rockwell" API key
+   (written once to `rockwell-api-key.txt`: put it in rockwell's `VAYU_API_KEY`, delete the file).
    A missing required value stops the deploy before anything changes. No value may contain a line
    break or a `'` (the Firebase JSON is the one multi-line value; it becomes a file).
 4. **The server's Phase key** (the one secret on the server). In Phase: Access Control → Service

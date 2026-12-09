@@ -104,3 +104,39 @@ def test_a_staff_file_with_a_city_not_in_the_list_or_for_ops_is_refused(tmp_path
         with pytest.raises(CommandError, match="cities are an expert's"):
             call_command("setup_platform", users=str(staff))
     assert not User.objects.exists()
+
+
+def test_the_setup_connects_rockwell_once_when_its_address_is_set(tmp_path, s3, monkeypatch):  # noqa: F811
+    from io import StringIO
+
+    from django.core.management import call_command
+
+    from apps.integrations import webhooks
+    from apps.integrations.models import ApiKey, Integration
+
+    monkeypatch.chdir(tmp_path)
+    out = StringIO()
+    call_command("setup_platform", stdout=out)                 # not set: nothing made
+    assert "rockwell: skipped" in out.getvalue()
+    assert not Integration.objects.filter(name__startswith="Rockwell").exists()
+    monkeypatch.setattr(webhooks, "resolve", lambda host: ["93.184.216.34"])   # a public address
+    monkeypatch.setenv("ROCKWELL_URL", "https://rockwell.example.com/vayu/events")
+    monkeypatch.setenv("ROCKWELL_TOKEN", "t0ken")
+    call_command("setup_platform", stdout=StringIO())
+    hooks = {i.name: i for i in Integration.objects.filter(name__startswith="Rockwell")}
+    assert set(hooks) == {"Rockwell: Slack (PDI)", "Rockwell: Slack (Used Car)",
+                          "Rockwell: Slack (EV)", "Rockwell: Slack (Start)"}
+    pdi = hooks["Rockwell: Slack (PDI)"]
+    assert pdi.event == "inspection.submitted" and pdi.body_mode == "custom"
+    assert pdi.headers == [{"key": "Authorization", "value": "Bearer t0ken"}]
+    assert hooks["Rockwell: Slack (Start)"].event == "checkin.completed"
+    key = ApiKey.objects.get(name="Rockwell")
+    assert key.scope["forms"]["used_car"] == ["manufacturing_date", "car_company", "variant",
+                                               "report_cover_photo", "slack_thread"]
+    shown = (tmp_path / "rockwell-api-key.txt")
+    assert shown.read_text().startswith("vk_") and shown.stat().st_mode & 0o777 == 0o600
+    out = StringIO()
+    call_command("setup_platform", stdout=out)                 # again: kept, nothing new
+    assert "already there" in out.getvalue()
+    assert Integration.objects.filter(name__startswith="Rockwell").count() == 4
+    assert ApiKey.objects.filter(name="Rockwell").count() == 1
