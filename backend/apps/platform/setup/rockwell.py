@@ -71,6 +71,14 @@ KEY_FORMS = ("pdi", "used_car", "ev")
 # expert's day goes to Slack. ponytail: a key's scope is read and write together, so the key could
 # also write Approved?; rockwell never sends it. A read-only part of a scope, if one is ever needed
 REVIEW_FIELDS = ["from_where", "km_to_here", "km_back_home", "conveyance_problem", "approved"]
+# the expert's day it reads (ext/forms/{check-in}/submissions) and their home and ₹ per km
+# (ext/users): the same pipeline as Clappia's, Vayu in and out (rockwell vayu_bridge/conveyance.py)
+START_FIELDS = ["checkin_gps", "checkin_time", "coming_from", "previous_booking"]
+
+
+def _scope() -> dict:
+    return {"forms": {**{k: list(KEY_FIELDS) for k in KEY_FORMS}, "review": list(REVIEW_FIELDS),
+                      "start": list(START_FIELDS)}, "users": True}
 
 
 def apply(admin: User) -> tuple[str, str | None]:
@@ -100,10 +108,15 @@ def apply(admin: User) -> tuple[str, str | None]:
         Integration.objects.create(**s.validated_data, created_by=admin)
         made.append(form.name)
     shown = None
-    if not ApiKey.objects.filter(name=KEY_NAME, revoked_at__isnull=True).exists():
+    key = ApiKey.objects.filter(name=KEY_NAME, revoked_at__isnull=True).first()
+    if key is None:
         shown, prefix, hashed = apikeys.generate()
         ApiKey.objects.create(name=KEY_NAME, prefix=prefix, key_hash=hashed, created_by=admin,
-                              scope={"forms": {**{k: list(KEY_FIELDS) for k in KEY_FORMS},
-                                               "review": list(REVIEW_FIELDS)}})
+                              scope=_scope())
+    elif "start" not in key.scope.get("forms", {}):
+        # a key from before the conveyance: it gets the check-ins and users, the rest untouched
+        key.scope = {**key.scope, "forms": {**key.scope.get("forms", {}),
+                                            "start": list(START_FIELDS)}, "users": True}
+        key.save(update_fields=["scope"])
     done = f"webhooks made: {', '.join(made) or 'none (already there)'}"
     return done + ("; API key made" if shown else "; API key already there"), shown
