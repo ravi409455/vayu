@@ -97,5 +97,8 @@ def test_a_key_asks_for_the_report_again_once_the_booking_is_completed(ienv, boo
     made.clear()                                    # the first report, made at completion
     r = c.post("/api/v1/ext/bookings/SA37926/report")
     assert r.status_code == 202 and made == [booking["id"]]
+    from apps.accounts.models import AuditLog
+    assert AuditLog.objects.filter(action="api.report.regenerate").count() == 1
+    assert AuditLog.objects.filter(action="api.inspection.photo").count() == 0
     other = client(new_key(ienv, {"forms": {"booking": ["*"]}}))
     assert other.post("/api/v1/ext/bookings/SA37926/report").json()["code"] == "OUT_OF_SCOPE"

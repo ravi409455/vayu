@@ -330,6 +330,8 @@ class BookingInspectionFile(ExtView):
         # checked here, not in the background: the report prints verified photos only, and the
         # caller (rockwell) asks for the report right after
         verified = verify_asset(str(asset.id))
+        audit.record(request.user, "api.inspection.photo", "booking", b.id,
+                     f"Photo put into '{key}' of {b.booking_id} via API key {request.auth.prefix}")
         return Response({"id": str(asset.id), "field_key": key, "replaced": replaces,
                          "status": verified}, status=201)
 
@@ -353,6 +355,8 @@ class BookingReport(ExtView):
         blocked = regenerate_blocked(b, Report.objects.filter(booking=b).first())
         if blocked:
             raise CodedError("CANNOT_REGENERATE", blocked, 409, stage=b.stage)
+        audit.record(request.user, "api.report.regenerate", "booking", b.id,
+                     f"Report made again for {b.booking_id} via API key {request.auth.prefix}")
         core_tasks.after_commit(lambda: report_tasks.render_report.delay(str(b.id)))
         return Response({"status": "queued"}, status=202)
 
