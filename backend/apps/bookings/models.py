@@ -145,6 +145,9 @@ class Inspection(models.Model):
     # check-in, or made before the event existed) and when it was sent
     checkin_due_at = models.DateTimeField(null=True, blank=True)
     checkin_sent_at = models.DateTimeField(null=True, blank=True)
+    # inspection.submitted waits the same way for the inspection's files (checkin.py)
+    submitted_due_at = models.DateTimeField(null=True, blank=True)
+    submitted_sent_at = models.DateTimeField(null=True, blank=True)
     # when this check-in happened (the booking's arrived_at as Start set it): kept per check-in,
     # because the booking's own is cleared on release and overwritten by the next check-in; the
     # outside API's date filter and last-of-day read it (docs/plan-expert-day-api.md)
@@ -156,7 +159,9 @@ class Inspection(models.Model):
                                                condition=models.Q(status="draft"),
                                                name="one_open_draft_per_expert")]
         indexes = [models.Index(fields=["checkin_due_at"], name="checkin_waiting",
-                                condition=models.Q(checkin_sent_at__isnull=True))]
+                                condition=models.Q(checkin_sent_at__isnull=True)),
+                   models.Index(fields=["submitted_due_at"], name="submitted_waiting",
+                                condition=models.Q(submitted_sent_at__isnull=True))]
 
     def pinned(self) -> dict:
         """part -> the form version this inspection was started on (None: part not used)."""

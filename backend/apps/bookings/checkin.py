@@ -40,12 +40,17 @@ def _missing(insp: Inspection, unverified: set[str]) -> list[str]:
 
 
 def queue_for_booking(booking_id) -> None:
-    """A file of this booking was verified: check its check-ins still waiting (in the worker)."""
-    from .tasks import checkin_check
+    """A file of this booking was verified: check its check-ins and sent inspections still
+    waiting (in the worker)."""
+    from .tasks import checkin_check, submitted_check
 
     for pk in Inspection.objects.filter(booking_id=booking_id, checkin_sent_at__isnull=True,
                                         checkin_due_at__isnull=False).values_list("pk", flat=True):
         checkin_check.delay(str(pk))
+    sent = Inspection.objects.filter(booking_id=booking_id, submitted_sent_at__isnull=True,
+                                     submitted_due_at__isnull=False)
+    for pk in sent.values_list("pk", flat=True):
+        submitted_check.delay(str(pk))
 
 
 def maybe_fire(insp_id, now=None, arrived: bool = False) -> bool:
@@ -84,4 +89,40 @@ def maybe_fire(insp_id, now=None, arrived: bool = False) -> bool:
         payload = {"booking": str(booking.id), "booking_id": booking.booking_id,
                    "inspection": str(insp.id), "missing": missing, "number": number}
         core_tasks.after_commit(lambda: events.emit("checkin.completed", **payload))
+    return True
+
+
+def submitted_files(insp: Inspection) -> set[str]:
+    """Ids of the files a sent inspection names (check-in, inspection and wrap-up)."""
+    from apps.media.services.answers import referenced_ids
+
+    answers = insp.answers or {}
+    return {str(i) for part, version in (("start", insp.start_version),
+                                         ("inspection", insp.form_version),
+                                         ("end", insp.end_version)) if version is not None
+            for i in referenced_ids(version, answers.get(part) or {})}
+
+
+def maybe_send_submitted(insp_id, now=None) -> bool:
+    """inspection.submitted once every file the inspection names is verified, or WAIT after it
+    reached the server: exactly once (the row lock and submitted_sent_at decide a race)."""
+    from apps.media.models import MediaAsset
+
+    now = now or timezone.now()
+    with transaction.atomic():
+        insp = (Inspection.objects.select_for_update().filter(
+            pk=insp_id, submitted_sent_at__isnull=True, submitted_due_at__isnull=False).first())
+        if insp is None:                    # sent already, or submitted before this change
+            return False
+        ids = submitted_files(insp)
+        waiting = ids - {str(i) for i in MediaAsset.objects.filter(
+            pk__in=ids, status="verified").values_list("pk", flat=True)}
+        if waiting and now < insp.submitted_due_at:
+            return False
+        insp.submitted_sent_at = now
+        insp.save(update_fields=["submitted_sent_at"])
+        log.event("submitted.fired", booking=str(insp.booking_id), inspection=str(insp.id),
+                  files=len(ids), timed_out=bool(waiting))
+        payload = {"booking": str(insp.booking_id), "inspection": str(insp.id)}
+        core_tasks.after_commit(lambda: events.emit("inspection.submitted", **payload))
     return True

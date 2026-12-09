@@ -577,10 +577,17 @@ def _finish(actor, b: Booking, insp: Inspection, client_submitted_at=None,
     expert, whose work it is)."""
     insp.status, insp.submitted_at = "submitted", timezone.now()
     insp.progress_at = None
+    # inspection.submitted waits for the inspection's files, at most checkin.WAIT (owner,
+    # 2026-12-10): an offline phone sends them all at Submit, and the Slack card's car photo and
+    # rockwell's report cover need them checked
+    insp.submitted_due_at, insp.submitted_sent_at = insp.submitted_at + checkin.WAIT, None
     insp.save()
     scoring.recompute(insp)
     _advance(actor, b, insp, client_submitted_at, unverified_time)
-    events.emit("inspection.submitted", booking=str(b.id), inspection=str(insp.id))
+    from .tasks import submitted_check  # the worker decides, as for the check-in
+
+    insp_id = str(insp.id)
+    core_tasks.after_commit(lambda: submitted_check.delay(insp_id))
     from apps.media.services import check_completion
 
     check_completion(b.id)       # nothing left to wait for -> Completed right away
