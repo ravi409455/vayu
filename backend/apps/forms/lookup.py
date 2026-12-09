@@ -141,7 +141,8 @@ def _shown(v: Any) -> str:
 def _answer(f: Field, row: Row) -> dict:
     c = f.config
     values = (_value(row, r) for r in c.get("show") or [])
-    shown = [_shown(v) for v in values if v not in (None, "")]
+    # text only: a list (photos' ids, several choices) never goes in the row's words
+    shown = [_shown(v) for v in values if v not in (None, "") and not isinstance(v, list)]
     return {"id": row.id, "label": " · ".join(shown),
             "copied": {r: _value(row, r) for r in c.get("copy") or []}}
 

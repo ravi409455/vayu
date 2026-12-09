@@ -8,7 +8,8 @@ import { LookupPick } from "./LookupPick";
 
 afterEach(() => vi.restoreAllMocks());
 const f = { key: "previous_booking", label: "Previous booking", type: "lookup", config: {} } as unknown as FormField;
-const PICKED = { id: "i1", label: "AA30041 · Rohit Sharma", copied: { "booking.customer_name": "Rohit Sharma" } };
+const SELFIE = "0b6f2c1e-9a52-4a51-8d8e-2f7a1c3d4e5f";
+const PICKED = { id: "i1", label: "AA30041 · Rohit Sharma", copied: { "booking.customer_name": "Rohit Sharma", "start.selfie": [SELFIE] } };
 const LIST = [
   { ...PICKED, at: null },
   { id: "i2", label: "AA30044 · Priya Mehta", copied: { "booking.customer_name": "Priya Mehta" }, at: null },
@@ -41,7 +42,8 @@ describe("a Lookup question", () => {
   it("only shows the answer where the list is the phone's", () => {
     mount({}, true);
     expect(screen.getByText("AA30041 · Rohit Sharma")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open Selfie 1 of 1" })).toBeInTheDocument(); // a copied photo
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
-    expect(globalThis.fetch).not.toHaveBeenCalled();
+    expect(globalThis.fetch).not.toHaveBeenCalledWith(expect.stringContaining("/lookup/"), expect.anything()); // no list here
   });
 });

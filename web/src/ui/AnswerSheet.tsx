@@ -10,7 +10,7 @@ import { NOT_ASKED_TYPES, optionTone, WORKED_OUT_TYPES } from "../lib/fieldTypes
 import { fmtCalc } from "./Calc";
 import { isEmpty } from "../rules/rules";
 import { keys } from "../api/keys";
-import { lookupLabel } from "../lib/lookup";
+import { asLookup, lookupLabel, photoIds } from "../lib/lookup";
 
 export type SheetFilter = "all" | "defects" | "edited" | "empty";
 const SKIP = NOT_ASKED_TYPES; // shown on the Ratings tab, or nothing to read
@@ -121,7 +121,15 @@ export const READERS: Record<string, (a: ReadArgs) => ReactNode> = {
   phone: ({ v }) => <>{fmtPhone(v)}</>,
   master_list: ({ f, v }) => <ListLabel list={String(f.config.list ?? "")} value={v} />,
   user_picker: ({ f, v }) => <UserName role={String(f.config.role ?? "expert")} id={v} />,
-  lookup: ({ v }) => <>{lookupLabel(v)}</>,
+  lookup: ({ v }) => {
+    const photos = Object.entries(asLookup(v)?.copied ?? {}).flatMap(([, x]) => photoIds(x) ?? []);
+    return (
+      <>
+        {lookupLabel(v)}
+        {photos.length > 0 && <OpenThumbs ids={photos.slice(0, 4)} video={false} label="Copied photo" size={48} />}
+      </>
+    );
+  },
   gps: ({ v }) => {
     const g = v as { lat: number; lng: number };
     return (

@@ -8,6 +8,14 @@ export function asLookup(v: unknown): LookupAnswer | null {
   return v && typeof v === "object" && typeof (v as LookupAnswer).id === "string" ? (v as LookupAnswer) : null;
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A copied photo question: the picked entry's photo ids as they were at the pick (owner,
+ *  2026-12-09: the ids, not new files; they follow that booking's rules). */
+export function photoIds(v: unknown): string[] | null {
+  return Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === "string" && UUID.test(x)) ? (v as string[]) : null;
+}
+
 /** As people read the answer: the row it was picked by. */
 export function lookupLabel(v: unknown): string {
   return asLookup(v)?.label ?? "";

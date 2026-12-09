@@ -21,7 +21,7 @@ const RELATIVE: [op: string, words: string][] = [
   ["same_day", "On the same day as this entry"],
   ["before", "Earlier than this entry"],
 ];
-const NO_FILES = ["photo", "video", "file", "signature", "image", "show_answer", "lookup"];
+const NOT_TEXT = ["photo", "video", "file", "signature", "image", "show_answer", "lookup"];
 
 /** A Lookup question's settings: whose entries, what a row shows and copies, which are listed. */
 export function LookupSettings({ cfg, setCfg, choices }: { cfg: Cfg; setCfg: (c: Cfg) => void; choices: Choice[] }) {
@@ -29,9 +29,11 @@ export function LookupSettings({ cfg, setCfg, choices }: { cfg: Cfg; setCfg: (c:
   const sources = (forms.data ?? []).filter((f) => f.type !== "review" && f.is_active);
   const source = sources.find((f) => f.key === cfg.source);
   const parts = partsOf(source);
-  const refs = choices
-    .filter((c) => parts.includes(c.value.split(".")[0]!) && !NO_FILES.includes(c.type ?? ""))
-    .map((c) => ({ value: c.value, label: c.label }));
+  const ofSource = choices.filter((c) => parts.includes(c.value.split(".")[0]!));
+  const pick = (c: Choice) => ({ value: c.value, label: c.label });
+  // a row reads as text; photos can be copied too (their ids at the pick)
+  const refs = ofSource.filter((c) => !NOT_TEXT.includes(c.type ?? "")).map(pick);
+  const copyable = ofSource.filter((c) => c.type === "photo" || !NOT_TEXT.includes(c.type ?? "")).map(pick);
   const rules = (Array.isArray(cfg.rules) ? cfg.rules : []) as Rule[];
   const has = (op: string) => rules.some((r) => r.op === op);
   const toggle = (op: string, on: boolean) => setCfg({ rules: on ? [...rules, { op }] : rules.filter((r) => r.op !== op) });
@@ -66,7 +68,7 @@ export function LookupSettings({ cfg, setCfg, choices }: { cfg: Cfg; setCfg: (c:
         <MultiPick
           label="Copied in"
           all="Nothing copied"
-          options={refs}
+          options={copyable}
           value={list("copy")}
           onChange={(v) => setCfg({ copy: v.slice(0, 8) })}
         />

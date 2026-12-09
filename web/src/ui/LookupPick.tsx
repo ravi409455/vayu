@@ -2,7 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { keys } from "../api/keys";
 import type { FormField } from "../api/types";
-import { asLookup, type LookupOption } from "../lib/lookup";
+import { asLookup, photoIds, type LookupOption } from "../lib/lookup";
+import { OpenThumbs } from "./PreviewMedia";
 import type { RenderProps } from "./FormRenderer";
 
 const words = (ref: string) => {
@@ -64,7 +65,7 @@ export function LookupPick({
           {copied.map(([ref, v]) => (
             <div key={ref}>
               <dt>{words(ref)}</dt>
-              <dd>{String(v)}</dd>
+              <dd>{photoIds(v) ? <OpenThumbs ids={photoIds(v)!} video={false} label={words(ref)} size={48} /> : String(v)}</dd>
             </div>
           ))}
         </dl>

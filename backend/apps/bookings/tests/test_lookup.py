@@ -18,7 +18,7 @@ from .test_submissions import assign, ienv, start  # noqa: F401  (fixtures)
 pytestmark = pytest.mark.django_db
 MINUTE = itertools.count(1)
 SHOW = ["booking.booking_id", "booking.customer_name"]
-CONFIG = {"source": "start", "show": SHOW, "copy": ["booking.customer_name"],
+CONFIG = {"source": "start", "show": SHOW, "copy": ["booking.customer_name", "start.selfie"],
           "rules": [{"op": "same_person"}, {"op": "same_day"}, {"op": "before"}], "once": True}
 
 
@@ -67,8 +67,10 @@ def test_the_pick_copies_from_the_expert_s_own_earlier_check_in(lenv):
     held = insp(second).answers["start"]["previous_booking"]
     name = first["answers"]["customer_name"]
     # what the phone sent is not kept: the server reads it from the picked check-in
+    # a photo question copies its photos' ids as they are now (owner: the ids, not new files)
+    selfie = insp(first).answers["start"]["selfie"]
     assert held == {"id": first["id"], "label": f"LK001 · {name}",
-                    "copied": {"booking.customer_name": name}}
+                    "copied": {"booking.customer_name": name, "start.selfie": selfie}}
 
 
 def test_another_expert_s_check_in_is_refused(lenv, api_as):
