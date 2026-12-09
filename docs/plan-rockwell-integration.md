@@ -1,7 +1,7 @@
 # Implementation plan: Vayu ↔ Rockwell integration
 
-Status: **plan v2, 2026-12-09 (after a review against the code). P0–P2 and P3.3 (Review) built and
-reviewed: Vayu PR #133, rockwell PR #1. Next: P3.4 Review API, then P3.1–3.2 Lookup + check-in Travel.** What and why:
+Status: **plan v2, 2026-12-09 (after a review against the code). P0–P2, P3.3 (Review) and P3.4
+(Review API) built and reviewed: Vayu PR #133, rockwell PR #1. Next: P3.1–3.2 Lookup + check-in Travel.** What and why:
 [plan-clappia-coexistence.md](plan-clappia-coexistence.md) (agreed requirements; Lookup prototype approved).
 This file is the **how and in what order**.
 
@@ -166,7 +166,7 @@ Starts with a **Review form prototype** for approval (sectioning and design).
 | 3.1 | **Lookup** question type, as in the approved prototype.<br>- **Server:** type, config schema, an options endpoint built for the entry's **submitter** (the current answer always listed), answer = `{entry_id, copied}`, exposed to integrations and the read API, shared rule vectors.<br>- **Web:** builder inspector, filling, and Ops edit.<br>- **Android:** bottom sheet, with an offline list from the phone's own entries. Needs an app release; check first how old apps treat an unknown field type. |
 | 3.2 | Check-in "Travel" section: Coming from + Previous booking (Lookup: same submitter, same IST day, earlier, pick once). |
 | 3.3 | Review redesign as approved.<br>- **Conveyance** section: km to here, from where, km back home, problem note (Ops view only); Adjustment ₹ + reason, required when ≠ 0 (Ops edit); Conveyance ₹ is a Calculation.<br>- Expert's ₹/km readable in formulas (server, web, Kotlin, shared vectors). |
-| 3.4 | `GET/PATCH ext/bookings/{ref}/review`: read approval, write the conveyance fields. |
+| 3.4 | `GET/PATCH ext/bookings/{ref}/review`: read approval, write the conveyance fields. **Built 2026-12-09:** saved as the Review tab saves (checked, worked out again, logged); rockwell's key gets the km questions + Approved? (a scope is read and write together). **Open for the owner before 3.6:** rockwell's 9 PM run may change km on a Review Ops already approved (the last booking's trip home); decide whether that re-opens approval. |
 
 **3.3 built 2026-12-09** (prototype approved; built with the form builder only, owner: the Review stays
 editable as a form, today's layout, one row per Show answer):
