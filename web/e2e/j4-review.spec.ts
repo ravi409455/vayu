@@ -15,7 +15,7 @@ test("J4: Ops review a completed inspection", async ({ page }) => {
   await page.getByRole("radiogroup", { name: "Exterior rating" }).getByRole("radio", { name: "2", exact: true }).click();
   await expect(page.getByText("Overridden").first()).toBeVisible();
   await page.getByRole("tab", { name: "Inspection" }).click();
-  await page.locator("section.sheet", { hasText: "Odometer" }).getByRole("button", { name: "Edit" }).click(); // read first, edit one section
+  await page.locator("section.sheet", { hasText: "Odometer" }).getByRole("button", { name: "Edit", exact: true }).click(); // read first, edit one section
   await page.getByLabel("Odometer").fill("150");
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByRole("status").filter({ hasText: "recalculated" })).toBeVisible();
@@ -53,7 +53,7 @@ test("J4b: someone else saved first: the dialog names them and retries only my c
   await signIn(page, "ops");
   await page.goto(`/booking/${id}`);
   await page.getByRole("tab", { name: "Inspection" }).click();
-  await page.locator("section.sheet", { hasText: "Odometer" }).getByRole("button", { name: "Edit" }).click();
+  await page.locator("section.sheet", { hasText: "Odometer" }).getByRole("button", { name: "Edit", exact: true }).click();
   await expect(page.getByLabel("Odometer")).toHaveValue("10");
   // an Admin edits a different field meanwhile
   const admin = await apiAs("admin");
