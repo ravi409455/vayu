@@ -52,9 +52,9 @@ def travel_of(row: dict, where: str = "") -> dict:
                        home_lng=lng.quantize(Decimal("0.000001")))
         if row.get("travel_rate"):
             rate = Decimal(row["travel_rate"])
-            if rate < 0:
+            if not rate.is_finite() or not 0 <= rate <= 10000:     # as Admin › Users allows
                 raise ValueError
-            out["travel_rate"] = rate
+            out["travel_rate"] = rate.quantize(Decimal("0.01"))
     except (ValueError, ArithmeticError):
         raise CommandError(f"{where}home is 'latitude, longitude' and travel_rate a number "
                            "(₹ per km).") from None
