@@ -68,7 +68,7 @@
         "type": "short_text",
         "config": {},
         "required": false,
-        "helper_text": "Where rockwell posted this inspection (channel|ts).",
+        "helper_text": "Where the system posted this inspection in Slack (channel|ts).",
         "access": {
          "ops": {
           "draft": "hidden",

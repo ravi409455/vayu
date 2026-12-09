@@ -378,6 +378,8 @@ class Resolver:
         self._insp: Any = False
         self._names: Any = None                 # exports' Names, loaded at the first | label
         self._versions: dict[str, Any] = {}     # part -> the form version its labels come from
+        self._fields: dict[str, Any] = {}       # part -> {key: question}, read once per part
+        self._timing: Any = None                # timing.flags, worked out once
         # a check-in's delivery, or the Test button of a check-in integration
         integ = getattr(d, "integration", None)
         self.checkin = "checkin.completed" in (d.event, getattr(integ, "event", None))
@@ -465,7 +467,9 @@ class Resolver:
         if f"job.{name}" in TIMING:
             from apps.bookings import timing
 
-            return timing.flags(b, timing.config())[TIMING[f"job.{name}"]]
+            if self._timing is None:
+                self._timing = timing.flags(b, timing.config())
+            return self._timing[TIMING[f"job.{name}"]]
         if name == "link":
             from django.conf import settings
 
@@ -556,11 +560,15 @@ class Resolver:
         return self._names.text(field, v) or None
 
     def _field(self, part: str, key: str) -> Any:
-        """The question behind an answer ref (booking / start / inspection / end / entry)."""
+        """The question behind an answer ref (booking / start / inspection / end / entry); one
+        query per part, however many defects or labels are asked for."""
         from apps.forms.models import Field
 
-        version = self._version(part)
-        return Field.objects.filter(version=version, key=key).first() if version else None
+        if part not in self._fields:
+            version = self._version(part)
+            self._fields[part] = {f.key: f for f in Field.objects.filter(version=version)} \
+                if version else {}
+        return self._fields[part].get(key)
 
     def _version(self, part: str) -> Any:
         if part not in self._versions:

@@ -279,15 +279,9 @@ class BookingInspectionFile(ExtView):
                             for t in ("image/jpeg", "image/png", "image/webp", "image/heic")},
                    responses={201: {"type": "object", "additionalProperties": {}}})
     def put(self, request: Any, ref: Any, key: str) -> Response:
-        import hashlib
-
-        from apps.media import storage
-        from apps.media.models import MediaAsset
-        from apps.media.services import answers as media_answers
         from apps.media.services import ops as media_ops
         from apps.media.services.access import field_for
         from apps.media.services.uploads import LIMITS
-        from apps.media.tasks import verify_asset
 
         b = find(ref)
         need_keys(need_form(request, inspection_form(b)), [key])
@@ -307,33 +301,11 @@ class BookingInspectionFile(ExtView):
         if len(data) > limit:
             raise CodedError("TOO_LARGE", f"A photo may be at most {limit // (1024 * 1024)} MB.",
                              400)
-        _, _, ids = media_answers.submitted_answer(b, field)
-        # ponytail: picked before attach's lock; two PUTs on one full field at once can clash
-        # (409), fine for one writer (rockwell, once per booking)
-        replaces = (media_answers.first_unarrived(b, ids) or ids[-1]) \
-            if ids and len(ids) >= media_answers.max_count(field) else None
-        asset = MediaAsset(booking=b, uploaded_by=request.user, field_key=key, kind="photo",
-                           content_type=ctype, size=len(data),
-                           sha256=hashlib.sha256(data).hexdigest(), source="gallery",
-                           client_uuid=uuid.uuid4(), status="uploaded")
-        asset.key = f"bookings/{b.id}/{asset.id}"
-        try:
-            storage.put(asset.key, data, ctype)
-            asset.save()
-            media_ops.attach(request, asset, replaces=replaces)
-        except Exception:
-            # nothing half-added (no row, no stored file), unless the answers already name it
-            if str(asset.id) not in media_answers.submitted_answer(b, field)[2]:
-                MediaAsset.objects.filter(pk=asset.pk).delete()
-                storage.delete(asset.key)
-            raise
-        # checked here, not in the background: the report prints verified photos only, and the
-        # caller (rockwell) asks for the report right after
-        verified = verify_asset(str(asset.id))
+        asset, replaces = media_ops.put_photo(request, b, field, data, ctype)
         audit.record(request.user, "api.inspection.photo", "booking", b.id,
                      f"Photo put into '{key}' of {b.booking_id} via API key {request.auth.prefix}")
         return Response({"id": str(asset.id), "field_key": key, "replaced": replaces,
-                         "status": verified}, status=201)
+                         "status": asset.status}, status=201)
 
 
 class BookingReport(ExtView):

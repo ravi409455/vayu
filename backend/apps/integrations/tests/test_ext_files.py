@@ -51,6 +51,18 @@ def test_a_key_puts_a_photo_in_and_a_full_question_has_its_last_one_replaced(ien
     assert MediaAsset.objects.get(pk=second.json()["id"]).replaced_at is not None
 
 
+def test_a_file_that_is_not_a_picture_never_pushes_out_a_good_one(ienv, booking):
+    c = client(new_key(ienv, {"forms": {"pdi": ["door_photo"]}}))
+    assign(ienv, booking)
+    start(ienv.expert, booking)
+    submit(ienv.expert, booking)
+    good = [put(c, "SA37926", "door_photo").json()["id"] for _ in range(2)]      # full now
+    r = put(c, "SA37926", "door_photo", b"not a picture at all")
+    assert r.status_code == 400 and r.json()["code"] == "INVALID_MEDIA"
+    assert Inspection.objects.get().answers["inspection"]["door_photo"] == good
+    assert MediaAsset.objects.count() == 2                # the bad one left nothing behind
+
+
 def test_what_the_key_cannot_put(ienv, booking):
     assign(ienv, booking)
     start(ienv.expert, booking)

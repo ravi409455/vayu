@@ -595,7 +595,7 @@ def ops_sections() -> dict[str, dict]:
                  "config": {"max_count": 1},
                  "helper_text": "The report's cover. Empty: the first car photo is used."},
                 {**_text("slack_thread", "Slack thread"), "access": NOT_FOR_OPS,
-                 "helper_text": "Where rockwell posted this inspection (channel|ts)."}],
+                 "helper_text": "Where the system posted this inspection in Slack (channel|ts)."}],
             "Key Checks": pairs}
     return {clappia.slug(name): {
         "name": name, "forms": list(FORMS), "parent": None,

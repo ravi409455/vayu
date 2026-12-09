@@ -55,6 +55,45 @@ def check_ops_upload(booking: Booking, field: Field, user: Any) -> None:
                    403)
 
 
+def put_photo(request: Request, booking: Booking, field: Field, data: bytes,
+              content_type: str) -> tuple[MediaAsset, str | None]:
+    """A photo an API key sends into a photo question of the submitted inspection: stored,
+    checked to be a real picture, then attached as Ops' Replace does (a full question has its
+    last photo replaced, kept as history). (the asset, the id it replaced or None). A file that
+    is not a picture is refused before it can push out a good one."""
+    import hashlib
+    import uuid
+
+    from ..tasks import verify_asset
+
+    _, _, ids = submitted_answer(booking, field)
+    # ponytail: picked before attach's lock; two PUTs on one full field at once can clash
+    # (409), fine for one writer (rockwell, once per booking)
+    replaces = (first_unarrived(booking, ids) or ids[-1]) \
+        if ids and len(ids) >= max_count(field) else None
+    asset = MediaAsset(booking=booking, uploaded_by=cast(Any, request.user), field_key=field.key,
+                       kind="photo", content_type=content_type, size=len(data),
+                       sha256=hashlib.sha256(data).hexdigest(), source="gallery",
+                       client_uuid=uuid.uuid4(), status="uploaded")
+    asset.key = f"bookings/{booking.id}/{asset.id}"
+    storage.put(asset.key, data, content_type)
+    try:
+        asset.save()
+        # checked now, not in the background: the report prints verified photos only, and the
+        # caller asks for the report right after
+        if verify_asset(str(asset.id)) != "verified":
+            raise fail("INVALID_MEDIA", "That file is not a picture Vayu can read.")
+        attach(request, asset, replaces=replaces)
+    except Exception:
+        # nothing half-added (no row, no stored file), unless the answers already name it
+        if str(asset.id) not in submitted_answer(booking, field)[2]:
+            MediaAsset.objects.filter(pk=asset.pk).delete()
+            storage.delete(asset.key)
+        raise
+    asset.refresh_from_db(fields=["status"])
+    return asset, replaces
+
+
 def attach(request: Request, new: MediaAsset, replaces: Any=None) -> None:
     """Ops put a file they uploaded into the submitted inspection: in place of `replaces` (kept as
     history, Admin can still open it) or added to the field. The report is marked out of date."""
