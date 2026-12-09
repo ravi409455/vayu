@@ -143,8 +143,11 @@ def _answer(f: Field, row: Row) -> dict:
     values = (_value(row, r) for r in c.get("show") or [])
     # text only: a list (photos' ids, several choices) never goes in the row's words
     shown = [_shown(v) for v in values if v not in (None, "") and not isinstance(v, list)]
-    return {"id": row.id, "label": " · ".join(shown),
-            "copied": {r: _value(row, r) for r in c.get("copy") or []}}
+    copied: dict[str, dict] = {}
+    for r in c.get("copy") or []:                # by part, so rules reach them: x.copied.booking.km
+        part, _, key = r.partition(".")
+        copied.setdefault(part, {})[key] = _value(row, r)
+    return {"id": row.id, "label": " · ".join(shown), "copied": copied}
 
 
 def _taken(f: Field, form: Form) -> set[str]:

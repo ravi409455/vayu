@@ -8,7 +8,7 @@ import java.time.ZoneId
 data class LookupEntry(val id: String, val mine: Boolean, val at: Instant?, val parts: Map<String, Map<String, Any?>>)
 
 /** A row of the list: what it shows and what picking it copies. [answer] is what the form stores. */
-data class LookupRow(val id: String, val label: String, val copied: Map<String, Any?>) {
+data class LookupRow(val id: String, val label: String, val copied: Map<String, Map<String, Any?>>) {
     val answer: Map<String, Any?> get() = mapOf("id" to id, "label" to label, "copied" to copied)
 }
 
@@ -38,8 +38,10 @@ object Lookup {
     fun row(config: Map<String, Any?>, e: LookupEntry): LookupRow {
         val show = (config["show"] as? List<*>).orEmpty().map { it.toString() }
         val copy = (config["copy"] as? List<*>).orEmpty().map { it.toString() }
-        return LookupRow(e.id, show.mapNotNull { value(e, it)?.let(::words)?.takeIf(String::isNotBlank) }.joinToString(" · "),
-            copy.associateWith { value(e, it) })
+        // by part, as the server keeps them, so rules reach them (x.copied.booking.km)
+        val copied = copy.groupBy { it.substringBefore(".") }.mapValues { (_, refs) -> refs.associate { it.substringAfter(".") to value(e, it) } }
+        return LookupRow(e.id, show.mapNotNull { value(e, it)?.takeUnless { v -> v is List<*> }?.let(::words)?.takeIf(String::isNotBlank) }
+            .joinToString(" · "), copied)
     }
 
     private fun value(e: LookupEntry, ref: String): Any? = e.parts[ref.substringBefore(".")]?.get(ref.substringAfter("."))

@@ -1,6 +1,6 @@
 /** A Lookup answer (docs/plan-lookup-field.md): the picked entry, the row it was picked by, and
  *  the answers copied from it at the pick. The server works label and copied out. */
-export type LookupAnswer = { id: string; label?: string; copied?: Record<string, unknown> };
+export type LookupAnswer = { id: string; label?: string; copied?: Record<string, Record<string, unknown>> };
 /** One row of the list a Lookup question picks from (GET inspections/{id}/lookup/{key}). */
 export type LookupOption = LookupAnswer & { at: string | null };
 
@@ -19,4 +19,11 @@ export function photoIds(v: unknown): string[] | null {
 /** As people read the answer: the row it was picked by. */
 export function lookupLabel(v: unknown): string {
   return asLookup(v)?.label ?? "";
+}
+
+/** The copied answers as [ref, value] pairs ("booking.customer_name"), in the order they were copied. */
+export function copiedPairs(v: unknown): [string, unknown][] {
+  return Object.entries(asLookup(v)?.copied ?? {}).flatMap(([part, answers]) =>
+    Object.entries(answers ?? {}).map(([key, x]) => [`${part}.${key}`, x] as [string, unknown]),
+  );
 }

@@ -32,6 +32,8 @@ import {
  *  ids, and a test checks every type here has both. */
 export type TypeDef = {
   label: string;
+  /** one line in the Add field picker: what the question is for */
+  about?: string;
   group: string;
   icon: LucideIcon;
   config?: () => Record<string, unknown>;
@@ -49,15 +51,28 @@ const cameraOnly = (c: Record<string, unknown>) => (c.capture === "camera" ? "ca
 const media = () => ({ max_count: 1 });
 
 export const TYPES: Record<string, TypeDef> = {
-  short_text: { label: "Short text", group: "Text", icon: Type },
-  long_text: { label: "Long text", group: "Text", icon: AlignLeft },
-  number: { label: "Number", group: "Text", icon: Hash, detail: (c) => (c.unit ? String(c.unit) : undefined) },
-  currency: { label: "Money (₹)", group: "Text", icon: IndianRupee },
-  phone: { label: "Phone", group: "Text", icon: Phone },
-  date: { label: "Date", group: "Text", icon: Calendar, detail: auto },
-  time: { label: "Time", group: "Text", icon: Clock, detail: auto },
-  datetime: { label: "Date and time", group: "Text", icon: CalendarClock, detail: auto },
+  short_text: { about: "One line of text, like a name or a number plate.", label: "Short text", group: "Text", icon: Type },
+  long_text: { about: "Several lines: notes, remarks, a description.", label: "Long text", group: "Text", icon: AlignLeft },
+  number: {
+    about: "A number, with an optional unit and limits.",
+    label: "Number",
+    group: "Text",
+    icon: Hash,
+    detail: (c) => (c.unit ? String(c.unit) : undefined),
+  },
+  currency: { about: "An amount in rupees, never below 0.", label: "Money (₹)", group: "Text", icon: IndianRupee },
+  phone: { about: "A 10-digit mobile number.", label: "Phone", group: "Text", icon: Phone },
+  date: { about: "A day; can fill itself with today.", label: "Date", group: "Text", icon: Calendar, detail: auto },
+  time: { about: "A time of day; can fill itself with now.", label: "Time", group: "Text", icon: Clock, detail: auto },
+  datetime: {
+    about: "A day and time; can fill itself with now.",
+    label: "Date and time",
+    group: "Text",
+    icon: CalendarClock,
+    detail: auto,
+  },
   single_choice: {
+    about: "Pick one of your options (OK / Not OK).",
     label: "Choose one",
     group: "Choices",
     icon: CircleDot,
@@ -70,6 +85,7 @@ export const TYPES: Record<string, TypeDef> = {
     }),
   },
   multi_choice: {
+    about: "Pick any of your options.",
     label: "Choose several",
     group: "Choices",
     icon: ListChecks,
@@ -81,42 +97,81 @@ export const TYPES: Record<string, TypeDef> = {
       ],
     }),
   },
-  yes_no: { label: "Yes / No", group: "Choices", icon: ToggleLeft },
-  master_list: { label: "From a master list", group: "Choices", icon: List, config: () => ({ list: "" }) },
-  user_picker: { label: "Pick a user", group: "Choices", icon: UserRound, config: () => ({ role: "expert" }) },
+  yes_no: { about: "A Yes or No answer.", label: "Yes / No", group: "Choices", icon: ToggleLeft },
+  master_list: {
+    about: "Pick from a shared list: cities, car models…",
+    label: "From a master list",
+    group: "Choices",
+    icon: List,
+    config: () => ({ list: "" }),
+  },
+  user_picker: {
+    about: "Pick a person: an expert, Ops or Admin.",
+    label: "Pick a user",
+    group: "Choices",
+    icon: UserRound,
+    config: () => ({ role: "expert" }),
+  },
   lookup: {
-    label: "Lookup (pick a submitted entry)",
+    about: "Pick an entry already submitted (e.g. an earlier booking) and copy its answers.",
+    label: "Lookup",
     group: "Choices",
     icon: Link2,
     config: () => ({ source: "", show: [], copy: [], rules: [{ op: "same_person" }], once: false, order: "newest" }),
     detail: (c) => (c.source ? `from ${String(c.source)}` : undefined),
   },
-  photo: { label: "Photos", group: "Media", icon: Camera, config: media, detail: cameraOnly },
-  video: { label: "Videos", group: "Media", icon: Video, config: media, detail: cameraOnly },
-  file: { label: "Files", group: "Media", icon: FileUp, config: media },
-  signature: { label: "Signature", group: "Media", icon: PenLine },
-  gps: { label: "GPS location", group: "Media", icon: MapPin, detail: (c) => (c.auto !== false ? "automatic" : undefined) },
-  image: { label: "Picture (shown to the expert)", group: "Display", icon: ImageIcon },
+  photo: { about: "Photos from the camera or gallery.", label: "Photos", group: "Media", icon: Camera, config: media, detail: cameraOnly },
+  video: { about: "Short video clips.", label: "Videos", group: "Media", icon: Video, config: media, detail: cameraOnly },
+  file: { about: "PDFs or images uploaded as files.", label: "Files", group: "Media", icon: FileUp, config: media },
+  signature: { about: "A signature drawn on the screen.", label: "Signature", group: "Media", icon: PenLine },
+  gps: {
+    about: "The phone's location; can fill itself.",
+    label: "GPS location",
+    group: "Media",
+    icon: MapPin,
+    detail: (c) => (c.auto !== false ? "automatic" : undefined),
+  },
+  image: {
+    about: "A picture you upload, shown to the expert (e.g. a QR code). Takes no answer.",
+    label: "Picture",
+    group: "Display",
+    icon: ImageIcon,
+  },
   derived: {
+    about: "Old: a Yes/No worked out by a rule.",
     label: "Key Check (old, Yes/No)",
     group: "Old",
     icon: Sparkles,
     config: () => ({ rule: { "!!": [{ var: "booking.booking_id" }] }, true_label: "Yes", false_label: "No" }),
   },
-  show_answer: { label: "Show answer", group: "Display", icon: Eye, config: () => ({ source: "" }) },
+  show_answer: {
+    about: "Shows another form's answer here, read-only.",
+    label: "Show answer",
+    group: "Display",
+    icon: Eye,
+    config: () => ({ source: "" }),
+  },
   calc: {
+    about: "Worked out by a formula from other answers.",
     label: "Calculation",
     group: "Automatic",
     icon: Calculator,
     config: () => ({ formula: "0", decimals: 0, money: false, overwrite: false }),
   },
-  form_choice: { label: "Pick of a custom form", group: "System", icon: CheckSquare, detail: choices, system: true },
+  form_choice: {
+    about: "Pick of a custom form.",
+    label: "Pick of a custom form",
+    group: "System",
+    icon: CheckSquare,
+    detail: choices,
+    system: true,
+  },
 };
 
 /** The types the builder offers when adding a field, in order. */
-export const FIELD_TYPES: { id: string; label: string; group: string }[] = Object.entries(TYPES)
+export const FIELD_TYPES: { id: string; label: string; group: string; about: string }[] = Object.entries(TYPES)
   .filter(([, t]) => !t.system)
-  .map(([id, t]) => ({ id, label: t.label, group: t.group }));
+  .map(([id, t]) => ({ id, label: t.label, group: t.group, about: t.about ?? "" }));
 export const typeLabel = (type: string): string => TYPES[type]?.label ?? type;
 export const iconFor = (type: string): LucideIcon => TYPES[type]?.icon ?? CheckSquare;
 

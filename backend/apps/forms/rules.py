@@ -257,12 +257,15 @@ def _work_out(spec: FormSpec, visible: dict[str, bool], base: dict, labels: dict
 
     def value(ref: str, done: dict[str, Outcome | None]) -> Any:
         form, _, key = ref.partition(".")
+        key, _, deep = key.partition(".")            # deep: into a Lookup's copied answers
         if form == own and key in done:
             out = done[key]
             return out.value if out is not None else None
         v = base.get(form, {}).get(key)
         if form == own and not visible.get(key, True):
             v = None
+        for step in deep.split(".") if deep else ():
+            v = v.get(step) if isinstance(v, dict) else None
         if isinstance(v, list | dict):
             return None
         if v is not None and ref in choices:           # a choice, or a user by their username
@@ -633,7 +636,13 @@ def _formula_issues(text: str, path: str, known: dict) -> list[Issue]:
     issues = []
     for name in formula_refs(tree):
         form, _, key = name.partition(".")
+        key, _, deep = key.partition(".")
         ftype = known.get(form, {}).get(key)
+        if deep and ftype is not None:            # a Lookup's copied answer, read as a value
+            if ftype != "lookup":
+                issues.append(Issue(path, "UNKNOWN_FIELD", f"'{name}': only a Lookup's copied "
+                                    "answers can be named this way.", ref=name))
+            continue
         if ftype is None and form in ("start", "end") and form not in known:
             issues.append(Issue(path, "FORM_NOT_INCLUDED", f"'{name}' uses the {form} form, "
                                 "which this form does not include.", ref=name))

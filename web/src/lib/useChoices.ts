@@ -30,8 +30,38 @@ function useVersions(want: Want[]): Tree[] | undefined {
   }).data;
 }
 
-/** Every field of these versions, named like rules and PDF templates name them: "booking.city". */
+/** Every field of these versions, named like rules and PDF templates name them: "booking.city"; a
+ *  Lookup's copied answers too ("start.previous_booking.copied.booking.km"), for rules and formulas. */
 function fieldsOf(trees: Tree[]): RefChoice[] {
+  const plain = fieldsOnly(trees);
+  const words = (ref: string) => {
+    const k = ref.split(".").pop() ?? ref;
+    return k.charAt(0).toUpperCase() + k.slice(1).replace(/_/g, " ");
+  };
+  const copied = trees.flatMap((t) =>
+    t.v.pages.flatMap((p) =>
+      p.sections.flatMap((s) =>
+        s.fields
+          .filter((f) => f.type === "lookup" && Array.isArray(f.config?.copy))
+          .flatMap((f) =>
+            (f.config.copy as string[]).map((ref) => {
+              const source = plain.find((c) => c.value === ref);
+              const [part, key] = ref.split(".") as [string, string];
+              return {
+                value: `${t.ns}.${f.key}.copied.${part}.${key}`,
+                label: `${t.ns}: ${f.label || f.key} · ${source ? source.label.replace(/^[a-z]+: /, "") : words(ref)}`,
+                type: source?.type ?? "short_text",
+                options: source?.options,
+              };
+            }),
+          ),
+      ),
+    ),
+  );
+  return [...plain, ...copied];
+}
+
+function fieldsOnly(trees: Tree[]): RefChoice[] {
   return trees.flatMap((t) =>
     t.v.pages.flatMap((p) =>
       p.sections.flatMap((s) =>

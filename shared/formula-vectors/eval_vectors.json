@@ -1967,5 +1967,27 @@
   "expected": {
    "value": 46
   }
+ },
+ {
+  "name": "a Lookup's copied answer is read like any answer",
+  "text": "{start.previous_booking.copied.booking.final_amount} - 100",
+  "ast": {
+   "op": "-",
+   "args": [
+    {
+     "ref": "start.previous_booking.copied.booking.final_amount"
+    },
+    {
+     "num": 100
+    }
+   ]
+  },
+  "values": {
+   "start.previous_booking.copied.booking.final_amount": 2500
+  },
+  "decimals": 0,
+  "expected": {
+   "value": 2400
+  }
  }
 ]

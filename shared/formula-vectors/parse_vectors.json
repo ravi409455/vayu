@@ -468,5 +468,12 @@
   "name": "too deep",
   "text": "((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((1))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))",
   "error": "TOO_DEEP"
+ },
+ {
+  "name": "a Lookup's copied answer",
+  "text": "{start.previous_booking.copied.booking.km}",
+  "ast": {
+   "ref": "start.previous_booking.copied.booking.km"
+  }
  }
 ]

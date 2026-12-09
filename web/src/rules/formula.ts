@@ -19,7 +19,9 @@ export const FUNCTIONS: Record<string, [number, number | null]> = {
   ABS: [1, 1],
 };
 const COMPARE = ["=", "<>", "<", ">", "<=", ">="];
-export const REF_RE = /^(booking|start|inspection|end|review|timing|expert)\.[a-z0-9_]{1,63}$/;
+/** form.key, or a Lookup's copied answer: start.previous_booking.copied.booking.km */
+export const REF_RE =
+  /^(booking|start|inspection|end|review|timing|expert)\.[a-z0-9_]{1,63}(?:\.copied\.(?:booking|start|inspection|end|entry)\.[a-z0-9_]{1,63})?$/;
 const TOKEN = /(\s+)|(\d+(?:\.\d+)?)|("(?:[^"]|"")*")|(\{[^{}]*\})|(<=|>=|<>|[-+*/=<>(),])|([A-Za-z_][A-Za-z0-9_]*)/y;
 const KINDS = ["space", "num", "text", "ref", "op", "word"] as const;
 type Token = { kind: (typeof KINDS)[number]; text: string; at: number };

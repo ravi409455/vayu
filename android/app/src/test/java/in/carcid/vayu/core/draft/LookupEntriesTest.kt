@@ -29,7 +29,7 @@ class LookupEntriesTest {
         val now = draft("b3", "2026-12-09T13:00:00+05:30")
         val rows = lookupRows(field, "start", now, drafts, jobs, answers, Instant.parse("2026-12-09T08:00:00Z"))
         assertEquals(listOf("b2", "b1"), rows.map { it.id })
-        assertEquals(mapOf("start.checkin_time" to "2026-12-09T09:00:00+05:30"), rows.last().copied)
+        assertEquals(mapOf("start" to mapOf("checkin_time" to "2026-12-09T09:00:00+05:30")), rows.last().copied)
     }
 
     @Test fun `one another check-in picked drops out, this one's pick stays`() {

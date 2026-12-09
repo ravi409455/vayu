@@ -176,13 +176,15 @@ function workOut(
   const keys = new Set(calcs.map((f) => f.key));
   const done = new Map<string, Outcome | null>();
   const value = (ref: string): Value => {
-    const [form, key] = ref.split(".") as [string, string];
+    const [form, key, ...deep] = ref.split(".") as [string, string, ...string[]];
     if (form === own && done.has(key)) {
       const out = done.get(key);
       return out && "value" in out ? out.value : null;
     }
     let v = base[form]?.[key] ?? null;
     if (form === own && visible[key] === false) v = null;
+    // into a Lookup's copied answers (start.previous_booking.copied.booking.km), as the server reads them
+    for (const step of deep) v = v && typeof v === "object" && !Array.isArray(v) ? ((v as Record<string, Value>)[step] ?? null) : null;
     if (v === null || typeof v === "object") return null;
     // a choice, or a user by their username (the server does the same)
     if (choices[ref]) return new Choice(String(v), choices[ref]![String(v)] ?? String(v));

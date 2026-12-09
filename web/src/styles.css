@@ -6781,3 +6781,10 @@ dialog .preview-media {
 .lookup-copied dd {
   margin: 0;
 }
+/* the Add field picker: one line under each type saying what it is for */
+.tile-about {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+  line-height: 1.35;
+}

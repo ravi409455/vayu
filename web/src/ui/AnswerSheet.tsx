@@ -10,7 +10,7 @@ import { NOT_ASKED_TYPES, optionTone, WORKED_OUT_TYPES } from "../lib/fieldTypes
 import { fmtCalc } from "./Calc";
 import { isEmpty } from "../rules/rules";
 import { keys } from "../api/keys";
-import { asLookup, lookupLabel, photoIds } from "../lib/lookup";
+import { copiedPairs, lookupLabel, photoIds } from "../lib/lookup";
 
 export type SheetFilter = "all" | "defects" | "edited" | "empty";
 const SKIP = NOT_ASKED_TYPES; // shown on the Ratings tab, or nothing to read
@@ -122,7 +122,7 @@ export const READERS: Record<string, (a: ReadArgs) => ReactNode> = {
   master_list: ({ f, v }) => <ListLabel list={String(f.config.list ?? "")} value={v} />,
   user_picker: ({ f, v }) => <UserName role={String(f.config.role ?? "expert")} id={v} />,
   lookup: ({ v }) => {
-    const photos = Object.entries(asLookup(v)?.copied ?? {}).flatMap(([, x]) => photoIds(x) ?? []);
+    const photos = copiedPairs(v).flatMap(([, x]) => photoIds(x) ?? []);
     return (
       <>
         {lookupLabel(v)}

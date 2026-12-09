@@ -9,10 +9,14 @@ import { LookupPick } from "./LookupPick";
 afterEach(() => vi.restoreAllMocks());
 const f = { key: "previous_booking", label: "Previous booking", type: "lookup", config: {} } as unknown as FormField;
 const SELFIE = "0b6f2c1e-9a52-4a51-8d8e-2f7a1c3d4e5f";
-const PICKED = { id: "i1", label: "AA30041 · Rohit Sharma", copied: { "booking.customer_name": "Rohit Sharma", "start.selfie": [SELFIE] } };
+const PICKED = {
+  id: "i1",
+  label: "AA30041 · Rohit Sharma",
+  copied: { booking: { customer_name: "Rohit Sharma" }, start: { selfie: [SELFIE] } },
+};
 const LIST = [
   { ...PICKED, at: null },
-  { id: "i2", label: "AA30044 · Priya Mehta", copied: { "booking.customer_name": "Priya Mehta" }, at: null },
+  { id: "i2", label: "AA30044 · Priya Mehta", copied: { booking: { customer_name: "Priya Mehta" } }, at: null },
 ];
 
 function mount(p: Partial<RenderProps>, readOnly = false) {
@@ -35,7 +39,11 @@ describe("a Lookup question", () => {
     await waitFor(() => expect(box).toBeEnabled());
     expect(globalThis.fetch).toHaveBeenCalledWith(expect.stringContaining("inspections/insp1/lookup/previous_booking"), expect.anything());
     await userEvent.selectOptions(box, "i2");
-    expect(onChange).toHaveBeenCalledWith({ id: "i2", label: "AA30044 · Priya Mehta", copied: { "booking.customer_name": "Priya Mehta" } });
+    expect(onChange).toHaveBeenCalledWith({
+      id: "i2",
+      label: "AA30044 · Priya Mehta",
+      copied: { booking: { customer_name: "Priya Mehta" } },
+    });
     expect(screen.getByText("Customer name")).toBeInTheDocument();
   });
 

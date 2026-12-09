@@ -22,7 +22,7 @@ class LookupTest {
     @Test fun `my own earlier check-ins of the day, newest first, with what a pick copies`() {
         val rows = Lookup.rows(config, entries, at("08:00"), self = "AA5", answers = emptyMap(), taken = emptySet(), current = null)
         assertEquals(listOf("AA2", "AA1"), rows.map { it.id })
-        assertEquals(mapOf("id" to "AA2", "label" to "AA2 · Name AA2", "copied" to mapOf("booking.customer_name" to "Name AA2")),
+        assertEquals(mapOf("id" to "AA2", "label" to "AA2 · Name AA2", "copied" to mapOf("booking" to mapOf("customer_name" to "Name AA2"))),
             rows.first().answer)
     }
 

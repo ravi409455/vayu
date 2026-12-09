@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { keys } from "../api/keys";
 import type { FormField } from "../api/types";
-import { asLookup, photoIds, type LookupOption } from "../lib/lookup";
+import { asLookup, copiedPairs, photoIds, type LookupOption } from "../lib/lookup";
 import { OpenThumbs } from "./PreviewMedia";
 import type { RenderProps } from "./FormRenderer";
 
@@ -34,7 +34,7 @@ export function LookupPick({
     enabled: can,
     queryFn: ({ signal }) => api<LookupOption[]>(`inspections/${p.lookupFor}/lookup/${f.key}`, { signal }),
   });
-  const copied = Object.entries(current?.copied ?? {}).filter(([, v]) => v !== null && v !== "");
+  const copied = copiedPairs(current).filter(([, v]) => v !== null && v !== "");
   return (
     <div className="lookup">
       {can &&

@@ -8,6 +8,7 @@ from django.utils import timezone
 
 from apps.accounts.models import Role
 from apps.bookings.models import Inspection
+from apps.forms import services as form_services
 from apps.forms.models import Form
 from apps.media.tests.conftest import s3  # noqa: F401  (in-memory S3 for the selfie)
 
@@ -70,7 +71,7 @@ def test_the_pick_copies_from_the_expert_s_own_earlier_check_in(lenv):
     # a photo question copies its photos' ids as they are now (owner: the ids, not new files)
     selfie = insp(first).answers["start"]["selfie"]
     assert held == {"id": first["id"], "label": f"LK001 · {name}",
-                    "copied": {"booking.customer_name": name, "start.selfie": selfie}}
+                    "copied": {"booking": {"customer_name": name}, "start": {"selfie": selfie}}}
 
 
 def test_another_expert_s_check_in_is_refused(lenv, api_as):
@@ -106,3 +107,30 @@ def test_a_bad_lookup_setup_is_refused(ienv):
                 {**CONFIG, "rules": [{"op": "equals", "ref": "booking.city"}]},
                 {**CONFIG, "order": "random"}):
         assert publish_start(ienv.admin, bad).status_code == 400, bad
+
+
+def test_rules_and_formulas_read_what_the_pick_copied(ienv, settings):
+    """Owner, 2026-12-09: the copied answers drive this form's logic, like its own answers."""
+    name_is = {"==": [{"var": "start.previous_booking.copied.booking.customer_name"}, "Asha"]}
+    assert publish_start(ienv.admin).status_code == 200
+    ienv.settings = settings
+    form = Form.objects.get(type="start")
+    form_services.create_draft(ienv.admin_user, form)
+    v = form.versions.get(status="draft").id
+    sec = ienv.admin.get(f"/api/v1/form-versions/{v}").json()["pages"][0]["sections"][0]["id"]
+    for body in ({"key": "why_asha", "label": "Why Asha?", "type": "short_text",
+                  "show_if": name_is, "required": True},
+                 {"key": "same_customer", "label": "Same customer", "type": "calc", "config": {
+                     "formula": 'IF({start.previous_booking.copied.booking.customer_name} '
+                                '= "Asha", 1, 0)'}}):
+        r = ienv.admin.post(f"/api/v1/sections/{sec}/fields", body, format="json")
+        assert r.status_code == 201, r.json()
+    rv = ienv.admin.get(f"/api/v1/form-versions/{v}").json()["row_version"]
+    r = ienv.admin.post(f"/api/v1/form-versions/{v}/publish", {"row_version": rv}, format="json")
+    assert r.status_code == 200, r.json()
+    first, _ = check_in(ienv, "LK030")                     # the test bookings' customer: Asha
+    _, r = check_in(ienv, "LK031", previous_booking={"id": first["id"]})
+    assert r.status_code == 400 and r.json()["errors"] == {"why_asha": "required"}   # shown
+    second, r = check_in(ienv, "LK032", previous_booking={"id": first["id"]}, why_asha="Again")
+    assert r.status_code == 200, r.json()
+    assert insp(second).answers["start"]["same_customer"] == 1

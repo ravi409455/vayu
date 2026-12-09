@@ -88,7 +88,7 @@ export function AddFieldDialog({
       {!type &&
         tab === "new" &&
         groups.map((g) => {
-          const types = FIELD_TYPES.filter((t) => t.group === g && !skip.includes(t.id) && match(t.label + t.id));
+          const types = FIELD_TYPES.filter((t) => t.group === g && !skip.includes(t.id) && match(t.label + t.id + t.about));
           return types.length === 0 ? null : (
             <div key={g}>
               <h3>{g}</h3>
@@ -101,6 +101,7 @@ export function AddFieldDialog({
                         <I size={16} aria-hidden />
                       </span>
                       <strong>{t.label}</strong>
+                      {t.about && <span className="tile-about">{t.about}</span>}
                     </button>
                   );
                 })}
