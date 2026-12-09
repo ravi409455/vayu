@@ -23,8 +23,11 @@ test("J2: Ops run a booking from creation to cancellation", async ({ page }) => 
 
   // assign
   await page.getByRole("button", { name: "Assign", exact: true }).click();
-  await page.getByRole("dialog").getByLabel("Expert").selectOption({ label: "Ravi Expert" });
-  await page.getByRole("dialog").getByRole("button", { name: "Assign an expert" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("radio", { name: /Ravi Expert/ })
+    .click(); // each expert with their day, Free / Busy
+  await page.getByRole("dialog").getByRole("button", { name: "Assign Ravi" }).click();
   await expect(page.getByText("Expert: Ravi Expert")).toBeVisible();
   await expect(page.getByText("Assigned").first()).toBeVisible();
 

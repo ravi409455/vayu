@@ -1,8 +1,104 @@
+import { useQuery } from "@tanstack/react-query";
+import { Search } from "lucide-react";
 import { useRef, useState } from "react";
 import { api } from "../../../api/client";
-import { useInspectionTypes, useListItems, useTypeLabels } from "../../../api/labels";
+import { fetchAll } from "../../../api/hooks";
+import { keys } from "../../../api/keys";
+import { useInspectionTypes, useLabels, useListItems, useTypeLabels } from "../../../api/labels";
 import type { Booking, User } from "../../../api/types";
+import { fmtSlot, fmtTime } from "../../../lib/format";
 import { Confirm, Field, Modal } from "../../../ui/kit";
+
+const mins = (t: unknown) => {
+  const m = /^(\d{1,2}):(\d{2})/.exec(String(t ?? ""));
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+};
+
+/** Each expert's bookings that day and whether they are free at this booking's time: busy when
+ *  another booking of theirs is within 90 minutes (the phone's AssignSheet, the same rule). */
+export function availability(booking: Booking, day: Booking[], expertId: number) {
+  const theirs = day.filter((o) => o.assigned_expert === expertId && o.id !== booking.id && o.stage !== "cancelled");
+  const at = mins(booking.answers.inspection_time);
+  const clash =
+    at === null
+      ? undefined
+      : theirs.find((o) => {
+          const t = mins(o.answers.inspection_time);
+          return t !== null && Math.abs(t - at) < 90;
+        });
+  return { count: theirs.length, clash, at };
+}
+
+const initials = (n: string) =>
+  n
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]!.toUpperCase())
+    .join("");
+
+/** Pick an expert as on the phone: a search, and per expert their load that day and Free / Busy. */
+function ExpertPick({
+  booking,
+  experts,
+  value,
+  onChange,
+}: {
+  booking: Booking;
+  experts: User[];
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  const [find, setFind] = useState("");
+  const day = String(booking.answers.inspection_date ?? "");
+  const q = useQuery({
+    queryKey: keys.bookings("day", day),
+    enabled: !!day,
+    queryFn: ({ signal }) => fetchAll<Booking>("bookings", { date_from: day, date_to: day, order: "schedule" }, signal),
+  });
+  const shown = experts.filter((u) => u.is_active && (!find || `${u.name} ${u.username}`.toLowerCase().includes(find.toLowerCase())));
+  return (
+    <div className="expert-pick">
+      <label className="expert-find">
+        <Search size={15} aria-hidden />
+        <input aria-label="Find an expert" placeholder="Find an expert" value={find} onChange={(e) => setFind(e.target.value)} />
+      </label>
+      <div className="expert-list" role="radiogroup" aria-label="Expert">
+        {shown.map((u) => {
+          const a = availability(booking, q.data ?? [], u.id);
+          const name = u.name || u.username;
+          const on = value === String(u.id);
+          return (
+            <button
+              type="button"
+              key={u.id}
+              role="radio"
+              aria-checked={on}
+              className={`expert-row${on ? " on" : ""}`}
+              onClick={() => onChange(String(u.id))}
+            >
+              <span className="avatar sm">{initials(name)}</span>
+              <span className="grow">
+                <span className="expert-name">{name}</span>
+                <span className="muted small">
+                  {q.data ? `${a.count} booking${a.count === 1 ? "" : "s"} that day` : "Loading their day…"}
+                </span>
+                {q.data && a.clash ? (
+                  <span className="small warn-text">
+                    Busy: {String(a.clash.answers.booking_id ?? "")} at {fmtTime(a.clash.answers.inspection_time)}
+                  </span>
+                ) : q.data && a.at !== null ? (
+                  <span className="small ok-text">Free at {fmtTime(booking.answers.inspection_time)}</span>
+                ) : null}
+              </span>
+            </button>
+          );
+        })}
+        {shown.length === 0 && <p className="muted small">No expert matches.</p>}
+      </div>
+    </div>
+  );
+}
 
 export function Actions({
   kind,
@@ -27,6 +123,7 @@ export function Actions({
   const reasons = useListItems(kind === "cancel" ? "cancel_reason" : "reschedule_reason", kind === "cancel" || kind === "reschedule");
   const types = useInspectionTypes();
   const typeLabel = useTypeLabels();
+  const city = useLabels("city");
   const [busy, setBusy] = useState(false);
   const sending = useRef(false); // a double click sends once (F-112)
   const go = async (path: string, body: unknown) => {
@@ -55,12 +152,17 @@ export function Actions({
         <p>The booking goes back to Assigned so you can give it to another expert. The expert&apos;s unsent answers are lost.</p>
       </Confirm>
     );
-  const title = { assign: "Assign an expert", reschedule: "Reschedule", cancel: "Cancel this booking", type: "Change inspection type" }[
-    kind
-  ];
+  const title = {
+    assign: booking.assigned_expert ? "Reassign" : "Assign an expert",
+    reschedule: "Reschedule",
+    cancel: "Cancel this booking",
+    type: "Change inspection type",
+  }[kind];
+  const picked = experts.find((u) => String(u.id) === expert);
+  const button = kind === "assign" ? (picked ? `Assign ${(picked.name || picked.username).split(" ")[0]}` : "Assign") : title;
   const ok =
     kind === "assign"
-      ? !!expert
+      ? !!expert && expert !== String(booking.assigned_expert ?? "")
       : kind === "reschedule"
         ? !!date && !!time && !!reason
         : kind === "cancel"
@@ -82,24 +184,25 @@ export function Actions({
         <>
           <button onClick={onClose}>Back</button>
           <button className={kind === "cancel" ? "danger" : "primary"} disabled={!ok || busy} onClick={submit}>
-            {title}
+            {button}
           </button>
         </>
       }
     >
       {kind === "assign" && (
-        <Field label="Expert">
-          <select aria-label="Expert" value={expert} onChange={(e) => setExpert(e.target.value)}>
-            <option value="">Choose…</option>
-            {experts
-              .filter((u) => u.is_active)
-              .map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.name || u.username}
-                </option>
-              ))}
-          </select>
-        </Field>
+        <>
+          <p className="muted small" style={{ marginTop: 0 }}>
+            {[
+              String(booking.answers.booking_id ?? ""),
+              fmtSlot(booking.answers.inspection_date, booking.answers.inspection_time),
+              typeLabel(booking.inspection_type),
+              city(booking.answers.city),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+          <ExpertPick booking={booking} experts={experts} value={expert} onChange={setExpert} />
+        </>
       )}
       {kind === "reschedule" && (
         <>

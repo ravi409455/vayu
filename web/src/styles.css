@@ -1909,6 +1909,70 @@ button.sm {
 .bad-text {
   color: var(--bad);
 }
+/* Assign: experts with their day, Free / Busy (as the phone's AssignSheet) */
+.expert-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.expert-find {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  padding: 0 10px;
+  color: var(--muted);
+}
+.expert-find input {
+  border: 0;
+  outline: 0;
+  padding: 8px 0;
+  flex: 1;
+  background: transparent;
+}
+.expert-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 340px;
+  overflow-y: auto;
+}
+.expert-row {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.expert-row:hover {
+  background: var(--hover);
+}
+.expert-row.on {
+  background: var(--info-tint);
+  box-shadow: inset 0 0 0 1px var(--info-line);
+}
+.expert-row:focus-visible {
+  outline: 2px solid var(--info-line);
+}
+.expert-row .grow {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.expert-row .avatar {
+  width: 34px;
+  height: 34px;
+  font-size: 12px;
+  background: var(--brand-tint);
+  color: var(--brand);
+}
+.expert-name {
+  font-weight: 600;
+}
 .ok-text {
   color: var(--ok);
 }
