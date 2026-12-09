@@ -9,7 +9,8 @@ booking runs in Vayu once all planned changes are built (rockwell integration ph
 - Every expert has a **home location** and **₹ per km** in Vayu. For today's experts they are copied once from
   Clappia's Expert Master (read only) into `staff.csv`, and setup fills them in. New experts later: Admin ›
   Users.
-- An expert without a home location gets no conveyance: Slack says so at every check-in and at 9 PM.
+- An expert without a home location gets no conveyance: Slack says so at every check-in and at 9 PM. Their
+  Review's conveyance and total fee stay **blank on purpose** until Admin sets the home (owner, 2026-12-10).
 
 ## 1. Booking (Ops)
 - A lead comes in by call, the website or a payment.
@@ -47,6 +48,8 @@ booking runs in Vayu once all planned changes are built (rockwell integration ph
 - Payment (amount, mode, screenshot), Google review, car perfume, then Submit.
 
 ## 6. Slack: inspection done
+- Vayu sends it once the inspection's photos are checked, at most 5 minutes after Submit (as the check-in does):
+  an offline phone sends them all at Submit, and the card's car photo and the report cover need them.
 - #inspection_completed gets one card:
   - the booking;
   - customer · car · expert;
@@ -57,7 +60,7 @@ booking runs in Vayu once all planned changes are built (rockwell integration ph
   change it; experts and Ops don't see it). Every later post for this booking goes there.
 
 ## 7. Rockwell fills the inspection (automatic)
-- Manufacturing date from the chassis number.
+- Manufacturing date from the chassis number (printed on PDI and EV reports; not on Used Car reports).
 - The cleaned car company and variant.
 - A cropped car photo for the report cover.
 - It replies with the manufacturing date in the saved thread.
@@ -103,6 +106,9 @@ booking runs in Vayu once all planned changes are built (rockwell integration ph
 ## 13. Expert pay
 - Each booking's fee is worked out in Vayu: base + bonuses + conveyance + adjustment.
 - Vayu's Excel reports make the weekly payment sheet.
+
+**Checked end to end by the day test:** `scripts/e2e-day.sh` plays one whole day (Admin, 2 Ops, 5 experts,
+13 bookings) through every step above with real Maps, rockwell and Slack (#testvayu), about 3 minutes.
 
 Accepted risks and items for later (Slack signature check, Maps key, homes in git, where the 9 PM job runs) are
 in the go-live checklist at the top of [deploy-setup-log.md](deploy-setup-log.md).
