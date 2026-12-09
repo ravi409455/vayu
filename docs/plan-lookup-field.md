@@ -29,7 +29,12 @@ check-in's "Previous booking".
 
   Not the Review (Ops' own judgement, never an expert's list).
 - **show** (1–4) and **copy** (0–8): refs into the entry: `booking.<key>`, and for inspection sources
-  `start.<key>` / `inspection.<key>` / `end.<key>`; for an entry form `entry.<key>`. No files.
+  `start.<key>` / `inspection.<key>` / `end.<key>`; for an entry form `entry.<key>`. `show`: text
+  answers only. `copy` may also name a **photo** question: its photos' ids as they were at the pick
+  (owner, 2026-12-09: the ids, not new files). They stay the picked booking's photos: its access,
+  "hide from customer" and retention apply (purged there, they show as removed here); a retake
+  there does not change them. Shown here as thumbnails, view only; never in this booking's report
+  or ZIPs.
 - **rules**, all must hold. *This entry* is the one being filled: its person is the expert of the
   inspection (check-in, inspection, wrap-up), the creator of the booking or entry; its time is the
   check-in's `checkin_time`, else its submit or create time, else now.
