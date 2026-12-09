@@ -64,3 +64,18 @@ def test_what_the_key_may_not_do(renv):
     r = renv.key.patch(url(), {"answers": {"km_to_here": "far"}}, format="json")
     assert r.status_code == 400 and r.json()["code"] == "INVALID_ANSWERS"
     assert renv.key.get(url("NOPE")).status_code == 404
+
+
+def test_without_row_version_the_key_writes_the_latest_with_one_it_is_checked(renv):
+    """rockwell works an expert's day out at each check-in, so two runs can overlap: without a
+    row_version each write goes onto the latest Review (read under its lock), never a 409."""
+    assign(renv, renv.b)
+    start(renv.expert, renv.b)
+    first = renv.key.patch(url(), {"answers": KM}, format="json").json()["row_version"]
+    assert renv.key.patch(url(), {"answers": {"km_to_here": 7}}, format="json").status_code == 200
+    r = renv.key.patch(url(), {"answers": {"km_to_here": 9}, "row_version": first}, format="json")
+    assert r.status_code == 409 and r.json()["code"] == "STALE_REVIEW"
+    # the Review tab always sends one: null is refused, not taken as "the latest"
+    ops = f"/api/v1/bookings/{renv.b['id']}/review"
+    r = renv.ops.patch(ops, {"answers": {"adjustment": 0}, "row_version": None}, format="json")
+    assert r.status_code == 400

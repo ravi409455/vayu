@@ -296,10 +296,10 @@ class BookingReviewAnswers(ExtView):
         if not isinstance(answers, dict):
             raise ValidationError({"answers": "An object of field keys and values is required."})
         need_keys(allowed, answers)
-        rv = request.data.get("row_version")
-        current = BookingReview.objects.filter(booking=b).first()
+        # without row_version: the latest Review, read under its lock (two writers at once, e.g.
+        # rockwell working one expert's day out twice, never refuse each other)
         review = review_service.save(request.user, b, answers, None,
-                                     (current.row_version if current else 0) if rv is None else rv)
+                                     request.data.get("row_version"))
         return self._body(b, review, allowed)
 
 

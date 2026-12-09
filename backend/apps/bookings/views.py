@@ -317,7 +317,7 @@ class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
             raise PermissionDenied("Seeing bookings is needed for their Review.")
         b = self.get_object()
         if request.method == "PATCH":
-            if "row_version" not in request.data:
+            if request.data.get("row_version") is None:     # None would skip the check
                 raise ValidationError({"row_version": "This field is required."})
             review.save(request.user, b, request.data.get("answers") or {},
                         request.data.get("calc"), request.data["row_version"],

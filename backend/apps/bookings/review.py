@@ -275,8 +275,9 @@ def save(actor, b: Booking, answers: Any, calc: Any, row_version: Any,
     review = BookingReview.objects.select_for_update().filter(booking=b).first() \
         or BookingReview(booking=b, version=version)
     review.version = version                  # an unapproved Review follows the newest form
-    check_row_version(review, row_version, "STALE_REVIEW",
-                      "Someone changed this Review since you opened it.", who=True)
+    if row_version is not None:       # None (the API, no row_version sent): the latest, as locked
+        check_row_version(review, row_version, "STALE_REVIEW",
+                          "Someone changed this Review since you opened it.", who=True)
     # answers to questions the newer form dropped are left behind, not refused
     review.answers = _current(version, review.answers)
     levels = levels_for(version, actor.role, RULES_STAGE)
