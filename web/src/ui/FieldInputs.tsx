@@ -226,18 +226,24 @@ export const INPUTS: Record<string, (a: InputArgs) => ReactNode> = {
     const chosen = Array.isArray(value) ? (value as string[]) : [];
     const onChange = (next: unknown) => set(pickMulti(opts, chosen, next as string[]));
     return (
-      <div role="group" aria-label={f.label}>
-        {opts.map((o) => (
-          <label className="check" key={o.key}>
-            <input
-              type="checkbox"
+      <div role="group" aria-label={f.label} style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        {/* the same chips as one choice and the expert's phone: each takes its answer's colour */}
+        {opts.map((o) => {
+          const on = chosen.includes(o.key);
+          return (
+            <button
+              type="button"
+              key={o.key}
+              role="checkbox"
+              aria-checked={on}
               disabled={readOnly}
-              checked={chosen.includes(o.key)}
-              onChange={(e) => onChange(e.target.checked ? [...chosen, o.key] : chosen.filter((x) => x !== o.key))}
-            />{" "}
-            {o.label}
-          </label>
-        ))}
+              className={`choice ${optionTone(o) ?? ""}`.trimEnd()}
+              onClick={() => onChange(on ? chosen.filter((x) => x !== o.key) : [...chosen, o.key])}
+            >
+              {o.label}
+            </button>
+          );
+        })}
         {f.config.allow_typed === true && (
           <TypedMore label={f.label} options={opts} chosen={chosen} disabled={readOnly} onChange={onChange} />
         )}
@@ -339,7 +345,7 @@ export function FieldInput({
   const input = (INPUTS[f.type] ?? INPUTS.short_text!)({ f, value, str, derived, readOnly, onChange, p, common });
   const note = p.notes?.[f.key];
   return (
-    <Field bare label={label} help={f.helper_text || undefined} error={err} ids={ids}>
+    <Field bare label={label} help={f.helper_text || undefined} error={err} ids={ids} anchor={f.key}>
       {input}
       {p.action?.(f)}
       {note && <span className="answer-note">{note}</span>}

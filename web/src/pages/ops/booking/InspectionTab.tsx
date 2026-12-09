@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { answerErrors, api, ApiError } from "../../../api/client";
-import type { Booking, FormPage, FormSection, Inspection } from "../../../api/types";
+import type { Booking, FormField, FormPage, FormSection, FormVersion, Inspection } from "../../../api/types";
 import { useAuth } from "../../../auth";
 import { missingFields, sourcesOf } from "../../../lib/formSpec";
 import { fmtStamp } from "../../../lib/format";
@@ -16,6 +17,63 @@ import { CalcOverwrite } from "./CalcOverwrite";
 import { SectionEditor } from "./SectionEditor";
 import { type Activity, NO_ANSWERS, onlySection, type Part, PART_ORDER, type Parts, toMediaField, type Trees } from "./parts";
 
+type Editing = { part: Part; page: FormPage; section: FormSection; focus?: string };
+
+/** Every "part.key" a rule reads. */
+function varsOf(rule: unknown): string[] {
+  if (Array.isArray(rule)) return rule.flatMap(varsOf);
+  if (rule && typeof rule === "object") {
+    const o = rule as Record<string, unknown>;
+    return typeof o.var === "string" ? [o.var] : Object.values(o).flatMap(varsOf);
+  }
+  return [];
+}
+const shown = (f: FormField, v: unknown) => {
+  const opts = (f.config.options as { key: string; label: string }[] | undefined) ?? [];
+  return (Array.isArray(v) ? v : [v]).map((k) => opts.find((o) => o.key === k)?.label ?? String(k)).join(", ");
+};
+const listed = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+
+/** A refused save in words: each question's reason (a photo "needed because Windshield is
+ *  'Scratches'"), and one line for the bar. */
+export function explainRefusal(
+  tree: Pick<FormVersion, "pages">,
+  part: Part,
+  values: Record<string, unknown>,
+  errs: Record<string, string>,
+) {
+  const fields = tree.pages.flatMap((p) => p.sections.flatMap((s) => s.fields));
+  const byKey = (k: string) => fields.find((f) => f.key === k);
+  const errors = { ...errs };
+  const needed: string[] = [];
+  const other: string[] = [];
+  for (const [k, m] of Object.entries(errs)) {
+    const f = byKey(k);
+    const name = f?.label || k;
+    if (!/required|needed/i.test(m)) {
+      other.push(name);
+      continue;
+    }
+    needed.push(name);
+    // what made it needed: its "required if" rule, or, for a question always required, the rule that shows it
+    const why = varsOf(f?.required_if ?? (f?.required ? f.show_if : null))
+      .map((v) => {
+        const [p, key] = v.split(".");
+        const g = p === part && key ? byKey(key) : undefined;
+        return g && !isEmpty(values[key!]) ? `${g.label} is "${shown(g, values[key!])}"` : null;
+      })
+      .filter(Boolean);
+    if (why.length) errors[k] = `Needed because ${why.join(" and ")}.`;
+  }
+  const text = [
+    needed.length ? `${listed(needed)} ${needed.length > 1 ? "are" : "is"} needed.` : "",
+    other.length ? `${listed(other)} ${other.length > 1 ? "need" : "needs"} a fix.` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  return { errors, text: `Not saved: ${text}` };
+}
+
 export function InspectionTab({
   booking,
   insp,
@@ -23,6 +81,7 @@ export function InspectionTab({
   activity,
   onSaved,
   expertName,
+  onUnsaved,
 }: {
   booking: Booking;
   insp?: Inspection;
@@ -30,6 +89,8 @@ export function InspectionTab({
   activity: Activity[];
   onSaved: () => void;
   expertName?: string;
+  /** how many changes are not saved yet: the page asks before a tab switch throws them away */
+  onUnsaved?: (n: number) => void;
 }) {
   const { can } = useAuth();
   const { say, fail } = useToast();
@@ -39,7 +100,14 @@ export function InspectionTab({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [filter, setFilter] = useState<SheetFilter>("all");
   const [showChecks, setShowChecks] = useState(false);
-  const [editing, setEditing] = useState<{ part: Part; page: FormPage; section: FormSection } | null>(null);
+  const [editing, setEditing] = useState<Editing | null>(null);
+  // a save the server refused, in words for the bar ("Not saved: Windshield Photo is needed.")
+  const [refused, setRefused] = useState<string | null>(null);
+  // what waits for "Discard N changes?": opening another section, Cancel / Esc, or a link
+  const [asking, setAsking] = useState<{ then: () => void } | null>(null);
+  // the answer the page goes back to after Save or Cancel (owner: reach the exact checkpoint)
+  const back = useRef<string | null>(null);
+  const navigate = useNavigate();
   const [saving, setSaving] = useState(false);
   const [completing, setCompleting] = useState(false);
   const [taking, setTaking] = useState(false);
@@ -67,6 +135,60 @@ export function InspectionTab({
       );
     return out;
   }, [activity]);
+  const unsaved = PART_ORDER.reduce((n, p) => n + Object.keys(dirty[p]).length, 0) + staged.length;
+  const cancelRef = useRef<() => void>(() => {});
+  useEffect(() => onUnsaved?.(unsaved), [unsaved]); // eslint-disable-line react-hooks/exhaustive-deps -- tells the page, nothing more
+  // nothing is lost without asking: closing or reloading the tab, or a link to another page
+  useEffect(() => {
+    if (!unsaved) return;
+    const leave = (e: BeforeUnloadEvent) => e.preventDefault();
+    const link = (e: MouseEvent) => {
+      const a = (e.target as Element).closest?.("a[href]") as HTMLAnchorElement | null;
+      if (!a || a.target === "_blank" || e.metaKey || e.ctrlKey || e.shiftKey || a.origin !== location.origin) return;
+      if (a.closest(".review-index") || a.getAttribute("href")?.startsWith("#")) return; // jumps within this page
+      e.preventDefault();
+      e.stopPropagation();
+      const to = a.pathname + a.search + a.hash;
+      setAsking({
+        then: () => {
+          cancelRef.current();
+          navigate(to);
+        },
+      });
+    };
+    window.addEventListener("beforeunload", leave);
+    document.addEventListener("click", link, true);
+    return () => {
+      window.removeEventListener("beforeunload", leave);
+      document.removeEventListener("click", link, true);
+    };
+  }, [unsaved, navigate]);
+  // Esc cancels the edit (asking first when something changed); a dialog's own Esc comes first
+  const tryCancelRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    if (!editing) return;
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector('[role="dialog"], [role="alertdialog"]'))
+        tryCancelRef.current();
+    };
+    document.addEventListener("keydown", esc);
+    return () => document.removeEventListener("keydown", esc);
+  }, [editing]);
+  // open at the answer that was clicked (outlined); after Save or Cancel, back to it in the read view
+  useEffect(() => {
+    requestAnimationFrame(() => {
+      if (editing) {
+        const el = editing.focus
+          ? document.querySelector(`.sheet-edit [data-field="${CSS.escape(editing.focus)}"]`)
+          : document.querySelector(".sheet-edit");
+        el?.scrollIntoView({ block: editing.focus ? "center" : "start" });
+        el?.classList.toggle("is-focus", !!editing.focus);
+      } else if (back.current) {
+        document.querySelector(`[data-row="${CSS.escape(back.current)}"]`)?.scrollIntoView({ block: "center" });
+        back.current = null;
+      }
+    });
+  }, [editing]);
   if (!insp) return <Empty title="No inspection yet">It shows here once the expert submits it.</Empty>;
   const ctxFor = (part: Part) => ({
     booking: booking.answers,
@@ -88,6 +210,7 @@ export function InspectionTab({
     setVals({ ...vals, [part]: { ...vals[part], [k]: v } });
     setDirty({ ...dirty, [part]: { ...dirty[part], [k]: v } });
     setErrors({ ...errors, [k]: "" });
+    setRefused(null);
   };
   const dropStaged = (keep: (s: StagedFile) => boolean = () => false) => {
     staged
@@ -98,12 +221,34 @@ export function InspectionTab({
       });
     setStaged(staged.filter(keep));
   };
+  const close = () => {
+    if (editing) back.current = editing.focus ? `${editing.part}.${editing.focus}` : null;
+    setRefused(null);
+    setEditing(null);
+  };
   const cancel = () => {
     dropStaged();
     setDirty(NO_ANSWERS);
     setErrors({});
     setVals(fromServer(insp, NO_ANSWERS));
-    setEditing(null);
+    close();
+  };
+  cancelRef.current = cancel;
+  const tryCancel = () => (unsaved ? setAsking({ then: cancel }) : cancel());
+  tryCancelRef.current = tryCancel;
+  const open = (next: Editing) => {
+    const go = () => {
+      cancel();
+      back.current = null;
+      setEditing(next);
+    };
+    if (unsaved) setAsking({ then: go });
+    else go();
+  };
+  const showFirstProblem = () => {
+    const el = document.querySelector(".sheet-edit .field:has(.error)");
+    el?.scrollIntoView({ block: "center" });
+    el?.querySelector<HTMLElement>("button, input, textarea, select")?.focus({ preventScroll: true });
   };
   async function save(rowVersion = insp!.row_version) {
     setSaving(true);
@@ -124,14 +269,22 @@ export function InspectionTab({
         setStaged((all) => all.filter((x) => x.id !== s.id)); // put in: a retry skips it
       }
       setStale(null);
-      setEditing(null);
+      close();
       say("Saved. Ratings and Key Checks were recalculated.");
       onSaved();
     } catch (e) {
-      if (answerErrors(e)) setErrors(answerErrors(e)!);
-      else if (e instanceof ApiError && e.code === "FIELD_ACCESS")
+      const errs = answerErrors(e);
+      if (errs && editing) {
+        // owner, 2026-12-09: a refused save was silent, the reason far down a long section
+        const r = explainRefusal(trees[editing.part]!, editing.part, vals[editing.part], errs);
+        setErrors(r.errors);
+        setRefused(r.text);
+        requestAnimationFrame(showFirstProblem);
+      } else if (errs) setErrors(errs);
+      else if (e instanceof ApiError && e.code === "FIELD_ACCESS") {
         setErrors(Object.fromEntries(((e.body.keys as string[]) ?? []).map((k) => [k, "You cannot change this now."])));
-      else fail(e);
+        setRefused("Not saved: some answers can't be changed now.");
+      } else fail(e);
     } finally {
       setSaving(false);
     }
@@ -319,7 +472,7 @@ export function InspectionTab({
           )}
         </Modal>
       )}
-      <div className="bar">
+      <div className="bar sheet-filters">
         <div className="seg" role="group" aria-label="Show">
           {(
             [
@@ -389,24 +542,20 @@ export function InspectionTab({
                   />
                 ) : null
               }
-              onEdit={
-                canEdit
-                  ? (page, section) => {
-                      cancel();
-                      setEditing({ part, page, section });
-                    }
-                  : undefined
-              }
+              onEdit={canEdit ? (page, section, focus) => open({ part, page, section, focus }) : undefined}
               editing={
                 editing?.part === part
                   ? {
                       sectionId: editing.section.id,
                       node: (
                         <SectionEditor
-                          changed={mineKeys.length > 0 || staged.length > 0}
+                          title={editing.section.title || editing.page.title}
+                          changes={unsaved}
                           saving={saving}
+                          refused={refused}
+                          onShow={showFirstProblem}
                           onSave={() => save()}
-                          onCancel={cancel}
+                          onCancel={tryCancel}
                         >
                           <FormRenderer
                             kind={part}
@@ -443,6 +592,22 @@ export function InspectionTab({
             ).length === 0 && <Empty>Nothing to show with this filter.</Empty>}
         </div>
       </div>
+      {asking && (
+        <Confirm
+          title={`Discard ${unsaved} change${unsaved === 1 ? "" : "s"}${editing ? ` in ${editing.section.title || editing.page.title}` : ""}?`}
+          confirmLabel="Discard"
+          cancelLabel="Keep editing"
+          danger
+          onConfirm={() => {
+            const then = asking.then;
+            setAsking(null);
+            then();
+          }}
+          onCancel={() => setAsking(null)}
+        >
+          {null}
+        </Confirm>
+      )}
       {stale && (
         <StaleDialog
           info={stale}
@@ -451,7 +616,7 @@ export function InspectionTab({
           onReload={() => {
             setDirty(NO_ANSWERS);
             setStale(null);
-            setEditing(null);
+            close();
             onSaved();
           }}
         />

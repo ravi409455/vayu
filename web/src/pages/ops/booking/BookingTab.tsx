@@ -59,7 +59,7 @@ export function BookingTab({ booking, tree, onSaved }: { booking: Booking; tree:
     }
   }
   const editor = editing && (
-    <SectionEditor changed={Object.keys(dirty).length > 0} saving={saving} onSave={() => save()} onCancel={cancel}>
+    <SectionEditor title="Booking" changes={Object.keys(dirty).length} saving={saving} onSave={() => save()} onCancel={cancel}>
       <FormRenderer
         kind="booking"
         tree={tree}
