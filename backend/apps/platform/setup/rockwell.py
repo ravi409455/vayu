@@ -64,6 +64,10 @@ KEY_NAME = "Rockwell"
 # what rockwell writes back (vayu_bridge/enrich.py); nothing else
 KEY_FIELDS = ["manufacturing_date", "car_company", "variant", "report_cover_photo", "slack_thread"]
 KEY_FORMS = ("pdi", "used_car", "ev")
+# the Review: the conveyance km it works out from the check-ins, and Approved? it reads before an
+# expert's day goes to Slack. ponytail: a key's scope is read and write together, so the key could
+# also write Approved?; rockwell never sends it. A read-only part of a scope, if one is ever needed
+REVIEW_FIELDS = ["from_where", "km_to_here", "km_back_home", "conveyance_problem", "approved"]
 
 
 class RockwellRefused(Exception):
@@ -95,6 +99,7 @@ def apply(admin: User) -> tuple[str, str | None]:
     if not ApiKey.objects.filter(name=KEY_NAME, revoked_at__isnull=True).exists():
         shown, prefix, hashed = apikeys.generate()
         ApiKey.objects.create(name=KEY_NAME, prefix=prefix, key_hash=hashed, created_by=admin,
-                              scope={"forms": {k: list(KEY_FIELDS) for k in KEY_FORMS}})
+                              scope={"forms": {**{k: list(KEY_FIELDS) for k in KEY_FORMS},
+                                               "review": list(REVIEW_FIELDS)}})
     done = f"webhooks made: {', '.join(made) or 'none (already there)'}"
     return done + ("; API key made" if shown else "; API key already there"), shown

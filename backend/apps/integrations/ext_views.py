@@ -12,8 +12,9 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts import audit
+from apps.bookings import review as review_service
 from apps.bookings import services, submissions
-from apps.bookings.models import Booking, Inspection
+from apps.bookings.models import Booking, BookingReview, Inspection
 from apps.core import log
 from apps.core.errors import CodedError
 from apps.core.pagination import Pages
@@ -265,6 +266,41 @@ class BookingInspection(ExtView):
         return Response({"id": str(insp.id), "status": insp.status,
                          "row_version": insp.row_version,
                          "data": only(insp.answers.get("inspection") or {}, allowed)})
+
+
+def review_form() -> Form | None:
+    return Form.objects.filter(type=FormType.REVIEW, is_active=True).first()
+
+
+class BookingReviewAnswers(ExtView):
+    """Ops' Review of a booking, for a key with the Review form in its scope: read its answers
+    (Approved? among them) and write those in scope, as the Review tab saves them (checked,
+    Calculations worked out again, logged). Rockwell writes the conveyance km from the
+    check-ins and reads Approved? before it posts an expert's day (docs/plan-rockwell-
+    integration.md, P3.4). The Review opens at the check-in: before it, 409 REVIEW_NOT_OPEN."""
+
+    def _body(self, b: Booking, review: Any, allowed: list[str]) -> Response:
+        return Response({"open": review_service.is_open(b),
+                         "row_version": review.row_version if review else 0,
+                         "data": only(review.answers if review else {}, allowed)})
+
+    def get(self, request: Any, ref: Any) -> Response:
+        b = find(ref)
+        allowed = need_form(request, review_form())
+        return self._body(b, BookingReview.objects.filter(booking=b).first(), allowed)
+
+    def patch(self, request: Any, ref: Any) -> Response:
+        b = find(ref)
+        allowed = need_form(request, review_form())
+        answers = request.data.get("answers")
+        if not isinstance(answers, dict):
+            raise ValidationError({"answers": "An object of field keys and values is required."})
+        need_keys(allowed, answers)
+        rv = request.data.get("row_version")
+        current = BookingReview.objects.filter(booking=b).first()
+        review = review_service.save(request.user, b, answers, None,
+                                     (current.row_version if current else 0) if rv is None else rv)
+        return self._body(b, review, allowed)
 
 
 class BookingInspectionFile(ExtView):

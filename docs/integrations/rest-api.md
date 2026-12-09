@@ -129,16 +129,29 @@ Each changed booking fires its own webhook.
   (`Content-Type: image/jpeg`, `image/png`, `image/webp` or `image/heic`, at most 25 MB) puts it
   into a photo question of the submitted inspection, as Ops' upload does: checked and given
   previews like any upload, the report goes out of date. A full question has its last photo
-  replaced (kept as history). The file is checked before the answer:
-  `201 {"id", "field_key", "replaced", "status"}`, `status` `verified` (or `failed`: the photo
-  could not be read). Not submitted yet:
+  replaced (kept as history). The file is checked before it goes in:
+  `201 {"id", "field_key", "replaced", "status": "verified"}`; a file that is not a picture Vayu
+  can read: `400 INVALID_MEDIA`, and nothing changes. Not submitted yet:
   `409 NOT_SUBMITTED`; not a photo question: `400 WRONG_KIND`; another type: `400 INVALID_CONTENT_TYPE`; too big:
   `400 TOO_LARGE`.
 
 - `POST /api/v1/ext/bookings/<ref>/report` makes the report again from today's answers, as Ops'
   Regenerate does (one new PDF, one `pdf.ready`): `202`. Needs the booking's inspection form in
-  the key's scope. Not completed yet, or a report being made: `409 CANNOT_REGENERATE` (a booking
-  gets its report when it completes, with what is there then).
+  the key's scope. Not completed yet, or a report being made: `409 CANNOT_REGENERATE` with the
+  booking's `stage` (a booking gets its report when it completes, with what is there then).
+
+### The Review
+
+Ops' Review of a booking (the Review form in the key's scope).
+- `GET /api/v1/ext/bookings/<ref>/review`: `{"open", "row_version", "data"}`, `data` limited to
+  the Review's questions in scope (Approved? among them when it is). `open` is false until the
+  expert checks in.
+- `PATCH /api/v1/ext/bookings/<ref>/review` with `{"answers": {...}, "row_version"?}` writes
+  those questions as the Review tab saves them: checked, Calculations worked out again, logged in
+  the booking's activity. Only questions in scope (`403 OUT_OF_SCOPE`); before the check-in:
+  `409 REVIEW_NOT_OPEN`; during a conflict: `409 CONFLICT_OPEN`; a stale `row_version`:
+  `409 STALE_REVIEW`; a wrong answer: `400 INVALID_ANSWERS`. A key's scope is read and write
+  together: a key given Approved? to read it could also write it.
 
 ### Forms and their submissions (read only)
 

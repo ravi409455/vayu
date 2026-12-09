@@ -133,6 +133,8 @@ def test_the_setup_connects_rockwell_once_when_its_address_is_set(tmp_path, s3, 
     key = ApiKey.objects.get(name="Rockwell")
     assert key.scope["forms"]["used_car"] == ["manufacturing_date", "car_company", "variant",
                                                "report_cover_photo", "slack_thread"]
+    assert key.scope["forms"]["review"] == ["from_where", "km_to_here", "km_back_home",
+                                             "conveyance_problem", "approved"]
     shown = (tmp_path / "rockwell-api-key.txt")
     assert shown.read_text().startswith("vk_") and shown.stat().st_mode & 0o777 == 0o600
     out = StringIO()

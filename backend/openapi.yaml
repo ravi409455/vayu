@@ -5289,6 +5289,133 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/ext/bookings/{ref}/review:
+    get:
+      operationId: ext_bookings_review_retrieve
+      description: |-
+        Ops' Review of a booking, for a key with the Review form in its scope: read its answers
+        (Approved? among them) and write those in scope, as the Review tab saves them (checked,
+        Calculations worked out again, logged). Rockwell writes the conveyance km from the
+        check-ins and reads Approved? before it posts an expert's day (docs/plan-rockwell-
+        integration.md, P3.4). The Review opens at the check-in: before it, 409 REVIEW_NOT_OPEN.
+      parameters:
+      - in: path
+        name: ref
+        schema:
+          type: string
+        required: true
+      tags:
+      - ext
+      security:
+      - apiKey: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict with the current state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    patch:
+      operationId: ext_bookings_review_partial_update
+      description: |-
+        Ops' Review of a booking, for a key with the Review form in its scope: read its answers
+        (Approved? among them) and write those in scope, as the Review tab saves them (checked,
+        Calculations worked out again, logged). Rockwell writes the conveyance km from the
+        check-ins and reads Approved? before it posts an expert's day (docs/plan-rockwell-
+        integration.md, P3.4). The Review opens at the check-in: before it, 409 REVIEW_NOT_OPEN.
+      parameters:
+      - in: path
+        name: ref
+        schema:
+          type: string
+        required: true
+      tags:
+      - ext
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: {}
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              additionalProperties: {}
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: {}
+      security:
+      - apiKey: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict with the current state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/v1/ext/bookings/bulk:
     post:
       operationId: ext_bookings_bulk_create
