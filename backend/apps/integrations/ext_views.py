@@ -327,8 +327,34 @@ class BookingInspectionFile(ExtView):
                 MediaAsset.objects.filter(pk=asset.pk).delete()
                 storage.delete(asset.key)
             raise
-        verify_asset.delay(str(asset.id))      # previews, as for any upload
-        return Response({"id": str(asset.id), "field_key": key, "replaced": replaces}, status=201)
+        # checked here, not in the background: the report prints verified photos only, and the
+        # caller (rockwell) asks for the report right after
+        verified = verify_asset(str(asset.id))
+        return Response({"id": str(asset.id), "field_key": key, "replaced": replaces,
+                         "status": verified}, status=201)
+
+
+class BookingReport(ExtView):
+    """Make the report again from today's answers, as Ops' Regenerate does (one new PDF, one
+    pdf.ready). For a key with the booking's inspection form in its scope: rockwell asks once
+    after it filled the inspection in. Not completed yet: 409 (the report is made at completion,
+    with what is there then)."""
+
+    @extend_schema(operation_id="ext_bookings_report_regenerate", request=None,
+                   responses={202: {"type": "object", "additionalProperties": {}}})
+    def post(self, request: Any, ref: Any) -> Response:
+        from apps.core import tasks as core_tasks
+        from apps.reports import tasks as report_tasks
+        from apps.reports.models import Report
+        from apps.reports.views import regenerate_blocked
+
+        b = find(ref)
+        need_form(request, inspection_form(b))
+        blocked = regenerate_blocked(b, Report.objects.filter(booking=b).first())
+        if blocked:
+            raise CodedError("CANNOT_REGENERATE", blocked, 409, stage=b.stage)
+        core_tasks.after_commit(lambda: report_tasks.render_report.delay(str(b.id)))
+        return Response({"status": "queued"}, status=202)
 
 
 def _entry_body(request: Any, e: Any) -> dict[str, Any]:

@@ -5233,6 +5233,62 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/ext/bookings/{ref}/report:
+    post:
+      operationId: ext_bookings_report_regenerate
+      description: |-
+        Make the report again from today's answers, as Ops' Regenerate does (one new PDF, one
+        pdf.ready). For a key with the booking's inspection form in its scope: rockwell asks once
+        after it filled the inspection in. Not completed yet: 409 (the report is made at completion,
+        with what is there then).
+      parameters:
+      - in: path
+        name: ref
+        schema:
+          type: string
+        required: true
+      tags:
+      - ext
+      security:
+      - apiKey: []
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict with the current state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/v1/ext/bookings/bulk:
     post:
       operationId: ext_bookings_bulk_create

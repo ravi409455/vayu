@@ -38,6 +38,7 @@ def test_a_key_puts_a_photo_in_and_a_full_question_has_its_last_one_replaced(ien
     submit(ienv.expert, booking)
     first = put(c, "SA37926", "door_photo")
     assert first.status_code == 201, first.json()
+    assert first.json()["status"] == "verified"           # checked before the answer
     second = put(c, "SA37926", "door_photo", PNG, "image/png")
     assert second.status_code == 201 and second.json()["replaced"] is None    # takes 2
     third = put(c, "SA37926", "door_photo")
@@ -78,3 +79,23 @@ def test_a_real_size_phone_photo_goes_in(ienv, booking):
     r = put(c, "SA37926", "door_photo", big)
     assert r.status_code == 201, r.json()
     assert MediaAsset.objects.get(pk=r.json()["id"]).size == len(big)
+
+
+def test_a_key_asks_for_the_report_again_once_the_booking_is_completed(ienv, booking, monkeypatch):
+    from apps.bookings.models import Booking
+    from apps.reports import tasks
+
+    made = []
+    monkeypatch.setattr(tasks.render_report, "delay", lambda bid: made.append(bid))
+    c = client(new_key(ienv, {"forms": {"pdi": ["door_photo"]}}))
+    r = c.post("/api/v1/ext/bookings/SA37926/report")
+    assert r.status_code == 409 and r.json()["code"] == "CANNOT_REGENERATE"   # not completed
+    assign(ienv, booking)
+    start(ienv.expert, booking)
+    submit(ienv.expert, booking)
+    assert Booking.objects.get(pk=booking["id"]).stage == "completed"
+    made.clear()                                    # the first report, made at completion
+    r = c.post("/api/v1/ext/bookings/SA37926/report")
+    assert r.status_code == 202 and made == [booking["id"]]
+    other = client(new_key(ienv, {"forms": {"booking": ["*"]}}))
+    assert other.post("/api/v1/ext/bookings/SA37926/report").json()["code"] == "OUT_OF_SCOPE"

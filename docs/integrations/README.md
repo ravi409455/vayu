@@ -43,7 +43,7 @@ a reason code (`http_500`, `timeout`, `connection_error`, `missing_path_value`, 
 
 | Date | Change |
 |---|---|
-| 2026-12-09 | New `PUT ext/bookings/{ref}/inspection/files/{key}`: a photo straight into a photo question of the submitted inspection (the body is the image). |
+| 2026-12-09 | New `PUT ext/bookings/{ref}/inspection/files/{key}` (a photo straight into a photo question of the submitted inspection; the body is the image) and `POST ext/bookings/{ref}/report` (make the report again). |
 | 2026-12-09 | `{{value \| label}}` sends an answer as people read it (choice label, list item or person name, dd-mm-yyyy; `result.defects` as question labels). New job values: `job.late_minutes`, `job.late`, `job.duration_minutes`, `job.min_minutes`, `job.too_quick` (as Ops see them on the booking) and `job.link` (the booking page). |
 | 2026-11-29 | New read-only `GET ext/forms`, `ext/forms/{id}/submissions` (by date, ≤ 31 days; check-in rows carry `checked_in_at`, `day`, `last_of_day`) and `ext/users` (needs `"users": true` in the key's scope). A key's scope may now hold the Check-in and Wrap-up forms. |
 | 2026-11-26 | `GET ext/bookings/{ref}/inspection` reads the same inspection `PATCH` writes (the counted one; before any submission the running draft; nothing during a conflict). **Keys made before 2026-11-25 have no booking actions** (`allowed_actions` is empty): an Admin ticks assign / cancel / reschedule / change type on the key, or a PATCH that moves the date or the expert is refused with `ACTION_NOT_ALLOWED`. |

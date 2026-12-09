@@ -27,6 +27,7 @@ urlpatterns = [
     path("ext/bookings/bulk", ext_views.BulkBookings.as_view()),
     path("ext/bookings/<str:ref>", ext_views.BookingDetail.as_view()),
     path("ext/bookings/<str:ref>/inspection", ext_views.BookingInspection.as_view()),
+    path("ext/bookings/<str:ref>/report", ext_views.BookingReport.as_view()),
     path("ext/bookings/<str:ref>/inspection/files/<str:key>",
          ext_views.BookingInspectionFile.as_view()),
     path("ext/bookings/<str:ref>/<str:action>", ext_views.BookingAction.as_view()),

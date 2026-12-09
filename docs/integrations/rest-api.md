@@ -129,9 +129,16 @@ Each changed booking fires its own webhook.
   (`Content-Type: image/jpeg`, `image/png`, `image/webp` or `image/heic`, at most 25 MB) puts it
   into a photo question of the submitted inspection, as Ops' upload does: checked and given
   previews like any upload, the report goes out of date. A full question has its last photo
-  replaced (kept as history). Answers `201 {"id", "field_key", "replaced"}`. Not submitted yet:
+  replaced (kept as history). The file is checked before the answer:
+  `201 {"id", "field_key", "replaced", "status"}`, `status` `verified` (or `failed`: the photo
+  could not be read). Not submitted yet:
   `409 NOT_SUBMITTED`; not a photo question: `400 WRONG_KIND`; another type: `400 INVALID_CONTENT_TYPE`; too big:
   `400 TOO_LARGE`.
+
+- `POST /api/v1/ext/bookings/<ref>/report` makes the report again from today's answers, as Ops'
+  Regenerate does (one new PDF, one `pdf.ready`): `202`. Needs the booking's inspection form in
+  the key's scope. Not completed yet, or a report being made: `409 CANNOT_REGENERATE` (a booking
+  gets its report when it completes, with what is there then).
 
 ### Forms and their submissions (read only)
 
