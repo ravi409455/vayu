@@ -39,7 +39,6 @@ Tick a line when it is done. Details: `docs/plan-deploy.md` (Phase 7, §5, §12)
 - [x] ~~Owner: quick check of 0.5.19 on a phone~~: replaced by the 0.5.20 check below
 - [x] Beta round 3 (PR 127) merged and live on staging (`4bd6853`); app 0.5.20 (117) the required update; reseeded (2026-12-09)
 - [ ] Owner: quick check of 0.5.20 on a phone (update; Battery: "Ok" then "Damaged" leaves only "Damaged")
-- [ ] Production's first `setup_platform` comes after PR 127, so its forms already have "Only this": check one (Battery) in the Library. Only if production's forms were made before PR 127: turn it on by hand or `--force`, after the app update
 - [ ] Merge PR 66 (this log)
 
 **Production build (Phase 7)**
@@ -54,6 +53,7 @@ Tick a line when it is done. Details: `docs/plan-deploy.md` (Phase 7, §5, §12)
 
 **Production checks (7.7)**
 - [ ] 6.1 to 6.6, 6.10, 6.12 on production with one test booking (then cancel it)
+- [ ] "Only this" is on (setup makes it): open Battery in the Library
 - [ ] Release app `in.carcid.vayu` built and published (not a "Required update" on production)
 - [ ] Firebase: production app's API key restricted like staging's (2.5c), a push reaches a phone
 - [ ] Better Stack: monitors on `/api/v1/health`, `/` and `/welcome/engineers`; heartbeats `prod-backup` and `prod-workers` into Phase Production; a test outage reaches `#vayu-alerts`
