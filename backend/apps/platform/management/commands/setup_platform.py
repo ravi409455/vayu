@@ -18,6 +18,7 @@ only the operator can read, to be changed at first sign-in)."""
 import csv
 import os
 import secrets
+from decimal import Decimal
 from pathlib import Path
 
 from django.core.management.base import BaseCommand, CommandError
@@ -37,6 +38,49 @@ def cities_of(row: dict) -> list[str]:
     return [slug(c) for n in names for c in (lists.NCR if n.lower() == "delhi ncr" else [n])]
 
 
+def travel_of(row: dict, where: str = "") -> dict:
+    """An expert's home and ₹ per km from the staff file ("home": "28.459500, 77.026600",
+    "travel_rate": "4"): {home_lat, home_lng, travel_rate}, only the ones given. Copied once
+    from Clappia's Expert Master (owner, 2026-12-10); after that Admin › Users is the source."""
+    out: dict = {}
+    try:
+        if row.get("home"):
+            lat, lng = (Decimal(x.strip()) for x in row["home"].split(","))
+            if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+                raise ValueError
+            out.update(home_lat=lat.quantize(Decimal("0.000001")),
+                       home_lng=lng.quantize(Decimal("0.000001")))
+        if row.get("travel_rate"):
+            rate = Decimal(row["travel_rate"])
+            if rate < 0:
+                raise ValueError
+            out["travel_rate"] = rate
+    except (ValueError, ArithmeticError):
+        raise CommandError(f"{where}home is 'latitude, longitude' and travel_rate a number "
+                           "(₹ per km).") from None
+    if out and row.get("role") != Role.EXPERT:
+        raise CommandError(f"{where}home and travel_rate are an expert's.")
+    return out
+
+
+def fill_travel(rows: list[dict]) -> int:
+    """Gives experts their home and rate from the staff file where they have none yet (a value
+    set in Admin › Users is never overwritten). Returns how many experts got one."""
+    n = 0
+    for row in rows:
+        given = travel_of(row)
+        u = User.objects.filter(username__iexact=row["username"], role=Role.EXPERT).first()
+        if u is None or not given:
+            continue
+        missing = {k: v for k, v in given.items() if getattr(u, k) is None}
+        if missing:
+            for k, v in missing.items():
+                setattr(u, k, v)
+            u.save(update_fields=list(missing))
+            n += 1
+    return n
+
+
 def read_users(path: str) -> list[dict]:
     rows = list(csv.DictReader(Path(path).read_text(encoding="utf-8-sig").splitlines()))
     out = []
@@ -49,6 +93,7 @@ def read_users(path: str) -> list[dict]:
         unknown = set(cities_of(row)) - {slug(c) for c in lists.CITIES}
         if unknown or (row.get("cities") and row["role"] != Role.EXPERT):
             raise CommandError(f"{path} line {n}: cities are an expert's, from the City list.")
+        travel_of(row, f"{path} line {n}: ")
         out.append(row)
     return out
 
@@ -99,7 +144,9 @@ class Command(BaseCommand):
             admin = User.objects.filter(role=Role.ADMIN, is_active=True).order_by("id").first()
             if admin is None:
                 raise CommandError("No Admin yet: give a users file with at least one admin.")
-            report = {"users added": len(made), "list items added": lists.apply()}
+            report = {"users added": len(made), "list items added": lists.apply(),
+                      # the real experts' homes and rates (staff.csv), where none is set yet
+                      "expert homes set": fill_travel(rows + read_users(str(STAFF)))}
             try:
                 report["booking"] = build.apply(admin, build.system_form("booking"),
                                                 forms.booking(), force=force)

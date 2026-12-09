@@ -90,9 +90,35 @@ def test_a_new_server_starts_with_the_real_staff(tmp_path, monkeypatch, s3):  # 
     assert staff["sandeep751"].cities == ["bangalore"] and staff["amit764"].cities == []
     made = dict(line.split() for line in (tmp_path / "staff.csv.passwords").read_text().splitlines())
     assert len(made) == 19 and rahul.check_password(made["rahul155"])
+    # every expert has a home and ₹ per km (copied once from Clappia's Expert Master)
+    experts = [u for u in staff.values() if u.role == Role.EXPERT]
+    assert len(experts) == 14
+    assert all(u.home_lat is not None and u.home_lng is not None and u.travel_rate == 4
+               for u in experts)
+    assert all(u.home_lat is None and u.travel_rate is None
+               for u in staff.values() if u.role != Role.EXPERT)
+    User.objects.filter(pk=rahul.pk).update(travel_rate=5)          # Admin › Users changed it
     out = StringIO()
     call_command("setup_platform", stdout=out)
     assert "users added: 0" in out.getvalue() and User.objects.count() == 19
+    assert "expert homes set: 0" in out.getvalue()
+    assert User.objects.get(pk=rahul.pk).travel_rate == 5            # never overwritten
+
+
+def test_a_staff_file_home_must_be_a_location_and_only_an_expert_s(tmp_path):
+    from django.core.management import CommandError
+
+    from apps.platform.management.commands.setup_platform import read_users
+
+    staff = tmp_path / "staff.csv"
+    head = "username,name,role,phone,email,cities,home,travel_rate\n"
+    for line, why in [("e1,E,expert,9000000001,,,28.4,4", "latitude, longitude"),
+                      ('e1,E,expert,9000000001,,,"91, 77",4', "latitude, longitude"),
+                      ('e1,E,expert,9000000001,,,"28.4, 77",-1', "latitude, longitude"),
+                      ('o1,O,ops,9000000002,,,"28.4, 77",4', "an expert's")]:
+        staff.write_text(head + line + "\n")
+        with pytest.raises(CommandError, match=why):
+            read_users(str(staff))
 
 
 def test_a_staff_file_with_a_city_not_in_the_list_or_for_ops_is_refused(tmp_path):

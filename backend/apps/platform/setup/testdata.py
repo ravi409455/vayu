@@ -134,12 +134,12 @@ def wipe() -> None:
 
 def make_users(password: str) -> dict[str, User]:
     """Everyone of the staff file, all with the testers' password."""
-    from apps.platform.management.commands.setup_platform import cities_of
+    from apps.platform.management.commands.setup_platform import cities_of, travel_of
 
     return {key: User.objects.create_user(
         username=row["username"], password=password, role=row["role"], name=row["name"],
         phone=row["phone"], email=row.get("email", ""), cities=cities_of(row),
-        must_change_password=False) for key, row in TEAM}
+        must_change_password=False, **travel_of(row)) for key, row in TEAM}
 
 
 # ---------------------------------------------------------------- pictures
