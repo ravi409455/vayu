@@ -1947,17 +1947,26 @@ button.sm {
   align-items: flex-start;
   flex-wrap: wrap;
 }
+/* the inspection's Show filter stays under the top bar while the answers scroll (owner, 2026-12-09) */
+.sheet-filters {
+  position: sticky;
+  top: 52px;
+  z-index: 4;
+  margin-top: 0;
+  padding: 8px 0;
+  background: var(--bg);
+}
 .review-index {
   flex: 0 1 200px;
   min-width: 0;
   padding: 8px;
   position: sticky;
-  top: 68px;
+  top: 116px;
   display: flex;
   flex-direction: column;
   gap: 1px;
   margin: 0;
-  max-height: calc(100vh - 90px);
+  max-height: calc(100vh - 138px);
   overflow: auto;
 }
 .review-index a {
@@ -2073,6 +2082,12 @@ button.sm {
 .edit-bar .link {
   color: inherit;
   text-decoration: underline;
+}
+/* what the page scrolls to lands below the top bar and the sticky filter */
+.sheet-page,
+.sheet-edit .field,
+[data-row] {
+  scroll-margin-top: 124px;
 }
 .sheet-edit .field.is-focus {
   outline: 2px solid var(--info-line);

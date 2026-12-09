@@ -472,7 +472,7 @@ export function InspectionTab({
           )}
         </Modal>
       )}
-      <div className="bar">
+      <div className="bar sheet-filters">
         <div className="seg" role="group" aria-label="Show">
           {(
             [
