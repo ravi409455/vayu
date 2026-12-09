@@ -38,7 +38,17 @@ JOB = {"job.booking_id": ("Booking ID", "text"),
        "job.stage": ("Stage", "text"), "job.city": ("City", "text"),
        "job.expert": ("Expert", "text"), "job.form": ("Inspection form", "text"),
        "job.created_at": ("Created at", "datetime"),
-       "job.submitted_at": ("Submitted at", "datetime"), "job.revision": ("Revision", "number")}
+       "job.submitted_at": ("Submitted at", "datetime"), "job.revision": ("Revision", "number"),
+       # timing, as Ops see it on the booking (apps.bookings.timing): None until it applies
+       "job.late_minutes": ("Minutes late (arrival against the booked time)", "number"),
+       "job.late": ("Arrived late (past the grace minutes)", "boolean"),
+       "job.duration_minutes": ("Inspection minutes (start to finish)", "number"),
+       "job.min_minutes": ("Shortest allowed inspection, in minutes", "number"),
+       "job.too_quick": ("Finished too quickly", "boolean"),
+       "job.link": ("Booking page in Vayu", "text")}
+TIMING = {"job.late_minutes": "late_minutes", "job.late": "late",
+          "job.duration_minutes": "duration_minutes", "job.min_minutes": "min_minutes",
+          "job.too_quick": "quick"}
 # checkin.completed: facts of that one check-in (docs/plan-checkin-event.md)
 CHECKIN = {"checkin.number": ("Check-in number (1st, 2nd …)", "number"),
            "checkin.expert": ("Expert who checked in", "text"),
@@ -235,7 +245,8 @@ def render(text: str, get: Callable[[str], Any], *, as_text: bool = False, sep: 
     empty) unless `as_text`. `encode` is for the URL path: values are percent-encoded and an empty
     one is an error."""
     one = TOKEN.fullmatch(text)
-    as_text = as_text or bool(one and one.group(2))
+    # `| text` forces text; `| label` keeps a list a list (e.g. result.defects as labels)
+    as_text = as_text or bool(one and one.group(3) == "text")
     if one and not as_text and not encode:
         v = get(_asked(one))
         return None if v == "" else v
@@ -451,6 +462,14 @@ class Resolver:
 
     def _job(self, name: str) -> Any:
         b, insp = self._booking(), None
+        if f"job.{name}" in TIMING:
+            from apps.bookings import timing
+
+            return timing.flags(b, timing.config())[TIMING[f"job.{name}"]]
+        if name == "link":
+            from django.conf import settings
+
+            return f"{settings.PUBLIC_BASE_URL}/booking/{b.id}"
         if name == "previous_booking_id":
             return (self.d.context.get("booking_id_change") or [None])[0]
         if name == "submitted_at":
@@ -522,6 +541,10 @@ class Resolver:
         v = self.get(ref)
         if v is None:
             return None
+        if ref == "result.defects" and isinstance(v, list) and self.mode != "sample":
+            # the questions with a defect answer, by their labels
+            return [getattr(self._field(*(str(r).split(".", 1) + [""])[:2]), "label", r)
+                    for r in v] or None
         part, _, key = ref.partition(".")
         field = self._field(part, key) if self.mode != "sample" else None
         if field is None or field.type not in self.NAMED:

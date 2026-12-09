@@ -134,6 +134,9 @@ def test_a_single_value_keeps_its_type_and_mixed_text_is_text():
     assert values.render("/leads/{{a.t}}", get, encode=True) == "/leads/x%20y"
     with pytest.raises(values.MissingPathValue):
         values.render("/leads/{{a.x}}", get, encode=True)
+    labels = {"x.y|label": ["Front bumper", "Door"]}.get
+    assert values.render("{{x.y | label}}", labels) == ["Front bumper", "Door"]   # a list stays
+    assert values.render("Defects: {{x.y|label}}", labels) == "Defects: Front bumper, Door"
     assert values.check_syntax("a {{ x.y }} b") and not values.check_syntax("{{ x")
     assert not values.check_syntax("x }}")
     assert values.text_of({"a": 1}) == '{"a":1}' and values.text_of(None) == ""
@@ -147,6 +150,9 @@ def test_a_custom_body_is_built_from_the_job(ienv, http, booking):
         "date_label": "{{booking.inspection_date | label}}", "odo_label": "{{inspection.odometer|label}}",
         "id_label": "{{job.booking_id | label}}", "none_label": "{{job.previous_booking_id | label}}",
         "line_label": "{{booking.city | label}}: {{inspection.door | label}}",
+        "late": "{{job.late}}", "quick": "{{job.too_quick}}", "mins": "{{job.duration_minutes}}",
+        "min_mins": "{{job.min_minutes}}", "link": "{{job.link}}",
+        "defects": "{{result.defects | label}}",
         "line": "{{booking.customer_name}} drove {{inspection.odometer}} km",
         "earlier": "{{job.previous_booking_id}}",
         "fixed_n": 7, "fixed_b": True, "fixed_t": "x", "fixed_null": None,
@@ -164,6 +170,10 @@ def test_a_custom_body_is_built_from_the_job(ienv, http, booking):
     assert body["date_label"] == "14-10-2026" and body["odo_label"] == "45"
     assert body["id_label"] == "SA37926" and body["none_label"] is None
     assert body["line_label"] == "Delhi: Ok"
+    # timing facts as Ops see them, the booking page, defect questions by label (none here)
+    assert isinstance(body["late"], bool) and isinstance(body["min_mins"], int)
+    assert body["quick"] is (body["mins"] is not None and body["mins"] < body["min_mins"])
+    assert body["link"].endswith(f"/booking/{booking['id']}") and body["defects"] is None
     assert body["fixed_n"] == 7 and body["fixed_b"] is True and body["fixed_t"] == "x"
     assert body["fixed_null"] is None
     assert body["list"] == ["delhi", 3, {"deep": "inspection.submitted"}]

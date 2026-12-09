@@ -78,7 +78,7 @@ list, nested as deep as you like), e.g.
 a string and the values of this form and event are suggested. A string that is exactly one
 `{{value}}` keeps the value's type; `{{value | text}}` sends it as text; `{{value | label}}` sends it
 as people read it (a choice's label, a list item's or person's name, a date as dd-mm-yyyy, the same
-words as the Excel reports); other JSON (numbers,
+words as the Excel reports; a list stays a list, e.g. `result.defects` as question labels); other JSON (numbers,
 true/false, null) is sent as written. Only strings are filled in, names are plain text.
 
 **Authentication.** There is no signature. Put the token your receiver expects in a header (for
