@@ -78,6 +78,7 @@ Reference report: `SA37926PDI.pdf` (PDI, 35 pp). Clappia (garuda) was reviewed r
   - **System-filled** (derived Key Checks, suggested ratings): read-only, and Ops can override.
   - **Show answer:** shows another form's answer (any kind, photos and videos too) read-only inside this form.
   - **Calculation:** an Excel-style formula Admin writes over other answers (this form, the booking, check-in, wrap-up). Shown read-only, worked out live on web and phone and again by the server, which keeps its own value. Admin may let Ops type over it (`docs/plan-review-and-calculation.md`).
+  - **Lookup** (owner, 2026-12-09; `docs/plan-lookup-field.md`): picks an entry already submitted in any form (this one too; not the Review) from a list, and copies chosen answers from it at the pick, shown read-only and never changed after. Admin picks what a row shows and what is copied, and which entries are listed: submitted by the same person as this entry, on its day, earlier than it, an answer equal to a value or to one of this form's answers, and each entry picked only once. Nothing can be typed. The expert's phone builds the list from its own leads, offline; Ops changing an inspection pick from the same list on the web. The server checks every pick against the rules (not "only once": two offline check-ins may pick the same booking; rockwell checks the day).
   - No repeating blocks.
 - **Conditions:** show/hide and required-if, based on **any field of the same booking, across forms** (e.g. a checklist rule reads fuel type from the Booking form).
 - No built-in expert notes, photo annotation or damage diagram.
@@ -266,7 +267,7 @@ Admins can change these in the builder; they're the launch seed and the test dat
   - Any offer given (Y/N), Service history taken (Y/N).
   - **Lead owner**, **Assigned expert**.
 - **Ops form**: one form with 3 pages, using stage access:
-  1. **Check-in** (expert, at Start): GPS + time *(auto)*, Selfie, Coming from (Home / Previous booking), Previous booking, Is last booking today (Y/N).
+  1. **Check-in** (expert, at Start): GPS + time *(auto)*, Selfie, **Coming from** (Home / Previous booking) and, for a previous booking, **Previous booking** (a Lookup of the expert's own earlier check-ins that day, each picked once, showing Booking ID, customer, address and check-in time; owner 2026-12-09). Is last booking today (Y/N): not asked; rockwell works it out at 9 PM.
   2. **Wrap-up** (expert, before submit): Taking payment / Pay later, Payment slots 1–2, Google review taken (Y/N), Review screenshot, Car perfume given (Y/N), Perfume photo.
   3. **Ops** (Ops/API only):
      - Status: Ops status, Handled by, Cancellation on arrival (Y/N), Delayed > 45 min (Y/N), Delayed > 1 h (Y/N).

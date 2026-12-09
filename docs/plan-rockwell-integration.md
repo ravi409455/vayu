@@ -1,7 +1,9 @@
 # Implementation plan: Vayu ↔ Rockwell integration
 
 Status: **plan v2, 2026-12-09 (after a review against the code). P0–P2, P3.3 (Review) and P3.4
-(Review API) built and reviewed: Vayu PR #133, rockwell PR #1. Next: P3.1–3.2 Lookup + check-in Travel.** What and why:
+(Review API) built and reviewed; P3.1–3.2 (Lookup + check-in Travel) built: Vayu PR #133, rockwell PR #1.
+Next: rockwell conveyance (P3.5–3.8). The Android app with the Lookup needs a release (forced update)
+before a server gets the new check-in.** What and why:
 [plan-clappia-coexistence.md](plan-clappia-coexistence.md) (agreed requirements; Lookup prototype approved).
 This file is the **how and in what order**.
 
