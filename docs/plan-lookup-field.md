@@ -48,8 +48,13 @@ check-in's "Previous booking".
 
 ## Answer
 
-`{"id": "<the entry's id: the booking's id for booking, check-in, inspection and wrap-up sources (one entry per booking, its newest inspection); the entry's id for an entry form>", "label": "AA30041 · Rohit Sharma · …", "copied": {"<ref>": value}}`:
-`label` is the `show` values joined with " · "; `copied` holds the `copy` refs.
+`{"id": "<the entry's id: the booking's id for booking, check-in, inspection and wrap-up sources (one entry per booking, its newest inspection); the entry's id for an entry form>", "label": "AA30041 · Rohit Sharma · …", "copied": {"booking": {"customer_name": "…"}, "start": {"selfie": ["<photo id>"]}}}`:
+`label` is the `show` values joined with " · "; `copied` holds the `copy` refs by part.
+
+- **Logic** (owner, 2026-12-09): this form's rules and formulas read a copied answer like any answer.
+  A display or required condition uses `start.previous_booking.copied.booking.customer_name`; a
+  Calculation `{start.previous_booking.copied.booking.km}`. The builder lists them as "Previous
+  booking · Customer name". Photos stay out of logic.
 
 - The **server works `label` and `copied` out** from the entry when the answer is new or changed; an
   answer sent back unchanged keeps what it holds (copied at the pick, never changed after).
