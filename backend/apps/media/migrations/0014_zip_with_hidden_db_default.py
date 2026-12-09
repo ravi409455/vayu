@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('media', '0011_zip_with_hidden'),
+        ('media', '0013_entry_zips'),
     ]
 
     operations = [
