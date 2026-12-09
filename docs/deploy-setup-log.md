@@ -888,9 +888,8 @@ owner by prototype. **Phone 0.5.20 checked** on the owner's Vivo: "Only this" wo
 answers screen saves each tap and shows "Not saved" with Undo. Owner left the phone as is (its
 refusal has no "because"; a multi-choice question with more than 8 answers stays a box). The
 phone is now signed in as vikrant141; Monu's UD99617 expert draft is still on it and is sent when
-Monu signs back in. **CI gap:** on web-only PR 129, `backend-coverage` (so `ci-result`) failed,
-most likely because the backend shards were skipped and there was nothing to combine; main's CI
-passed. Likely a gap in PR 125's faster CI; it will probably repeat on the next web-only PR.
+Monu signs back in. **CI note:** PR 129's `backend-coverage` / `ci-result` failure was not a CI gap: the run was
+cancelled by hand while backend shards were still running. Web-only PRs 128 and 130 passed.
 All twelve checks are now done: 6.1 web, 6.2 phone, 6.3 push, 6.4 update prompt, 6.5 Sentry,
 6.6 headers and CSP, 6.7 load test, 6.8 restore drill (5.3), 6.9 rollback (4.2), 6.10 reboot,
 6.11 on-demand cycle, 6.12 welcome pages.
