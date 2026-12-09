@@ -38,7 +38,8 @@ Tick a line when it is done. Details: `docs/plan-deploy.md` (Phase 7, §5, §12)
 - [x] New staging app with the beta fixes: 0.5.19 (116) published 2026-12-08, made the required update
 - [x] ~~Owner: quick check of 0.5.19 on a phone~~: replaced by the 0.5.20 check below
 - [x] Beta round 3 (PR 127) merged and live on staging (`4bd6853`); app 0.5.20 (117) the required update; reseeded (2026-12-09)
-- [ ] Owner: quick check of 0.5.20 on a phone (update; Battery: "Ok" then "Damaged" leaves only "Damaged")
+- [x] Owner: quick check of 0.5.20 on a phone: done on the owner's Vivo 2026-12-09 ("Only this" works)
+- [x] Ops booking page PRs 128 + 129 (web only) live on staging (`6da408e`), 2026-12-09
 - [ ] Merge PR 66 (this log)
 
 **Production build (Phase 7)**
@@ -874,7 +875,22 @@ SH0001–SH0003 and a draft. Checked on staging, server side (changes rolled bac
 the browser as nitish690 and vikrant141: "Ok" + "Damaged" refused (`ONLY_ALONE`), the Library
 toggle and preview taps, a Review change leaves the PDF current (an inspection change still dates
 it), the activity tooltip reads "Cancelled after waiting", Mine 21 / All 37 on Vikrant's
-dashboard. No server errors in the logs. The phone on 0.5.20 not tried yet. Production untouched.
+dashboard. No server errors in the logs. Production untouched.
+**Ops booking page on staging (2026-12-09, session "code quality review"):** web-only PRs merged
+and deployed to staging by the pipeline (build ✅, staging ✅, production waits for Approve); no
+migrations, no app update, no reseed. **PR 128** (`3d28039`): multi-choice answers as coloured
+chips at any length (no dropdowns), answers in colour on the read view, pinned Save bar (Esc
+cancels), a refused save explained ("Not saved: … Show me", "Needed because …" under the
+question), "Discard N changes?" before edits are thrown away, the Show filter stays pinned.
+**PR 129** (`6da408e`): clicking an answer no longer starts editing (only the section's Edit
+does); a section's heading with Edit stays pinned while its answers scroll. All agreed with the
+owner by prototype. **Phone 0.5.20 checked** on the owner's Vivo: "Only this" works, the Ops
+answers screen saves each tap and shows "Not saved" with Undo. Owner left the phone as is (its
+refusal has no "because"; a multi-choice question with more than 8 answers stays a box). The
+phone is now signed in as vikrant141; Monu's UD99617 expert draft is still on it and is sent when
+Monu signs back in. **CI gap:** on web-only PR 129, `backend-coverage` (so `ci-result`) failed,
+most likely because the backend shards were skipped and there was nothing to combine; main's CI
+passed. Likely a gap in PR 125's faster CI; it will probably repeat on the next web-only PR.
 All twelve checks are now done: 6.1 web, 6.2 phone, 6.3 push, 6.4 update prompt, 6.5 Sentry,
 6.6 headers and CSP, 6.7 load test, 6.8 restore drill (5.3), 6.9 rollback (4.2), 6.10 reboot,
 6.11 on-demand cycle, 6.12 welcome pages.
