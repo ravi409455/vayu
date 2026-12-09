@@ -108,15 +108,15 @@ def apply(admin: User) -> tuple[str, str | None]:
         Integration.objects.create(**s.validated_data, created_by=admin)
         made.append(form.name)
     shown = None
-    key = ApiKey.objects.filter(name=KEY_NAME, revoked_at__isnull=True).first()
-    if key is None:
+    old = ApiKey.objects.filter(name=KEY_NAME, revoked_at__isnull=True).first()
+    if old is None:
         shown, prefix, hashed = apikeys.generate()
         ApiKey.objects.create(name=KEY_NAME, prefix=prefix, key_hash=hashed, created_by=admin,
                               scope=_scope())
-    elif "start" not in key.scope.get("forms", {}):
+    elif "start" not in old.scope.get("forms", {}):
         # a key from before the conveyance: it gets the check-ins and users, the rest untouched
-        key.scope = {**key.scope, "forms": {**key.scope.get("forms", {}),
+        old.scope = {**old.scope, "forms": {**old.scope.get("forms", {}),
                                             "start": list(START_FIELDS)}, "users": True}
-        key.save(update_fields=["scope"])
+        old.save(update_fields=["scope"])
     done = f"webhooks made: {', '.join(made) or 'none (already there)'}"
     return done + ("; API key made" if shown else "; API key already there"), shown
