@@ -177,6 +177,9 @@ class Api:
 
 # ------------------------------------------------------------------ forms, filled like a person
 
+ISSUES = "tool kit not complete\nneed clean interiour\nmud flap missing drivr side"
+
+
 def visible(rule, data: dict) -> bool:
     """A show_if as the phone reads it (the same JSON Logic; a rule that can't apply: hidden)."""
     if rule is None:
@@ -218,8 +221,9 @@ def fill(form: dict, ns: str, others: dict, overrides: dict, upload) -> dict:
                 answers[key] = ("9876543210" if t == "phone" else
                                 str(random.randint(1022, 4825)) if c.get("pattern") == r"^\d+$"
                                 else "Ok")
-            elif t == "long_text":
-                answers[key] = "No major issues found."
+            elif t == "long_text":   # the expert's issues as experts type them: the AI tidies them
+                answers[key] = (ISSUES if key == "any_issues_found_in_the_car"
+                                else "No major issues found.")
             elif t == "date":
                 answers[key] = others["_day"]
             elif t == "time":

@@ -39,10 +39,10 @@ INSPECTION = {
     "taking_payment": "{{end.taking_payment | label}}", "payment_amount": "{{end.payment_amount}}",
     "payment_mode": "{{end.payment_mode | label}}",
     "payment_screenshot": "{{link.photos.payment_screenshot}}",
-    # the AI summary (P4): the whole inspection as text, and the expert's comments on their own
-    "inspection_text": "{{result.text}}", "expert_comments": "{{inspection.expert_comments}}",
+    # the AI summary (P4): the whole inspection as text (any_issues above is the comments)
+    "inspection_text": "{{result.text}}",
 }
-P4_VALUES = ("inspection_text", "expert_comments")
+P4_VALUES = ("inspection_text",)
 USED_CAR = {**INSPECTION,
             "registration_number": "{{inspection.car_registration_number}}",
             "km": "{{inspection.car_km_current_reading}}",

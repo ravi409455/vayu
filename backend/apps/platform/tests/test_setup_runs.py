@@ -170,7 +170,7 @@ def test_the_setup_connects_rockwell_once_when_its_address_is_set(tmp_path, s3, 
     assert pdi.body["inspection_text"] == "{{result.text}}"
     # a hook made before the AI summary (P4) gets the new values; the Admin's changes stay
     pdi.body = {k: v for k, v in pdi.body.items()
-                if k not in ("inspection_text", "expert_comments", "customer_name")} | {
+                if k not in ("inspection_text", "customer_name")} | {
         "car": "{{job.type}}"}
     pdi.save()
     out = StringIO()
