@@ -454,7 +454,7 @@ def test_the_review_form_is_live_and_the_payout_report_reads_it_once(admin):
     from apps.platform.setup import review
 
     assert review.publish(admin) == "published v1"
-    assert review.payout_report(admin) == "made with 14 columns"       # every column was found
+    assert review.payout_report(admin) == "made with 15 columns"       # every column was found
     live = live_fields_of_review()
     assert live["conveyance"].type == "calc" and live["total_fee"].type == "calc"
     assert live["total_fee"].config["money"] is True

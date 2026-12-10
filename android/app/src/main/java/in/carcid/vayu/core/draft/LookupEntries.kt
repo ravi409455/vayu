@@ -26,7 +26,11 @@ fun lookupRows(f: Field, part: String, draft: Draft, drafts: List<Draft>, jobs: 
         val start = d?.answers?.get("start").orEmpty().let { s ->
             if (s["checkin_time"] == null && job?.arrivedAt != null) s + ("checkin_time" to job.arrivedAt) else s }
         val at = when (source) {
-            "start" -> instant(start["checkin_time"]) ?: instant(d?.startedAt) ?: return@mapNotNull null
+            // only check-ins really sent (or waiting for signal): the time answer is stamped as soon as the page
+            // shows, and one refused for good (closed, taken away) never reached the server
+            "start" -> (instant(start["checkin_time"]) ?: instant(d?.startedAt))?.takeIf {
+                job?.arrivedAt != null || d?.startedAt != null &&
+                    (d.startSent || d.problemCode != JOB_CLOSED && d.problemCode !in TAKEN_AWAY) } ?: return@mapNotNull null
             else -> instant(d?.submittedAt)?.takeIf { source == "end" || d?.inspectionType == source } ?: return@mapNotNull null
         }
         LookupEntry(id, mine = d != null || job?.assignedToMe == true, at = at, parts = mapOf(

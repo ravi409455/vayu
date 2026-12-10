@@ -42,7 +42,8 @@ def test_the_key_writes_the_km_once_the_expert_checked_in_and_reads_approved(ren
     # Ops' first save confirms the Adjustment's 0: the conveyance is (6 + 8) × ₹4
     ops = f"/api/v1/bookings/{renv.b['id']}/review"
     rv = renv.ops.get(ops).json()["row_version"]
-    body = renv.ops.patch(ops, {"answers": {"adjustment": 0, "approved": True},
+    body = renv.ops.patch(ops, {"answers": {"adjustment": 0, "outcome": "completed",
+                                            "approved": True},
                                 "row_version": rv}, format="json").json()
     assert body["answers"]["conveyance"] == 56
     assert renv.key.get(url()).json()["data"] == {**KM, "approved": True}

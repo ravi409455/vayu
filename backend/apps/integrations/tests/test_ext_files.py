@@ -9,6 +9,7 @@ from django.utils import timezone
 from PIL import Image
 
 from apps.bookings.models import Inspection
+from apps.bookings.tests.test_checkin_event import cenv, check_in, register, upload  # noqa: F401
 from apps.bookings.tests.test_submissions import assign, start, submit
 from apps.media import storage
 from apps.media.models import MediaAsset
@@ -257,3 +258,17 @@ def test_a_photo_already_named_in_the_answers_is_kept_when_a_later_step_fails(
     with pytest.raises(RuntimeError):
         put(c, "SA37926", "door_photo", image("JPEG"))
     assert MediaAsset.objects.filter(field_key="door_photo", source="gallery").exists()
+
+
+def test_a_key_scoped_to_the_inspection_never_reaches_the_check_in_photos(cenv, booking, settings):
+    """The check-in selfie and the wrap-up's payment proof belong to other forms: an "all PDI
+    questions" key can't replace them."""
+    assign(cenv, booking)
+    init, data = register(cenv, booking)
+    upload(cenv, init, data, settings)
+    check_in(cenv, booking, init["id"])
+    submit(cenv.expert, booking)
+    before = Inspection.objects.get().answers["start"]["selfie"]
+    r = put(client(new_key(cenv, {"forms": {"pdi": ["*"]}})), "SA37926", "selfie")
+    assert r.status_code == 403 and r.json()["code"] == "OUT_OF_SCOPE", r.json()
+    assert Inspection.objects.get().answers["start"]["selfie"] == before

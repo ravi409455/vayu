@@ -318,6 +318,7 @@ class BookingInspectionFile(ExtView):
                             for t in ("image/jpeg", "image/png", "image/webp", "image/heic")},
                    responses={201: {"type": "object", "additionalProperties": {}}})
     def put(self, request: Any, ref: Any, key: str) -> Response:
+        from apps.bookings.submissions import current_versions
         from apps.media.services import ops as media_ops
         from apps.media.services.access import field_for
         from apps.media.services.uploads import LIMITS
@@ -325,6 +326,11 @@ class BookingInspectionFile(ExtView):
         b = find(ref)
         need_keys(need_form(request, inspection_form(b)), [key])
         field = field_for(b, key)
+        # the inspection's own question (its pinned form, also an older one), not the check-in's
+        # or wrap-up's
+        if field.version_id != current_versions(b)["inspection"].id:
+            raise CodedError("OUT_OF_SCOPE", "This key may not write these fields.", 403,
+                             keys=[key])
         if field.type != "photo":
             raise CodedError("WRONG_KIND", f"'{key}' takes {field.type}, not a photo.", 400)
         limit, types = LIMITS["photo"]

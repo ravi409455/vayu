@@ -15,8 +15,8 @@ class LookupEntriesTest {
         customer = "", phone = "", address = "", city = "", car = "", type = "PDI", date = "2026-12-09", time = "10:00",
         assignedToMe = mine, myDraft = null, versions = emptyMap(), arrivedAt = arrived)
 
-    private fun draft(id: String, checkin: String?, picked: String? = null) = Draft(id, id.uppercase(), "", mapOf("start" to 1), "pdi",
-        answers = mapOf("start" to buildMap {
+    private fun draft(id: String, checkin: String?, picked: String? = null, sent: String? = checkin) = Draft(id, id.uppercase(), "", mapOf("start" to 1), "pdi",
+        startedAt = sent, answers = mapOf("start" to buildMap {
             checkin?.let { put("checkin_time", it) }
             picked?.let { put("previous_booking", mapOf("id" to it)) }
         }))
@@ -37,5 +37,22 @@ class LookupEntriesTest {
         val drafts = listOf(draft("b3", "2026-12-09T11:00:00+05:30", picked = "b1"), draft("b4", "2026-12-09T12:00:00+05:30", picked = "b2"))
         val rows = lookupRows(field, "start", drafts[1], drafts, jobs, answers, Instant.now())
         assertEquals(listOf("b3", "b2"), rows.map { it.id })
+    }
+
+    @Test fun `a check-in only opened is never listed, one sent or waiting for signal is`() {
+        // the page stamps its time as soon as it shows; Send check-in sets startedAt
+        val drafts = listOf(draft("b2", "2026-12-09T10:00:00+05:30", sent = null), draft("b5", "2026-12-09T11:00:00+05:30"),
+            draft("b3", "2026-12-09T13:00:00+05:30"))
+        val rows = lookupRows(field, "start", drafts[2], drafts, emptyList(), answers, Instant.now())
+        assertEquals(listOf("b5"), rows.map { it.id })
+    }
+
+    @Test fun `a check-in refused for good is not listed, one taken away after it was sent is`() {
+        val drafts = listOf(draft("b2", "2026-12-09T10:00:00+05:30").copy(problemCode = JOB_CLOSED),
+            draft("b4", "2026-12-09T10:30:00+05:30").copy(problemCode = "INVALID_STAGE"),
+            draft("b5", "2026-12-09T11:00:00+05:30").copy(problemCode = "NOT_ASSIGNED", startSent = true),
+            draft("b3", "2026-12-09T13:00:00+05:30"))
+        val rows = lookupRows(field, "start", drafts[3], drafts, emptyList(), answers, Instant.now())
+        assertEquals(listOf("b5"), rows.map { it.id })
     }
 }

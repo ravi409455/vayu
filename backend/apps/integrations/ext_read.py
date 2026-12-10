@@ -9,6 +9,7 @@ from django.conf import settings
 from django.db.models import Max, QuerySet
 from django.db.models.functions import TruncDate
 from django.utils import timezone
+from drf_spectacular.utils import extend_schema
 from rest_framework.response import Response
 
 from apps.accounts.models import Role, User
@@ -195,6 +196,8 @@ class FormDetail(ExtView):
     another system knows each question's key and type and, for a choice, the options' keys
     (writes take the key or the option's word, in any case)."""
 
+    # its own name: the list above keeps "ext_forms_retrieve" (no change for its callers)
+    @extend_schema(operation_id="ext_forms_detail")
     def get(self, request: Any, pk: int) -> Response:
         from apps.bookings.submissions import latest_published
         from apps.forms.fieldtypes import TYPES

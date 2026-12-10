@@ -73,7 +73,8 @@ def save(client, b, answers, row_version=None, **extra):
 def test_the_review_form_is_a_system_form_with_the_pay_questions():
     form = Form.objects.get(type="review")
     keys = list(Field.objects.filter(version__form=form).values_list("key", flat=True))
-    assert keys == ["outcome", "waited_hour", "tshirt", "checkin_selfie", "on_time", "google_review",
+    assert keys == ["outcome", "no_fee_reason", "waited_hour", "tshirt", "checkin_selfie", "on_time",
+                    "google_review",
                     "booked_time_shown", "checkin_time_shown", "delay_shown",
                     "delay_amount_shown", "delay_mode_shown", "delay_screenshot_shown",
                     "payment_mode_shown", "payment_amount_shown", "payment_screenshot_shown",
@@ -767,3 +768,31 @@ def test_a_new_rate_works_the_expert_s_open_reviews_out_again(renv):
                          format="json")
     assert r.status_code == 200, r.json()
     assert BookingReview.objects.get(booking_id=renv.b["id"]).answers["conveyance"] == 70
+
+
+def test_no_pay_pays_nothing_and_conveyance_only_pays_the_travel(renv):
+    """Ops' own outcomes (owner, 2026-12-10): "No pay" is ₹0 whatever else is typed, an
+    adjustment included; "Conveyance only" keeps the travel, no fee or bonus."""
+    r = save(renv.ops, renv.b, {**ANSWERS, "outcome": "no_pay",
+                                "no_fee_reason": "Customer refunded: poor inspection"})
+    assert r.status_code == 200, r.json()
+    a = r.json()["answers"]
+    assert (a["base_fee"], a["bonuses"], a["conveyance_pay"], a["total_fee"]) == (0, 0, 0, 0)
+    a = save(renv.ops, renv.b, {"outcome": "conveyance_only"}).json()["answers"]
+    assert (a["base_fee"], a["bonuses"], a["conveyance_pay"], a["total_fee"]) == (0, 0, 120, 120)
+
+
+def test_no_fee_needs_its_reason_before_approval(renv):
+    r = save(renv.ops, renv.b, {**ANSWERS, "outcome": "no_pay"})
+    assert r.status_code == 200, r.json()                    # saved as Ops go, still to answer
+    r = save(renv.admin, renv.b, {"approved": True})
+    assert r.status_code == 400, r.json()
+    assert "Say why there is no fee" in str(r.json())
+    r = save(renv.admin, renv.b, {"no_fee_reason": "Refunded", "approved": True})
+    assert r.status_code == 200, r.json()
+
+
+def test_approval_waits_for_what_happened(renv):
+    """The pay lines wait for the outcome: approved without it, the payout would read blank."""
+    r = save(renv.admin, renv.b, {"adjustment": 0, "approved": True})
+    assert r.status_code == 400 and "Say what happened" in str(r.json()), r.json()

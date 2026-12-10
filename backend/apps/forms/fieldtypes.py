@@ -255,10 +255,6 @@ def _check_lookup(type: str, config: dict) -> None:
         raise ConfigError("once must be true or false.")
     if config.get("order", "newest") not in lookup.ORDERS:
         raise ConfigError("order is newest or oldest.")
-    hidden = lookup.hidden_refs(config)
-    if hidden:
-        raise ConfigError("Experts can't see these answers, so a Lookup can't show or copy "
-                          f"them: {', '.join(hidden)}.")
 
 
 def _check_lookup_rules(rules: Any) -> None:

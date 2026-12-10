@@ -43,6 +43,19 @@ describe("one hook builds the fields of all forms (F-030)", () => {
     await waitFor(() => expect(result.current.length).toBeGreaterThan(0));
     expect(result.current.map((c) => c.value)).toEqual(["booking.city", "inspection.door", "check.k", "rating.body"]);
   });
+  it("a PDF template is not offered a Lookup's copied answers (the report can't print them)", async () => {
+    const lookup = { key: "prev", label: "Prev", type: "lookup", config: { copy: ["booking.city"] } };
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (u) => {
+      const url = String(u).split("?")[0]!;
+      if (url.endsWith("/forms")) return json(forms);
+      const v = versions[url.split("/").pop()!]!;
+      return json(v.id === 32 ? { ...v, pages: [{ sections: [{ fields: [lookup] }] }] } : v);
+    });
+    const { result } = renderHook(() => useRefChoices(3), { wrapper: wrap });
+    await waitFor(() => expect(result.current.length).toBeGreaterThan(0));
+    expect(result.current.map((c) => c.value)).not.toContain("inspection.prev.copied.booking.city");
+    expect(result.current.map((c) => c.value)).toContain("inspection.prev");
+  });
   it("the builder sees the version being edited plus the other forms' published ones", async () => {
     serve();
     const own = forms[3] as unknown as FormSummary;

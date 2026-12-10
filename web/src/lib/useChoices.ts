@@ -93,7 +93,8 @@ export function useRefChoices(customFormId?: number): RefChoice[] {
   const trees = useVersions(want);
   return useMemo(
     () => [
-      ...fieldsOf(trees ?? []),
+      // not a Lookup's copied answers: a report reads the Lookup as its label only
+      ...fieldsOnly(trees ?? []),
       ...(trees ?? []).flatMap((t) =>
         (t.ns === "inspection" ? (t.v.key_checks ?? []) : [])
           .filter((k) => k.in_report !== false)

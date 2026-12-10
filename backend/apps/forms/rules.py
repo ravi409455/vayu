@@ -765,6 +765,12 @@ def validate_version(version) -> list[Issue]:
         if f.type == "lookup" and version.form.type not in lookup.PLACES:
             issues.append(Issue(f"fields.{f.key}.type", "NOT_HERE", "A Lookup can be asked only "
                                 "on the check-in, an inspection form or the wrap-up."))
+        elif f.type == "lookup":
+            hidden = lookup.hidden_refs(f.config, version, f.key)
+            if hidden:
+                issues.append(Issue(f"fields.{f.key}.config", "INVALID_CONFIG",
+                                    "Experts see this Lookup but not these answers, so it can't "
+                                    f"show or copy them: {', '.join(hidden)}."))
         if f.type == "show_answer":       # in any form; only the Review may show the Review
             source = f.config.get("source", "")
             form, _, key = source.partition(".")

@@ -76,7 +76,8 @@ KEY_FORMS = ("pdi", "used_car", "ev")
 # also write Approved?; rockwell never sends it. A read-only part of a scope, if one is ever needed
 REVIEW_FIELDS = ["from_where", "km_to_here", "km_back_home", "conveyance_problem", "approved",
                  # read for the 9 PM post (rockwell vayu_bridge/eod.py); it never writes them
-                 "conveyance", "adjustment", "adjustment_reason"]
+                 # (conveyance_pay: ₹0 on "No pay", whose adjustment is left out of the day)
+                 "conveyance", "conveyance_pay", "adjustment", "adjustment_reason", "outcome"]
 # the expert's day it reads (ext/forms/{check-in}/submissions) and their home and ₹ per km
 # (ext/users): the same pipeline as Clappia's, Vayu in and out (rockwell vayu_bridge/conveyance.py)
 START_FIELDS = ["checkin_gps", "checkin_time", "coming_from", "previous_booking"]

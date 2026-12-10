@@ -190,3 +190,59 @@ def test_a_lookup_is_asked_only_on_inspection_parts_and_shows_nothing_hidden(ien
     access._published_levels.cache_clear()
     r = publish_start(ienv.admin, {**CONFIG, "copy": ["booking.customer_phone"]})
     assert r.status_code == 400 and "booking.customer_phone" in str(r.json())
+
+
+def test_a_check_in_lookup_never_copies_an_inspection_answer_hidden_from_experts(ienv):
+    """Rows of a check-in Lookup carry the earlier booking's inspection too: an inspection
+    question hidden from experts (on any inspection form) is refused there as well."""
+    from apps.forms import access
+    from apps.forms.models import Field
+
+    key = Field.objects.filter(version__form__type="custom",
+                               version__status="published").values_list("key", flat=True)[0]
+    Field.objects.filter(version__form__type="custom", version__status="published",
+                         key=key).update(access={"expert": {
+        s: "hidden" for s in ("draft", "assigned", "in_progress", "submitted", "completed",
+                              "cancelled")}})
+    access._published_levels.cache_clear()
+    r = publish_start(ienv.admin, {**CONFIG, "copy": [f"inspection.{key}"]})
+    assert r.status_code == 400 and f"inspection.{key}" in str(r.json())
+
+
+def test_a_lookup_experts_never_see_may_copy_what_is_hidden_from_them(ienv):
+    """Both questions' access decides (owner, 2026-12-10): an Ops-only Lookup never reaches the
+    expert's phone, so it may copy an answer hidden from experts."""
+    from apps.forms import access
+    from apps.forms.models import Field
+
+    Field.objects.filter(version__form__type="booking", version__status="published",
+                         key="customer_phone").update(access={"expert": {
+        s: "hidden" for s in ("draft", "assigned", "in_progress", "submitted", "completed",
+                              "cancelled")}})
+    access._published_levels.cache_clear()
+    form = Form.objects.get(type="start")
+    v = form.versions.get(status="draft")
+    sec = ienv.admin.get(f"/api/v1/form-versions/{v.id}").json()["pages"][0]["sections"][0]["id"]
+    assert ienv.admin.post(f"/api/v1/sections/{sec}/fields", {
+        "key": "previous_booking", "label": "Previous booking", "type": "lookup",
+        "config": {**CONFIG, "copy": ["booking.customer_phone"]}},
+        format="json").status_code == 201
+    Field.objects.filter(version=v, key="previous_booking").update(access={"expert": {
+        s: "hidden" for s in ("draft", "assigned", "in_progress", "submitted", "completed",
+                              "cancelled")}})
+    v.refresh_from_db()
+    r = ienv.admin.post(f"/api/v1/form-versions/{v.id}/publish", {"row_version": v.row_version},
+                        format="json")
+    assert r.status_code == 200, r.json()
+
+
+def test_an_answer_hidden_only_once_completed_is_still_refused(ienv):
+    """A row is often a completed booking: hidden from experts there is hidden."""
+    from apps.forms import access
+    from apps.forms.models import Field
+
+    Field.objects.filter(version__form__type="booking", version__status="published",
+                         key="customer_phone").update(access={"expert": {"completed": "hidden"}})
+    access._published_levels.cache_clear()
+    r = publish_start(ienv.admin, {**CONFIG, "copy": ["booking.customer_phone"]})
+    assert r.status_code == 400 and "booking.customer_phone" in str(r.json())

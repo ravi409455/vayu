@@ -17,8 +17,9 @@ PAYOUT_COLUMNS = (
     ("booking.customer_name", "Customer"), ("booking.inspection_type", "Type"),
     ("booking.car_make_model", "Car"), ("sys.stage", "Final Booking Status"),
     ("review.tshirt", "T-Shirt Bonus"), ("review.on_time", "On-Time Bonus"),
-    ("review.google_review", "Review Bonus"), ("review.conveyance", "Per Day Conveyance"),
-    ("review.total_fee", "Total Inspection Fee"), ("booking.lead_owner", "Handled By"),
+    ("review.google_review", "Review Bonus"), ("review.conveyance_pay", "Per Day Conveyance"),
+    ("review.total_fee", "Total Inspection Fee"), ("review.no_fee_reason", "Why no fee"),
+    ("booking.lead_owner", "Handled By"),
 )
 
 

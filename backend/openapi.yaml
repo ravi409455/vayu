@@ -5658,7 +5658,7 @@ paths:
                 $ref: '#/components/schemas/Error'
   /api/v1/ext/forms/{id}:
     get:
-      operationId: ext_forms_retrieve_2
+      operationId: ext_forms_detail
       description: |-
         One form's questions in the key's scope, as its latest published version has them, so
         another system knows each question's key and type and, for a choice, the options' keys

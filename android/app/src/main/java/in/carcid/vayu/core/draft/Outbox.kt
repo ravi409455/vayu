@@ -23,6 +23,8 @@ const val JOB_CLOSED = "JOB_CLOSED"
 
 /** The server already had this expert's submission for the lead; this phone's copy is kept 7 days (or until sign-out). */
 const val ALREADY_SUBMITTED = "ALREADY_SUBMITTED"
+/** This check-in waits for the lead its Lookup picked to reach the server first (said on the draft). */
+const val WAITS_FOR_PICKED = "WAITS_FOR_PICKED"
 const val CLOSED_TEXT = "This lead is closed on the server, so this work can't be sent. Discard the draft."
 
 /** Minutes after check-in when a progress copy goes (owner, 2026-12-07: three times only). */
@@ -238,7 +240,14 @@ class Outbox(
         if (d.startSent || d.startedAt == null) return
         val filled = filledOf(d) ?: return
         val start = outgoing(d, filled, "start") ?: return          // a check-in file not registered yet
-        if (waitsForPicked(d.answers["start"].orEmpty())) { waited = true; return }
+        // a lead taken away does not wait: its start and submit go alone and its reason stays
+        val picked = if (d.problemCode in TAKEN_AWAY) null else waitsFor(d, filled)
+        if (picked != null) {
+            waited = true
+            drafts.update(id) { it.copy(problem = "Waits for ${picked.code} to be sent first", problemCode = WAITS_FOR_PICKED) }
+            return
+        }
+        if (d.problemCode == WAITS_FOR_PICKED) drafts.update(id) { it.copy(problem = null, problemCode = null) }
         try {
             api.start(id, d.startUuid, d.startedAt, d.inspectionType, start, appVersion, d.versions, d.unverifiedTime,
                 (filled.answers["timing"]?.get("late_minutes") as? Number)?.toInt())
@@ -253,12 +262,16 @@ class Outbox(
         }
     }
 
-    /** A Lookup picked a lead of this phone whose check-in has not reached the server yet: the
-     *  server lists only sent ones and would refuse the pick, so this check-in waits for it (H5). */
-    private fun waitsForPicked(answers: Map<String, Any?>): Boolean = answers.values.any { v ->
-        val picked = (v as? Map<*, *>)?.get("id") as? String ?: return@any false
-        runCatching { drafts.get(picked) }.getOrNull()?.let { !it.startSent } ?: false
-    }
+    /** The lead a Lookup of [d]'s check-in picked whose check-in was sent on this phone but has not
+     *  reached the server yet: the server lists only sent ones and would refuse the pick, so this
+     *  check-in waits for it (H5). One that can't go now (never sent, refused, no forms, submitted alone)
+     *  is not waited for: the server decides. */
+    private fun waitsFor(d: Draft, filled: Filled): Draft? = filled.trees["start"]?.fields.orEmpty()
+        .filter { it.type == "lookup" }
+        .mapNotNull { (d.answer("start", it.key) as? Map<*, *>)?.get("id") as? String }
+        .mapNotNull { runCatching { drafts.get(it) }.getOrNull() }
+        .firstOrNull { !it.startSent && !it.submitSent && it.startedAt != null &&
+            (it.problemCode == null || it.problemCode == WAITS_FOR_PICKED) && filledOf(it) != null }
 
     /** The Start inspection tap, once the check-in is on the server (it needs the check-in first). */
     private suspend fun sendBegin(id: String) {
@@ -311,7 +324,7 @@ class Outbox(
         if (d.submittedAt == null || d.submitSent) return
         // the start (and the Start tap) must have reached the server, unless the job was taken away or
         // cancelled meanwhile (then the submit goes alone and the server records the conflict for Ops)
-        val alone = d.problemCode in setOf("NOT_ASSIGNED", "INVALID_STAGE")
+        val alone = d.problemCode in TAKEN_AWAY
         if (!d.startSent && !alone) return
         if (d.beganAt != null && !d.beginSent && !alone) return
         val filled = filledOf(d) ?: return
@@ -363,6 +376,9 @@ class Outbox(
     private fun mark(id: String, fileId: String, change: (LocalFile) -> LocalFile) =
         drafts.update(id) { d -> d.copy(files = d.files.map { if (it.id == fileId) change(it) else it }) }
 }
+
+/** The job was taken away or cancelled: the server refuses its check-in for good. */
+internal val TAKEN_AWAY = setOf("NOT_ASSIGNED", "INVALID_STAGE")
 
 /** The start was refused for the form version the phone filled (replaced before the start, or not a published one). */
 private val VERSION_REFUSED = setOf("FORM_VERSION_OLD", "INVALID_VERSION")

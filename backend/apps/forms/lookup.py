@@ -199,22 +199,44 @@ def pick(f: Field, value: dict, here: Here) -> dict:
     return answer(f.config, row)
 
 
-def hidden_refs(config: dict) -> list[str]:
-    """The `show` / `copy` answers experts may not see in their form (owner, 2026-12-09: such a
-    Lookup is refused, so it never carries them onto an expert's phone)."""
+ROW_STAGES = ("in_progress", "submitted", "completed")   # the stages a Lookup row's booking is in
+
+
+def hidden_refs(config: dict, version: Any, key: str) -> list[str]:
+    """The `show` / `copy` answers hidden from experts (at a stage a row's booking is in), when
+    experts see this Lookup ([key] of [version]) at some stage: both questions' own access
+    decides (owner, 2026-12-09/10). A Lookup experts never see may show and copy anything; one
+    they see never carries an answer hidden from them onto their phone."""
     from apps.bookings.submissions import latest_published
 
-    from .access import levels_for
+    from .access import levels_by_stage
 
+    seen = [stage for stage, levels in levels_by_stage(version, "expert").items()
+            if levels.get(key, "hidden") != "hidden"]
+    if not seen:
+        return []
     src = source_form(config.get("source"))
-    forms = {"booking": Form.objects.filter(type=FormType.BOOKING).first(),
-             "start": Form.objects.filter(type=FormType.START).first(),
-             "end": Form.objects.filter(type=FormType.END).first(),
-             "inspection": src if src is not None and src.type == FormType.CUSTOM else None}
-    levels: dict[str, dict[str, str]] = {}
-    for part, form in forms.items():
-        version = latest_published(form) if form else None
-        levels[part] = levels_for(version, "expert", "in_progress") if version else {}
+    # a check-in or wrap-up row carries its booking's inspection too, of any inspection form
+    inspections: list[Form | None] = [src] if src is not None and src.type == FormType.CUSTOM \
+        else list(Form.objects.filter(type=FormType.CUSTOM, is_active=True))
+
+    def first(kind: str) -> list[Form | None]:
+        return [Form.objects.filter(type=kind).first()]
+
+    forms = {"booking": first(FormType.BOOKING), "start": first(FormType.START),
+             "end": first(FormType.END), "inspection": inspections}
+    hidden: set[str] = set()
+    for part, group in forms.items():
+        for form in group:
+            # the form being published reads as it will be
+            published = version if form and form.id == version.form_id else \
+                latest_published(form) if form else None
+            if published is None:
+                continue
+            # a row is another of the expert's bookings, from its check-in to completed: hidden
+            # at any of those stages counts
+            by_stage = levels_by_stage(published, "expert")
+            hidden |= {f"{part}.{k}" for stage in ROW_STAGES
+                       for k, level in by_stage.get(stage, {}).items() if level == "hidden"}
     refs = [*(config.get("show") or []), *(config.get("copy") or [])]
-    return sorted({r for r in refs if levels.get(r.partition(".")[0], {})
-                   .get(r.partition(".")[2]) == "hidden"})
+    return sorted(set(refs) & hidden)
