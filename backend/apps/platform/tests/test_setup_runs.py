@@ -205,3 +205,37 @@ def test_the_setup_connects_rockwell_once_when_its_address_is_set(tmp_path, s3, 
     call_command("setup_platform", stdout=StringIO())
     key.refresh_from_db()
     assert key.scope == {"forms": {"pdi": ["read"]}}
+
+
+def test_rockwell_check_in_hook_waits_for_the_travel_section(tmp_path, s3, monkeypatch, settings):  # noqa: F811
+    """A server whose check-in has no Travel section yet (no app with Lookup, 2026-12-10 staging)
+    still gets every rockwell hook; the check-in's two Travel values come with a later setup."""
+    from io import StringIO
+
+    from django.core.management import call_command
+
+    from apps.integrations import webhooks
+    from apps.integrations.models import ApiKey, Integration
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(webhooks, "resolve", lambda host: ["93.184.216.34"])
+    monkeypatch.setenv("ROCKWELL_URL", "https://rockwell.example.com/vayu/events")
+    monkeypatch.setenv("ROCKWELL_TOKEN", "t0ken")
+    settings.SERVER_KIND, settings.SERVER_NAME, settings.LOOKUP_APP_BUILD = "staging", "st-1", 0
+    out = StringIO()
+    call_command("setup_platform", stdout=out)
+    assert "skipped" not in out.getvalue().split("rockwell:")[-1].splitlines()[0]
+    start = Integration.objects.get(name="Rockwell: Slack (Start)")
+    assert "coming_from" not in start.body and "previous_booking" not in start.body
+    assert start.body["booking_id"] and ApiKey.objects.filter(name="Rockwell").exists()
+    call_command("setup_platform", stdout=StringIO())           # still no Travel section: kept
+    start.refresh_from_db()
+    assert "coming_from" not in start.body
+    # the app with Lookup is out: setup publishes the Travel section, then adds the two values
+    settings.SERVER_KIND = "local"
+    call_command("setup_platform", force=True, confirm="st-1", stdout=StringIO())
+    out = StringIO()
+    call_command("setup_platform", stdout=out)
+    start.refresh_from_db()
+    assert start.body["coming_from"] == "{{start.coming_from}}"
+    assert start.body["previous_booking"] == "{{start.previous_booking}}"

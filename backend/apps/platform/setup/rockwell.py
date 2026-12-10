@@ -6,6 +6,8 @@ they are the Admin's and are kept, like the forms. The bodies send words (`| lab
 values the Slack card needs (rockwell's vayu_bridge/messages.py lists the keys)."""
 import os
 
+from rest_framework.exceptions import ValidationError
+
 from apps.accounts import audit
 from apps.accounts.models import User
 from apps.core.errors import CodedError
@@ -43,6 +45,9 @@ INSPECTION = {
     "inspection_text": "{{result.text}}",
 }
 P4_VALUES = ("inspection_text",)
+# the check-in's Travel section (a Lookup): a server without it yet (no app with Lookup) gets the
+# check-in hook without these, and they are added by a later setup once the section is there
+TRAVEL_VALUES = ("coming_from", "previous_booking")
 USED_CAR = {**INSPECTION,
             "registration_number": "{{inspection.car_registration_number}}",
             "km": "{{inspection.car_km_current_reading}}",
@@ -92,6 +97,10 @@ def apply(admin: User) -> tuple[str, str | None]:
         name = f"Rockwell: Slack ({form.name})"
         old_hook = Integration.objects.filter(form=form, name=name).first()
         if old_hook is not None:
+            if key == "start" and _add_travel(old_hook, body):
+                audit.record(admin, "integration.update", "integration", old_hook.id,
+                             f"{name}: added {', '.join(TRAVEL_VALUES)} (setup, Travel section)")
+                updated.append(form.name)
             # the Admin's now: kept as it is, but a hook made before the AI summary (P4) gets
             # its two values once; anything else the Admin removed stays removed
             if event == "inspection.submitted" and old_hook.body_mode == "custom" \
@@ -103,14 +112,13 @@ def apply(admin: User) -> tuple[str, str | None]:
                              f"{name}: added {', '.join(P4_VALUES)} (setup, AI summary)")
                 updated.append(form.name)
             continue
-        s = IntegrationSerializer(data={
-            "form": form.id, "name": name, "event": event, "method": "POST", "url": url,
-            "headers": [{"key": "Authorization", "value": f"Bearer {token}"}],
-            "body_mode": "custom", "body": body, "include_data": True})
-        try:
-            why = None if s.is_valid() else s.errors
-        except CodedError as e:                       # the address check (DNS, blocked host)
-            why = e.detail
+        hook = {"form": form.id, "name": name, "event": event, "method": "POST", "url": url,
+                "headers": [{"key": "Authorization", "value": f"Bearer {token}"}],
+                "body_mode": "custom", "include_data": True}
+        s, why = _check({**hook, "body": body})
+        if why and key == "start" and _travel_missing(why):
+            s, why = _check({**hook, "body": {k: v for k, v in body.items()
+                                              if k not in TRAVEL_VALUES}})
         if why:
             # rockwell is optional: the rest of setup goes on; run it again once fixed
             return f"skipped: {name}: {why}", None
@@ -120,6 +128,37 @@ def apply(admin: User) -> tuple[str, str | None]:
     done = f"webhooks made: {', '.join(made) or 'none (already there)'}" + (
         f"; updated for the AI summary: {', '.join(updated)}" if updated else "")
     return done + key_note, shown
+
+
+def _check(data: dict) -> tuple[IntegrationSerializer, object]:
+    s = IntegrationSerializer(data=data)
+    try:
+        return s, None if s.is_valid() else s.errors
+    except CodedError as e:                           # the address check (DNS, blocked host)
+        return s, e.detail
+
+
+def _travel_missing(why: object) -> bool:
+    """The refusal is only that the check-in has no Travel section yet."""
+    return isinstance(why, dict) and why.get("code") == "UNKNOWN_VALUE" \
+        and str(why.get("ref", "")).split(".")[-1] in TRAVEL_VALUES
+
+
+def _add_travel(hook: Integration, body: dict) -> bool:
+    """A check-in hook made before the Travel section gets its two values once the form has them
+    (anything else the Admin removed stays removed)."""
+    if hook.body_mode != "custom" or not isinstance(hook.body, dict) \
+            or set(TRAVEL_VALUES) & set(hook.body):
+        return False
+    s = IntegrationSerializer(hook, data={
+        "body": {**hook.body, **{k: body[k] for k in TRAVEL_VALUES}}}, partial=True)
+    try:
+        s.is_valid(raise_exception=True)
+    except (CodedError, ValidationError):      # the Travel section is not there yet
+        return False
+    hook.body = s.validated_data["body"]
+    hook.save(update_fields=["body"])
+    return True
 
 
 def _key(admin: User) -> tuple[str | None, str]:
