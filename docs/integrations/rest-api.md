@@ -33,7 +33,7 @@ Each form offers only what it has an API for (an Admin cannot give more):
 | Form | Permissions |
 |---|---|
 | Booking | Create, Read, Update, Delete |
-| A form filled on its own (entries) | Create, Read, Update |
+| A form filled on its own (entries) | Create, Read, Update, Delete (`DELETE ext/entries/{ref}`: gone for good, files too; audited) |
 | An inspection form (PDI, Used Car, EV…), the Review | Read, Update |
 | Check-in (`start`), Wrap-up (`end`) | Read |
 | Users | Read (the user list, experts' home location and travel rate included) |

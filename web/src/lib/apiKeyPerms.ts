@@ -8,7 +8,7 @@ export const USERS = "__users";
  *  permission would grant nothing, so it is not offered. */
 const ALLOWED: Record<FormType | typeof USERS, KeyOp[]> = {
   booking: OPS,
-  entry: ["create", "read", "update"],
+  entry: OPS,
   custom: ["read", "update"],
   review: ["read", "update"],
   start: ["read"],
