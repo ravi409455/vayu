@@ -210,7 +210,7 @@ class AppViewModel(val graph: Graph, private val deviceName: String,
     private fun revoked() {
         signedIn()?.let { graph.forgetCopies(it); graph.forgetDrafts(it, all = false) }
         graph.clearNotices()                         // even when nobody could be told apart
-        tokens.clear(); jobs.forget(); bell.clear(); _screen.value = Screen.SignIn()
+        tokens.clear(); jobs.forget(); bell.clear(); opening.value = null; _screen.value = Screen.SignIn()
     }
 
     private var firstFront = true
@@ -313,6 +313,7 @@ class AppViewModel(val graph: Graph, private val deviceName: String,
                 tokens.clear()
                 jobs.forget()
                 bell.clear()
+                opening.value = null                 // a link tapped for them never opens for the next person
                 signingOut = false
                 _screen.value = Screen.SignIn()
             }

@@ -65,11 +65,16 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** A tapped notice opens its lead or booking, or (an update notice) the update screen. */
+/** A tapped notice or booking link opens its lead or booking, or (an update notice) the update screen. */
 private fun opened(intent: android.content.Intent?, vm: AppViewModel) {
     intent?.getStringExtra(Notices.EXTRA_BOOKING)?.let { vm.opening.value = it; intent.removeExtra(Notices.EXTRA_BOOKING) }
+    bookingOf(intent?.data)?.let { vm.opening.value = it; intent?.data = null }
     if (intent?.getBooleanExtra(Notices.EXTRA_UPDATE, false) == true) { vm.openUpdate(); intent.removeExtra(Notices.EXTRA_UPDATE) }
 }
+
+/** The booking id of a link like https://vayu.carcid.in/booking/<id> (null: any other link). */
+fun bookingOf(link: android.net.Uri?): String? =
+    link?.pathSegments?.takeIf { it.size == 2 && it[0] == "booking" && it[1].isNotBlank() }?.get(1)
 
 fun themeOf(s: Screen): ThemeMode = when ((s as? Screen.Home)?.me?.theme ?: (s as? Screen.Profile)?.me?.theme) {
     "dark" -> ThemeMode.DARK

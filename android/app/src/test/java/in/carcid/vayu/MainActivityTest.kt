@@ -21,4 +21,15 @@ class MainActivityTest {
         val vm = ViewModelProvider(c.get())[AppViewModel::class.java]
         assertEquals("b-42", vm.opening.value)
     }
+
+    @Test fun aBookingLinkOpensItsBookingAndOtherLinksDoNot() {
+        val c = Robolectric.buildActivity(MainActivity::class.java).create().start().resume().visible()
+        c.newIntent(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://vayu.carcid.in/booking/5f0c2a")))
+        val vm = ViewModelProvider(c.get())[AppViewModel::class.java]
+        assertEquals("5f0c2a", vm.opening.value)
+        listOf("https://vayu.carcid.in/booking/", "https://vayu.carcid.in/booking/5f0c2a/report",
+            "https://vayu.carcid.in/report/verify/x").forEach {
+            assertEquals(it, null, bookingOf(android.net.Uri.parse(it)))
+        }
+    }
 }

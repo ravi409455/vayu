@@ -37,6 +37,14 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- a booking link (Slack's "Open in Vayu"): opens the booking here. Android checks the
+                 server's /.well-known/assetlinks.json (infra/Caddyfile) and then asks no "which app?" -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="${linkHost}" android:pathPrefix="/booking/" />
+            </intent-filter>
         </activity>
         <!-- Sentry starts by hand in VayuApp (only when a DSN is built in), not by itself -->
         <meta-data android:name="io.sentry.auto-init" android:value="false" />
