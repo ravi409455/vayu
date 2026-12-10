@@ -21,7 +21,6 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 <!-- table -->
 | Code | HTTP | Meaning |
 |---|---|---|
-| `ACTION_NOT_ALLOWED` | 403 | This key may not …. Ask an Admin to allow it. |
 | `ADMIN_ONLY` | 403 | Only an Admin can manage Admin users. |
 | `ADMIN_ROLE_LOCKED` | 400 | The Admin role always has full access. |
 | `ADMIN_USE_WEB` | 403 | The app is for Ops and experts. Admins use the web. |
@@ -61,7 +60,6 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `INCOMPLETE_UPLOAD` | 400 | Some parts are missing or do not match. |
 | `INVALID` | 400 | A field is invalid; `fields` says which. |
 | `INVALID_ACCESS` | 400 | … |
-| `INVALID_ACTIONS` | 400 | allowed_actions is a list of: …. |
 | `INVALID_ANSWERS` | 400 | answers must be an object. |
 | `INVALID_BODY` | 400 | The body is JSON. |
 | `INVALID_BOOKING` | 400 | Pick a submitted booking inspected with this form. |

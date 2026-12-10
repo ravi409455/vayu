@@ -6788,3 +6788,34 @@ dialog .preview-media {
   color: var(--muted);
   line-height: 1.35;
 }
+/* API keys: one permission per row: form, Create/Read/Update/Delete, remove */
+.perm-row {
+  display: grid;
+  grid-template-columns: minmax(0, 12rem) minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.perm-row .chip-toggle {
+  min-height: 36px;
+  padding: 4px 12px;
+}
+.perm-row > button {
+  min-width: 36px;
+  min-height: 36px;
+}
+.add-row {
+  width: 100%;
+  margin-top: 8px;
+  border-style: dashed;
+}
+@media (max-width: 600px) {
+  .perm-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .perm-row .chip-row {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+}

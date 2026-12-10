@@ -69,8 +69,8 @@ describe("a failed load is never shown as empty (H-17)", () => {
   });
 });
 
-describe("API keys can be given booking actions (H-1)", () => {
-  it("sends the ticked actions and shows them in the list", async () => {
+describe("API keys hold a permission per form", () => {
+  it("adds a row, ticks Update (Read comes with it) and shows each key's permissions", async () => {
     const calls = serve({
       "/api-keys": (init) =>
         init?.method === "POST"
@@ -80,9 +80,7 @@ describe("API keys can be given booking actions (H-1)", () => {
                 id: "k1",
                 name: "ERP",
                 prefix: "ab",
-                scope: { forms: { booking: ["*"] } },
-                allow_delete: false,
-                allowed_actions: ["cancel"],
+                scope: { forms: { booking: ["read", "update"] }, users: ["read"] },
                 revoked_at: null,
                 last_used_at: null,
               },
@@ -90,16 +88,18 @@ describe("API keys can be given booking actions (H-1)", () => {
       "/forms": () => [{ id: 1, key: "booking", type: "booking", name: "Booking", is_active: true }],
     });
     shell(<ApiKeys />);
-    expect(await screen.findByText("Cancel bookings")).toBeTruthy();
+    const chip = await screen.findByText("Booking", { selector: "strong" });
+    expect(chip.parentElement!.textContent).toBe("Booking · Read, Update");
+    expect(screen.getByText("Users", { selector: "strong" }).parentElement!.textContent).toBe("Users · Read");
     await userEvent.click(screen.getAllByRole("button", { name: "New key" })[0]!);
     await userEvent.type(screen.getByLabelText("Name"), "CRM");
-    await userEvent.type(screen.getByLabelText("Fields of booking"), "*");
-    await userEvent.click(screen.getByLabelText("Assign and reassign experts"));
-    await userEvent.click(screen.getByLabelText("Reschedule bookings"));
+    await userEvent.click(screen.getByRole("button", { name: "+ Add permission" }));
+    await userEvent.click(screen.getByRole("button", { name: "Update" }));
+    expect((screen.getByRole("button", { name: "Read" }) as HTMLButtonElement).disabled).toBe(true);
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(calls.some((c) => c.init?.method === "POST")).toBe(true));
     const body = JSON.parse(String(calls.find((c) => c.init?.method === "POST")!.init!.body));
-    expect(body.allowed_actions).toEqual(["assign", "reschedule"]);
+    expect(body).toEqual({ name: "CRM", scope: { forms: { booking: ["read", "update"] } } });
   });
 });
 

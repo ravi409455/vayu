@@ -256,15 +256,13 @@ export type Integration = {
   broken_refs: string[];
 };
 /** Booking actions a key may take besides reading and editing (each off until the Admin turns it on). */
-export type KeyAction = "assign" | "cancel" | "reschedule" | "change_type";
+export type KeyOp = "create" | "read" | "update" | "delete";
 export type ApiKeyRow = {
   id: string;
   name: string;
   prefix: string;
-  /** users: may read the user list (experts' home and travel rate too) */
-  scope: { forms: Record<string, string[]>; users?: boolean };
-  allow_delete: boolean;
-  allowed_actions: KeyAction[];
+  /** per form, and for the user list: what the key may do (any write includes read) */
+  scope: { forms: Record<string, KeyOp[]>; users?: KeyOp[] };
   revoked_at: string | null;
   last_used_at: string | null;
   key?: string;

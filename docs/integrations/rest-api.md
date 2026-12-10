@@ -17,21 +17,21 @@ signed-in web session does not.
 
 ## What a key may do
 
-Each key has three settings, chosen by the Admin:
+Each key holds **permissions**, chosen by the Admin: one per form, and one for the user list.
+Each permission is any of **Create**, **Read**, **Update** and **Delete**; Create, Update and
+Delete include Read. Within a form a key reads and writes every field. In the API:
+`{"forms": {"booking": ["read", "update"], "pdi": ["read"]}, "users": ["read"]}`.
 
-- **scope**: the forms and fields it may read and write, by form key.
-  `{"forms": {"booking": ["*"], "pdi": ["door", "odometer"]}}` gives every booking field and two
-  fields of the `pdi` inspection form. Reads leave out fields outside the scope; a write that names
-  one is refused with `403 OUT_OF_SCOPE` and `keys: [...]`. A form not in the scope at all:
-  `403 OUT_OF_SCOPE`. Any form may be in the scope, the Check-in (`start`) and Wrap-up (`end`)
-  forms too; those two are read-only here.
-- **users** (`"scope": {..., "users": true}`, off by default): the key may read the user list,
-  experts' home location and travel rate included.
-- **allow_delete** (off by default): without it `DELETE` answers `403 DELETE_NOT_ALLOWED`.
-- **allowed_actions** (none by default): any of `assign`, `cancel`, `reschedule`, `change_type`.
-  Without the flag the action answers `403 ACTION_NOT_ALLOWED`. Creating a booking with
-  `assigned_expert` needs `assign`; a PATCH that moves `inspection_date` / `inspection_time`
-  needs `reschedule`.
+- **Read**: list and open the form's records (`GET`).
+- **Create**: add new ones (`POST`), choosing the expert of a new booking too.
+- **Update**: change them (`PATCH`, bulk, a photo `PUT`, the report call), and on the booking
+  form the booking actions: `assign`, `cancel`, `reschedule`, `change-type`.
+- **Delete**: remove them (`DELETE`; audited).
+
+Anything else answers `403 OUT_OF_SCOPE` ("This key may not update the Booking form."). Any form
+may have a permission, the Check-in (`start`) and Wrap-up (`end`) forms too; those two are read
+only here. **Users**: Read gives the user list, experts' home location and travel rate included;
+the user list has no Create, Update or Delete API yet.
 
 Writes made with a key follow the same rules as the web app (validation, stages, audit log) and fire
 the same webhooks.
@@ -68,7 +68,7 @@ Every `<ref>` below is the booking's internal id (a UUID, preferred) or its Book
             "inspection_time": "15:30", "customer_name": "Asha", "...": "..."}}]}
 ```
 
-`data` holds only the booking fields in the key's scope.
+`data` holds every booking field.
 
 ### Create a booking
 
@@ -129,10 +129,9 @@ Each changed booking fires its own webhook.
 ### The inspection
 
 - `GET /api/v1/ext/bookings/<ref>/inspection`: the latest inspection,
-  `{"id", "status", "row_version", "data"}`, `data` limited to the inspection form's fields in
-  scope. No inspection yet: `404 NO_INSPECTION`.
+  `{"id", "status", "row_version", "data"}` (Read on the inspection form). No inspection yet: `404 NO_INSPECTION`.
 - `PATCH /api/v1/ext/bookings/<ref>/inspection` with `{"answers": {...}, "row_version"?}` changes
-  the submitted inspection (an Ops-style edit). Not submitted yet: `409 NOT_SUBMITTED`; a stale
+  the submitted inspection (an Ops-style edit; Update on the form). Not submitted yet: `409 NOT_SUBMITTED`; a stale
   `row_version`: `409 STALE_INSPECTION`.
 - `PUT /api/v1/ext/bookings/<ref>/inspection/files/<field key>` with the photo itself as the body
   (`Content-Type: image/jpeg`, `image/png`, `image/webp` or `image/heic`, at most 25 MB) puts it
@@ -146,8 +145,8 @@ Each changed booking fires its own webhook.
 
 - `POST /api/v1/ext/bookings/<ref>/report` gives the report with today's answers and its link,
   making it again first when it is out of date (as Ops' Regenerate does: one new PDF, one
-  `pdf.ready`). Needs the booking's inspection form in the key's scope; the link opens the whole
-  PDF, so give a key this form only when the receiver may read whole reports. The call waits for
+  `pdf.ready`). Needs Update on the booking's inspection form; the link opens the whole PDF, so
+  give a key this only when the receiver may read whole reports. The call waits for
   the PDF up to 60 s:
   - `200 {"status": "ready", "revision", "pdf_url"}`: the PDF is current. A current PDF is
     returned as it is, and a render already asked for is waited for, never asked twice.
@@ -160,22 +159,21 @@ Each changed booking fires its own webhook.
 
 ### The Review
 
-Ops' Review of a booking (the Review form in the key's scope).
-- `GET /api/v1/ext/bookings/<ref>/review`: `{"open", "row_version", "data"}`, `data` limited to
-  the Review's questions in scope (Approved? among them when it is). `open` is false until the
+Ops' Review of a booking (Read on the Review form; Update to write it).
+- `GET /api/v1/ext/bookings/<ref>/review`: `{"open", "row_version", "data"}`, `data` is every
+  Review answer (Approved? among them). `open` is false until the
   expert checks in.
 - `PATCH /api/v1/ext/bookings/<ref>/review` with `{"answers": {...}, "row_version"?}` writes
   those questions as the Review tab saves them: checked, Calculations worked out again, logged in
-  the booking's activity. Only questions in scope (`403 OUT_OF_SCOPE`); before the check-in:
+  the booking's activity. Before the check-in:
   `409 REVIEW_NOT_OPEN`; during a conflict: `409 CONFLICT_OPEN`; a stale `row_version`:
-  `409 STALE_REVIEW`; a wrong answer: `400 INVALID_ANSWERS`. A key's scope is read and write
-  together: a key given Approved? to read it could also write it.
+  `409 STALE_REVIEW`; a wrong answer: `400 INVALID_ANSWERS`.
 
 ### Forms and their submissions (read only)
 
-- `GET /api/v1/ext/forms`: the forms in the key's scope, `[{"id", "key", "name", "type",
+- `GET /api/v1/ext/forms`: the forms the key may read, `[{"id", "key", "name", "type",
   "inspection_type", "is_active"}]`. Use it to find, say, the Check-in form's `id`.
-- `GET /api/v1/ext/forms/<id>`: that form's questions in the key's scope, as its latest
+- `GET /api/v1/ext/forms/<id>`: that form's questions (Read on it), as its latest
   published version has them: `{"id", "key", "name", "type", "version", "questions": [{"key",
   "label", "type", "section", "required", "options"?}]}`. `options` (`[{"key", "label"}]`) is
   there for choice questions: the question's own options, a list's live items, or the inspection
@@ -193,8 +191,8 @@ Ops' Review of a booking (the Review form in the key's scope).
   | `review` (Ops' Review, expert pay) | a booking's Review | the booking's inspection date |
 
   Each row has `booking` (`id`, `booking_id`, `stage`, `inspection_type`), `expert`
-  (`id`, `name`), `data` (the answers, only the fields in scope) and `files` (each photo, video,
-  file or signature field in scope: links that work for 7 days). Inspection rows add
+  (`id`, `name`), `data` (the answers) and `files` (each photo, video, file or signature
+  field: links that work for 7 days). Inspection rows add
   `inspection` (`id`, `status`), `submitted_at` and `unverified_time` (the phone's clock was not
   trusted). Review rows add `inspection_date`, `last_edited_at` and `form_version`; their
   `expert` is the booking's expert. Check-in rows add:
@@ -231,7 +229,7 @@ Follow `next` until it is `null`. A page past the end answers `404 NOT_FOUND`.
 Every error has the same body:
 
 ```json
-{"code": "OUT_OF_SCOPE", "detail": "This key may not write these fields.", "keys": ["customer_phone"]}
+{"code": "OUT_OF_SCOPE", "detail": "This key may not update the Booking form."}
 ```
 
 Key your handling on `code`; `detail` is English for people. A field problem in the request shape
