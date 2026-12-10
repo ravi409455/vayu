@@ -74,6 +74,24 @@ def test_a_conflict_that_comes_with_the_first_submission_counts_nothing(started)
     assert b.counted_inspection() is None                        # no report until Ops choose
 
 
+def test_a_released_draft_never_takes_back_a_booking_given_to_someone_else(started):
+    """REQUIREMENTS: a force-released draft that turns up later is a conflict for Ops, even
+    when the new expert has not started yet; the booking stays with the new expert."""
+    from django.utils import timezone
+
+    env, booking, _ = started
+    Booking.objects.filter(pk=booking["id"]).update(inspection_date=timezone.localdate())
+    env.ops.post(f"/api/v1/bookings/{booking['id']}/force-release")
+    sana, sc = _other(env)
+    assign(env, booking, sana)                                   # not started yet
+    assert submit(env.expert, booking).status_code == 200        # the released draft arrives
+    b = Booking.objects.get(pk=booking["id"])
+    assert b.conflict == "RELEASED_DRAFT_ARRIVED"
+    assert b.assigned_expert_id == sana.id and b.answers["assigned_expert"] == sana.id
+    assert b.stage == "assigned" and b.counted_inspection() is None   # no report yet
+    assert start(sc, booking).status_code == 200                 # Sana can still do the job
+
+
 def test_ops_cannot_finish_a_booking_while_its_conflict_is_open(started):
     env, booking, _ = started
     env.ops.post(f"/api/v1/bookings/{booking['id']}/force-release")
@@ -93,6 +111,22 @@ def test_resolving_a_completed_booking_makes_its_report_once_from_the_kept_one(s
     assert r.status_code == 200
     render.assert_called_once_with(booking["id"])
     assert Booking.objects.get(pk=booking["id"]).counted_inspection() == mine
+
+
+def test_resolving_for_the_other_expert_moves_the_expert_answer_too(started):
+    """The fee formulas, the Excel "Engineer" column and the phone heading read the answer, not
+    the column: keeping the other expert's inspection must move both."""
+    env, booking, _ = started
+    sana = _late_conflict(env, booking)
+    assert Booking.objects.get(pk=booking["id"]).answers["assigned_expert"] == sana.id
+    mine = Inspection.objects.get(booking_id=booking["id"], expert=env.expert_user,
+                                  status="submitted")
+    with mock.patch("apps.reports.tasks.render_report.delay"):
+        env.ops.post(f"/api/v1/bookings/{booking['id']}/resolve-conflict",
+                     {"inspection": str(mine.id)}, format="json")
+    b = Booking.objects.get(pk=booking["id"])
+    assert b.assigned_expert_id == env.expert_user.id
+    assert b.answers["assigned_expert"] == env.expert_user.id
 
 
 def test_resolving_a_booking_still_waiting_completes_it_without_a_second_render(started):

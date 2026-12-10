@@ -40,6 +40,34 @@ def test_scrub_keeps_only_the_method_and_the_path():
     assert scrub({"message": "x"}) == {"message": "x"}
 
 
+def test_scrub_hides_the_code_in_a_customer_link():
+    for path in ("l/pdf/abc123", "l/file/abc123", "l/entry-zip/abc123", "verify/abc123/photos",
+                 "zips/abc123"):
+        out = scrub({"request": {"method": "GET", "url": f"https://x/api/v1/{path}?a=1"}})
+        assert "abc123" not in out["request"]["url"] and "<token>" in out["request"]["url"]
+
+
+def test_every_link_with_a_code_is_on_the_secret_list():
+    """A new route with a <token> that the list forgets would put its code in the logs."""
+    from django.urls import URLPattern, URLResolver, get_resolver
+
+    from vayu.tokens import mask
+
+    def routes(patterns, prefix=""):
+        for p in patterns:
+            if isinstance(p, URLResolver):
+                yield from routes(p.url_patterns, prefix + str(p.pattern))
+            elif isinstance(p, URLPattern):
+                yield prefix + str(p.pattern)
+
+    import re
+    secret = [r for r in routes(get_resolver().url_patterns) if "<str:token>" in r]
+    assert len(secret) >= 6
+    for route in secret:
+        path = "/" + re.sub(r"<[^>]+>", "x", route.replace("<str:token>", "SECRET"))
+        assert "SECRET" not in mask(path), route
+
+
 def test_an_event_nobody_declared_is_refused():
     """F-044: one list of events; a typo never goes out silently."""
     import pytest

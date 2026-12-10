@@ -182,8 +182,8 @@ def assign(actor: Any, b: Booking, expert_id: Any) -> Booking:
     if not can_transition(b.stage, "assigned"):
         raise fail("INVALID_STAGE", f"A {b.stage} booking cannot be assigned.", 409)
     changes = {"stage": [b.stage, "assigned"], "assigned_expert": [b.assigned_expert_id, expert.id]}
-    b.stage, b.assigned_expert = "assigned", expert
-    b.answers = {**b.answers, "assigned_expert": expert.id}
+    b.stage = "assigned"
+    b.set_expert(expert)
     _changed(actor, b, changes)
     events.emit("booking.assigned", booking=str(b.id), booking_id=b.booking_id, expert=expert.id)
     return b
