@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { FormField, FormPage } from "../api/types";
 import { parse } from "../rules/formula";
-import { defaultsFor, evaluateTree, missingFields, pageGaps, submittable, visiblePages } from "./formSpec";
+import { cloneAnswers, defaultsFor, evaluateTree, missingFields, pageGaps, submittable, visiblePages } from "./formSpec";
 
 let n = 0;
 const field = (key: string, over: Partial<FormField> = {}): FormField => ({
@@ -173,5 +173,35 @@ describe("defaults (any form): fill a question nobody has answered yet", () => {
   it("a list default is a copy: ticking more never changes the form's own", () => {
     (defaultsFor("inspection", tree, {}).pick as string[]).push("c");
     expect(defaultsFor("inspection", tree, {}).pick).toEqual(["a", "b"]);
+  });
+});
+
+describe("cloneAnswers", () => {
+  it("copies answers to questions the form still asks, never files, worked-out values or the expert", () => {
+    const tree = {
+      pages: [
+        page("P", [
+          field("car"),
+          field("booking_id"),
+          field("photo", { type: "photo" }),
+          field("total", { type: "calc" }),
+          field("assigned_expert", { type: "user_picker" }),
+          field("stamped", { type: "datetime", config: { auto: true } }),
+          field("where", { type: "gps" }),
+        ]),
+      ],
+    };
+    const answers = {
+      car: "Creta",
+      booking_id: "AA1",
+      photo: ["m1"],
+      total: 5,
+      assigned_expert: 3,
+      stamped: "2026-01-02T10:00",
+      where: { lat: 1, lng: 2 },
+      gone: "x",
+      empty: "",
+    };
+    expect(cloneAnswers(tree, answers)).toEqual({ car: "Creta", booking_id: "AA1" });
   });
 });

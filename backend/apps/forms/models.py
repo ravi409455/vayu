@@ -97,6 +97,8 @@ class Form(models.Model):
     entry_last = models.PositiveIntegerField(default=0)
     entry_access = models.JSONField(default=dict, blank=True)
     ops_see = models.CharField(max_length=4, choices=OpsSee.choices, default=OpsSee.ALL)
+    # booking and entry forms: a Clone button opens a new one filled with an existing one's answers
+    allow_clone = models.BooleanField(default=False)
     created_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
