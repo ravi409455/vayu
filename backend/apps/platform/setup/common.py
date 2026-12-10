@@ -561,9 +561,10 @@ OPS_PAGE = "Additional Checks"
 OWN_CHECKS = 5
 STAGES = ("draft", "assigned", "in_progress", "submitted", "completed", "cancelled")
 NOT_FOR_EXPERTS = {"expert": {stage: "hidden" for stage in STAGES}}
-# Admin sees it, nobody changes it (the system writes it: where rockwell posted)
+# Ops never see it; Admin may change it, so rockwell (its API key acts as an Admin) can write
+# where it posted the inspection in Slack (owner, 2026-12-10: "view" refused rockwell's save)
 SYSTEM_ONLY = {"ops": {stage: "hidden" for stage in STAGES},
-               "admin": {stage: "view" for stage in STAGES}}
+               "admin": {stage: "edit" for stage in STAGES}}
 
 
 def _text(key: str, label: str, kind: str = "short_text") -> dict:
