@@ -1,5 +1,6 @@
 """The outside API writes entries of a form filled on its own: created submitted and checked like
-a submit on the web (a missing required answer is a 400), edited by entry ID; each needs its operation on the form (create, read, update)."""
+a submit on the web (a missing required answer is a 400), edited and deleted (for good) by entry
+ID; each needs its operation on the form (create, read, update, delete)."""
 import pytest
 
 from apps.entries.models import Entry
@@ -77,3 +78,42 @@ def test_read_only_may_read_but_not_edit_and_a_non_entry_form_is_not_found(ienv,
                                    {"answers": FULL}, format="json")
     assert r.status_code == 404 and r.json()["code"] == "NOT_FOUND"
 
+
+
+def test_a_key_deletes_an_entry_only_with_delete_on_its_form(ienv, form):
+    from apps.accounts.models import AuditLog
+
+    writer = client(new_key(ienv, {"forms": {"service_history": ENTRY}}))
+    writer.post(f"/api/v1/ext/forms/{form.pk}/entries", {"answers": FULL}, format="json")
+    r = writer.delete("/api/v1/ext/entries/SH0001")
+    assert r.status_code == 403 and r.json()["code"] == "OUT_OF_SCOPE"    # no Delete
+    assert client(new_key(ienv)).delete("/api/v1/ext/entries/SH0001").status_code == 404
+    deleter = client(new_key(ienv, {"forms": {"service_history": ["read", "delete"]}}))
+    assert deleter.delete("/api/v1/ext/entries/SH0001").status_code == 204
+    assert not Entry.objects.exists()
+    by_key = AuditLog.objects.get(action="api.entry.delete")
+    assert "via API key" in by_key.summary and "SH0001" in by_key.summary
+    assert deleter.delete("/api/v1/ext/entries/SH0001").status_code == 404   # already gone
+
+
+def test_an_entry_of_a_switched_off_form_is_not_deleted(ienv, form):
+    c = client(new_key(ienv, {"forms": {"service_history": ENTRY + ["delete"]}}))
+    c.post(f"/api/v1/ext/forms/{form.pk}/entries", {"answers": FULL}, format="json")
+    Form.objects.filter(pk=form.pk).update(is_active=False)
+    r = c.delete("/api/v1/ext/entries/SH0001")
+    assert r.status_code == 409 and r.json()["code"] == "ENTRY_FORM_OFF"
+    assert Entry.objects.count() == 1
+
+
+def test_a_draft_is_not_found_and_a_delete_tells_integrations(ienv, form, monkeypatch):
+    from apps.entries import services as entries
+    from apps.integrations.apikeys import service_user
+
+    sent = []
+    monkeypatch.setattr(entries.events, "emit", lambda name, **kw: sent.append(name))
+    c = client(new_key(ienv, {"forms": {"service_history": ENTRY + ["delete"]}}))
+    draft = entries.save(service_user(), form, None, {"customer_name": "x"})
+    assert c.delete(f"/api/v1/ext/entries/{draft.id}").status_code == 404    # a draft: never
+    c.post(f"/api/v1/ext/forms/{form.pk}/entries", {"answers": FULL}, format="json")
+    assert c.delete("/api/v1/ext/entries/SH0001").status_code == 204
+    assert "entry.deleted" in sent

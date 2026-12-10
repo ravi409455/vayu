@@ -233,8 +233,8 @@ export function ApiKeys() {
             </button>
           )}
           <p className="muted small">
-            Create, Update and Delete include Read. Each form offers only what it has an API for (Delete: Booking only). Update on Booking
-            also allows assign, cancel, reschedule and change type.
+            Create, Update and Delete include Read. Each form offers only what it has an API for (Delete: Booking and booking-free forms).
+            Update on Booking also allows assign, cancel, reschedule and change type.
           </p>
         </Modal>
       )}

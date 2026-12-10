@@ -5494,8 +5494,9 @@ paths:
     get:
       operationId: ext_entries_retrieve
       description: |-
-        GET / PATCH ext/entries/<entry ID or id> {answers, row_version?}: an API write is
-        last-write-wins unless it sends the row_version it read.
+        GET / PATCH / DELETE ext/entries/<entry ID or id> {answers, row_version?}: an API write
+        is last-write-wins unless it sends the row_version it read. DELETE removes the entry and
+        its files for good, as the web's Delete does.
       parameters:
       - in: path
         name: ref
@@ -5547,8 +5548,9 @@ paths:
     patch:
       operationId: ext_entries_partial_update
       description: |-
-        GET / PATCH ext/entries/<entry ID or id> {answers, row_version?}: an API write is
-        last-write-wins unless it sends the row_version it read.
+        GET / PATCH / DELETE ext/entries/<entry ID or id> {answers, row_version?}: an API write
+        is last-write-wins unless it sends the row_version it read. DELETE removes the entry and
+        its files for good, as the web's Delete does.
       parameters:
       - in: path
         name: ref
@@ -5581,6 +5583,55 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict with the current state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      operationId: ext_entries_destroy
+      description: |-
+        GET / PATCH / DELETE ext/entries/<entry ID or id> {answers, row_version?}: an API write
+        is last-write-wins unless it sends the row_version it read. DELETE removes the entry and
+        its files for good, as the web's Delete does.
+      parameters:
+      - in: path
+        name: ref
+        schema:
+          type: string
+        required: true
+      tags:
+      - ext
+      security:
+      - apiKey: []
+      responses:
+        '204':
+          description: No response body
         '400':
           description: Invalid request
           content:

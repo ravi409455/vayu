@@ -25,5 +25,6 @@ describe("API key permissions", () => {
     expect(allowedOps(USERS)).toEqual(["read"]);
     expect(fitOps(["create", "read", "delete"], allowedOps("custom"))).toEqual(["read"]);
     expect(fitOps(["read", "update"], allowedOps("entry"))).toEqual(["read", "update"]);
+    expect(allowedOps("entry")).toEqual(["create", "read", "update", "delete"]);
   });
 });

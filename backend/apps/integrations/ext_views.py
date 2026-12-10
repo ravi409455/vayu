@@ -39,7 +39,7 @@ OPS = ("create", "read", "update", "delete")
 # what each kind of form has an API for: any other permission would grant nothing, so an Admin
 # can't give it (the user list: read only)
 ALLOWED: dict[str, tuple[str, ...]] = {
-    FormType.BOOKING: OPS, FormType.ENTRY: ("create", "read", "update"),
+    FormType.BOOKING: OPS, FormType.ENTRY: OPS,
     FormType.CUSTOM: ("read", "update"), FormType.REVIEW: ("read", "update"),
     FormType.START: ("read",), FormType.END: ("read",)}
 USERS_OPS = ("read",)
@@ -453,8 +453,9 @@ class FormEntries(ExtView):
 
 
 class EntryDetail(ExtView):
-    """GET / PATCH ext/entries/<entry ID or id> {answers, row_version?}: an API write is
-    last-write-wins unless it sends the row_version it read."""
+    """GET / PATCH / DELETE ext/entries/<entry ID or id> {answers, row_version?}: an API write
+    is last-write-wins unless it sends the row_version it read. DELETE removes the entry and
+    its files for good, as the web's Delete does."""
 
     def _find(self, request: Any, ref: str, op: str) -> Any:
         from apps.entries.models import Entry, EntryStatus
@@ -480,3 +481,14 @@ class EntryDetail(ExtView):
         rv = request.data.get("row_version", e.row_version)
         e = entries.save(request.user, e.form, e, answers, rv)
         return Response(_entry_body(e))
+
+    def delete(self, request: Any, ref: str) -> Response:
+        from apps.entries import services as entries
+
+        e = self._find(request, ref, "delete")
+        with transaction.atomic():               # the key is named only when the entry is gone
+            entries.delete(request.user, e)
+            audit.record(request.user, "api.entry.delete", "entry", e.id,
+                         f"Deleted {e.entry_id} of {e.form.key} via API key {request.auth.prefix}")
+        log.event("api.entry.deleted", key_prefix=request.auth.prefix, entry=str(e.id))
+        return Response(status=204)

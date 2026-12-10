@@ -585,27 +585,11 @@ def ops_review(bl: Builder, refs: list[str]) -> None:
 
 
 def admin_bits(admin: User) -> list[str]:
-    """Things for the Admin tester to look at: a draft form version and a webhook with
-    deliveries."""
+    """Things for the Admin tester to look at: a draft form version."""
     from apps.forms import services as form_services
-    from apps.integrations.models import Delivery, Integration
 
-    made = []
     form_services.create_draft(admin, Form.objects.get(key="ev"))
-    made.append("EV form: a draft version to edit and publish")
-    pdi = Form.objects.get(key="pdi")
-    hook = Integration.objects.create(form=pdi, name="Partner: PDF ready", event="pdf.ready",
-                                      url="https://example.invalid/hook", include_data=True,
-                                      include_pdf=True, created_by=admin)
-    now = timezone.now()
-    for n, b in enumerate(Booking.objects.filter(stage="completed")[:3]):
-        Delivery.objects.create(integration=hook, event=hook.event, booking=b,
-                                booking_uuid=str(b.id), booking_ref=b.booking_id,
-                                status=("success", "failed", "retrying")[n], attempts=n + 1,
-                                response_status=(200, 404, 503)[n],
-                                last_attempt_at=now - timedelta(minutes=20 * (n + 1)))
-    made.append("Integration 'Partner: PDF ready' with 3 deliveries")
-    return made
+    return ["EV form: a draft version to edit and publish"]
 
 
 SERVICE_ORDERS = [  # (who, answers, then): submitted unless "draft"; "archived" is archived after
