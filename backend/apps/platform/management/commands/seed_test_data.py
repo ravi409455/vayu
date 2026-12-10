@@ -40,6 +40,7 @@ class Command(BaseCommand):
             testdata.field_tour(users["admin"])
             bl = testdata.Builder(users)
             made = testdata.build_days(bl)
+            testdata.conveyance(bl)
             testdata.ops_review(bl, [r for k, v in made.items() if k.startswith("completed")
                                      for r in v])
             extra = testdata.admin_bits(users["admin"])

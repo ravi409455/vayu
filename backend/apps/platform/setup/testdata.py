@@ -327,6 +327,8 @@ class Builder:
         self.rng = random.Random(seed)  # noqa: S311 - seeded test data, not security
         self.pics = Pictures()
         self.n = 0
+        # each expert's check-ins of a day (arrival, booking): one comes from the one before it
+        self.visits: dict[tuple, list[tuple]] = {}
         self.cities = list(MasterListItem.objects.filter(list__key="city", archived=False)
                            .values_list("key", flat=True)[:6])
         self.cars = list(MasterListItem.objects.filter(list__key="car_make_model",
@@ -349,12 +351,23 @@ class Builder:
             "lead_owner": self.owners[self.n % len(self.owners)].id, **extra})
         return services.create(self.ops, answers)
 
-    def _start_answers(self, b, expert):
-        return fill(live("start"), "start", b, expert, self.rng, self.pics)
+    def _start_answers(self, b, expert, at=None):
+        """The check-in, as experts fill it: from home for the day's first, from the booking
+        before for the rest (the Travel section rockwell works the km out from)."""
+        at = at or timezone.now()
+        day = self.visits.setdefault((expert.id, b.answers.get("inspection_date")), [])
+        # the scenarios are not made in time order: the latest one arrived at before this
+        prev = max((v for v in day if v[0] < at), key=lambda v: v[0], default=None)
+        travel: dict[str, Any] = {"coming_from": "home"} if prev is None else {
+            "coming_from": "previous_booking",
+            "previous_booking": {"id": str(prev[1].id), "label": prev[1].booking_id, "copied": {}}}
+        day.append((at, b))
+        travel["checkin_time"] = timezone.localtime(at).isoformat(timespec="minutes")
+        return fill(live("start"), "start", b, expert, self.rng, self.pics, overrides=travel)
 
-    def start(self, b: Booking, expert: User) -> dict:
+    def start(self, b: Booking, expert: User, at=None) -> dict:
         services.assign(self.ops, b, expert.id) if b.assigned_expert_id != expert.id else None
-        start = self._start_answers(b, expert)
+        start = self._start_answers(b, expert, at)
         submissions.start(expert, b, uuid.uuid4(), None, b.inspection_type, None, start)
         b.refresh_from_db()
         return start
@@ -367,7 +380,12 @@ class Builder:
         version = live(b.inspection_type)
         insp = fill(version, "inspection", b, expert, self.rng, self.pics,
                     defects=defects, others=others, overrides=overrides)
-        end = fill(live("end"), "end", b, expert, self.rng, self.pics)
+        # two in three take the customer's balance at the wrap-up (UPI with its screenshot, cash)
+        paid = self.n % 3 != 0
+        end = fill(live("end"), "end", b, expert, self.rng, self.pics, overrides={
+            "taking_payment": paid, **({"payment_amount": 2499,
+                                        "payment_mode": "upi" if self.n % 2 else "cash"}
+                                       if paid else {})})
         for want in hold:
             f = next((f for f in Field.objects.filter(version=version, type="photo")
                       .order_by("order") if insp.get(f.key)
@@ -386,7 +404,7 @@ class Builder:
 
     def done(self, b: Booking, expert: User, began, minutes: int, **kw) -> Booking:
         """A finished inspection: checked in at `began`, the work took `minutes`."""
-        start = self.start(b, expert)
+        start = self.start(b, expert, began)
         self.submit(b, expert, start, **kw)
         return self.stamp(b, began, minutes)
 
@@ -545,6 +563,30 @@ def build_days(bl: Builder) -> dict[str, list[str]]:
                  defects=0.5)
     out["the other experts: one done, one to do"] = fill_idle(bl)
     return out
+
+
+def conveyance(bl: Builder) -> None:
+    """The km rockwell writes into each Review at check-in (seeded, no rockwell here): from home
+    or the booking before, and the trip home on the day's last one; the expert's ₹ per km then
+    gives the conveyance."""
+    from apps.bookings import review
+    from apps.bookings.models import BookingReview
+
+    version = live("review")
+    if version is None:
+        return
+    for visits in bl.visits.values():
+        day = [b for _, b in sorted(visits, key=lambda v: v[0])]
+        for i, b in enumerate(day):
+            km = {"from_where": day[i - 1].booking_id if i else "HOME",
+                  "km_to_here": bl.rng.randint(4, 22),
+                  "km_back_home": bl.rng.randint(5, 25) if i == len(day) - 1 else 0}
+            r = BookingReview.objects.filter(booking=b).first() or BookingReview(
+                booking=b, version=version)
+            # the adjustment starts at 0 (the form's default, as Ops' first save sets it)
+            r.answers = {"adjustment": 0, **(r.answers or {}), **km}
+            r.save()
+            review.recalc(b)
 
 
 def ops_review(bl: Builder, refs: list[str]) -> None:
