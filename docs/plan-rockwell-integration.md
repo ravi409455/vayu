@@ -119,7 +119,7 @@ PR: rockwell `feat/vayu-bridge`, plus the Vayu fix PR if one was needed.
 |---|---|
 | 2.1 | Inspection forms: **Report cover photo** (photo field, Expert hidden, Ops edit), which the report uses when filled; **Manufacturing Date** on Used Car, with its report row; **Slack thread** (text field for rockwell's `channel|ts`, like Clappia's `slack_thre`; **hidden from experts and Ops**, Admin view only; rockwell writes it right after its first post and replies there with the manufacturing date, the analysis and the report); access on rockwell-written fields (Car Company / Variant, Mfg date): Expert hidden, Ops edit. Setup script and seed. |
 | 2.2 | `POST ext/bookings/{ref}/inspection/files/{field_key}`: upload a photo into a photo field (key scope checked; replaces that field's files). |
-| 2.3 | API key "Rockwell" scoped to those fields of the three inspection forms; no booking actions. |
+| 2.3 | API key "Rockwell": per-form permissions (2026-12-10): Read + Update on PDI, Used Car, EV and the Review; Read on Check-in, Booking and Users. Setup adds a form rockwell newly needs once and never gives back what an Admin removed. |
 
 **Rockwell:**
 
@@ -168,7 +168,7 @@ Starts with a **Review form prototype** for approval (sectioning and design).
 | 3.1 | **Lookup** question type, as in the approved prototype.<br>- **Server:** type, config schema, an options endpoint built for the entry's **submitter** (the current answer always listed), answer = `{entry_id, copied}`, exposed to integrations and the read API, shared rule vectors.<br>- **Web:** builder inspector, filling, and Ops edit.<br>- **Android:** bottom sheet, with an offline list from the phone's own entries. Needs an app release; check first how old apps treat an unknown field type. |
 | 3.2 | Check-in "Travel" section: Coming from + Previous booking (Lookup: same submitter, same IST day, earlier, pick once). |
 | 3.3 | Review redesign as approved.<br>- **Conveyance** section: km to here, from where, km back home, problem note (Ops view only); Adjustment ₹ + reason, required when ≠ 0 (Ops edit); Conveyance ₹ is a Calculation.<br>- Expert's ₹/km readable in formulas (server, web, Kotlin, shared vectors). |
-| 3.4 | `GET/PATCH ext/bookings/{ref}/review`: read approval, write the conveyance fields. **Built 2026-12-09:** saved as the Review tab saves (checked, worked out again, logged); rockwell's key gets the km questions + Approved? (a scope is read and write together). **Open for the owner before 3.6:** rockwell's 9 PM run may change km on a Review Ops already approved (the last booking's trip home); decide whether that re-opens approval. |
+| 3.4 | `GET/PATCH ext/bookings/{ref}/review`: read approval, write the conveyance fields. **Built 2026-12-09:** saved as the Review tab saves (checked, worked out again, logged); rockwell's key gets Read + Update on the Review (2026-12-10: permissions are per form, no field lists). **Open for the owner before 3.6:** rockwell's 9 PM run may change km on a Review Ops already approved (the last booking's trip home); decide whether that re-opens approval. |
 
 **3.3 built 2026-12-09** (prototype approved; built with the form builder only, owner: the Review stays
 editable as a form, today's layout, one row per Show answer):
@@ -209,7 +209,7 @@ editable as a form, today's layout, one row per Show answer):
   the trip home, which moves to the next check-in). A problem posts one line in the conveyance channel (once:
   the Review's Problem note remembers it) and goes into the Problem note. Missing GPS: 0 km plus a note.
 - **9 PM** (`python -m vayu_bridge.eod`): every rule once more; the day's summary when every Review is approved,
-  else "Conveyance held" naming the bookings. A held day posts only with `@hisabvayu <name> <DD-MM-YYYY>`.
+  else one "Reviews to approve" message per lead owner, bookings grouped by expert. A held day posts only with `@hisabvayu <name> <DD-MM-YYYY>`.
 - **Found by the test days:** Clappia's "lead closed" rule passes for Vayu (approving the Review is that gate);
   two overlapping runs no longer get 409 on the Review (a write without `row_version` takes the latest, locked).
 - **Real run** on local Vayu with real Maps into a test channel: all 7 days as expected.

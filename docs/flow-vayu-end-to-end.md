@@ -109,8 +109,10 @@ booking runs in Vayu once all planned changes are built (rockwell integration ph
 - Rockwell works each expert's day out once more with every rule, then, in the conveyance channel:
   - **every Review approved:** the day's summary: each booking's km and ₹, adjustments with their reasons, the
     day's total;
-  - **any Review not approved:** "Conveyance held", naming the bookings still waiting. Nothing posts it later by
-    itself: once Ops approve them, they type `@hisabvayu <expert name> <DD-MM-YYYY>` and the summary posts.
+  - **any Review not approved:** one "Reviews to approve" message per lead owner (2026-12-10): the count in the
+    title, each booking (linked to Vayu · customer · type) grouped by expert, the owner's name as plain text,
+    and an amber bar with the `@hisabvayu` step. Bookings with no lead owner, or whose lead owner Vayu did not
+    give, get their own message (and a tech alert). Nothing posts it later by itself: once Ops approve them, they type `@hisabvayu <expert name> <DD-MM-YYYY>` and the summary posts.
 - Every run (each check-in, 9 PM, `@hisabvayu`) works the km out again with today's ₹ per km and homes, approved
   Reviews too: the latest run wins. `@hisabvayu` takes today or yesterday from anyone; an older date only from the
   Admins listed in rockwell (`VAYU_ADMIN_SLACK_USERS`), so paid days stay as paid (owner, 2026-12-10).
