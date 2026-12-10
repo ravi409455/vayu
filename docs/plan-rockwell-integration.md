@@ -221,8 +221,9 @@ editable as a form, today's layout, one row per Show answer):
 
 - **AI summary + PDF — built 2026-12-10** (owner's design and sample thread approved that day):
   - Trigger: `inspection.submitted` only. Its body carries `inspection_text` (`{{result.text}}`: the
-    whole inspection as the report reads it, only what Ops may see and the rules show, no files) and
-    `expert_comments`. No second read; no `pdf.ready` handler.
+    whole inspection as the report reads it, only what Ops may see and the rules show, no files) next
+    to `any_issues` (the expert's "Any issues found in the car?": what Clappia's flow sent as the
+    comments, found 2026-12-10 from a real thread). No second read; no `pdf.ready` handler.
   - Rockwell, one run in order: manufacturing date, car name, cover → save to Vayu → date reply →
     the same OpenAI prompts as Clappia's PDF (pdf_analyzer `prompts.json`; saved prompt ids are gone
     at OpenAI) on the text, with rockwell's answers swapped in once Vayu has them → summary, then
