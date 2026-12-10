@@ -341,6 +341,9 @@ def clear(actor, b: Booking) -> None:
 def recalc(b: Booking) -> None:
     """Something the Review reads changed (the booking, the inspection Ops keep, its
     answers): work its Calculations out again so the stored fee is never stale."""
+    # the booking first, then its Review: the order save() locks them in. The other way round,
+    # rockwell's two writes at once (an inspection edit and the km) deadlocked (2026-12-10)
+    Booking.objects.select_for_update().get(pk=b.pk)
     review = BookingReview.objects.select_for_update().filter(booking=b).first()
     # approved: its fee stays as approved, whatever the expert or Ops send later (as a new form)
     if review is None or review.answers.get(APPROVED) is True:

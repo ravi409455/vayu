@@ -796,3 +796,18 @@ def test_approval_waits_for_what_happened(renv):
     """The pay lines wait for the outcome: approved without it, the payout would read blank."""
     r = save(renv.admin, renv.b, {"adjustment": 0, "approved": True})
     assert r.status_code == 400 and "Say what happened" in str(r.json()), r.json()
+
+
+def test_recalc_locks_the_booking_before_its_review_as_save_does(renv):
+    """Both lock the booking, then the Review: two writes at once wait, never deadlock (an
+    inspection edit's recalc and rockwell's km save deadlocked on staging, 2026-12-10)."""
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    from apps.bookings import review
+
+    with CaptureQueriesContext(connection) as q:
+        review.recalc(Booking.objects.get(pk=renv.b["id"]))
+    locked = [x["sql"].split(" FROM ")[1].split()[0].strip('"') for x in q.captured_queries
+              if "FOR UPDATE" in x["sql"]]
+    assert locked[:2] == ["bookings_booking", "bookings_bookingreview"]
