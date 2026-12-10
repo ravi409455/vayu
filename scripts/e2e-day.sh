@@ -8,6 +8,7 @@
 #   scripts/e2e-day.sh staging --only e1
 #                                 staging + the live rockwell, Vayu's REAL Slack channels (the run's
 #                                 posts are deleted at the end); one expert only
+#   E2E_KEEP=1 scripts/e2e-day.sh staging --only e1   the same, the posts kept to look at
 #
 # Needs: Vayu running locally (scripts/local.sh up), rockwell running locally from
 # ROCKWELL_DIR (default ~/DevSpace/rockwell-vayu) with its .env pointing every Slack post
@@ -59,7 +60,9 @@ if [[ "${1:-}" == "staging" ]]; then
   [[ "$E2E_SLACK_TOKEN" == xoxb-* ]] || fail "could not read rockwell's Slack token"
   export E2E_SLACK_TOKEN E2E_SLACK_CHANNEL="$CHANNELS" E2E_ROCKWELL="http://api.carcid.com"
   export E2E_ADMIN_USER E2E_ADMIN_PASSWORD E2E_VAYU="https://vayu-staging.carcid.in"
-  "$ROOT/backend/.venv/bin/python" "$ROOT/scripts/e2e_day.py" --clean-up \
+  # E2E_KEEP=1 keeps the run's posts so people can look at them (delete them after by hand)
+  CLEAN=--clean-up; [[ -n "${E2E_KEEP:-}" ]] && CLEAN=
+  "$ROOT/backend/.venv/bin/python" "$ROOT/scripts/e2e_day.py" $CLEAN \
     --backdate "ssh $STAGING $(printf %q "$ON_STAGING") python manage.py e2e_backdate" \
     --eod "ssh $ROCKWELL_HOST docker exec rockwell_web_1 python -m vayu_bridge.eod" "$@"
   exit $?    # the EXIT trap makes the test Admin inactive again
