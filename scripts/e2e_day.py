@@ -499,15 +499,20 @@ def money(v) -> Decimal | None:
 # ------------------------------------------------------------------ Slack, read back
 
 class Slack:
-    def __init__(self, token: str, channel: str):
+    """rockwell's posts, read with its bot. [channels]: one test channel (local), or comma
+    separated, Vayu's real channels (staging: owner, 2026-12-10, always the real ones); the
+    first is where @hisabvayu is asked."""
+
+    def __init__(self, token: str, channels: str):
         self.h = {"Authorization": f"Bearer {token}"}
-        self.channel = channel
+        self.channels = [c.strip() for c in channels.split(",") if c.strip()]
+        self.channel = self.channels[0]
         self.since = f"{time.time():.6f}"
 
-    def _get(self, method: str, **params) -> dict:
+    def _get(self, method: str, channel: str | None = None, **params) -> dict:
         for _ in range(5):
             r = requests.get(f"https://slack.com/api/{method}", headers=self.h, timeout=30,
-                             params={"channel": self.channel, "limit": 200, **params})
+                             params={"channel": channel or self.channel, "limit": 200, **params})
             if r.status_code == 429:
                 time.sleep(int(r.headers.get("Retry-After", 2)))
                 continue
@@ -520,16 +525,36 @@ class Slack:
         raise Stop(f"Slack {method}: rate limited")
 
     def messages(self) -> list[dict]:
-        out, cursor = [], None
-        while True:
-            j = self._get("conversations.history", oldest=self.since, **({"cursor": cursor} if cursor else {}))
-            out += j["messages"]
-            cursor = (j.get("response_metadata") or {}).get("next_cursor")
-            if not cursor:
-                return out
+        """Every channel's posts since the run began (each tagged with its channel)."""
+        out = []
+        for ch in self.channels:
+            cursor = None
+            while True:
+                j = self._get("conversations.history", ch, oldest=self.since,
+                              **({"cursor": cursor} if cursor else {}))
+                out += [{**m, "channel": ch} for m in j["messages"]]
+                cursor = (j.get("response_metadata") or {}).get("next_cursor")
+                if not cursor:
+                    break
+        return out
 
-    def thread(self, ts: str) -> list[dict]:
-        return self._get("conversations.replies", ts=ts)["messages"][1:]
+    def thread(self, ts: str, channel: str | None = None) -> list[dict]:
+        return self._get("conversations.replies", channel, ts=ts)["messages"][1:]
+
+    def clean_up(self, tag: str) -> int:
+        """Deletes the bot's posts about this run (its E2E<tag> bookings or test people), thread
+        replies too; Slack refuses to delete anyone else's. Returns how many went."""
+        gone = 0
+        for m in self.messages():
+            if f"E2E{tag}" not in json.dumps(m) and tag not in self.text(m):
+                continue
+            replies = self.thread(m["ts"], m["channel"]) if m.get("reply_count") else []
+            for x in [*replies, m]:
+                r = requests.post("https://slack.com/api/chat.delete", headers=self.h, timeout=30,
+                                  json={"channel": m["channel"], "ts": x["ts"]}).json()
+                gone += bool(r.get("ok"))
+                time.sleep(1.2)                  # Slack allows about 50 deletes a minute
+        return gone
 
     def post(self, text: str) -> str:
         r = requests.post("https://slack.com/api/chat.postMessage", headers=self.h, timeout=30,
@@ -542,7 +567,8 @@ class Slack:
     def text(m: dict) -> str:
         """A message's words: its text and its blocks' (cards put them there)."""
         parts = [m.get("text") or ""]
-        for b in m.get("blocks") or []:
+        for b in (m.get("blocks") or []) + [b for a in m.get("attachments") or []
+                                            for b in a.get("blocks") or []]:
             parts.append(((b.get("text") or {}).get("text")) or "")
             parts += [(f.get("text") or "") for f in b.get("fields") or []]
             for el in b.get("elements") or []:
@@ -577,6 +603,9 @@ def at(day: date, hhmm: str) -> datetime:
     return datetime(day.year, day.month, day.day, h, m, tzinfo=IST)
 
 
+RUN: dict = {}   # the run's tag and Slack reader, for the clean-up
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--vayu", default=os.getenv("E2E_VAYU", "http://127.0.0.1:8000"))
@@ -587,6 +616,9 @@ def main() -> int:
     ap.add_argument("--only", choices=["e1", "e2", "e3", "e4", "e5"],
                     help="one expert's day only (e1 = the clean day: home, the last one, home "
                          "again); the steps that need other experts are left out")
+    ap.add_argument("--clean-up", action="store_true",
+                    help="at the end, delete the bot's Slack posts about this run (staging: they "
+                         "are in Vayu's real channels)")
     a = ap.parse_args()
     for k in ("E2E_ADMIN_USER", "E2E_ADMIN_PASSWORD", "E2E_SLACK_TOKEN", "E2E_SLACK_CHANNEL"):
         if not os.getenv(k):
@@ -599,6 +631,12 @@ def main() -> int:
         R.check("the run went to the end", False, f"{type(e).__name__}: {e}")
         import traceback
         traceback.print_exc()
+    finally:
+        if a.clean_up and RUN:      # even after a failed run: the real channels stay clean
+            try:
+                R.say(f"- Slack clean-up: {RUN['slack'].clean_up(RUN['tag'])} test posts deleted")
+            except Exception as e:  # noqa: BLE001 - say it, keep the report
+                R.check("Slack clean-up", False, f"{type(e).__name__}: {e}")
     R.write(Path(a.out))
     print(f"\n{'PASSED' if not R.failed else f'FAILED: {len(R.failed)}'} — report: {a.out}")
     return 1 if R.failed else 0
@@ -614,6 +652,7 @@ def run(a) -> None:  # noqa: C901 - one day, in order, as the flow document read
         people = {k: p for k, p in people.items() if p.role == "ops" or k == a.only}
     V = {x.ref[-2:]: x for x in visits}
     slack = Slack(os.environ["E2E_SLACK_TOKEN"], os.environ["E2E_SLACK_CHANNEL"])
+    RUN.update(slack=slack, tag=tag)
     R.say(f"Run {tag}: the day is {day:%d %b %Y} (yesterday); {len(visits)} bookings, "
           f"{sum(p.role == 'expert' for p in people.values())} experts, 2 Ops")
 
@@ -790,7 +829,7 @@ def run(a) -> None:  # noqa: C901 - one day, in order, as the flow document read
         last_seen: list[dict] = []
 
         def thread_done():  # rockwell's last post: the PDF (PDI, EV) or the expert comments
-            got = slack.thread(ts) if channel == slack.channel else []
+            got = slack.thread(ts, channel) if channel in slack.channels else []
             last_seen[:] = got
             if posts_pdf:
                 return got if any(m.get("files") for m in got) else None
@@ -900,7 +939,9 @@ def run(a) -> None:  # noqa: C901 - one day, in order, as the flow document read
 
     # 12. 9 PM --------------------------------------------------------------------
     R.step("12. 9 PM: the run, a check-in after it, @hisabvayu")
-    eod = subprocess.run([*shlex.split(a.eod), "--date", day.isoformat()], capture_output=True, text=True)
+    only = ["--only", str(people[a.only].id)] if a.only else []   # never the others' days
+    eod = subprocess.run([*shlex.split(a.eod), "--date", day.isoformat(), *only],
+                         capture_output=True, text=True)
     R.check("9 PM job ran", eod.returncode == 0, eod.stderr.strip()[-200:])
 
     def summary(k: str) -> dict | None:
