@@ -157,7 +157,7 @@ def test_ops_own_page_comes_first_and_experts_never_see_it(admin):
             assert {levels_for(v, "ops", stage)[k] for k in mine} == {"edit"}
             # rockwell's Slack thread: Admin only (and the API key that writes it)
             assert levels_for(v, "ops", stage)["slack_thread"] == "hidden"
-            assert levels_for(v, "admin", stage)["slack_thread"] == "view"
+            assert levels_for(v, "admin", stage)["slack_thread"] == "edit"
         assert levels_for(v, "expert", "in_progress")["slack_thread"] == "hidden"
         # the Key Checks are these and no others; each starts from its own value
         want = ["Tyre Manufacturing Year", "Scratches And Dents", "Repainted Panels",
