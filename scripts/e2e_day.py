@@ -915,8 +915,10 @@ def run(a) -> None:  # noqa: C901 - one day, in order, as the flow document read
 
     for k in ("e1", "e4", "e3"):
         summary_ok(k, [x.ref for x in dayplan if x.expert == k], summary(k))
-    held = slack.wait_for("held", lambda t: "Conveyance held" in t and people["e2"].name in t, 60)
-    R.check(f"{people['e2'].name}: held, naming {V['06'].ref}", held is not None and V["06"].ref in Slack.text(held))
+    # the held day's bookings are asked of their lead owner, grouped by expert
+    held = slack.wait_for("held", lambda t: "to approve" in t and people["e2"].name in t, 60)
+    R.check(f"{people['e2'].name}: held, {V['06'].ref} asked of its lead owner",
+            held is not None and V["06"].ref in Slack.text(held))
     alert = slack.wait_for("e5", lambda t: people["e5"].name in t and "no home location" in t, 30)
     R.check(f"{people['e5'].name}: no home → alert at 9 PM too", alert is not None)
 

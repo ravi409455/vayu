@@ -165,6 +165,7 @@ def test_the_setup_connects_rockwell_once_when_its_address_is_set(tmp_path, s3, 
                                              "outcome"]
     assert key.scope["forms"]["start"] == ["checkin_gps", "checkin_time", "coming_from",
                                             "previous_booking"]
+    assert key.scope["forms"]["booking"] == ["customer_name", "lead_owner"]
     assert key.scope["users"] is True
     shown = (tmp_path / "rockwell-api-key.txt")
     assert shown.read_text().startswith("vk_") and shown.stat().st_mode & 0o777 == 0o600
@@ -187,3 +188,9 @@ def test_the_setup_connects_rockwell_once_when_its_address_is_set(tmp_path, s3, 
     assert "already there" in out.getvalue()
     assert Integration.objects.filter(name__startswith="Rockwell").count() == 4
     assert ApiKey.objects.filter(name="Rockwell").count() == 1
+    key = ApiKey.objects.get(name="Rockwell")                  # a key from before the 9 PM post
+    key.scope = {**key.scope, "forms": {k: v for k, v in key.scope["forms"].items() if k != "booking"}}
+    key.save()
+    call_command("setup_platform", stdout=StringIO())
+    key.refresh_from_db()
+    assert key.scope["forms"]["booking"] == ["customer_name", "lead_owner"]

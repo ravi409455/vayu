@@ -81,11 +81,14 @@ REVIEW_FIELDS = ["from_where", "km_to_here", "km_back_home", "conveyance_problem
 # the expert's day it reads (ext/forms/{check-in}/submissions) and their home and ₹ per km
 # (ext/users): the same pipeline as Clappia's, Vayu in and out (rockwell vayu_bridge/conveyance.py)
 START_FIELDS = ["checkin_gps", "checkin_time", "coming_from", "previous_booking"]
+# the booking's customer and lead owner, read for the 9 PM "Reviews to approve" post to each lead
+# owner (rockwell vayu_bridge/eod.py, owner 2026-12-10); it never writes them (see REVIEW_FIELDS)
+BOOKING_FIELDS = ["customer_name", "lead_owner"]
 
 
 def _scope() -> dict:
     return {"forms": {**{k: list(KEY_FIELDS) for k in KEY_FORMS}, "review": list(REVIEW_FIELDS),
-                      "start": list(START_FIELDS)}, "users": True}
+                      "start": list(START_FIELDS), "booking": list(BOOKING_FIELDS)}, "users": True}
 
 
 def apply(admin: User) -> tuple[str, str | None]:
@@ -133,13 +136,15 @@ def apply(admin: User) -> tuple[str, str | None]:
         ApiKey.objects.create(name=KEY_NAME, prefix=prefix, key_hash=hashed, created_by=admin,
                               scope=_scope())
     elif "start" not in old.scope.get("forms", {}) or \
-            not set(REVIEW_FIELDS) <= set(old.scope.get("forms", {}).get("review", [])):
-        # a key from before the conveyance: it gets the check-ins, users and Review fields it
-        # reads, the rest untouched
+            not set(REVIEW_FIELDS) <= set(old.scope.get("forms", {}).get("review", [])) or \
+            not set(BOOKING_FIELDS) <= set(old.scope.get("forms", {}).get("booking", [])):
+        # a key from before the conveyance: it gets the check-ins, users, Review and booking
+        # fields it reads, the rest untouched
         forms = old.scope.get("forms", {})
         old.scope = {**old.scope, "users": True, "forms": {
             **forms, "start": list(START_FIELDS),
-            "review": sorted(set(forms.get("review", [])) | set(REVIEW_FIELDS))}}
+            "review": sorted(set(forms.get("review", [])) | set(REVIEW_FIELDS)),
+            "booking": sorted(set(forms.get("booking", [])) | set(BOOKING_FIELDS))}}
         old.save(update_fields=["scope"])
     done = f"webhooks made: {', '.join(made) or 'none (already there)'}" + (
         f"; updated for the AI summary: {', '.join(updated)}" if updated else "")
