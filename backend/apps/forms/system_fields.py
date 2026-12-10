@@ -133,7 +133,8 @@ STARTER_FIELDS: dict[str, list[dict]] = {
         {"section": "Expert conduct", "key": "checkin_time_shown", "label": "Checked in at",
          "type": "show_answer", "config": {"source": "start.checkin_time"}},
         # both payments an expert can take: the delay one (inspection forms, "Inspection Delay";
-        # the same keys in PDI, Used Car and EV) and the wrap-up one (owner, 2026-12-02)
+        # the same keys in PDI, Used Car and EV) and the wrap-up one (owner, 2026-12-02); Ops
+        # correct a wrong wrap-up payment right here (owner, 2026-12-10: "Can be edited here")
         {"section": "Payment", "key": "delay_shown", "label": "Inspection 45 minutes delayed?",
          "type": "show_answer", "config": {"source": "inspection.inspection_45_minutes_delayed"}},
         {"section": "Payment", "key": "delay_amount_shown", "label": "Delay: amount",
@@ -144,12 +145,14 @@ STARTER_FIELDS: dict[str, list[dict]] = {
          "label": "Delay: payment screenshot",
          "type": "show_answer", "config": {"source": "inspection.delay_payment_screenshot"}},
         {"section": "Payment", "key": "payment_mode_shown", "label": "Wrap-up: payment mode",
-         "type": "show_answer", "config": {"source": "end.payment_mode"}},
+         "type": "show_answer",
+         "config": {"source": "end.payment_mode", "editable": True}},
         {"section": "Payment", "key": "payment_amount_shown", "label": "Wrap-up: amount taken",
-         "type": "show_answer", "config": {"source": "end.payment_amount"}},
+         "type": "show_answer",
+         "config": {"source": "end.payment_amount", "editable": True}},
         {"section": "Payment", "key": "payment_screenshot_shown",
          "label": "Wrap-up: payment screenshot", "type": "show_answer",
-         "config": {"source": "end.payment_screenshot"}},
+         "config": {"source": "end.payment_screenshot", "editable": True}},
         {"section": "Payment", "key": "payment_ok", "label": "Payments taken properly?",
          "type": "yes_no"},
         # how far the expert travelled for this booking (docs/plan-clappia-coexistence.md §2.4):
