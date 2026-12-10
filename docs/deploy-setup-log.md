@@ -1101,6 +1101,7 @@ Service account `vayu-staging-server`: role Service, app `vayu`, **Staging only*
 | 5.2 Better Stack for production: monitors on `/api/v1/health`, `/` and `/welcome/engineers`; heartbeats `prod-workers`, `prod-backup` → Phase `vayu` → Production; then delete the staging monitor and heartbeats and clear their two Phase Staging values | Phase 7 |
 | Phase Production environment: the rest of its values (table above) | Phase 7 |
 | Production server's Phase service account (`vayu-prod-server`, Production only) and robot key | Phase 7 |
+| Booking links open the app (PR "app links"): add `ANDROID_PACKAGE` and `ANDROID_CERT_SHA256` (not secret, values in `infra/phase-*.env`) to Phase Staging and Production **before** the deploy; check `https://vayu-staging.carcid.in/.well-known/assetlinks.json` shows them, **then** publish the app (Android checks once, at install or update; a missed check: `adb shell pm verify-app-links --re-verify in.carcid.vayu.staging`) | after that PR merges |
 | DigitalOcean API token `vayu-owner-laptop` expires (90 days) | around 2027-02-24 |
 | Phase service token `vayu-staging-server`: if it was given an expiry, note the date here | check |
 

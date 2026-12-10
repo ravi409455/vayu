@@ -156,6 +156,10 @@ prototype of every screen below is approved.**
     (problems can't be muted).
 - The bell lists the person's recent notifications; tapping one opens the lead or booking, also when
   Android had closed the app in the background.
+- **Booking links open the app** (Slack's "Open in Vayu", `https://<server>/booking/<id>`): Ops land
+  on the booking; an expert on their lead (not on the phone: one Refresh, then "This lead isn't in your
+  list."). The live app takes `vayu.carcid.in`, Vayu Staging `vayu-staging.carcid.in`; Android checks the
+  server's `/.well-known/assetlinks.json`. No app or a computer: the website, as before.
 - Notices are private on the lock screen ("New notice. Unlock to see it."): no customer name or address.
 - When Android blocks notices, Profile says so with **Turn on** (the app's notification settings).
 - Words: experts read **lead**, Ops **booking**, nobody "job" (docs/plan-leads-bookings-words.md; `WordsTest`
