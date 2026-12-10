@@ -822,3 +822,12 @@ def test_ops_correct_the_wrap_up_payment_from_the_review_but_not_the_delay_one()
     editable = sorted(f["config"]["source"] for f in STARTER_FIELDS["review"]
                       if f["type"] == "show_answer" and f["config"].get("editable"))
     assert editable == ["end.payment_amount", "end.payment_mode", "end.payment_screenshot"]
+
+
+def test_a_review_with_nothing_editable_here_offers_no_edits(renv):
+    """Admin may switch "Can be edited here" off everywhere: then Ops edit nothing from here."""
+    for f in Field.objects.filter(type="show_answer", version__form__type="review"):
+        # straight in the table: a published version refuses saves (Admin would publish anew)
+        Field.objects.filter(pk=f.pk).update(
+            config={k: v for k, v in f.config.items() if k != "editable"})
+    assert renv.ops.get(url(renv.b)).json()["editable_sources"] == []
