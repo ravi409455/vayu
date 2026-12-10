@@ -6228,6 +6228,10 @@ fieldset.box legend {
 .kv > .multi-pick {
   justify-self: start;
 }
+/* a choice group under a label is as wide as its buttons, not the whole card */
+div.field > .seg {
+  align-self: flex-start;
+}
 .sum {
   background: var(--hover);
   border-radius: 8px;
