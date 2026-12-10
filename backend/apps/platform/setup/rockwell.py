@@ -138,13 +138,13 @@ def apply(admin: User) -> tuple[str, str | None]:
     elif "start" not in old.scope.get("forms", {}) or \
             not set(REVIEW_FIELDS) <= set(old.scope.get("forms", {}).get("review", [])) or \
             not set(BOOKING_FIELDS) <= set(old.scope.get("forms", {}).get("booking", [])):
-        # a key from before the conveyance: it gets the check-ins, users, Review and booking
-        # fields it reads, the rest untouched
+        # a key from before the conveyance or the 9 PM post: the fields it reads are added to
+        # what it has, nothing an Admin set is taken away or replaced
         forms = old.scope.get("forms", {})
-        old.scope = {**old.scope, "users": True, "forms": {
-            **forms, "start": list(START_FIELDS),
-            "review": sorted(set(forms.get("review", [])) | set(REVIEW_FIELDS)),
-            "booking": sorted(set(forms.get("booking", [])) | set(BOOKING_FIELDS))}}
+        old.scope = {**old.scope, "users": old.scope.get("users", True), "forms": {
+            **forms, **{k: sorted(set(forms.get(k, [])) | set(need)) for k, need in
+                        (("start", START_FIELDS), ("review", REVIEW_FIELDS),
+                         ("booking", BOOKING_FIELDS))}}}
         old.save(update_fields=["scope"])
     done = f"webhooks made: {', '.join(made) or 'none (already there)'}" + (
         f"; updated for the AI summary: {', '.join(updated)}" if updated else "")
