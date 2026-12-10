@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FormSummary } from "../../../api/types";
@@ -59,5 +59,12 @@ describe("EntrySettings", () => {
     setup(false);
     expect(screen.getByLabelText("Ops: fill")).toBeDisabled();
     expect(screen.getByLabelText("Admin: delete")).toBeChecked();
+  });
+
+  it("turns Clone on", async () => {
+    const { sent } = setup();
+    await userEvent.click(within(screen.getByRole("group", { name: "Allow Clone" })).getByRole("button", { name: "On" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ url: "/api/v1/forms/7", method: "PATCH", body: { allow_clone: true } });
   });
 });

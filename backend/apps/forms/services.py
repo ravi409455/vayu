@@ -58,11 +58,12 @@ def _build_first_version(form: Form) -> FormVersion:
 
 @transaction.atomic
 def create_form(actor: Any, *, key: str, name: str, inspection_type: str = "",
-                kind: str = FormType.CUSTOM, entry_prefix: str = "") -> Form:
+                kind: str = FormType.CUSTOM, entry_prefix: str = "",
+                allow_clone: bool = False) -> Form:
     """Admins create inspection forms (custom) and forms filled on their own (entry); the
     booking, start and end forms exist from the start."""
     if kind == FormType.ENTRY:
-        form = Form.objects.create(key=key, type=kind, name=name,
+        form = Form.objects.create(key=key, type=kind, name=name, allow_clone=allow_clone,
                                    entry_prefix=_entry_prefix(entry_prefix))
     else:
         form = Form.objects.create(key=key, type=FormType.CUSTOM, name=name,
@@ -130,7 +131,8 @@ def ensure_system_forms() -> None:
         while Form.objects.filter(key=wanted).exists():
             wanted, n = f"{key}{n}", n + 1
         with transaction.atomic():
-            _build_first_version(Form.objects.create(key=wanted, type=ftype, name=name))
+            _build_first_version(Form.objects.create(key=wanted, type=ftype, name=name,
+                                                    allow_clone=ftype == FormType.BOOKING))
 
 
 @transaction.atomic

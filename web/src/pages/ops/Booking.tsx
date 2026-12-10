@@ -1,15 +1,15 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { PanelLeftClose, PanelLeftOpen, Phone } from "lucide-react";
 import { useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { answerErrors, api, ApiError, explain } from "../../api/client";
 import { fetchAll, useList, useRefresh } from "../../api/hooks";
 import { keys } from "../../api/keys";
 import { shownStage, STAGE_LABEL, STAGE_TONE, useLabels, useTypeLabels } from "../../api/labels";
-import type { Booking, Inspection, User } from "../../api/types";
+import type { Booking, FormSummary, Inspection, User } from "../../api/types";
 import { useAuth } from "../../auth";
 import { allowedActions, checkedIn } from "../../lib/actions";
-import type { Answers } from "../../lib/formSpec";
+import { cloneAnswers, type Answers } from "../../lib/formSpec";
 import { fmtPhone, fmtSlot, fmtStamp, mapsUrl } from "../../lib/format";
 import { timingFlags } from "../../lib/timing";
 import { usePinnedTrees, useTrees } from "../../lib/useTrees";
@@ -41,7 +41,9 @@ function NewBooking() {
   useCrumb("New booking");
   const nav = useNavigate();
   const { booking: tree, loading } = useTrees();
-  const [values, setValues] = useState<Answers>({});
+  // Clone: the booking it was opened from sends its answers along
+  const cloned = (useLocation().state as { answers?: Answers } | null)?.answers;
+  const [values, setValues] = useState<Answers>(cloned ?? {});
   const addDefaults = (found: Answers) => setValues((v) => ({ ...found, ...v })); // never over an answer
   const [errors, setErrors] = useState<Record<string, string>>({});
   const create = useMutation({
@@ -125,6 +127,8 @@ function Detail({ id }: { id: string }) {
   const booking = b.data;
   const experts = useList<User>(keys.users(), "users", { role: "expert" });
   const trees = useTrees(booking?.inspection_type);
+  const nav = useNavigate();
+  const cloneOn = useList<FormSummary>(keys.forms(), "forms").data?.find((f) => f.type === "booking")?.allow_clone;
   const car = useLabels("car_make_model");
   const city = useLabels("city");
   const typeLabel = useTypeLabels();
@@ -182,6 +186,9 @@ function Detail({ id }: { id: string }) {
           </div>
         </div>
         <div className="page-actions">
+          {cloneOn && can("bookings.create") && trees.booking && (
+            <button onClick={() => nav("/booking/new", { state: { answers: cloneAnswers(trees.booking!, a) } })}>Clone</button>
+          )}
           {allowed.has("reschedule") && <button onClick={() => setAction("reschedule")}>Reschedule</button>}
           {allowed.has("assign") && (
             <button className={booking.assigned_expert ? "" : "primary"} onClick={() => setAction("assign")}>

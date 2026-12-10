@@ -949,6 +949,37 @@ class OpsFlowTest {
         assertTrue(server.bodiesOf("POST bookings").single().contains("Ananya Gupta"))
     }
 
+    @Test fun cloneOpensANewBookingFilledWithTheBookingsAnswers() {
+        server.on("GET forms", """[{"id":1,"type":"booking","is_active":true,"allow_clone":true,"published_version":{"id":2}}]""")
+        server.on("GET form-versions/2", """{"id":2,"checks":[],"pages":[{"id":1,"title":"Page 1","visible":true,"gate":false,"sections":[{"id":1,"title":"Customer","visible":true,"fields":[
+            {"key":"customer_name","label":"Customer name","type":"short_text","required":true,"visible":true,"config":{}},
+            {"key":"city","label":"City","type":"master_list","required":true,"visible":true,"config":{"list":"city"}}]}]}]}""")
+        server.on("POST bookings", """{"id":"$B4"}""")
+        server.on("GET bookings/$B4/inspections", "[]")
+        server.on("GET bookings/$B4/media", "[]")
+        server.on("GET bookings/$B4", day[0])
+        show()
+        compose.onNodeWithText("Bookings").performClick()
+        waitFor("Rohit Sharma"); compose.onNodeWithText("Rohit Sharma").performClick()
+        tapWhenShown("Clone")
+        waitFor("New booking")
+        tapWhenShown("Save")                                                     // nothing typed: all of it came from the booking
+        compose.waitUntil(15_000) { server.bodiesOf("POST bookings").isNotEmpty() }
+        val sent = server.bodiesOf("POST bookings").single()
+        assertTrue(sent, "Rohit Sharma" in sent && "delhi" in sent)
+    }
+
+    @Test fun cloneIsNotOfferedWhenTheBookingFormHasItOff() {
+        server.on("GET forms", """[{"id":1,"type":"booking","is_active":true,"allow_clone":false,"published_version":{"id":2}}]""")
+        show()
+        compose.onNodeWithText("Bookings").performClick()
+        waitFor("Manoj Pillai"); compose.onNodeWithText("Manoj Pillai").performClick()
+        waitFor("Inspection Data")
+        compose.waitUntil(5_000) { server.requests.any { it.first == "GET forms" } }   // the booking form's setting is in
+        compose.waitForIdle()
+        compose.onNodeWithText("Clone").assertDoesNotExist()
+    }
+
     @Test fun bookingsFilterByAnAnswerSuchAsAPaymentNotYetVerified() {
         server.on("GET bookings/answer-fields", """[{"field":"end.payment_verified","label":"Payment verified?","type":"single_choice","form":"Wrap-up",
             "options":[{"value":"verified","label":"Verified"},{"value":"mismatch","label":"Mismatch"}]}]""")

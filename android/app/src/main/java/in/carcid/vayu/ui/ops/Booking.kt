@@ -108,7 +108,8 @@ fun currentInspection(list: List<Inspection>): Inspection? =
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun BookingScreen(env: OpsEnv, id: String, onBack: () -> Unit, onPart: (Part) -> Unit, onAnswers: (String) -> Unit, onEdit: () -> Unit) {
+fun BookingScreen(env: OpsEnv, id: String, onBack: () -> Unit, onPart: (Part) -> Unit, onAnswers: (String) -> Unit, onEdit: () -> Unit,
+                  onClone: () -> Unit) {
     val uri = LocalUriHandler.current
     val scope = rememberCoroutineScope()
     val t = env.today()
@@ -116,6 +117,7 @@ fun BookingScreen(env: OpsEnv, id: String, onBack: () -> Unit, onPart: (Part) ->
     val insps = Inspection.list(rememberLoad(env, "bookings/$id/inspections").value?.data?.rows().orEmpty())
     val report = rememberLoad(env, "bookings/$id/report")
     val b = load.value?.data?.let { Bk(it as JsonObject) }
+    val cloneOn = rememberLoad(env, "forms").value?.data?.rows().orEmpty().any { it.s("type") == "booking" && it.s("allow_clone") == "true" }
     var menu by remember { mutableStateOf(false) }
     var action by remember { mutableStateOf<String?>(null) }
     var compare by remember { mutableStateOf(false) }
@@ -156,6 +158,8 @@ fun BookingScreen(env: OpsEnv, id: String, onBack: () -> Unit, onPart: (Part) ->
         Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = Vayu.colors.ink) }
             Text(b.code, fontWeight = FontWeight.SemiBold, color = Vayu.colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            // like the entry screen: Clone only with signal (it opens a form that needs the server)
+            if (cloneOn && online && env.can("bookings.create")) TextButton(onClone) { Text("Clone", color = Vayu.colors.ink) }
             if (actions.isNotEmpty()) Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "More actions", tint = Vayu.colors.ink) }
                 DropdownMenu(menu, { menu = false }) {

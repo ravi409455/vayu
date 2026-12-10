@@ -70,3 +70,31 @@ def test_ratings_and_key_checks_are_not_for_an_entry_form(admin):
     v.refresh_from_db()
     assert any(i.code == "NOT_FOR_ENTRY_FORMS" and i.path == "version"
                for i in validate_version(v))
+
+
+
+def test_clone_is_on_for_the_booking_form_only(admin):
+    from apps.forms.services import ensure_system_forms
+    ensure_system_forms()
+    assert Form.objects.get(type="booking").allow_clone
+    assert _create(admin).json()["allow_clone"] is False
+
+
+def test_clone_is_switched_audited_and_refused_on_other_forms(admin):
+    form = _create(admin).json()
+    r = admin.patch(f"/api/v1/forms/{form['id']}", {"allow_clone": True}, format="json")
+    assert r.status_code == 200 and r.json()["allow_clone"] is True, r.json()
+    assert AuditLog.objects.filter(action="form.update", summary__contains="allow_clone").exists()
+    custom = admin.post("/api/v1/forms", {"key": "pdi", "name": "PDI"}, format="json").json()
+    assert admin.patch(f"/api/v1/forms/{custom['id']}", {"allow_clone": True},
+                       format="json").status_code == 400
+
+
+def test_clone_set_on_create_and_kept_by_duplicate(admin):
+    r = admin.post("/api/v1/forms", {"key": "sh", "name": "Service history", "type": "entry",
+                                     "entry_prefix": "SH", "allow_clone": True}, format="json")
+    assert r.status_code == 201 and r.json()["allow_clone"] is True, r.json()
+    r = admin.post(f"/api/v1/forms/{r.json()['id']}/duplicate",
+                   {"key": "sh2", "name": "Copy", "entry_prefix": "SV"}, format="json")
+    assert r.status_code == 201, r.json()
+    assert Form.objects.get(key="sh2").allow_clone

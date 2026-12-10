@@ -69,6 +69,15 @@ data class FormTree(val id: Int, val pages: List<Page>, val checks: List<FormRul
     val fields: List<Field> get() = pages.flatMap { it.fields }
     fun field(key: String): Field? = fields.firstOrNull { it.key == key }
 
+    /** Clone: the answers a new booking / entry starts with: those to questions this form asks,
+     *  except files (each car has its own), places and automatic stamps (taken afresh) and the
+     *  expert (assigned after creating). Same rule as the web's cloneAnswers. */
+    fun cloneAnswers(answers: Map<String, Any?>): Map<String, Any?> {
+        val keys = fields.filter { it.answerable && !it.isMedia && it.type != "gps" && it.config["auto"] != true && it.key != "assigned_expert" }
+            .map { it.key }.toSet()
+        return answers.filter { (k, v) -> k in keys && !FormRules.isEmpty(v) }
+    }
+
     fun spec(part: String) = FormRules.Spec(part,
         pages.flatMap { p ->
             listOf(FormRules.Container("p${p.id}", "page", null, p.visible, p.showIf)) +

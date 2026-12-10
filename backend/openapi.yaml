@@ -13548,6 +13548,8 @@ components:
           allOf:
           - $ref: '#/components/schemas/OpsSeeEnum'
           readOnly: true
+        allow_clone:
+          type: boolean
       required:
       - draft_version
       - entry_access
@@ -14240,6 +14242,8 @@ components:
           allOf:
           - $ref: '#/components/schemas/OpsSeeEnum'
           readOnly: true
+        allow_clone:
+          type: boolean
     PatchedInspection:
       type: object
       properties:

@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { Download } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { answerErrors, api } from "../../api/client";
 import { useList, useRefresh } from "../../api/hooks";
 import { keys } from "../../api/keys";
 import type { Entry, EntryForm, EntryLogRow, FormField, FormVersion } from "../../api/types";
 import { fmtStamp } from "../../lib/format";
+import { cloneAnswers, type Answers } from "../../lib/formSpec";
 import { isEmpty } from "../../rules/rules";
 import { entryOwner } from "../../lib/uploader";
 import { AnswerSheet, readableFields, type SheetFilter } from "../../ui/AnswerSheet";
@@ -49,7 +50,9 @@ export function EntryFill() {
   const nav = useNavigate();
   const refresh = useRefresh();
   const { say, fail } = useToast();
-  const [values, setValues] = useState<Record<string, unknown>>({});
+  // Clone: the entry it was opened from sends its answers along
+  const cloned = (useLocation().state as { answers?: Answers } | null)?.answers;
+  const [values, setValues] = useState<Record<string, unknown>>(id ? {} : (cloned ?? {}));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const e = id ? entry.data : undefined;
@@ -136,7 +139,7 @@ export function EntryView() {
     queryKey: keys.entries("log", id),
     queryFn: ({ signal }) => api<EntryLogRow[]>(`entries/${id}/activity`, { signal }),
   });
-  const forms = useList<EntryForm>(keys.entries("forms"), "entry-forms");
+  const live = useForm(e?.form); // Clone fills the newest version, as a new entry does
   const nav = useNavigate();
   const refresh = useRefresh();
   const { say, fail } = useToast();
@@ -151,7 +154,7 @@ export function EntryView() {
   if (entry.isError) return <LoadError error={entry.error} what="this entry" onRetry={entry.refetch} />;
   const tree = version.data;
   if (!e || !tree) return <p className="muted pad">Loading…</p>;
-  const form = forms.data?.find((f) => f.id === e.form);
+  const form = live.form;
   const rows = readableFields("entry", tree, e.answers);
   const answered = rows.filter((r) => !isEmpty(e.answers[r.f.key])).length;
   const files = rows
@@ -182,6 +185,11 @@ export function EntryView() {
           <a className="btn" href={`/api/v1/entries/${e.id}/pdf`} download>
             <Download size={14} aria-hidden /> Download PDF
           </a>
+        )}
+        {form?.allow_clone && form.can.fill && e.status === "submitted" && live.tree && (
+          <button onClick={() => nav(`/entry-forms/${e.form}/new`, { state: { answers: cloneAnswers(live.tree!, e.answers) } })}>
+            Clone
+          </button>
         )}
         {(e.status === "draft" ? e.can.fill : e.status === "submitted" && e.can.edit) && (
           <button className="primary" onClick={() => nav(`/entries/${e.id}/edit`)}>

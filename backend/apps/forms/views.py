@@ -133,7 +133,8 @@ class FormViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Creat
         body = request.data if isinstance(request.data, dict) else {}
         form = services.create_form(request.user, key=d["key"], name=d["name"],
                                     kind=body.get("type", FormType.CUSTOM),
-                                    entry_prefix=body.get("entry_prefix", ""))
+                                    entry_prefix=body.get("entry_prefix", ""),
+                                    allow_clone=d.get("allow_clone", False))
         return Response(self.get_serializer(form).data, status=status.HTTP_201_CREATED)
 
     def perform_update(self, serializer):

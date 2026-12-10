@@ -135,6 +135,8 @@ export type FormSummary = {
   entry_prefix?: string;
   entry_access?: { ops?: EntryAction[] };
   ops_see?: "all" | "own";
+  /** booking and entry forms: a Clone button opens a new one filled with an existing one's answers */
+  allow_clone?: boolean;
 };
 export type EntryAction = "fill" | "see" | "edit" | "archive" | "delete";
 export type MasterList = {
@@ -286,6 +288,8 @@ export type EntryForm = {
   version: number | null;
   /** a published PDF layout exists: entries show Download PDF */
   has_pdf: boolean;
+  /** submitted entries show Clone to whoever may fill the form */
+  allow_clone: boolean;
 };
 /** One entry (GET entries/{id}). */
 export type Entry = {

@@ -4,7 +4,7 @@ import type { FormField, FormPage, FormVersion } from "../api/types";
 import { evaluateForm, isEmpty, type FieldSpec, type FormSpec, type Result } from "../rules/rules";
 import type { Tree } from "../rules/formula";
 import { today } from "./format";
-import { DEFAULT_TYPES, NOT_ASKED_TYPES, WORKED_OUT_TYPES } from "./fieldTypes";
+import { DEFAULT_TYPES, MEDIA_TYPES, NOT_ASKED_TYPES, WORKED_OUT_TYPES } from "./fieldTypes";
 
 /** The name a form's answers go by in rules: the custom form is "inspection". */
 export type Kind = "booking" | "start" | "end" | "inspection" | "review" | "entry";
@@ -149,4 +149,19 @@ export function defaultsFor(kind: Kind, tree: Pick<FormVersion, "pages" | "check
         out[f.key] = Array.isArray(v) ? [...v] : v;
       }
   return out;
+}
+
+const NOT_CLONED = [...MEDIA_TYPES, ...WORKED_OUT_TYPES, ...NOT_ASKED_TYPES, "gps"];
+
+/** Clone: the answers a new booking / entry starts with: every answer to a question the live form
+ *  still asks, except files (each car has its own), places and automatic stamps (taken afresh) and
+ *  the expert (assigned after creating). */
+export function cloneAnswers(tree: Pick<FormVersion, "pages">, answers: Answers): Answers {
+  const keys = new Set(
+    tree.pages
+      .flatMap((p) => p.sections.flatMap((s) => s.fields))
+      .filter((f) => !NOT_CLONED.includes(f.type) && f.config.auto !== true && f.key !== "assigned_expert")
+      .map((f) => f.key),
+  );
+  return Object.fromEntries(Object.entries(answers).filter(([k, v]) => keys.has(k) && !isEmpty(v)));
 }

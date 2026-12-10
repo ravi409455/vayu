@@ -52,7 +52,7 @@ import kotlinx.serialization.json.put
 
 /** New booking or edit: the booking form as the Admin built it. */
 @Composable
-fun BookingFormScreen(env: OpsEnv, id: String?, onBack: () -> Unit, onSaved: (String, Boolean) -> Unit) {
+fun BookingFormScreen(env: OpsEnv, id: String?, cloneOf: String?, onBack: () -> Unit, onSaved: (String, Boolean) -> Unit) {
     val scope = rememberCoroutineScope()
     val forms = rememberLoad(env, "forms").value?.data?.rows().orEmpty()
     val version = forms.firstOrNull { it.s("type") == "booking" && it.s("is_active") != "false" }?.o("published_version")?.int("id")
@@ -62,6 +62,16 @@ fun BookingFormScreen(env: OpsEnv, id: String?, onBack: () -> Unit, onSaved: (St
     val lists = listKeys.associateWith { k -> ListItem.list(rememberLoad(env, "master-lists/$k/items").value?.data?.rows().orEmpty()).filter { !it.archived }.map { it.key to it.label } }
     @Suppress("UNCHECKED_CAST")
     var values by remember(existing?.rowVersion) { mutableStateOf((existing?.answers?.let { JsonLogic.fromJson(it) } as? Map<String, Any?>).orEmpty()) }
+    // Clone: a new booking starting with that booking's answers; the form shows once they are in
+    // (so nothing typed is covered), and they come again if Android rebuilds the screen
+    val source = cloneOf?.let { rememberLoad(env, "bookings/$it") }
+    val sourceData = source?.value?.data as? JsonObject
+    var cloned by remember { mutableStateOf(cloneOf == null) }
+    LaunchedEffect(sourceData != null, tree != null) {
+        @Suppress("UNCHECKED_CAST")
+        val from = (sourceData?.let { Bk(it).answers }?.let { JsonLogic.fromJson(it) } as? Map<String, Any?>) ?: return@LaunchedEffect
+        if (!cloned && tree != null) { values = values + tree.cloneAnswers(from); cloned = true }
+    }
     var changed by remember(existing?.rowVersion) { mutableStateOf(setOf<String>()) }
     var errors by remember { mutableStateOf(mapOf<String, String>()) }
     var busy by remember { mutableStateOf(false) }
@@ -85,6 +95,7 @@ fun BookingFormScreen(env: OpsEnv, id: String?, onBack: () -> Unit, onSaved: (St
     Column(Modifier.fillMaxSize().background(Vayu.colors.bg)) {
         SubHeader(if (id == null) "New booking" else "Edit booking", existing?.code, onBack)
         if (tree == null) { Text("Loading the booking form…", color = Vayu.colors.muted, modifier = Modifier.padding(20.dp)); return }
+        if (!cloned) { Text(source?.error ?: "Loading the booking…", color = Vayu.colors.muted, modifier = Modifier.padding(20.dp)); return }
         // the booking form's own answers are "booking" in its rules
         val filled = Filled(mapOf("booking" to tree), emptyMap(), values, env.today().toString())
         // a new booking: questions never answered take their default (never over an answer)
