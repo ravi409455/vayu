@@ -54,8 +54,9 @@ rockwell writes back through the Vayu API. Clappia paths in rockwell stay unchan
      else the expert's first Pictures photo. Expert's photo untouched.
    - **No** PDI/EV default ratings (Vayu scores itself).
    - All rockwell-written fields: **hidden from experts, Ops can edit** (form-builder field access).
-3. The first `pdf.ready` after that write-back → AI summary + cleaned expert comments in the thread,
-   then the PDF itself for **PDI and EV only**. **Once per booking**, no approval note; later rebuilds ignored.
+3. In the same run, after that write-back: AI summary + cleaned expert comments in the thread (from
+   Vayu's text of the inspection, same prompts as Clappia), then Vayu's PDF **as it is** for **PDI and
+   EV only**, with the approval note (owner, 2026-12-10: sample approved). Later rebuilds are not posted.
 
 ### 2.2 Check-in (Vayu)
 - `checkin.completed` → rockwell posts "X reached for inspection" to the same Slack channel, tagged (changed
@@ -125,12 +126,12 @@ Like Clappia "Get data from other apps", in Vayu's form builder for any form:
 4. Review: "Conveyance" section; Conveyance becomes a Calculation; formulas can read the **assigned
    expert's ₹/km**.
 5. Ext API: upload a photo into a field; write Review answers; read Review approval status.
-6. Setup/seed: webhooks (inspection.submitted, pdf.ready, checkin.completed → rockwell; checkin.completed →
+6. Setup/seed: webhooks (inspection.submitted, checkin.completed → rockwell; checkin.completed →
    Slack), "Vayu" tag in bodies.
 
 **Rockwell**
 1. Vayu endpoints (token-checked, idempotent by `X-Vayu-Delivery`, ignore changes caused by its own writes).
-2. Inspection pipeline for Vayu (bot post, VIN, car name, crop, write-back, first-PDF summary + upload).
+2. Inspection pipeline for Vayu (bot post, VIN, car name, crop, write-back, summary from Vayu's text + PDF upload).
 3. Conveyance for Vayu (read API, per-check-in silent calc, 9 PM run, hold rule, exceptions, Vayu command).
 4. Test days for conveyance.
 

@@ -49,6 +49,9 @@ Tick a line when it is done. Details: `docs/plan-deploy.md` (Phase 7, §5, §12)
 - [ ] Setup run on each server: experts get their home and ₹ per km from `staff.csv` (copied once from Clappia's Expert Master; later changes in Admin › Users)
 - [ ] Rockwell's API key copied out of the container (`runbook-new-server.md` step 2) into rockwell's `VAYU_API_KEY`
 - [ ] Rockwell deployed with `VAYU_URL`, `VAYU_API_KEY`, `VAYU_WEBHOOK_TOKEN`, `VAYU_SLACK_CHANNEL_INSPECTIONS`, `VAYU_SLACK_CHANNEL_ATTENDANCE` (and `CONVEYANCE_SLACK_CHANNEL` only for a test channel)
+- [ ] **AI summary + PDF (P4):** deploy **Vayu first, then rockwell** (an old Vayu answers the report call with `202 queued`, which the new rockwell keeps asking about); run `setup_platform` again so the existing "Rockwell: Slack" hooks get `inspection_text` and `expert_comments` (without them: no summary); rockwell's `VAYU_URL` must have the same address as Vayu's `PUBLIC_BASE_URL` (else every PDF link is refused)
+- [ ] **Rockwell deploy keeps the server's own edits:** they are now in rockwell PR 1 (commit `80bc7aa`: the prompts fix, crop timeout, crawler); the server's working copy has them uncommitted, so reset it to the branch before the pull, not a merge
+- [ ] **Owner to decide:** the OpenAI key is written in rockwell's code (`pdf_analyzer/constants.py`, a service-account key): rotate it and read it from env, or accept it as a risk
 - [ ] **Later (owner):** schedule `python -m vayu_bridge.eod` at 9 PM IST, next to Clappia's 7 PM conveyance run
 - [ ] First real day checked in Slack: check-in cards, a conveyance problem line, the 9 PM summary or "held", `@hisabvayu`
 

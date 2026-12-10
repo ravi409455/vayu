@@ -64,12 +64,16 @@ booking runs in Vayu once all planned changes are built (rockwell integration ph
 - The cleaned car company and variant.
 - A cropped car photo for the report cover.
 - It replies with the manufacturing date in the saved thread.
-- Vayu builds the report again with these filled in.
 
-## 8. Report
-- Vayu builds the PDF, including rockwell's changes.
-- Rockwell posts an AI summary in the same Slack thread, plus the PDF for **PDI and EV only**
-  (owner, 2026-12-09). A Used Car thread gets the summary but no PDF. *(P4: not built yet.)*
+## 8. AI summary, then the report (automatic, same run)
+- Rockwell writes the AI summary from Vayu's text of the inspection (sent with the "submitted"
+  message; the same prompts as Clappia's), with its own date and car name in it, and posts it in the
+  thread, then "Expert Comments: …".
+- Vayu builds the PDF again with rockwell's changes. Rockwell posts it **last, exactly as Vayu made
+  it** (never trimmed), for **PDI and EV only**, with "This report should not be shared without an
+  approval" (owner, 2026-12-10). A Used Car thread gets the summary but no PDF.
+- Files still coming in: rockwell waits (up to 30 minutes). No PDF by then, or Vayu could not make
+  it: one line in the thread tells Ops to send the PDF from Vayu.
 
 ## 9. Ops check the analysis (in the Slack thread)
 - Ops read the AI summary in the thread and look for problems in what the expert entered.

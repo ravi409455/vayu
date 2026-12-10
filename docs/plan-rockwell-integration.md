@@ -2,7 +2,7 @@
 
 Status: **plan v2, 2026-12-09 (after a review against the code). P0–P2, P3.3 (Review) and P3.4
 (Review API) built and reviewed; P3.1–3.2 (Lookup + check-in Travel) built: Vayu PR #133, rockwell PR #1.
-Next: rockwell conveyance (P3.5–3.8). The Android app with the Lookup needs a release (forced update)
+P3.5–3.8 (rockwell conveyance) built; P4 (AI summary + PDF in the thread) built 2026-12-10. The Android app with the Lookup needs a release (forced update)
 before a server gets the new check-in.** What and why:
 [plan-clappia-coexistence.md](plan-clappia-coexistence.md) (agreed requirements; Lookup prototype approved).
 This file is the **how and in what order**.
@@ -219,7 +219,23 @@ editable as a form, today's layout, one row per Show answer):
 
 ## P4 — Then
 
-- AI summary + PDF (PDI, EV) on the first `pdf.ready` after rockwell's write-back. The thread id is read from the inspection.
+- **AI summary + PDF — built 2026-12-10** (owner's design and sample thread approved that day):
+  - Trigger: `inspection.submitted` only. Its body carries `inspection_text` (`{{result.text}}`: the
+    whole inspection as the report reads it, only what Ops may see and the rules show, no files) and
+    `expert_comments`. No second read; no `pdf.ready` handler.
+  - Rockwell, one run in order: manufacturing date, car name, cover → save to Vayu → date reply →
+    the same OpenAI prompts as Clappia's PDF (pdf_analyzer `prompts.json`; saved prompt ids are gone
+    at OpenAI) on the text, with rockwell's answers swapped in once Vayu has them → summary, then
+    "Expert Comments: …" (no comments: no AI call) → `POST ext/bookings/{ref}/report` → the PDF
+    **as Vayu made it, never trimmed** (PDI/EV, approval note), last. Used Car: made, not posted.
+  - The report call waits up to 60 s (two callers at most; more get "making" at once), never asks
+    twice for one render, says `REPORT_FAILED` at once. Rockwell asks again every 20 s (60 s while the
+    files still arrive) for up to 30 min; past that, or failed, one "PDF could not be posted" line in
+    the thread tells Ops to send it from Vayu.
+  - Checked: side by side on 5 bookings (old PDF text vs new text: same findings, AI reads ~9k
+    characters instead of ~21k); the day test checks the thread order on every booking.
+  - Not done: Resend runs everything again (a second card, summary and PDF); the report link is
+    given to any key with the inspection form in scope (rockwell's own key).
 - Rollout:
   - Vayu integrations and the Rockwell API key go into the setup script (URL and token from env), so staging and production match. Integrations aren't promoted between them. **Built** (`setup/rockwell.py`; `ROCKWELL_URL` / `ROCKWELL_TOKEN`).
   - Rockwell deploys with its env (needs P0.4 https).
