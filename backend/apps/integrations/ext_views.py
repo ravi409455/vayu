@@ -1,5 +1,6 @@
-"""The REST API for other systems (API key auth). A key sees and writes only the forms and fields
-in its scope; DELETE needs the key to have been given it explicitly."""
+"""The REST API for other systems (API key auth). A key holds, per form, the operations an Admin
+gave it: create, read, update, delete (each write includes read). Within a form it sees and
+writes every field; booking actions (assign, cancel, reschedule, change type) are updates."""
 import contextlib
 import logging
 import time
@@ -34,32 +35,27 @@ class HasApiKey(BasePermission):
         return isinstance(request.auth, ApiKey)
 
 
-def scope_of(request: Any, form: Form | None) -> list[str] | None:
-    """The field keys this key may use on a form (["*"] = all); None = form not in scope."""
-    if form is None:
-        return None
-    return cast(list[str] | None, request.auth.scope.get("forms", {}).get(form.key))
+OPS = ("create", "read", "update", "delete")
 
 
-def permitted(allowed: list[str] | None, key: str) -> bool:
-    return allowed is not None and (allowed == ["*"] or key in allowed)
+def can(request: Any, form: Form | None, op: str) -> bool:
+    return form is not None and op in request.auth.scope.get("forms", {}).get(form.key, [])
 
 
-def need_form(request: Any, form: Form | None) -> list[str]:
-    allowed = scope_of(request, form)
-    if allowed is None:
-        raise CodedError("OUT_OF_SCOPE", "This key may not use that form.", 403)
-    return allowed
+def need(request: Any, form: Form | None, op: str) -> None:
+    """Refuses (403 OUT_OF_SCOPE) unless the key may [op] this form."""
+    if not can(request, form, op):
+        log.event("api_key.refused", level=logging.WARNING, reason="out_of_scope",
+                  key_prefix=request.auth.prefix, form=form.key if form else None, op=op)
+        raise CodedError("OUT_OF_SCOPE", f"This key may not {op} "
+                         f"{'the ' + form.name + ' form' if form else 'that form'}.", 403)
 
 
-def need_keys(allowed: list[str], keys: Any) -> None:
-    bad = sorted(k for k in keys if not permitted(allowed, k))
-    if bad:
-        raise CodedError("OUT_OF_SCOPE", "This key may not write these fields.", 403, keys=bad)
-
-
-def only(answers: dict[str, Any], allowed: list[str]) -> dict[str, Any]:
-    return {k: v for k, v in (answers or {}).items() if permitted(allowed, k)}
+def answers_of(request: Any) -> dict[str, Any]:
+    answers = request.data.get("answers") if isinstance(request.data, dict) else None
+    if not isinstance(answers, dict):
+        raise ValidationError({"answers": "An object of field keys and values is required."})
+    return answers
 
 
 def booking_form() -> Form | None:
@@ -82,13 +78,11 @@ def find(ref: str) -> Booking:
     return b
 
 
-def booking_body(request: Any, b: Booking, allowed: list[str] | None = None) -> dict[str, Any]:
-    """[allowed]: the key's booking fields when the caller already looked them up (a list)."""
-    allowed = need_form(request, booking_form()) if allowed is None else allowed
+def booking_body(b: Booking) -> dict[str, Any]:
     return {"id": str(b.id), "booking_id": b.booking_id, "stage": b.stage,
             "inspection_type": b.inspection_type, "assigned_expert": b.assigned_expert_id,
             "row_version": b.row_version, "created_at": b.created_at,
-            "data": only(b.answers, allowed)}
+            "data": b.answers or {}}
 
 
 class ExtView(APIView):
@@ -99,7 +93,7 @@ class ExtView(APIView):
 class Bookings(ExtView):
     @extend_schema(operation_id="ext_bookings_list")
     def get(self, request: Any) -> Response:
-        allowed = need_form(request, booking_form())
+        need(request, booking_form(), "read")
         qs = Booking.objects.all()
         p = request.query_params
         for param, column in (("stage", "stage"), ("type", "inspection_type"),
@@ -110,30 +104,20 @@ class Bookings(ExtView):
             qs = qs.filter(booking_id__icontains=p["search"].strip())
         paginator = Pages()
         page = paginator.paginate_queryset(qs, request, view=self)
-        return paginator.get_paginated_response([booking_body(request, b, allowed)
-                                                 for b in page or []])
+        return paginator.get_paginated_response([booking_body(b) for b in page or []])
 
     def post(self, request: Any) -> Response:
-        allowed = need_form(request, booking_form())
-        answers = request.data.get("answers")
-        if not isinstance(answers, dict):
-            raise ValidationError({"answers": "An object of field keys and values is required."})
-        need_keys(allowed, answers)
-        if answers.get("assigned_expert"):          # choosing the expert is the assign action
-            need_action(request, "assign")
-        b = services.create(request.user, answers)
+        need(request, booking_form(), "create")
+        b = services.create(request.user, answers_of(request))
         audit.record(request.user, "api.booking.create", "booking", b.id,
                      f"Created booking {b.booking_id} via API key {request.auth.prefix}")
-        return Response(booking_body(request, b), status=201)
+        return Response(booking_body(b), status=201)
 
 
 def update_booking(request: Any, ref: str, answers: Any, row_version: Any=None) -> Booking:
-    allowed = need_form(request, booking_form())
+    need(request, booking_form(), "update")
     if not isinstance(answers, dict):
         raise ValidationError({"answers": "An object of field keys and values is required."})
-    need_keys(allowed, answers)
-    if {"inspection_date", "inspection_time"} & set(answers):   # moving it is a reschedule
-        need_action(request, "reschedule")
     b = find(ref)
     # an API write is last-write-wins unless the caller sends the row_version it read
     b = services.edit(request.user, b, answers, b.row_version if row_version is None
@@ -143,18 +127,16 @@ def update_booking(request: Any, ref: str, answers: Any, row_version: Any=None) 
 
 class BookingDetail(ExtView):
     def get(self, request: Any, ref: Any) -> Response:
-        return Response(booking_body(request, find(ref)))
+        need(request, booking_form(), "read")
+        return Response(booking_body(find(ref)))
 
     def patch(self, request: Any, ref: Any) -> Response:
         b = update_booking(request, ref, request.data.get("answers"),
                            request.data.get("row_version"))
-        return Response(booking_body(request, b))
+        return Response(booking_body(b))
 
     def delete(self, request: Any, ref: Any) -> Response:
-        need_form(request, booking_form())
-        if not request.auth.allow_delete:
-            raise CodedError("DELETE_NOT_ALLOWED",
-                             "This key may not delete. Ask an Admin to allow it.", 403)
+        need(request, booking_form(), "delete")
         b = find(ref)
         audit.record(request.user, "api.booking.delete", "booking", b.id,
                      f"Deleted booking {b.booking_id} via API key {request.auth.prefix}")
@@ -162,18 +144,11 @@ class BookingDetail(ExtView):
         return Response(status=204)
 
 
-def need_action(request: Any, action: str) -> None:
-    if action not in (request.auth.allowed_actions or []):
-        log.event("api_key.refused", level=logging.WARNING, reason="action_not_allowed",
-                  key_prefix=request.auth.prefix, action=action)
-        raise CodedError("ACTION_NOT_ALLOWED", f"This key may not {action.replace('_', ' ')}. "
-                         "Ask an Admin to allow it.", 403)
-
-
 class BookingAction(ExtView):
     """POST ext/bookings/<ref>/<action>: assign (or reassign) {"expert"}, cancel {"reason"},
-    reschedule {"date", "time", "reason"}, change-type {"inspection_type"}. Each one is a flag on
-    the key, off by default (F-228); audited; the same rules and webhooks as on the web."""
+    reschedule {"date", "time", "reason"}, change-type {"inspection_type"}. Each is an update of
+    the booking (the key needs Update on Booking); audited; the same rules and webhooks as on
+    the web."""
 
     ACTIONS = {
         "assign": lambda u, b, d: services.assign(u, b, d.get("expert")),
@@ -183,24 +158,18 @@ class BookingAction(ExtView):
         "change_type": lambda u, b, d: services.change_type(u, b, d.get("inspection_type")),
     }
 
-    # the booking fields each action writes: the key's field scope must cover them too
-    WRITES = {"assign": ["assigned_expert"], "cancel": [],
-              "reschedule": ["inspection_date", "inspection_time"],
-              "change_type": ["inspection_type"]}
-
     @extend_schema(operation_id="ext_bookings_action")
     def post(self, request: Any, ref: Any, action: Any) -> Response:
         name = action.replace("-", "_")
         if name not in self.ACTIONS:
             raise CodedError("UNKNOWN_ACTION", "Use assign, cancel, reschedule or change-type.",
                              404)
-        need_keys(need_form(request, booking_form()), self.WRITES[name])
-        need_action(request, name)
+        need(request, booking_form(), "update")
         b = self.ACTIONS[name](request.user, find(ref), request.data)
         audit.record(request.user, f"api.booking.{name}", "booking", b.id,
                      f"{name.replace('_', ' ').capitalize()} {b.booking_id} via API key "
                      f"{request.auth.prefix}")
-        return Response(booking_body(request, Booking.objects.get(pk=b.pk)))
+        return Response(booking_body(Booking.objects.get(pk=b.pk)))
 
 
 def _error(e: APIException) -> dict[str, Any]:
@@ -224,7 +193,7 @@ class BulkBookings(ExtView):
                     raise ValidationError({"ref": "A booking id or Booking ID is required."})
                 with transaction.atomic():
                     b = update_booking(request, ref, item.get("answers"), item.get("row_version"))
-                results.append({"ref": ref, "ok": True, "booking": booking_body(request, b)})
+                results.append({"ref": ref, "ok": True, "booking": booking_body(b)})
             except APIException as e:
                 results.append({"ref": ref, "ok": False, "error": _error(e)})
         return Response({"results": results,
@@ -245,19 +214,16 @@ def latest_inspection(b: Booking) -> Inspection:
 class BookingInspection(ExtView):
     def get(self, request: Any, ref: Any) -> Response:
         b = find(ref)
-        allowed = need_form(request, inspection_form(b))
+        need(request, inspection_form(b), "read")
         insp = latest_inspection(b)
         return Response({"id": str(insp.id), "status": insp.status,
                          "row_version": insp.row_version,
-                         "data": only(insp.answers.get("inspection") or {}, allowed)})
+                         "data": insp.answers.get("inspection") or {}})
 
     def patch(self, request: Any, ref: Any) -> Response:
         b = find(ref)
-        allowed = need_form(request, inspection_form(b))
-        answers = request.data.get("answers")
-        if not isinstance(answers, dict):
-            raise ValidationError({"answers": "An object of field keys and values is required."})
-        need_keys(allowed, answers)
+        need(request, inspection_form(b), "update")
+        answers = answers_of(request)
         # only the inspection that counts: a draft is overwritten by the expert's submit, a
         # superseded one never reaches the report
         insp = b.counted_inspection()
@@ -268,7 +234,7 @@ class BookingInspection(ExtView):
                                            insp.row_version if rv is None else rv)
         return Response({"id": str(insp.id), "status": insp.status,
                          "row_version": insp.row_version,
-                         "data": only(insp.answers.get("inspection") or {}, allowed)})
+                         "data": insp.answers.get("inspection") or {}})
 
 
 def review_form() -> Form | None:
@@ -276,42 +242,40 @@ def review_form() -> Form | None:
 
 
 class BookingReviewAnswers(ExtView):
-    """Ops' Review of a booking, for a key with the Review form in its scope: read its answers
-    (Approved? among them) and write those in scope, as the Review tab saves them (checked,
+    """Ops' Review of a booking: read its answers (Approved? among them; Read on Review) and
+    write them (Update on Review), as the Review tab saves them (checked,
     Calculations worked out again, logged). Rockwell writes the conveyance km from the
     check-ins and reads Approved? before it posts an expert's day (docs/plan-rockwell-
     integration.md, P3.4). The Review opens at the check-in: before it, 409 REVIEW_NOT_OPEN."""
 
-    def _body(self, b: Booking, review: Any, allowed: list[str]) -> Response:
+    def _body(self, b: Booking, review: Any) -> Response:
         return Response({"open": review_service.is_open(b),
                          "row_version": review.row_version if review else 0,
-                         "data": only(review.answers if review else {}, allowed)})
+                         "data": review.answers if review else {}})
 
     def get(self, request: Any, ref: Any) -> Response:
         b = find(ref)
-        allowed = need_form(request, review_form())
-        return self._body(b, BookingReview.objects.filter(booking=b).first(), allowed)
+        need(request, review_form(), "read")
+        return self._body(b, BookingReview.objects.filter(booking=b).first())
 
     def patch(self, request: Any, ref: Any) -> Response:
         b = find(ref)
-        allowed = need_form(request, review_form())
-        answers = request.data.get("answers")
-        if not isinstance(answers, dict):
-            raise ValidationError({"answers": "An object of field keys and values is required."})
-        need_keys(allowed, answers)
+        need(request, review_form(), "update")
+        answers = answers_of(request)
         # without row_version: the latest Review, read under its lock (two writers at once, e.g.
         # rockwell working one expert's day out twice, never refuse each other)
         review = review_service.save(request.user, b, answers, None,
                                      request.data.get("row_version"))
-        return self._body(b, review, allowed)
+        return self._body(b, review)
 
 
 class BookingInspectionFile(ExtView):
     """A photo put straight into a photo question of the submitted inspection: the request body
     is the image itself (JPEG, PNG, WebP or HEIC). A full question has its last photo replaced
     (kept as history), as Ops' Replace does; the report goes out of date. Rockwell's cover
-    photo (docs/plan-rockwell-integration.md). The key's scope is the gate: it may fill any
-    photo question in it, also one Ops may only view (the key acts as the service Admin)."""
+    photo (docs/plan-rockwell-integration.md). Update on the inspection's form is the gate: the
+    key may fill any of its photo questions, also one Ops may only view (the key acts as the
+    service Admin)."""
 
     @extend_schema(operation_id="ext_bookings_inspection_file_update",
                    request={t: {"type": "string", "format": "binary"}
@@ -324,7 +288,7 @@ class BookingInspectionFile(ExtView):
         from apps.media.services.uploads import LIMITS
 
         b = find(ref)
-        need_keys(need_form(request, inspection_form(b)), [key])
+        need(request, inspection_form(b), "update")
         field = field_for(b, key)
         # the inspection's own question (its pinned form, also an older one), not the check-in's
         # or wrap-up's
@@ -359,7 +323,7 @@ REPORT_WAITERS = 2                     # callers waiting at once; more get "maki
 
 class BookingReportAgain(ExtView):
     """Make the report from today's answers and wait for it (as Ops' Regenerate makes it: one
-    new PDF, one pdf.ready). For a key with the booking's inspection form in its scope: rockwell
+    new PDF, one pdf.ready). For a key with Update on the booking's inspection form: rockwell
     asks once after it filled the inspection in, then posts the PDF (P4).
     200 {status: ready, revision, pdf_url}: a PDF with today's answers. A current PDF is
     returned as it is, and a render already asked for is waited for, never asked again.
@@ -374,7 +338,7 @@ class BookingReportAgain(ExtView):
         from django.core.cache import cache
 
         b = find(ref)
-        need_form(request, inspection_form(b))
+        need(request, inspection_form(b), "update")
         began = time.monotonic()
         # ponytail: a counter in Redis caps the web threads held; a callback (pdf.ready) when
         # many callers wait at once
@@ -448,11 +412,10 @@ def _report_wait(request: Any, b: Booking, deadline: float) -> tuple[str, dict[s
         time.sleep(REPORT_POLL)
 
 
-def _entry_body(request: Any, e: Any) -> dict[str, Any]:
-    allowed = need_form(request, e.form)
+def _entry_body(e: Any) -> dict[str, Any]:
     return {"entry": {"id": str(e.id), "entry_id": e.entry_id, "status": e.status},
             "form": e.form.key, "row_version": e.row_version, "submitted_at": e.submitted_at,
-            "data": only(e.answers, allowed)}
+            "data": e.answers or {}}
 
 
 class FormEntries(ExtView):
@@ -463,21 +426,17 @@ class FormEntries(ExtView):
         from apps.entries import services as entries
 
         form = Form.objects.filter(pk=pk, type=FormType.ENTRY).first()
-        allowed = need_form(request, form)
-        answers = request.data.get("answers") if isinstance(request.data, dict) else None
-        if not isinstance(answers, dict):
-            raise ValidationError({"answers": "An object of field keys and values is required."})
-        need_keys(allowed, answers)
-        e = entries.save(request.user, form, None, answers, submit=True)     # type: ignore[arg-type]
+        need(request, form, "create")
+        e = entries.save(request.user, form, None, answers_of(request), submit=True)     # type: ignore[arg-type]
         log.event("api.entry.created", key_prefix=request.auth.prefix, entry=str(e.id))
-        return Response(_entry_body(request, e), status=201)
+        return Response(_entry_body(e), status=201)
 
 
 class EntryDetail(ExtView):
     """GET / PATCH ext/entries/<entry ID or id> {answers, row_version?}: an API write is
     last-write-wins unless it sends the row_version it read."""
 
-    def _find(self, request: Any, ref: str) -> Any:
+    def _find(self, request: Any, ref: str, op: str) -> Any:
         from apps.entries.models import Entry, EntryStatus
 
         qs = Entry.objects.select_related("form").exclude(status=EntryStatus.DRAFT)
@@ -485,21 +444,19 @@ class EntryDetail(ExtView):
             e = qs.filter(pk=uuid.UUID(ref)).first()
         except ValueError:
             e = qs.filter(entry_id=ref).first()
-        if e is None or scope_of(request, e.form) is None:   # out of scope: as if missing
+        if e is None or not can(request, e.form, "read"):   # out of scope: as if missing
             raise CodedError("NOT_FOUND", "No such entry.", 404)
+        need(request, e.form, op)
         return e
 
     def get(self, request: Any, ref: str) -> Response:
-        return Response(_entry_body(request, self._find(request, ref)))
+        return Response(_entry_body(self._find(request, ref, "read")))
 
     def patch(self, request: Any, ref: str) -> Response:
         from apps.entries import services as entries
 
-        e = self._find(request, ref)
-        answers = request.data.get("answers") if isinstance(request.data, dict) else None
-        if not isinstance(answers, dict):
-            raise ValidationError({"answers": "An object of field keys and values is required."})
-        need_keys(need_form(request, e.form), answers)
+        e = self._find(request, ref, "update")
+        answers = answers_of(request)
         rv = request.data.get("row_version", e.row_version)
         e = entries.save(request.user, e.form, e, answers, rv)
-        return Response(_entry_body(request, e))
+        return Response(_entry_body(e))

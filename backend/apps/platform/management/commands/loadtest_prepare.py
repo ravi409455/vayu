@@ -207,9 +207,10 @@ class Command(BaseCommand):
         key, prefix, hashed = apikeys.generate()
         ApiKey.objects.create(name="load test", prefix=prefix, key_hash=hashed,
                               # the inspection form in use (pdi, or the test form): reading an
-                              # inspection through the API needs it in the key's scope
-                              scope={"forms": {"booking": ["*"], self.form: ["*"]}},
-                              allowed_actions=["assign", "cancel", "reschedule", "change_type"])
+                              # inspection through the API needs Read on it; the booking actions
+                              # are Update on Booking
+                              scope={"forms": {"booking": ["create", "read", "update"],
+                                               self.form: ["read"]}})
         return key
 
     def integrations(self, receiver: str) -> None:

@@ -4969,8 +4969,9 @@ paths:
       operationId: ext_bookings_action
       description: |-
         POST ext/bookings/<ref>/<action>: assign (or reassign) {"expert"}, cancel {"reason"},
-        reschedule {"date", "time", "reason"}, change-type {"inspection_type"}. Each one is a flag on
-        the key, off by default (F-228); audited; the same rules and webhooks as on the web.
+        reschedule {"date", "time", "reason"}, change-type {"inspection_type"}. Each is an update of
+        the booking (the key needs Update on Booking); audited; the same rules and webhooks as on
+        the web.
       parameters:
       - in: path
         name: action
@@ -5160,8 +5161,9 @@ paths:
         A photo put straight into a photo question of the submitted inspection: the request body
         is the image itself (JPEG, PNG, WebP or HEIC). A full question has its last photo replaced
         (kept as history), as Ops' Replace does; the report goes out of date. Rockwell's cover
-        photo (docs/plan-rockwell-integration.md). The key's scope is the gate: it may fill any
-        photo question in it, also one Ops may only view (the key acts as the service Admin).
+        photo (docs/plan-rockwell-integration.md). Update on the inspection's form is the gate: the
+        key may fill any of its photo questions, also one Ops may only view (the key acts as the
+        service Admin).
       parameters:
       - in: path
         name: key
@@ -5238,7 +5240,7 @@ paths:
       operationId: ext_bookings_report_regenerate
       description: |-
         Make the report from today's answers and wait for it (as Ops' Regenerate makes it: one
-        new PDF, one pdf.ready). For a key with the booking's inspection form in its scope: rockwell
+        new PDF, one pdf.ready). For a key with Update on the booking's inspection form: rockwell
         asks once after it filled the inspection in, then posts the PDF (P4).
         200 {status: ready, revision, pdf_url}: a PDF with today's answers. A current PDF is
         returned as it is, and a render already asked for is waited for, never asked again.
@@ -5304,8 +5306,8 @@ paths:
     get:
       operationId: ext_bookings_review_retrieve
       description: |-
-        Ops' Review of a booking, for a key with the Review form in its scope: read its answers
-        (Approved? among them) and write those in scope, as the Review tab saves them (checked,
+        Ops' Review of a booking: read its answers (Approved? among them; Read on Review) and
+        write them (Update on Review), as the Review tab saves them (checked,
         Calculations worked out again, logged). Rockwell writes the conveyance km from the
         check-ins and reads Approved? before it posts an expert's day (docs/plan-rockwell-
         integration.md, P3.4). The Review opens at the check-in: before it, 409 REVIEW_NOT_OPEN.
@@ -5360,8 +5362,8 @@ paths:
     patch:
       operationId: ext_bookings_review_partial_update
       description: |-
-        Ops' Review of a booking, for a key with the Review form in its scope: read its answers
-        (Approved? among them) and write those in scope, as the Review tab saves them (checked,
+        Ops' Review of a booking: read its answers (Approved? among them; Read on Review) and
+        write them (Update on Review), as the Review tab saves them (checked,
         Calculations worked out again, logged). Rockwell writes the conveyance km from the
         check-ins and reads Approved? before it posts an expert's day (docs/plan-rockwell-
         integration.md, P3.4). The Review opens at the check-in: before it, 409 REVIEW_NOT_OPEN.
@@ -5660,7 +5662,7 @@ paths:
     get:
       operationId: ext_forms_detail
       description: |-
-        One form's questions in the key's scope, as its latest published version has them, so
+        One form's questions (Read on the form), as its latest published version has them, so
         another system knows each question's key and type and, for a choice, the options' keys
         (writes take the key or the option's word, in any case).
       parameters:

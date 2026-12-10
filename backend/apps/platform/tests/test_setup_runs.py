@@ -157,16 +157,10 @@ def test_the_setup_connects_rockwell_once_when_its_address_is_set(tmp_path, s3, 
     assert pdi.headers == [{"key": "Authorization", "value": "Bearer t0ken"}]
     assert hooks["Rockwell: Slack (Start)"].event == "checkin.completed"
     key = ApiKey.objects.get(name="Rockwell")
-    assert key.scope["forms"]["used_car"] == ["manufacturing_date", "car_company", "variant",
-                                               "report_cover_photo", "slack_thread"]
-    assert key.scope["forms"]["review"] == ["from_where", "km_to_here", "km_back_home",
-                                             "conveyance_problem", "approved", "conveyance",
-                                             "conveyance_pay", "adjustment", "adjustment_reason",
-                                             "outcome"]
-    assert key.scope["forms"]["start"] == ["checkin_gps", "checkin_time", "coming_from",
-                                            "previous_booking"]
-    assert key.scope["forms"]["booking"] == ["customer_name", "lead_owner"]
-    assert key.scope["users"] is True
+    assert key.scope == {"forms": {"pdi": ["read", "update"], "used_car": ["read", "update"],
+                                   "ev": ["read", "update"], "review": ["read", "update"],
+                                   "start": ["read"], "booking": ["read"]},
+                         "users": ["read"]}
     shown = (tmp_path / "rockwell-api-key.txt")
     assert shown.read_text().startswith("vk_") and shown.stat().st_mode & 0o777 == 0o600
     assert pdi.body["inspection_text"] == "{{result.text}}"
@@ -188,9 +182,11 @@ def test_the_setup_connects_rockwell_once_when_its_address_is_set(tmp_path, s3, 
     assert "already there" in out.getvalue()
     assert Integration.objects.filter(name__startswith="Rockwell").count() == 4
     assert ApiKey.objects.filter(name="Rockwell").count() == 1
-    key = ApiKey.objects.get(name="Rockwell")                  # a key from before the 9 PM post
-    key.scope = {**key.scope, "forms": {k: v for k, v in key.scope["forms"].items() if k != "booking"}}
+    key = ApiKey.objects.get(name="Rockwell")        # an older key, then the Admin's changes
+    key.scope = {"forms": {"pdi": ["read"], "service_history": ["create", "read"]}}
     key.save()
     call_command("setup_platform", stdout=StringIO())
     key.refresh_from_db()
-    assert key.scope["forms"]["booking"] == ["customer_name", "lead_owner"]
+    assert key.scope["forms"]["pdi"] == ["read"]                   # narrowed: stays narrowed
+    assert key.scope["forms"]["service_history"] == ["create", "read"]   # the Admin's, kept
+    assert key.scope["forms"]["booking"] == ["read"] and key.scope["users"] == ["read"]  # added

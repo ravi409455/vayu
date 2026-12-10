@@ -18,7 +18,7 @@ from apps.bookings.tests.test_submissions import GOOD, _publish_with, assign, su
 from apps.forms.models import Form
 from apps.media.tests.conftest import s3  # noqa: F401  (autouse: in-memory S3)
 
-from .test_apikeys import client, new_key
+from .test_apikeys import OPS, client, new_key
 
 pytestmark = pytest.mark.django_db
 IST = ZoneInfo("Asia/Kolkata")
@@ -32,7 +32,7 @@ def renv(ienv):
 
 
 def key_for(env, *forms, users=False):
-    scope = {"forms": {f: ["*"] for f in forms}, **({"users": True} if users else {})}
+    scope = {"forms": {f: OPS for f in forms}, **({"users": ["read"]} if users else {})}
     return client(new_key(env, scope))
 
 
@@ -65,10 +65,10 @@ def rows(c, form, day_from="2026-11-01", day_to="2026-11-30", **extra):
 # ---------------------------------------------------------------- the key's scope
 
 def test_a_key_may_hold_the_check_in_form_and_the_user_list(renv):
-    k = new_key(renv, {"forms": {renv.start.key: ["*"]}, "users": True})
-    assert k["scope"] == {"forms": {renv.start.key: ["*"]}, "users": True}
-    assert new_key(renv, {"forms": {}, "users": True})["scope"]["forms"] == {}      # users only
-    for bad in ({"forms": {}, "users": False}, {"forms": {"booking": ["*"]}, "users": "yes"}):
+    k = new_key(renv, {"forms": {renv.start.key: OPS}, "users": ["read"]})
+    assert k["scope"] == {"forms": {renv.start.key: OPS}, "users": ["read"]}
+    assert new_key(renv, {"forms": {}, "users": ["read"]})["scope"]["forms"] == {}      # users only
+    for bad in ({"forms": {}, "users": False}, {"forms": {"booking": OPS}, "users": "yes"}):
         r = renv.admin.post("/api/v1/api-keys", {"name": "x", "scope": bad}, format="json")
         assert r.status_code == 400 and r.json()["code"] == "INVALID_SCOPE", bad
 
@@ -120,12 +120,12 @@ def test_a_check_in_row(renv, booking, settings):
     assert row["unverified_time"] is False and row["client_time"] and row["server_time"]
 
 
-def test_the_key_reads_only_its_fields(renv, booking, settings):
+def test_read_gives_every_field(renv, booking, settings):
     insp, _ = checked_in(renv, booking, settings)
     at(insp, 20, 9)
-    c = client(new_key(renv, {"forms": {renv.start.key: ["checkin_gps"]}}))
+    c = client(new_key(renv, {"forms": {renv.start.key: ["read"]}}))
     [row] = rows(c, renv.start)
-    assert set(row["data"]) <= {"checkin_gps"} and row["files"] == {}
+    assert "checkin_gps" in row["data"]                            # every field: no field lists
 
 
 def test_the_date_filter_is_india_time(renv, booking, settings):
@@ -297,13 +297,13 @@ def test_an_entry_forms_submitted_entries_are_read_by_submit_day(renv):
 
 # ---------------------------------------------------------------- one form's questions
 
-def test_a_form_lists_its_questions_in_the_keys_scope_with_the_options(renv):
+def test_a_form_lists_its_questions_with_the_options(renv):
     pdi = Form.objects.get(pk=renv.form_id)
-    c = client(new_key(renv, {"forms": {pdi.key: ["door", "chassis_no"], "booking": ["*"]}}))
+    c = client(new_key(renv, {"forms": {pdi.key: ["read", "update"], "booking": OPS}}))
     got = c.get(f"/api/v1/ext/forms/{pdi.id}").json()
     assert (got["key"], got["type"]) == (pdi.key, "custom") and got["version"] >= 1
     qs = {q["key"]: q for q in got["questions"]}
-    assert set(qs) == {"door", "chassis_no"}                      # only the key's fields
+    assert {"door", "chassis_no"} <= set(qs)                      # every question
     assert qs["door"]["type"] == "single_choice" and qs["door"]["required"] is True
     assert [(o["key"], o["label"]) for o in qs["door"]["options"]][0] == ("ok", "Ok")
     assert "options" not in qs["chassis_no"]

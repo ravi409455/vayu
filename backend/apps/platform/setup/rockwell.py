@@ -68,27 +68,15 @@ HOOKS = [("pdi", "inspection.submitted", INSPECTION),
          ("ev", "inspection.submitted", INSPECTION),
          ("start", "checkin.completed", CHECKIN)]
 KEY_NAME = "Rockwell"
-# what rockwell writes back (vayu_bridge/enrich.py); nothing else
-KEY_FIELDS = ["manufacturing_date", "car_company", "variant", "report_cover_photo", "slack_thread"]
-KEY_FORMS = ("pdi", "used_car", "ev")
-# the Review: the conveyance km it works out from the check-ins, and Approved? it reads before an
-# expert's day goes to Slack. ponytail: a key's scope is read and write together, so the key could
-# also write Approved?; rockwell never sends it. A read-only part of a scope, if one is ever needed
-REVIEW_FIELDS = ["from_where", "km_to_here", "km_back_home", "conveyance_problem", "approved",
-                 # read for the 9 PM post (rockwell vayu_bridge/eod.py); it never writes them
-                 # (conveyance_pay: ₹0 on "No pay", whose adjustment is left out of the day)
-                 "conveyance", "conveyance_pay", "adjustment", "adjustment_reason", "outcome"]
-# the expert's day it reads (ext/forms/{check-in}/submissions) and their home and ₹ per km
-# (ext/users): the same pipeline as Clappia's, Vayu in and out (rockwell vayu_bridge/conveyance.py)
-START_FIELDS = ["checkin_gps", "checkin_time", "coming_from", "previous_booking"]
-# the booking's customer and lead owner, read for the 9 PM "Reviews to approve" post to each lead
-# owner (rockwell vayu_bridge/eod.py, owner 2026-12-10); it never writes them (see REVIEW_FIELDS)
-BOOKING_FIELDS = ["customer_name", "lead_owner"]
-
-
-def _scope() -> dict:
-    return {"forms": {**{k: list(KEY_FIELDS) for k in KEY_FORMS}, "review": list(REVIEW_FIELDS),
-                      "start": list(START_FIELDS), "booking": list(BOOKING_FIELDS)}, "users": True}
+# what rockwell may do (owner, 2026-12-10: per form create / read / update / delete): it fills in
+# the inspection (manufacturing date, car, cover photo, Slack thread) and asks for its report;
+# writes the conveyance km into the Review and reads Approved? before an expert's day goes to
+# Slack; reads the day's check-ins, each booking's customer and lead owner (the 9 PM "Reviews to
+# approve" post), and the user list (experts' home and ₹ per km). Nothing else.
+FORMS: dict[str, list[str]] = {
+    "pdi": ["read", "update"], "used_car": ["read", "update"], "ev": ["read", "update"],
+    "review": ["read", "update"], "start": ["read"], "booking": ["read"]}
+SCOPE = {"forms": FORMS, "users": ["read"]}
 
 
 def apply(admin: User) -> tuple[str, str | None]:
@@ -134,18 +122,16 @@ def apply(admin: User) -> tuple[str, str | None]:
     if old is None:
         shown, prefix, hashed = apikeys.generate()
         ApiKey.objects.create(name=KEY_NAME, prefix=prefix, key_hash=hashed, created_by=admin,
-                              scope=_scope())
-    elif "start" not in old.scope.get("forms", {}) or \
-            not set(REVIEW_FIELDS) <= set(old.scope.get("forms", {}).get("review", [])) or \
-            not set(BOOKING_FIELDS) <= set(old.scope.get("forms", {}).get("booking", [])):
-        # a key from before the conveyance or the 9 PM post: the fields it reads are added to
-        # what it has, nothing an Admin set is taken away or replaced
-        forms = old.scope.get("forms", {})
-        old.scope = {**old.scope, "users": old.scope.get("users", True), "forms": {
-            **forms, **{k: sorted(set(forms.get(k, [])) | set(need)) for k, need in
-                        (("start", START_FIELDS), ("review", REVIEW_FIELDS),
-                         ("booking", BOOKING_FIELDS))}}}
-        old.save(update_fields=["scope"])
+                              scope=SCOPE)
+    else:
+        # the Admin's now: a form rockwell needs and the key never had (a key from before that
+        # need) is added; a permission the Admin changed or narrowed is left as it is
+        forms = {**{k: v for k, v in FORMS.items() if k not in old.scope.get("forms", {})},
+                 **old.scope.get("forms", {})}
+        scope = {"forms": forms, "users": old.scope.get("users", ["read"])}
+        if scope != old.scope:
+            old.scope = scope
+            old.save(update_fields=["scope"])
     done = f"webhooks made: {', '.join(made) or 'none (already there)'}" + (
         f"; updated for the AI summary: {', '.join(updated)}" if updated else "")
     return done + ("; API key made" if shown else "; API key already there"), shown

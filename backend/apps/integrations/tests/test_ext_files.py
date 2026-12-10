@@ -15,7 +15,7 @@ from apps.media import storage
 from apps.media.models import MediaAsset
 from apps.media.tests.conftest import s3  # noqa: F401  (autouse: in-memory S3)
 
-from .test_apikeys import client, new_key
+from .test_apikeys import OPS, client, new_key
 
 pytestmark = pytest.mark.django_db
 
@@ -34,7 +34,7 @@ def put(c, ref, key, data=JPEG, ctype="image/jpeg"):
 
 
 def test_a_key_puts_a_photo_in_and_a_full_question_has_its_last_one_replaced(ienv, booking):
-    c = client(new_key(ienv, {"forms": {"pdi": ["door_photo"]}}))
+    c = client(new_key(ienv, {"forms": {"pdi": ["read", "update"]}}))
     assert put(c, "SA37926", "door_photo").status_code == 409         # not submitted yet
     assign(ienv, booking)
     start(ienv.expert, booking)
@@ -55,7 +55,7 @@ def test_a_key_puts_a_photo_in_and_a_full_question_has_its_last_one_replaced(ien
 
 
 def test_a_file_that_is_not_a_picture_never_pushes_out_a_good_one(ienv, booking):
-    c = client(new_key(ienv, {"forms": {"pdi": ["door_photo"]}}))
+    c = client(new_key(ienv, {"forms": {"pdi": ["read", "update"]}}))
     assign(ienv, booking)
     start(ienv.expert, booking)
     submit(ienv.expert, booking)
@@ -70,8 +70,9 @@ def test_what_the_key_cannot_put(ienv, booking):
     assign(ienv, booking)
     start(ienv.expert, booking)
     submit(ienv.expert, booking)
-    c = client(new_key(ienv, {"forms": {"pdi": ["door_photo", "odometer"]}}))
-    assert put(c, "SA37926", "chassis_no").json()["code"] == "OUT_OF_SCOPE"
+    ro = client(new_key(ienv, {"forms": {"pdi": ["read"]}}))
+    assert put(ro, "SA37926", "door_photo").json()["code"] == "OUT_OF_SCOPE"     # Read only
+    c = client(new_key(ienv, {"forms": {"pdi": ["read", "update"]}}))
     assert put(c, "SA37926", "odometer").json()["code"] == "WRONG_KIND"
     assert put(c, "SA37926", "door_photo", ctype="application/pdf").json()["code"] == \
         "INVALID_CONTENT_TYPE"
@@ -90,7 +91,7 @@ def test_a_real_size_phone_photo_goes_in(ienv, booking):
     Image.frombytes("RGB", (1700, 1700), os.urandom(1700 * 1700 * 3)).save(out, "JPEG", quality=95)
     big = out.getvalue()
     assert len(big) > 2.5 * 1024 * 1024
-    c = client(new_key(ienv, {"forms": {"pdi": ["door_photo"]}}))
+    c = client(new_key(ienv, {"forms": {"pdi": ["read", "update"]}}))
     r = put(c, "SA37926", "door_photo", big)
     assert r.status_code == 201, r.json()
     assert MediaAsset.objects.get(pk=r.json()["id"]).size == len(big)
@@ -120,15 +121,15 @@ def report_api(ienv, booking, monkeypatch):
             "status": "ready", "stale": False, "revision": 1, "render_started_at": None, **kw})
 
     row(stale=True)
-    return client(new_key(ienv, {"forms": {"pdi": ["door_photo"]}})), made, row
+    return client(new_key(ienv, {"forms": {"pdi": ["read", "update"]}})), made, row
 
 
 def test_the_report_call_refuses_a_booking_not_completed(ienv, booking):
-    c = client(new_key(ienv, {"forms": {"pdi": ["door_photo"]}}))
+    c = client(new_key(ienv, {"forms": {"pdi": ["read", "update"]}}))
     r = c.post("/api/v1/ext/bookings/SA37926/report")
     assert r.status_code == 409 and r.json()["code"] == "CANNOT_REGENERATE"
     assert r.json()["stage"] != "completed"
-    other = client(new_key(ienv, {"forms": {"booking": ["*"]}}))
+    other = client(new_key(ienv, {"forms": {"booking": OPS}}))
     assert other.post("/api/v1/ext/bookings/SA37926/report").json()["code"] == "OUT_OF_SCOPE"
 
 
@@ -235,7 +236,7 @@ def test_a_photo_over_the_limit_is_refused(ienv, booking, monkeypatch):
     start(ienv.expert, booking)
     submit(ienv.expert, booking)
     monkeypatch.setitem(uploads.LIMITS, "photo", (10, uploads.LIMITS["photo"][1]))
-    c = client(new_key(ienv, {"forms": {"pdi": ["door_photo"]}}))
+    c = client(new_key(ienv, {"forms": {"pdi": ["read", "update"]}}))
     r = put(c, "SA37926", "door_photo", image("JPEG"))
     assert r.status_code == 400 and r.json()["code"] == "TOO_LARGE"
 
@@ -254,7 +255,7 @@ def test_a_photo_already_named_in_the_answers_is_kept_when_a_later_step_fails(
         raise RuntimeError("after the answers were saved")
 
     monkeypatch.setattr(ops, "attach", attach_then_fail)
-    c = client(new_key(ienv, {"forms": {"pdi": ["door_photo"]}}))
+    c = client(new_key(ienv, {"forms": {"pdi": ["read", "update"]}}))
     with pytest.raises(RuntimeError):
         put(c, "SA37926", "door_photo", image("JPEG"))
     assert MediaAsset.objects.filter(field_key="door_photo", source="gallery").exists()
@@ -269,6 +270,6 @@ def test_a_key_scoped_to_the_inspection_never_reaches_the_check_in_photos(cenv, 
     check_in(cenv, booking, init["id"])
     submit(cenv.expert, booking)
     before = Inspection.objects.get().answers["start"]["selfie"]
-    r = put(client(new_key(cenv, {"forms": {"pdi": ["*"]}})), "SA37926", "selfie")
+    r = put(client(new_key(cenv, {"forms": {"pdi": OPS}})), "SA37926", "selfie")
     assert r.status_code == 403 and r.json()["code"] == "OUT_OF_SCOPE", r.json()
     assert Inspection.objects.get().answers["start"]["selfie"] == before

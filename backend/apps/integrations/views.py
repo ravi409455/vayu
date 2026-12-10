@@ -17,9 +17,10 @@ from apps.accounts.permissions import perm
 from apps.bookings.models import Booking
 from apps.core.errors import fail
 from apps.core.pagination import Pages
-from apps.forms.models import Field, Form, FormType
+from apps.forms.models import Form, FormType
 
 from . import apikeys, values, webhooks
+from .ext_views import OPS
 from .models import ApiKey, Delivery, Integration
 from .serializers import IntegrationSerializer
 
@@ -229,47 +230,40 @@ class Resend(APIView):
 
 # ------------------------------------------------------------------ API keys
 
+def _ops(raw: Any, what: str) -> list[str]:
+    """A permission's operations in a fixed order; any write includes read."""
+    if not isinstance(raw, list) or not raw or any(o not in OPS for o in raw):
+        raise fail("INVALID_SCOPE", f"{what}: give one or more of {', '.join(OPS)}.")
+    got = set(raw) | {"read"}
+    return [o for o in OPS if o in got]
+
+
 def _clean_scope(scope: Any) -> dict[str, Any]:
-    """{"forms": {form key: [field keys] or ["*"]}, "users": true?} where every name really
-    exists. "users": the key may read the user list (experts' home and travel rate too)."""
-    users = scope.get("users", False) if isinstance(scope, dict) else None
-    if not isinstance(scope, dict) or not isinstance(scope.get("forms"), dict) \
-            or not isinstance(users, bool) or not (scope["forms"] or users) \
-            or set(scope) - {"forms", "users"}:
-        raise fail("INVALID_SCOPE", 'scope must look like {"forms": {"<form key>": ["<field>"]}, '
-                   '"users": false}.')
+    """{"forms": {form key: [operations]}, "users": [operations]?}: a key's permissions, one per
+    form (an active one) and one for the user list. At least one."""
+    if not isinstance(scope, dict) or not isinstance(scope.get("forms", {}), dict) \
+            or set(scope) - {"forms", "users"} or not (scope.get("forms") or scope.get("users")):
+        raise fail("INVALID_SCOPE", 'scope must look like {"forms": {"<form key>": ["read"]}, '
+                   '"users": ["read"]}, with at least one permission.')
     out: dict[str, Any] = {}
-    for key, fields in scope["forms"].items():
-        form = Form.objects.filter(key=key, is_active=True).first()
-        if form is None:
+    for key, ops in (scope.get("forms") or {}).items():
+        if not Form.objects.filter(key=key, is_active=True).exists():
             raise fail("INVALID_SCOPE", f"'{key}' is not an active form.")
-        if fields == ["*"]:
-            out[key] = ["*"]
-            continue
-        if not isinstance(fields, list) or not fields or not all(
-                isinstance(f, str) for f in fields):
-            raise fail("INVALID_SCOPE", f"List the field keys for '{key}', or [\"*\"].")
-        known = set(Field.objects.filter(version__form=form, key__in=fields)
-                    .values_list("key", flat=True))
-        if set(fields) - known:
-            raise fail("INVALID_SCOPE", f"Unknown fields for '{key}': "
-                       f"{', '.join(sorted(set(fields) - known))}.")
-        out[key] = sorted(set(fields))
-    return {"forms": out, **({"users": True} if users else {})}
+        out[key] = _ops(ops, f"'{key}'")
+    users = _ops(scope["users"], "users") if scope.get("users") else None
+    return {"forms": out, **({"users": users} if users else {})}
 
 
-KEY_ACTIONS = ("assign", "cancel", "reschedule", "change_type")
-
-
-def _clean_actions(raw: Any) -> list[str]:
-    if not isinstance(raw, list) or any(a not in KEY_ACTIONS for a in raw):
-        raise fail("INVALID_ACTIONS", f"allowed_actions is a list of: {', '.join(KEY_ACTIONS)}.")
-    return sorted(set(raw))
+def _said(scope: dict[str, Any]) -> str:
+    """The permissions in words, for the audit log: "booking: read, update; users: read"."""
+    parts = [f"{k}: {', '.join(v)}" for k, v in scope.get("forms", {}).items()]
+    if scope.get("users"):
+        parts.append(f"users: {', '.join(scope['users'])}")
+    return "; ".join(parts)
 
 
 def key_body(k: ApiKey, full_key: str | None = None) -> dict[str, Any]:
     out = {"id": str(k.id), "name": k.name, "prefix": k.prefix, "scope": k.scope,
-           "allow_delete": k.allow_delete, "allowed_actions": k.allowed_actions,
            "revoked_at": k.revoked_at,
            "last_used_at": k.last_used_at, "created_at": k.created_at}
     if full_key:
@@ -288,18 +282,12 @@ class ApiKeyList(APIView):
         name = request.data.get("name")
         if not isinstance(name, str) or not name.strip() or len(name) > 100:
             raise fail("INVALID_NAME", "Give the key a name (up to 100 characters).")
-        allow = request.data.get("allow_delete", False)
-        if not isinstance(allow, bool):
-            raise fail("INVALID_TOGGLE", "allow_delete must be true or false.")
         scope = _clean_scope(request.data.get("scope"))
-        actions = _clean_actions(request.data.get("allowed_actions", []))
         key, prefix, hashed = apikeys.generate()
         k = ApiKey.objects.create(name=name.strip(), prefix=prefix, key_hash=hashed, scope=scope,
-                                  allow_delete=allow, allowed_actions=actions,
                                   created_by=request.user)  # type: ignore[misc]
         audit.record(request.user, "api_key.create", "api_key", k.id,
-                     f"Created API key {k.name} ({k.prefix}){' with DELETE' if allow else ''}"
-                     f"{'; actions ' + ', '.join(actions) if actions else ''}")
+                     f"Created API key {k.name} ({k.prefix}); {_said(scope)}")
         return Response(key_body(k, key), status=status.HTTP_201_CREATED)
 
 
@@ -320,17 +308,9 @@ class ApiKeyDetail(APIView):
             k.name = name.strip()
         if "scope" in request.data:
             k.scope = _clean_scope(request.data["scope"])
-        if "allow_delete" in request.data:
-            if not isinstance(request.data["allow_delete"], bool):
-                raise fail("INVALID_TOGGLE", "allow_delete must be true or false.")
-            k.allow_delete = request.data["allow_delete"]
-        if "allowed_actions" in request.data:
-            k.allowed_actions = _clean_actions(request.data["allowed_actions"])
         k.save()
         audit.record(request.user, "api_key.update", "api_key", k.id,
-                     f"Updated API key {k.name} ({k.prefix}); delete "
-                     f"{'allowed' if k.allow_delete else 'off'}; actions "
-                     f"{', '.join(k.allowed_actions) or 'none'}")
+                     f"Updated API key {k.name} ({k.prefix}); {_said(k.scope)}")
         return Response(key_body(k))
 
 

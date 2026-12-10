@@ -21,7 +21,7 @@ from apps.forms.models import Field, Form, FormType
 from apps.media.models import KINDS, MediaAsset
 
 from .apikeys import SERVICE_USERNAME
-from .ext_views import ExtView, need_form, only, permitted
+from .ext_views import ExtView, need
 
 MAX_DAYS = 31
 LAST_HOUR = 21        # after 9 PM an expert's latest check-in that day is their last (owner)
@@ -96,8 +96,8 @@ def _answers(form: Form, row: Any) -> tuple[dict[str, Any], Any]:
     return row.answers.get(part) or {}, getattr(row, version)
 
 
-def _links(form: Form, rows: list[Any], allowed: list[str]) -> dict[int, dict[str, list[str]]]:
-    """{row index: {field: [7-day links]}} for the file answers the key may read. Two queries for
+def _links(form: Form, rows: list[Any]) -> dict[int, dict[str, list[str]]]:
+    """{row index: {field: [7-day links]}} for the rows' file answers. Two queries for
     the page: the file fields of the versions involved, then the files."""
     pairs = [_answers(form, r) for r in rows]
     if form.type == FormType.BOOKING:           # booking answers carry no version: any of them
@@ -110,7 +110,7 @@ def _links(form: Form, rows: list[Any], allowed: list[str]) -> dict[int, dict[st
     for i, (answers, v) in enumerate(pairs):
         vid = None if form.type == FormType.BOOKING or v is None else v.id
         for key, value in answers.items():
-            if (vid, key) in kinds and permitted(allowed, key):
+            if (vid, key) in kinds:
                 wanted.setdefault(i, {})[key] = [str(x) for x in (
                     [value] if isinstance(value, str) else value or [])]
     ids = {x for f in wanted.values() for xs in f.values() for x in xs}
@@ -146,32 +146,32 @@ def _person(u: Any) -> dict[str, Any] | None:
     return {"id": u.id, "name": u.shown_name} if u is not None else None
 
 
-def _body(form: Form, row: Any, allowed: list[str], files: dict[str, list[str]],
+def _body(form: Form, row: Any, files: dict[str, list[str]],
           last: dict[Any, bool | None]) -> dict[str, Any]:
     answers, version = _answers(form, row)
     if form.type == FormType.BOOKING:
         return {"booking": {"id": str(row.id), "booking_id": row.booking_id, "stage": row.stage,
                             "inspection_type": row.inspection_type},
                 "expert": _person(row.assigned_expert), "created_at": row.created_at,
-                "data": only(answers, allowed), "files": files}
+                "data": answers, "files": files}
     if form.type == FormType.ENTRY:
         return {"entry": {"id": str(row.id), "entry_id": row.entry_id, "status": row.status},
                 "filled_by": _person(row.created_by), "submitted_at": row.submitted_at,
-                "form_version": version.number, "data": only(answers, allowed), "files": files}
+                "form_version": version.number, "data": answers, "files": files}
     b = row.booking
     if form.type == FormType.REVIEW:
         return {"booking": {"id": str(b.id), "booking_id": b.booking_id, "stage": b.stage,
                             "inspection_type": b.inspection_type},
                 "expert": _person(b.assigned_expert), "inspection_date": b.inspection_date,
                 "last_edited_at": row.last_edited_at, "form_version": version.number,
-                "data": only(answers, allowed), "files": files}
+                "data": answers, "files": files}
     out = {"booking": {"id": str(b.id), "booking_id": b.booking_id, "stage": b.stage,
                        "inspection_type": b.inspection_type},
            "expert": _person(row.expert),
            "inspection": {"id": str(row.id), "status": row.status},
            "submitted_at": row.submitted_at, "unverified_time": row.unverified_time,
            "form_version": version.number if version is not None else None,
-           "data": only(answers, allowed), "files": files}
+           "data": answers, "files": files}
     if form.type == FormType.START:
         out["client_time"], out["server_time"] = row.client_started_at, row.created_at
         out["checked_in_at"] = row.checked_in_at
@@ -184,15 +184,15 @@ class Forms(ExtView):
     """The forms this key may read (to find, say, the Check-in form's id)."""
 
     def get(self, request: Any) -> Response:
-        rows = Form.objects.filter(key__in=list(request.auth.scope.get("forms", {}))) \
-            .order_by("id")
+        rows = Form.objects.filter(key__in=[k for k, ops in request.auth.scope.get("forms", {})
+                                            .items() if "read" in ops]).order_by("id")
         return Response([{"id": f.id, "key": f.key, "name": f.name, "type": f.type,
                           "inspection_type": f.inspection_type, "is_active": f.is_active}
                          for f in rows])
 
 
 class FormDetail(ExtView):
-    """One form's questions in the key's scope, as its latest published version has them, so
+    """One form's questions (Read on the form), as its latest published version has them, so
     another system knows each question's key and type and, for a choice, the options' keys
     (writes take the key or the option's word, in any case)."""
 
@@ -204,12 +204,12 @@ class FormDetail(ExtView):
         from apps.forms.models import MasterListItem, VersionStatus
 
         form = Form.objects.filter(pk=pk).first()
-        allowed = need_form(request, form)
-        assert form is not None  # noqa: S101 - need_form refused a missing form
+        need(request, form, "read")
+        assert form is not None  # noqa: S101 - need refused a missing form
         version = latest_published(form)
-        fields = [f for f in Field.objects.filter(version=version).select_related("section")
-                  .order_by("section__page__order", "section__order", "order", "id")
-                  if permitted(allowed, f.key)] if version else []
+        fields = list(Field.objects.filter(version=version).select_related("section")
+                      .order_by("section__page__order", "section__order", "order", "id")) \
+            if version else []
         lists = {f.config.get("list") for f in fields if f.type == "master_list"}
         items: dict[str, list[dict[str, str]]] = {}
         for i in MasterListItem.objects.filter(list__key__in=lists, archived=False) \
@@ -241,16 +241,16 @@ class FormDetail(ExtView):
 class Submissions(ExtView):
     def get(self, request: Any, pk: int) -> Response:
         form = Form.objects.filter(pk=pk).first()
-        allowed = need_form(request, form)
-        assert form is not None  # noqa: S101 - need_form refused a missing form
+        need(request, form, "read")
+        assert form is not None  # noqa: S101 - need refused a missing form
         start, end = _range(request.query_params)
         qs = _rows(form, start, end, _expert(request.query_params))
         paginator = Pages()
         page = list(paginator.paginate_queryset(qs, request, view=self) or [])
-        files = _links(form, page, allowed)
+        files = _links(form, page)
         last = _last_of_day(page) if form.type == FormType.START else {}
         return paginator.get_paginated_response(
-            [_body(form, r, allowed, files.get(i, {}), last) for i, r in enumerate(page)])
+            [_body(form, r, files.get(i, {}), last) for i, r in enumerate(page)])
 
 
 class Users(ExtView):
@@ -258,7 +258,7 @@ class Users(ExtView):
     their home and travel rate."""
 
     def get(self, request: Any) -> Response:
-        if request.auth.scope.get("users") is not True:
+        if "read" not in request.auth.scope.get("users", []):
             raise CodedError("OUT_OF_SCOPE", "This key may not read the user list.", 403)
         qs = User.objects.exclude(username=SERVICE_USERNAME).order_by("id")
         role = request.query_params.get("role")
