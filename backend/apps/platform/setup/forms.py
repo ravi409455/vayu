@@ -41,29 +41,11 @@ def _with_pictures(admin, data: dict) -> dict:
     return json.loads(text)
 
 
-TRAVEL = "Travel"
 
-
-def travel_ready() -> bool:
-    """Old apps can't answer the Travel section's Lookup (an expert who came from a booking
-    would be stuck at check-in): it goes in only once a forced release that answers it is out
-    (LOOKUP_APP_BUILD), or on a local server."""
-    from django.conf import settings
-
-    from apps.notify.models import min_app_version
-
-    if settings.SERVER_KIND == "local":
-        return True
-    return bool(settings.LOOKUP_APP_BUILD) and min_app_version() >= settings.LOOKUP_APP_BUILD
-
-
-def start(travel: bool = True) -> dict:
-    """The check-in; without its Travel section while old apps may still check in."""
-    spec = load("start")[0]
-    if not travel:
-        for page in spec["pages"]:
-            page["sections"] = [s for s in page["sections"] if s["title"] != TRAVEL]
-    return spec
+def start() -> dict:
+    """The check-in, with its Travel section (owner, 2026-12-10: every phone is on an app that
+    answers a Lookup, the required update 0.5.21)."""
+    return load("start")[0]
 
 
 def end(admin) -> dict:

@@ -150,13 +150,8 @@ class Command(BaseCommand):
             try:
                 report["booking"] = build.apply(admin, build.system_form("booking"),
                                                 forms.booking(), force=force)
-                travel = forms.travel_ready()
                 report["start"] = build.apply(admin, build.system_form("start"),
-                                              forms.start(travel), force=force)
-                if not travel:
-                    report["check-in Travel section"] = (
-                        "waits: publish the app with Lookup as a required update and set "
-                        "LOOKUP_APP_BUILD to its build, then run setup again with --force")
+                                              forms.start(), force=force)
                 report["end"] = build.apply(admin, build.system_form("end"), forms.end(admin),
                                             force=force)
                 made_lib = build.library(admin, forms.library(admin), force=force)
