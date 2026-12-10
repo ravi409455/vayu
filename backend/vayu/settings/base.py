@@ -151,6 +151,11 @@ PUBLIC_BASE_URL = env("PUBLIC_BASE_URL", "http://localhost:8000")   # absolute l
 WEBHOOK_TIMEOUT = 10
 WEBHOOK_RETRY_SECONDS = [60, 300, 1800, 7200, 21600, 43200]     # 1m 5m 30m 2h 6h 12h
 WEBHOOK_ALLOW_HTTP = False         # https only; dev/test may allow plain http
+# hosts that may still be called over plain http (rockwell's api.carcid.com has no https yet;
+# owner, 2026-12-10): comma-separated, e.g. "api.carcid.com"
+WEBHOOK_HTTP_HOSTS = {
+    h.strip().lower() for h in env("WEBHOOK_HTTP_HOSTS", "").split(",") if h.strip()
+}
 WEBHOOK_ALLOW_PRIVATE = False      # never call private/loopback/link-local addresses
 CELERY_BEAT_SCHEDULE = {
     "retry-webhooks": {"task": "apps.integrations.tasks.retry_due", "schedule": 60.0},

@@ -106,6 +106,11 @@ def test_plain_http_and_private_addresses_are_refused_in_production_mode(ienv, s
     r = ienv.admin.post("/api/v1/integrations", {**base, "url": "http://hooks.example.com/"},
                         format="json")
     assert r.json()["reason"] == "https_required"
+    # one listed host may use http (rockwell, until api.carcid.com has https); others still not
+    settings.WEBHOOK_HTTP_HOSTS = {"hooks.example.com"}
+    monkeypatch.setattr(webhooks, "resolve", lambda host: ["93.184.216.34"])
+    assert webhooks.check_url("http://hooks.example.com/") is None
+    assert webhooks.check_url("http://other.example.com/") == "https_required"
     monkeypatch.setattr(webhooks, "resolve", lambda host: ["10.0.0.5"])
     r = ienv.admin.post("/api/v1/integrations", {**base, "url": HOOK}, format="json")
     assert r.json()["reason"] == "blocked_address"
