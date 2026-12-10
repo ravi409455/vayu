@@ -90,6 +90,10 @@ def test_patch_validation_and_revoked_keys_are_frozen(env):
     assert env.admin.patch(url, {"scope": {"forms": {"booking": ["delete", "update"]},
                                            "users": ["read"]}}, format="json").json()["scope"] \
         == {"forms": {"booking": ["read", "update", "delete"]}, "users": ["read"]}
+    # a rename alone keeps the permissions as they are
+    renamed = env.admin.patch(url, {"name": " ERP 2 "}, format="json").json()
+    assert (renamed["name"], renamed["scope"]) == \
+        ("ERP 2", {"forms": {"booking": ["read", "update", "delete"]}, "users": ["read"]})
     env.admin.post(url + "/revoke")
     env.admin.post(url + "/revoke")                               # twice is harmless
     assert AuditLog.objects.filter(action="api_key.revoke").count() == 1
