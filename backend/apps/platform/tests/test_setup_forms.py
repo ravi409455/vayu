@@ -92,6 +92,22 @@ def test_a_forced_run_publishes_a_new_version_with_clean_section_keys(admin):
     assert form.versions.filter(pk=live.pk).exists()                  # never deleted
 
 
+def test_a_forced_run_puts_back_a_field_s_access_and_a_second_one_is_unchanged(admin):
+    """Who may see or change a field counts as a change (2026-12-10: the Slack thread field's
+    Admin access changed and setup called the forms unchanged)."""
+    from apps.forms.access import levels_for
+
+    put_all(admin)
+    live = Form.objects.get(key="pdi").versions.get(status="published")
+    Field.objects.filter(version=live, key="slack_thread").update(
+        access={"admin": {"submitted": "view"}})
+    assert levels_for(live, "admin", "submitted")["slack_thread"] == "view"
+    assert put_all(admin, force=True)["pdi"].startswith("published v2")
+    new = Form.objects.get(key="pdi").versions.filter(status="published").order_by("-number")[0]
+    assert levels_for(new, "admin", "submitted")["slack_thread"] == "edit"
+    assert put_all(admin, force=True)["pdi"] == "unchanged"
+
+
 def test_shared_questions_are_one_library_item_and_own_ones_stay_per_form(admin):
     """Owner, 2026-11-26 (docs/common-sections): what the forms share lives once in the library."""
     from apps.forms.models import LibraryItem, Section
