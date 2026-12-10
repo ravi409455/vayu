@@ -91,7 +91,13 @@ booking runs in Vayu once all planned changes are built (rockwell integration ph
 - **Conveyance**, filled by the system (Ops can't change it): From where, km to here, km back home, Problem note.
 - Ops add an **adjustment** (toll, parking) if needed; a reason is required when it isn't 0. The conveyance ₹
   shows after Ops' first save: (km to here + km back home) × the expert's ₹ per km + adjustment.
+- **What happened?** Completed, Cancelled on arrival, Cancelled after waiting, **No pay** (e.g. the customer was
+  refunded for a poor inspection: everything ₹0, an adjustment too) or **Conveyance only** (no fee, the travel
+  is paid). The last two need "Why no fee?" before approval (owner + Ops, 2026-12-10).
 - Ops fix anything wrong, for example the previous booking, then Approve.
+- **One booking pays one expert:** a booking handed to another expert after a check-in pays only the expert who
+  has it now; the first expert's day leaves it out (her next trip counts from her stop before it, or home). To
+  pay both, Ops copy the booking and give each expert their own (Ops practice, 2026-12-10).
 - The last booking's trip home may still move after approval (step 3); the 9 PM post shows the final numbers.
 
 ## 11. Report to the customer
@@ -105,10 +111,15 @@ booking runs in Vayu once all planned changes are built (rockwell integration ph
     day's total;
   - **any Review not approved:** "Conveyance held", naming the bookings still waiting. Nothing posts it later by
     itself: once Ops approve them, they type `@hisabvayu <expert name> <DD-MM-YYYY>` and the summary posts.
+- Every run (each check-in, 9 PM, `@hisabvayu`) works the km out again with today's ₹ per km and homes, approved
+  Reviews too: the latest run wins. `@hisabvayu` takes today or yesterday from anyone; an older date only from the
+  Admins listed in rockwell (`VAYU_ADMIN_SLACK_USERS`), so paid days stay as paid (owner, 2026-12-10).
+- A km rockwell couldn't save in Vayu: one line in the conveyance channel and an alert in #vayu-alerts.
 - A check-in that arrives after 9 PM (late job, offline phone) becomes the last one when it arrives.
 
 ## 13. Expert pay
-- Each booking's fee is worked out in Vayu: base + bonuses + conveyance + adjustment.
+- Each booking's fee is worked out in Vayu: base + bonuses + waiting + conveyance pay (the conveyance with its
+  adjustment; ₹0 on No pay).
 - Vayu's Excel reports make the weekly payment sheet.
 
 **Checked end to end by the day test:** `scripts/e2e-day.sh` plays one whole day (Admin, 2 Ops, 5 experts,
