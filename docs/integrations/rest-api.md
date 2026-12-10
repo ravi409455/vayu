@@ -135,10 +135,19 @@ Each changed booking fires its own webhook.
   `409 NOT_SUBMITTED`; not a photo question: `400 WRONG_KIND`; another type: `400 INVALID_CONTENT_TYPE`; too big:
   `400 TOO_LARGE`.
 
-- `POST /api/v1/ext/bookings/<ref>/report` makes the report again from today's answers, as Ops'
-  Regenerate does (one new PDF, one `pdf.ready`): `202`. Needs the booking's inspection form in
-  the key's scope. Not completed yet, or a report being made: `409 CANNOT_REGENERATE` with the
-  booking's `stage` (a booking gets its report when it completes, with what is there then).
+- `POST /api/v1/ext/bookings/<ref>/report` gives the report with today's answers and its link,
+  making it again first when it is out of date (as Ops' Regenerate does: one new PDF, one
+  `pdf.ready`). Needs the booking's inspection form in the key's scope; the link opens the whole
+  PDF, so give a key this form only when the receiver may read whole reports. The call waits for
+  the PDF up to 60 s:
+  - `200 {"status": "ready", "revision", "pdf_url"}`: the PDF is current. A current PDF is
+    returned as it is, and a render already asked for is waited for, never asked twice.
+  - `202 {"status": "making"}`: not ready yet (or two callers are already waiting); ask again a
+    little later (rockwell: every 20 s).
+  - `409 CANNOT_REGENERATE` with the booking's `stage`: not completed yet (a booking completes
+    when its last file arrives; ask again later), a conflict, or photos removed by retention.
+  - `502 REPORT_FAILED`: the PDF it asked for failed; Vayu tries again by itself (Ops get the
+    alert), so do not ask in a loop.
 
 ### The Review
 

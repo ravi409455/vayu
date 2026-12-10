@@ -183,6 +183,47 @@ def test_a_custom_body_is_built_from_the_job(ienv, http, booking):
     assert "data" not in body                                   # custom: only what is mapped
 
 
+def test_the_whole_inspection_goes_as_text_for_an_ai_summary(ienv, http, booking):
+    """P4: section, then question: answer as people read it; no photos, nothing unanswered;
+    the results last."""
+    make(ienv, ienv.form_id, event="inspection.submitted", body_mode="custom",
+         body={"text": "{{result.text}}"})
+    submitted(ienv, booking)
+    text = json.loads(calls(http)[-1].request.body)["text"]
+    lines = text.splitlines()
+    assert lines[0] == "Booking ID: SA37926"
+    assert lines[3] == "Section 1" and "door: Ok" in lines            # the choice's label
+    assert not any(x.startswith("door_photo") for x in lines)         # files are links
+    assert lines[lines.index("Results") + 1].startswith("Overall rating: ")
+    assert "Key Check: grade: No" in lines
+
+
+def test_the_text_leaves_out_what_ops_may_not_see_unanswered_questions_and_empty_results(
+        ienv, http, booking, monkeypatch):
+    from types import SimpleNamespace
+
+    from apps.bookings.models import Booking
+    from apps.forms import access
+
+    submitted(ienv, booking)
+    insp = Booking.objects.get(pk=booking["id"]).counted_inspection()
+    assert insp is not None
+    insp.answers["inspection"]["odometer"] = None
+    insp.scores = {}
+    insp.save()
+    monkeypatch.setattr(access, "levels_for", lambda v, role, stage: (
+        {"door": "view", "odometer": "view", "chassis_no": "hidden"} if role == "ops" else {}))
+    d = SimpleNamespace(booking_uuid=booking["id"], event="inspection.submitted", context={},
+                        integration=None, id="x", created_at=insp.created_at,
+                        booking_ref="SA37926")
+    lines = values.Resolver(d).get("result.text").splitlines()
+    assert "door: Ok" in lines                                        # Ops see it
+    assert not any(x.startswith(("chassis_no", "Chassis")) for x in lines)  # hidden from Ops
+    assert not any(x.startswith(("odometer", "Odometer")) for x in lines)   # unanswered
+    assert "grade" not in "\n".join(lines)                           # not listed for Ops
+    assert "Results" not in lines                                     # no scores, no results
+
+
 def test_results_use_the_final_ratings_after_ops_changes(ienv, http, booking):
     make(ienv, ienv.form_id, event="inspection.submitted", body_mode="custom", body={
         "engine": "{{result.rating.engine}}", "ratings": "{{result.ratings}}"})

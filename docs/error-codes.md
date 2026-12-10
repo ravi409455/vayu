@@ -174,6 +174,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `PUBLISH_BLOCKED` | 400 | Fix these problems before publishing. |
 | `PUSH_BLOCKED` | 409 | Fix these problems first; nothing was changed. |
 | `REASON_REQUIRED` | 400 | Say why the start time is being corrected. |
+| `REPORT_FAILED` | 502 | The report could not be made; Vayu tries again by itself within 30 minutes. |
 | `REQUEST_FAILED` | 400 | The request cannot be built: …. |
 | `REVIEW_NOT_OPEN` | 409 | The Review opens once the expert has checked in. |
 | `REVISION_REQUIRED` | 400 | Send the revision you started from. |

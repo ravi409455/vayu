@@ -182,6 +182,7 @@ def catalogue(form: Any, event: str | None = None,
             add("result", f"result.key_check.{kc['key']}", f"Key Check: {kc['label']}",
                 {"number": "number", "date": "date"}.get(kc["type"], "text"))
         add("result", "result.defects", "Fields with defects", "list")
+        add("result", "result.text", "Whole inspection as text (no photos or files)", "text")
     if "pdf" in keep and form.type == FormType.CUSTOM:
         add("link", "link.pdf", "PDF link", "text")
     if "zip" in keep and form.type == FormType.CUSTOM:
@@ -590,15 +591,11 @@ class Resolver:
         return None
 
     def _answer(self, part: str, key: str) -> Any:
-        from apps.forms.models import Field
-
         insp = self.inspection()
         if insp is None:
             return None
-        version = {"inspection": insp.form_version, "start": insp.start_version,
-                   "end": insp.end_version}[part]
-        ftype = Field.objects.filter(version=version, key=key).values_list(
-            "type", flat=True).first() if version else None
+        field = self._field(part, key)              # one query per part, not per answer
+        ftype = field.type if field else None
         scores = insp.scores or {}
         if ftype == "derived":
             return scores.get("derived", {}).get(key)
@@ -611,6 +608,8 @@ class Resolver:
         from apps.forms.models import Field
 
         insp = self.inspection()
+        if name == "text":
+            return self._text() if insp else None
         s = (insp.scores or {}) if insp else {}
         if not s:
             return None
@@ -639,6 +638,61 @@ class Resolver:
         if name.startswith("rating."):
             return s.get("ratings", {}).get(name[7:], {}).get("value")
         return None
+
+    def _text(self) -> str:
+        """The whole inspection as the report reads it, for an AI summary (rockwell, P4): each
+        section's answered questions Ops may see and the rules show, then the results. No
+        photos, videos, files or signatures (links, not values)."""
+        from django.utils import timezone
+
+        from apps.forms.access import LEVELS, levels_for
+        from apps.forms.models import Field
+        from apps.forms.rules import evaluate_form, spec_from_version
+        from apps.reports.context import display
+
+        insp, b = self.inspection(), self._booking()
+        version, scores = insp.form_version, insp.scores or {}
+        # what Ops may see on a completed booking: the system's own notes (Slack thread) and
+        # anything an Admin hid from Ops never reach rockwell or the AI
+        seen = levels_for(version, "ops", "completed")
+        answers = {"booking": b.answers, **{p: dict(insp.answers.get(p) or {})
+                                            for p in ("start", "inspection", "end")}}
+        # what the rules show today, as the report decides it (reports.context)
+        shown = evaluate_form(spec_from_version(version), answers,
+                              timezone.localdate().isoformat()).visible
+        lines = [f"Booking ID: {b.booking_id}", f"Inspection: {version.form.name}"]
+        section = None
+        for f in Field.objects.filter(version=version).exclude(type__in=HIDDEN) \
+                .select_related("section").order_by("section__page__order", "section__order",
+                                                    "order", "id"):
+            if seen.get(f.key, LEVELS[0]) == LEVELS[0] or not shown.get(f.key, True):
+                continue
+            # choices, lists and people by their names; numbers, money, Yes/No and worked-out
+            # checks as the report prints them (units, ₹, the check's own words)
+            v = self.get(f"inspection.{f.key}{LABEL}") if f.type in self.NAMED else \
+                display(f, self.get(f"inspection.{f.key}"))[0] or None
+            if v is None:
+                continue
+            if f.section.title != section:
+                section = f.section.title
+                lines.append(f"\n{section}")
+            lines.append(f"{f.label}: {text_of(v)}")
+        ratings = scores.get("ratings") or {}
+        checks = scores.get("key_checks") or {}
+        results = [("Overall rating", self.get("result.overall")),
+                   *((f"Rating: {c['label']}", f"{ratings[c['key']]['value']}/5")
+                     for c in (version.rating_config or {}).get("categories", [])
+                     if c["key"] in ratings),
+                   *((f"Key Check: {kc['label']}", (checks.get(kc["key"]) or {}).get("value"))
+                     for kc in version.key_checks or [] if kc.get("in_report", True)),
+                   # forms from before Key Checks were a list: their worked-out checks
+                   *((f"Key Check: {k['name']}", k["result"]) for k in
+                     ([] if version.key_checks else self.get("result.key_checks") or [])),
+                   ("Questions with defects", self.get(f"result.defects{LABEL}"))]
+        results = [(k, text_of(v)) for k, v in results if text_of(v)]
+        if results:
+            lines += ["\nResults", *(f"{k}: {v}" for k, v in results)]
+        return "\n".join(lines)
 
     def _link(self, name: str) -> Any:
         from django.conf import settings

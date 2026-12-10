@@ -2,8 +2,10 @@
 the submitted inspection (rockwell's report cover photo)."""
 import io
 import os
+import time
 
 import pytest
+from django.utils import timezone
 from PIL import Image
 
 from apps.bookings.models import Inspection
@@ -93,24 +95,165 @@ def test_a_real_size_phone_photo_goes_in(ienv, booking):
     assert MediaAsset.objects.get(pk=r.json()["id"]).size == len(big)
 
 
-def test_a_key_asks_for_the_report_again_once_the_booking_is_completed(ienv, booking, monkeypatch):
-    from apps.bookings.models import Booking
-    from apps.reports import tasks
+@pytest.fixture
+def report_api(ienv, booking, monkeypatch):
+    """A completed booking with a PDF out of date, the worker replaced: (client, renders asked,
+    set the report row)."""
+    from django.core.cache import cache
 
-    made = []
-    monkeypatch.setattr(tasks.render_report, "delay", lambda bid: made.append(bid))
-    c = client(new_key(ienv, {"forms": {"pdi": ["door_photo"]}}))
-    r = c.post("/api/v1/ext/bookings/SA37926/report")
-    assert r.status_code == 409 and r.json()["code"] == "CANNOT_REGENERATE"   # not completed
+    from apps.integrations import ext_views
+    from apps.reports import tasks
+    from apps.reports.models import Report
+
+    cache.clear()
     assign(ienv, booking)
     start(ienv.expert, booking)
     submit(ienv.expert, booking)
-    assert Booking.objects.get(pk=booking["id"]).stage == "completed"
-    made.clear()                                    # the first report, made at completion
+    made: list[str] = []
+    monkeypatch.setattr(tasks.render_report, "delay", lambda bid: made.append(bid))
+    monkeypatch.setattr(ext_views, "REPORT_WAIT", 0)
+    monkeypatch.setattr(ext_views, "REPORT_POLL", 0)
+
+    def row(**kw):
+        Report.objects.update_or_create(booking_id=booking["id"], defaults={
+            "status": "ready", "stale": False, "revision": 1, "render_started_at": None, **kw})
+
+    row(stale=True)
+    return client(new_key(ienv, {"forms": {"pdi": ["door_photo"]}})), made, row
+
+
+def test_the_report_call_refuses_a_booking_not_completed(ienv, booking):
+    c = client(new_key(ienv, {"forms": {"pdi": ["door_photo"]}}))
     r = c.post("/api/v1/ext/bookings/SA37926/report")
-    assert r.status_code == 202 and made == [booking["id"]]
-    from apps.accounts.models import AuditLog
-    assert AuditLog.objects.filter(action="api.report.regenerate").count() == 1
-    assert AuditLog.objects.filter(action="api.inspection.photo").count() == 0
+    assert r.status_code == 409 and r.json()["code"] == "CANNOT_REGENERATE"
+    assert r.json()["stage"] != "completed"
     other = client(new_key(ienv, {"forms": {"booking": ["*"]}}))
     assert other.post("/api/v1/ext/bookings/SA37926/report").json()["code"] == "OUT_OF_SCOPE"
+
+
+def test_an_out_of_date_report_is_asked_for_once_however_often_the_call_comes(report_api):
+    from apps.accounts.models import AuditLog
+
+    c, made, _ = report_api
+    for _ in range(3):
+        r = c.post("/api/v1/ext/bookings/SA37926/report")
+        assert r.status_code == 202 and r.json() == {"status": "making"}
+    assert len(made) == 1 and AuditLog.objects.filter(action="api.report.regenerate").count() == 1
+
+
+def test_a_current_report_comes_back_with_its_link_and_nothing_is_made(report_api):
+    c, made, row = report_api
+    row(revision=2)
+    r = c.post("/api/v1/ext/bookings/SA37926/report")
+    assert r.status_code == 200 and r.json()["revision"] == 2 and made == []
+    assert "/api/v1/l/pdf/" in r.json()["pdf_url"]
+
+
+def test_after_its_render_a_new_change_asks_again(report_api):
+    c, made, row = report_api
+    c.post("/api/v1/ext/bookings/SA37926/report")
+    row(revision=2, stale=True)                  # made, then Ops changed something again
+    c.post("/api/v1/ext/bookings/SA37926/report")
+    assert len(made) == 2
+
+
+def test_a_render_being_made_is_waited_for_not_asked_again(report_api):
+    c, made, row = report_api
+    row(stale=True, render_started_at=timezone.now())
+    assert c.post("/api/v1/ext/bookings/SA37926/report").status_code == 202 and made == []
+
+
+def test_a_failed_render_is_said_at_once(report_api):
+    from apps.reports.models import Report, ReportRender
+
+    c, made, _ = report_api
+    c.post("/api/v1/ext/bookings/SA37926/report")
+    ReportRender.objects.create(report=Report.objects.get(), revision=2, ok=False,
+                                started_at=timezone.now(), error="render_failed")
+    r = c.post("/api/v1/ext/bookings/SA37926/report")
+    assert r.status_code == 502 and r.json()["code"] == "REPORT_FAILED" and len(made) == 1
+
+
+def test_callers_past_the_cap_get_making_without_waiting(report_api, monkeypatch):
+    from apps.integrations import ext_views
+
+    c, _, _ = report_api
+    monkeypatch.setattr(ext_views, "REPORT_WAIT", 30)
+    monkeypatch.setattr(ext_views, "REPORT_WAITERS", 0)
+    began = time.monotonic()
+    assert c.post("/api/v1/ext/bookings/SA37926/report").status_code == 202
+    assert time.monotonic() - began < 5
+
+
+def test_a_report_that_cannot_be_made_again_is_refused(report_api, monkeypatch):
+    from apps.reports import views
+
+    c, made, _ = report_api
+    monkeypatch.setattr(views, "regenerate_blocked", lambda b, r: "kept as it is")
+    r = c.post("/api/v1/ext/bookings/SA37926/report")
+    assert r.status_code == 409 and r.json()["detail"] == "kept as it is" and made == []
+
+
+def test_of_two_callers_at_once_only_the_first_asks(report_api, monkeypatch):
+    from django.core.cache import cache
+
+    c, made, _ = report_api
+    real_add = cache.add
+    monkeypatch.setattr(cache, "add", lambda key, *a, **kw: (
+        False if key.startswith("ext-report-asked") else real_add(key, *a, **kw)))
+    assert c.post("/api/v1/ext/bookings/SA37926/report").status_code == 202 and made == []
+
+
+def test_the_call_waits_until_the_pdf_is_made(report_api, monkeypatch):
+    from apps.integrations import ext_views
+
+    c, made, row = report_api
+    monkeypatch.setattr(ext_views, "REPORT_WAIT", 30)
+    monkeypatch.setattr(ext_views.time, "sleep", lambda s: row(revision=2))   # the worker
+    r = c.post("/api/v1/ext/bookings/SA37926/report")
+    assert r.status_code == 200 and r.json()["revision"] == 2 and len(made) == 1
+
+
+def test_the_waiting_count_running_out_is_harmless(report_api, monkeypatch):
+    from django.core.cache import cache
+
+    c, _, _ = report_api
+
+    def gone(key, *a, **kw):
+        raise ValueError(key)
+
+    monkeypatch.setattr(cache, "incr", gone)
+    monkeypatch.setattr(cache, "decr", gone)
+    assert c.post("/api/v1/ext/bookings/SA37926/report").status_code == 202
+
+
+def test_a_photo_over_the_limit_is_refused(ienv, booking, monkeypatch):
+    from apps.media.services import uploads
+
+    assign(ienv, booking)
+    start(ienv.expert, booking)
+    submit(ienv.expert, booking)
+    monkeypatch.setitem(uploads.LIMITS, "photo", (10, uploads.LIMITS["photo"][1]))
+    c = client(new_key(ienv, {"forms": {"pdi": ["door_photo"]}}))
+    r = put(c, "SA37926", "door_photo", image("JPEG"))
+    assert r.status_code == 400 and r.json()["code"] == "TOO_LARGE"
+
+
+def test_a_photo_already_named_in_the_answers_is_kept_when_a_later_step_fails(
+        ienv, booking, monkeypatch):
+    from apps.media.services import ops
+
+    assign(ienv, booking)
+    start(ienv.expert, booking)
+    submit(ienv.expert, booking)
+    real = ops.attach
+
+    def attach_then_fail(*a, **kw):
+        real(*a, **kw)
+        raise RuntimeError("after the answers were saved")
+
+    monkeypatch.setattr(ops, "attach", attach_then_fail)
+    c = client(new_key(ienv, {"forms": {"pdi": ["door_photo"]}}))
+    with pytest.raises(RuntimeError):
+        put(c, "SA37926", "door_photo", image("JPEG"))
+    assert MediaAsset.objects.filter(field_key="door_photo", source="gallery").exists()

@@ -143,9 +143,9 @@ jobs:
       fail-fast: false               # every gate runs; all failures are shown
       matrix:
         include:
-          - {gate: "forms rules", args: "apps/forms --cov=apps.forms.rules --cov=apps.forms.formula --cov-branch --cov-fail-under=100"}
-          - {gate: "bookings", args: "apps/bookings apps/forms/tests/test_access_model.py apps/media/tests/test_ops_media.py --cov=apps.bookings --cov=apps.forms.access --cov-branch --cov-fail-under=100"}
-          - {gate: "media", args: "apps/media apps/reports/tests/test_media_links.py --cov=apps.media --cov-branch --cov-fail-under=100"}
+          - {gate: "forms rules", args: "apps/forms apps/bookings/tests/test_lookup.py --cov=apps.forms.rules --cov=apps.forms.formula --cov-branch --cov-fail-under=100"}
+          - {gate: "bookings", args: "apps/bookings apps/forms/tests/test_access_model.py apps/media/tests/test_ops_media.py apps/integrations/tests/test_ext_review.py --cov=apps.bookings --cov=apps.forms.access --cov-branch --cov-fail-under=100"}
+          - {gate: "media", args: "apps/media apps/reports/tests/test_media_links.py apps/integrations/tests/test_ext_files.py --cov=apps.media --cov-branch --cov-fail-under=100"}
           - {gate: "reports", args: "apps/reports apps/bookings/tests/test_key_checks.py --cov=apps.reports --cov-branch --cov-fail-under=100"}
           - {gate: "promote", args: "apps/forms/tests/test_promote.py apps/forms/tests/test_promote_entry.py apps/forms/tests/test_builder_support.py apps/forms/tests/test_system_forms.py apps/forms/tests/test_form_types.py apps/forms/tests/test_library_push.py --cov=apps.forms.promote --cov=apps.forms.legacy --cov-branch --cov-fail-under=100"}
           - {gate: "library", args: "apps/forms/tests/test_library.py apps/forms/tests/test_library_push.py apps/forms/tests/test_access_model.py --cov=apps.forms.library --cov=apps.forms.library_push --cov-branch --cov-fail-under=100"}

@@ -64,7 +64,9 @@ picked from a searchable list in the editor (the list depends on the form and th
 `booking.<field>`, `start.<field>`, `inspection.<field>`, `end.<field>` (answers, from the latest
 published version), `job.*` (Booking ID, `job.previous_booking_id` after an ID edit, type, stage,
 city, expert, inspection form, times), `checkin.*` (`checkin.completed` only, see above), `result.*` (overall rating, ratings, Key Checks, final values after Ops
-changes), `link.pdf`, `link.image_zip`, `link.video_zip`, `link.photos.<photo field>` (signed, 7
+changes; `result.text`: the whole inspection as the report reads it, section by section, one
+"question: answer" line each, only what Ops may see and the rules show, no files, then the
+results: for an AI summary), `link.pdf`, `link.image_zip`, `link.video_zip`, `link.photos.<photo field>` (signed, 7
 days; a ZIP link opens a "Preparing… x%" page, cached 7 days), `event.*` (name, delivery id, time,
 changed fields, alert code). A body value that is exactly one `{{ref}}` keeps its type (number,
 yes/no, list, ISO date); mixed text is text (yes/no as `Yes`/`No`, lists joined with `, `). A value

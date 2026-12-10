@@ -109,12 +109,24 @@ export function AddFieldDialog({
                 {types.map((t) => {
                   const I = iconFor(t.id);
                   return (
-                    <button key={t.id} type="button" className="tile" onClick={() => setType(t.id)}>
+                    // named by the type alone; the line about it is its description
+                    <button
+                      key={t.id}
+                      type="button"
+                      className="tile"
+                      aria-label={t.label}
+                      aria-describedby={t.about ? `tile-about-${t.id}` : undefined}
+                      onClick={() => setType(t.id)}
+                    >
                       <span className="type-badge">
                         <I size={16} aria-hidden />
                       </span>
                       <strong>{t.label}</strong>
-                      {t.about && <span className="tile-about">{t.about}</span>}
+                      {t.about && (
+                        <span className="tile-about" id={`tile-about-${t.id}`}>
+                          {t.about}
+                        </span>
+                      )}
                     </button>
                   );
                 })}

@@ -6,6 +6,7 @@ they are the Admin's and are kept, like the forms. The bodies send words (`| lab
 values the Slack card needs (rockwell's vayu_bridge/messages.py lists the keys)."""
 import os
 
+from apps.accounts import audit
 from apps.accounts.models import User
 from apps.core.errors import CodedError
 from apps.forms.models import Form
@@ -38,7 +39,10 @@ INSPECTION = {
     "taking_payment": "{{end.taking_payment | label}}", "payment_amount": "{{end.payment_amount}}",
     "payment_mode": "{{end.payment_mode | label}}",
     "payment_screenshot": "{{link.photos.payment_screenshot}}",
+    # the AI summary (P4): the whole inspection as text, and the expert's comments on their own
+    "inspection_text": "{{result.text}}", "expert_comments": "{{inspection.expert_comments}}",
 }
+P4_VALUES = ("inspection_text", "expert_comments")
 USED_CAR = {**INSPECTION,
             "registration_number": "{{inspection.car_registration_number}}",
             "km": "{{inspection.car_km_current_reading}}",
@@ -88,14 +92,26 @@ def apply(admin: User) -> tuple[str, str | None]:
     url, token = os.environ.get("ROCKWELL_URL", ""), os.environ.get("ROCKWELL_TOKEN", "")
     if not url or not token:
         return "skipped (ROCKWELL_URL and ROCKWELL_TOKEN not set)", None
-    made = []
+    made: list[str] = []
+    updated: list[str] = []
     for key, event, body in HOOKS:
         form = Form.objects.filter(key=key, is_active=True).first()
         if form is None:
             continue
         name = f"Rockwell: Slack ({form.name})"
-        if Integration.objects.filter(form=form, name=name).exists():
-            continue                                   # the Admin's now: kept as it is
+        old_hook = Integration.objects.filter(form=form, name=name).first()
+        if old_hook is not None:
+            # the Admin's now: kept as it is, but a hook made before the AI summary (P4) gets
+            # its two values once; anything else the Admin removed stays removed
+            if event == "inspection.submitted" and old_hook.body_mode == "custom" \
+                    and isinstance(old_hook.body, dict) \
+                    and not set(P4_VALUES) & set(old_hook.body):
+                old_hook.body = {**old_hook.body, **{k: body[k] for k in P4_VALUES}}
+                old_hook.save(update_fields=["body"])
+                audit.record(admin, "integration.update", "integration", old_hook.id,
+                             f"{name}: added {', '.join(P4_VALUES)} (setup, AI summary)")
+                updated.append(form.name)
+            continue
         s = IntegrationSerializer(data={
             "form": form.id, "name": name, "event": event, "method": "POST", "url": url,
             "headers": [{"key": "Authorization", "value": f"Bearer {token}"}],
@@ -124,5 +140,6 @@ def apply(admin: User) -> tuple[str, str | None]:
             **forms, "start": list(START_FIELDS),
             "review": sorted(set(forms.get("review", [])) | set(REVIEW_FIELDS))}}
         old.save(update_fields=["scope"])
-    done = f"webhooks made: {', '.join(made) or 'none (already there)'}"
+    done = f"webhooks made: {', '.join(made) or 'none (already there)'}" + (
+        f"; updated for the AI summary: {', '.join(updated)}" if updated else "")
     return done + ("; API key made" if shown else "; API key already there"), shown

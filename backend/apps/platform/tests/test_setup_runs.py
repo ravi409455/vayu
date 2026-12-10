@@ -167,8 +167,22 @@ def test_the_setup_connects_rockwell_once_when_its_address_is_set(tmp_path, s3, 
     assert key.scope["users"] is True
     shown = (tmp_path / "rockwell-api-key.txt")
     assert shown.read_text().startswith("vk_") and shown.stat().st_mode & 0o777 == 0o600
+    assert pdi.body["inspection_text"] == "{{result.text}}"
+    # a hook made before the AI summary (P4) gets the new values; the Admin's changes stay
+    pdi.body = {k: v for k, v in pdi.body.items()
+                if k not in ("inspection_text", "expert_comments", "customer_name")} | {
+        "car": "{{job.type}}"}
+    pdi.save()
     out = StringIO()
     call_command("setup_platform", stdout=out)                 # again: kept, nothing new
+    assert "updated for the AI summary: PDI" in out.getvalue()
+    pdi.refresh_from_db()
+    assert pdi.body["inspection_text"] == "{{result.text}}" and pdi.body["car"] == "{{job.type}}"
+    assert "customer_name" not in pdi.body                     # the Admin removed it: stays out
+    from apps.accounts.models import AuditLog
+    assert AuditLog.objects.filter(action="integration.update", target_id=str(pdi.id)).count() == 1
+    out = StringIO()
+    call_command("setup_platform", stdout=out)
     assert "already there" in out.getvalue()
     assert Integration.objects.filter(name__startswith="Rockwell").count() == 4
     assert ApiKey.objects.filter(name="Rockwell").count() == 1

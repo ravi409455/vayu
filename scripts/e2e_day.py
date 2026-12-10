@@ -10,7 +10,8 @@ What it does (owner, 2026-12-10; docs/flow-vayu-end-to-end.md, step by step):
      leads), Start, the inspection form filled by its own rules with real photos, the wrap-up.
   3. After each check-in rockwell works the day out (real Google Maps): every km is checked
      against the straight-line distance, every problem line in Slack once.
-  6-8. Slack cards, rockwell's fill-ins (manufacturing date, car name, cover photo), the PDF.
+  6-8. Slack cards, rockwell's fill-ins (manufacturing date, car name, cover photo), its AI
+       summary and expert comments, the PDF in the card's thread (PDI, EV) last.
   9-10. Ops fix an inspection and regenerate its PDF; Ops fill and approve the Reviews (an
      adjustment without a reason is refused); Admin changes an expert's ₹ per km.
   12. The 9 PM run (the command the server schedule runs), a check-in after 9 PM, @hisabvayu.
@@ -775,9 +776,30 @@ def run(a) -> None:  # noqa: C901 - one day, in order, as the flow document read
         R.check(f"{x.ref[-2:]} inspection card with its car photo" + (" (phone was offline)" if x.offline else ""),
                 card is not None and "Car photo" in json.dumps(card), "no card" if card is None else "")
         channel, _, ts = ans["slack_thread"].partition("|")
-        replies = [Slack.text(m) for m in slack.thread(ts)] if channel == slack.channel else []
-        R.check(f"{x.ref[-2:]} inspection card's thread: details + manufacturing date",
-                any("Manufacturing date" in t for t in replies), f"{len(replies)} replies")
+        posts_pdf = x.itype in ("pdi", "ev")
+        last_seen: list[dict] = []
+
+        def thread_done():  # rockwell's last post: the PDF (PDI, EV) or the expert comments
+            got = slack.thread(ts) if channel == slack.channel else []
+            last_seen[:] = got
+            if posts_pdf:
+                return got if any(m.get("files") for m in got) else None
+            return got if any(head(m).endswith(" expert comments") for m in got) else None
+
+        def head(m: dict) -> str:   # a post's fallback text: "[Vayu] <ref> <what>"
+            return (m.get("text") or "").split("\n")[0]
+
+        replies = wait("thread", thread_done, 300, 5) or last_seen
+        pdf_name = f"{x.ref}{'EV' if x.itype == 'ev' else 'PDI'}.pdf"
+        wanted = [lambda m: "Manufacturing date" in Slack.text(m),
+                  lambda m: head(m).endswith(" summary"),
+                  lambda m: head(m).endswith(" expert comments")]
+        if posts_pdf:
+            wanted.append(lambda m: any(f.get("name") == pdf_name for f in m.get("files") or []))
+        order = [next((i for i, m in enumerate(replies) if want(m)), None) for want in wanted]
+        R.check(f"{x.ref[-2:]} card's thread, in order: manufacturing date, AI summary, "
+                f"expert comments" + (", PDF" if posts_pdf else ""),
+                None not in order and order == sorted(order), f"{len(replies)} replies")
         b = o1.get(f"bookings/{x.id}")
         flags = b.get("timing") or {}
         R.check(f"{x.ref[-2:]} late flag {x.late and x.late > GRACE}", bool(flags.get("late")) == bool(x.late and x.late > GRACE),
@@ -786,9 +808,9 @@ def run(a) -> None:  # noqa: C901 - one day, in order, as the flow document read
         R.check(f"{x.ref[-2:]} too-quick flag {quick}", bool(flags.get("quick")) == quick,
                 f"{flags.get('duration_minutes')} of {flags.get('min_minutes')} min")
         rep = wait("pdf", lambda: (lambda r: r if r and r["status"] == "ready" and not r["updating"]
-                                   and r["url"] and r["revision"] >= 2 else None)(
+                                   and r["url"] and not r.get("out_of_date") else None)(
             o1.get(f"bookings/{x.id}/report", ok=False)), 300, 5)
-        if R.check(f"{x.ref[-2:]} PDF ready, rebuilt with rockwell's fill-ins", rep is not None,
+        if R.check(f"{x.ref[-2:]} PDF ready, made with rockwell's fill-ins", rep is not None,
                    f"revision {rep and rep['revision']}"):
             pdf = o1.call("GET", f"bookings/{x.id}/report/download").content
             text = "".join(p.extract_text() or "" for p in pypdf.PdfReader(io.BytesIO(pdf)).pages)

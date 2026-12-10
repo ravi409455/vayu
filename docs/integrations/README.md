@@ -43,6 +43,7 @@ a reason code (`http_500`, `timeout`, `connection_error`, `missing_path_value`, 
 
 | Date | Change |
 |---|---|
+| 2026-12-10 | `POST ext/bookings/{ref}/report` now waits for the PDF (up to 60 s) and answers `200 {"status": "ready", "revision", "pdf_url"}`, or `202 {"status": "making"}` to ask again; a current PDF is not made again; new `502 REPORT_FAILED`. New webhook value `result.text`: the whole inspection as the report reads it (sections, question: answer; only what Ops may see and the rules show; no files), for an AI summary. |
 | 2026-12-09 | New `PUT ext/bookings/{ref}/inspection/files/{key}` (a photo straight into a photo question of the submitted inspection; the body is the image) and `POST ext/bookings/{ref}/report` (make the report again). |
 | 2026-12-09 | `{{value \| label}}` sends an answer as people read it (choice label, list item or person name, dd-mm-yyyy; `result.defects` as question labels). New job values: `job.late_minutes`, `job.late`, `job.duration_minutes`, `job.min_minutes`, `job.too_quick` (as Ops see them on the booking) and `job.link` (the booking page). |
 | 2026-12-09 | New question type **Lookup** (docs/plan-lookup-field.md): its answer is `{"id", "label", "copied"}` (the picked entry: a booking's id for booking, check-in, inspection and wrap-up sources); `{{x \| label}}` sends the label. The seeded check-in asks "Coming from" and, for a previous booking, "Previous booking". |

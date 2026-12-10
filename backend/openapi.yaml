@@ -5237,10 +5237,14 @@ paths:
     post:
       operationId: ext_bookings_report_regenerate
       description: |-
-        Make the report again from today's answers, as Ops' Regenerate does (one new PDF, one
-        pdf.ready). For a key with the booking's inspection form in its scope: rockwell asks once
-        after it filled the inspection in. Not completed yet: 409 (the report is made at completion,
-        with what is there then).
+        Make the report from today's answers and wait for it (as Ops' Regenerate makes it: one
+        new PDF, one pdf.ready). For a key with the booking's inspection form in its scope: rockwell
+        asks once after it filled the inspection in, then posts the PDF (P4).
+        200 {status: ready, revision, pdf_url}: a PDF with today's answers. A current PDF is
+        returned as it is, and a render already asked for is waited for, never asked again.
+        202 {status: making}: not done yet (busy, or past the wait); ask again a little later.
+        409 CANNOT_REGENERATE: not completed yet (the report is made at completion).
+        502 REPORT_FAILED: the render asked for failed; Vayu tries it again by itself.
       parameters:
       - in: path
         name: ref
@@ -5252,6 +5256,13 @@ paths:
       security:
       - apiKey: []
       responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
         '202':
           content:
             application/json:

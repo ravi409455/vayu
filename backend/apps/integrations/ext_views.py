@@ -1,10 +1,13 @@
 """The REST API for other systems (API key auth). A key sees and writes only the forms and fields
 in its scope; DELETE needs the key to have been given it explicitly."""
+import contextlib
 import logging
+import time
 import uuid
 from typing import Any, cast
 
 from django.db import transaction
+from django.utils import timezone
 from drf_spectacular.utils import extend_schema
 from rest_framework.exceptions import APIException, ValidationError
 from rest_framework.permissions import BasePermission
@@ -344,29 +347,99 @@ class BookingInspectionFile(ExtView):
                          "status": asset.status}, status=201)
 
 
+REPORT_WAIT, REPORT_POLL = 60, 2      # seconds: a PDF takes ~20 s on a cloud core, ~60 s at worst
+REPORT_WAITERS = 2                     # callers waiting at once; more get "making" at once
+
+
 class BookingReportAgain(ExtView):
-    """Make the report again from today's answers, as Ops' Regenerate does (one new PDF, one
-    pdf.ready). For a key with the booking's inspection form in its scope: rockwell asks once
-    after it filled the inspection in. Not completed yet: 409 (the report is made at completion,
-    with what is there then)."""
+    """Make the report from today's answers and wait for it (as Ops' Regenerate makes it: one
+    new PDF, one pdf.ready). For a key with the booking's inspection form in its scope: rockwell
+    asks once after it filled the inspection in, then posts the PDF (P4).
+    200 {status: ready, revision, pdf_url}: a PDF with today's answers. A current PDF is
+    returned as it is, and a render already asked for is waited for, never asked again.
+    202 {status: making}: not done yet (busy, or past the wait); ask again a little later.
+    409 CANNOT_REGENERATE: not completed yet (the report is made at completion).
+    502 REPORT_FAILED: the render asked for failed; Vayu tries it again by itself."""
 
     @extend_schema(operation_id="ext_bookings_report_regenerate", request=None,
-                   responses={202: {"type": "object", "additionalProperties": {}}})
+                   responses={200: {"type": "object", "additionalProperties": {}},
+                              202: {"type": "object", "additionalProperties": {}}})
     def post(self, request: Any, ref: Any) -> Response:
-        from apps.core import tasks as core_tasks
-        from apps.reports import tasks as report_tasks
-        from apps.reports.models import Report
-        from apps.reports.views import regenerate_blocked
+        from django.core.cache import cache
 
         b = find(ref)
         need_form(request, inspection_form(b))
-        blocked = regenerate_blocked(b, Report.objects.filter(booking=b).first())
-        if blocked:
-            raise CodedError("CANNOT_REGENERATE", blocked, 409, stage=b.stage)
-        audit.record(request.user, "api.report.regenerate", "booking", b.id,
-                     f"Report made again for {b.booking_id} via API key {request.auth.prefix}")
-        core_tasks.after_commit(lambda: report_tasks.render_report.delay(str(b.id)))
-        return Response({"status": "queued"}, status=202)
+        began = time.monotonic()
+        # ponytail: a counter in Redis caps the web threads held; a callback (pdf.ready) when
+        # many callers wait at once
+        cache.add(WAITING, 0, timeout=WAITING_TTL)   # a crash's leftover count runs out
+        try:
+            waiting = cache.incr(WAITING)
+        except ValueError:                           # ran out just now
+            cache.add(WAITING, 1, timeout=WAITING_TTL)
+            waiting = 1
+        try:
+            outcome, body = _report_wait(request, b, began + (
+                REPORT_WAIT if waiting <= REPORT_WAITERS else 0))
+        finally:
+            with contextlib.suppress(ValueError):    # the count ran out while waiting
+                cache.decr(WAITING)
+        log.event("api.report.wait", booking=str(b.id), outcome=outcome,
+                  waited_ms=round((time.monotonic() - began) * 1000))
+        if outcome == "failed":
+            raise CodedError("REPORT_FAILED", "The report could not be made; Vayu tries again "
+                             "by itself within 30 minutes.", 502)
+        return Response(body, status=200 if outcome == "ready" else 202)
+
+
+WAITING, WAITING_TTL = "ext-report-waiting", 600
+
+
+def _report_wait(request: Any, b: Booking, deadline: float) -> tuple[str, dict[str, Any]]:
+    """(ready | making | failed, the answer). The render this booking was last asked for is
+    kept in Redis (its revision and time) so a second caller, or the same one asking again,
+    waits for it instead of asking for another."""
+    from django.core.cache import cache
+
+    from apps.core import links
+    from apps.core import tasks as core_tasks
+    from apps.reports import tasks as report_tasks
+    from apps.reports.models import Report, ReportStatus
+    from apps.reports.views import regenerate_blocked
+
+    key = f"ext-report-asked:{b.id}"
+    if b.stage != "completed" or b.conflict:      # no PDF to give or wait for yet
+        raise CodedError("CANNOT_REGENERATE", regenerate_blocked(b, None) or "", 409,
+                         stage=b.stage)
+    while True:
+        r = Report.objects.filter(booking=b).first()
+        running = report_tasks.rendering(r)
+        if r is not None and r.status == ReportStatus.READY and not r.stale and not running:
+            return "ready", {"status": "ready", "revision": r.revision,
+                             "pdf_url": links.url("pdf", f"booking:{b.id}")}
+        asked = cache.get(key)               # [revision then, time asked] of the last ask
+        # none yet: the completion render is on its way (the sweep makes a lost one)
+        if r is not None and not running:
+            if asked and r.revision <= asked[0] and r.renders.filter(
+                    started_at__gte=asked[1], ok=False).exists():
+                return "failed", {}
+            if not asked or r.revision > asked[0]:
+                blocked = regenerate_blocked(b, r)
+                if blocked:
+                    raise CodedError("CANNOT_REGENERATE", blocked, 409, stage=b.stage)
+                mark, ttl = [r.revision, timezone.now()], report_tasks.STUCK_AFTER.seconds
+                if asked:                    # our render is done, but the data changed again
+                    cache.set(key, mark, timeout=ttl)
+                # first ask: only one of two callers at once wins
+                if asked or cache.add(key, mark, timeout=ttl):
+                    audit.record(request.user, "api.report.regenerate", "booking", b.id,
+                                 f"Report made again for {b.booking_id} via API key "
+                                 f"{request.auth.prefix}")
+                    core_tasks.after_commit(
+                        lambda: report_tasks.render_report.delay(str(b.id)))
+        if time.monotonic() >= deadline:
+            return "making", {"status": "making"}
+        time.sleep(REPORT_POLL)
 
 
 def _entry_body(request: Any, e: Any) -> dict[str, Any]:
