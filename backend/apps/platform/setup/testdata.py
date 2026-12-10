@@ -358,7 +358,7 @@ class Builder:
         day = self.visits.setdefault((expert.id, b.answers.get("inspection_date")), [])
         # the scenarios are not made in time order: the latest one arrived at before this
         prev = max((v for v in day if v[0] < at), key=lambda v: v[0], default=None)
-        travel = {"coming_from": "home"} if prev is None else {
+        travel: dict[str, Any] = {"coming_from": "home"} if prev is None else {
             "coming_from": "previous_booking",
             "previous_booking": {"id": str(prev[1].id), "label": prev[1].booking_id, "copied": {}}}
         day.append((at, b))
