@@ -4,6 +4,7 @@ import { api } from "../api/client";
 import { useList } from "../api/hooks";
 import type { FormSummary, FormVersion } from "../api/types";
 import { keys } from "../api/keys";
+import { words } from "./lookup";
 
 /** [options]: the answers of a "choose one" question */
 export type RefChoice = { value: string; label: string; type: string; options?: { key: string; label: string }[] };
@@ -20,7 +21,7 @@ const offers = (type: string, own: { use_start?: boolean; use_end?: boolean } | 
   !(type === "start" && own?.use_start === false) && !(type === "end" && own?.use_end === false);
 
 /** The given form versions, fetched together. */
-function useVersions(want: Want[]): Tree[] | undefined {
+export function useVersions(want: Want[]): Tree[] | undefined {
   const ids = want.map((x) => `${x.ns}:${x.id}`).join(",");
   return useQuery({
     queryKey: keys.formVersions("set", ids),
@@ -30,8 +31,34 @@ function useVersions(want: Want[]): Tree[] | undefined {
   }).data;
 }
 
-/** Every field of these versions, named like rules and PDF templates name them: "booking.city". */
+/** Every field of these versions, named like rules and PDF templates name them: "booking.city"; a
+ *  Lookup's copied answers too ("start.previous_booking.copied.booking.km"), for rules and formulas. */
 function fieldsOf(trees: Tree[]): RefChoice[] {
+  const plain = fieldsOnly(trees);
+  const copied = trees.flatMap((t) =>
+    t.v.pages.flatMap((p) =>
+      p.sections.flatMap((s) =>
+        s.fields
+          .filter((f) => f.type === "lookup" && Array.isArray(f.config?.copy))
+          .flatMap((f) =>
+            (f.config.copy as string[]).map((ref) => {
+              const source = plain.find((c) => c.value === ref);
+              const [part, key] = ref.split(".") as [string, string];
+              return {
+                value: `${t.ns}.${f.key}.copied.${part}.${key}`,
+                label: `${t.ns}: ${f.label || f.key} · ${source ? source.label.replace(/^[a-z]+: /, "") : words(ref)}`,
+                type: source?.type ?? "short_text",
+                options: source?.options,
+              };
+            }),
+          ),
+      ),
+    ),
+  );
+  return [...plain, ...copied];
+}
+
+export function fieldsOnly(trees: Tree[]): RefChoice[] {
   return trees.flatMap((t) =>
     t.v.pages.flatMap((p) =>
       p.sections.flatMap((s) =>
@@ -66,7 +93,8 @@ export function useRefChoices(customFormId?: number): RefChoice[] {
   const trees = useVersions(want);
   return useMemo(
     () => [
-      ...fieldsOf(trees ?? []),
+      // not a Lookup's copied answers: a report reads the Lookup as its label only
+      ...fieldsOnly(trees ?? []),
       ...(trees ?? []).flatMap((t) =>
         (t.ns === "inspection" ? (t.v.key_checks ?? []) : [])
           .filter((k) => k.in_report !== false)
@@ -91,6 +119,9 @@ const TIMING: RefChoice[] = [
   { value: "timing.quick", label: "timing: Too quick", type: "yes_no" },
   { value: "timing.duration_minutes", label: "timing: Inspection minutes", type: "number" },
 ];
+
+/** The booking's assigned expert, from their profile (the server's EXPERT_FACTS): only the Review reads it. */
+const EXPERT: RefChoice[] = [{ value: "expert.travel_rate", label: "expert: ₹ per km", type: "number" }];
 
 /** What a check-in knows of its timing (the server's CHECKIN_FACTS): how late the phone saw it. */
 const CHECKIN_TIMING: RefChoice[] = [{ value: "timing.late_minutes", label: "timing: Minutes late", type: "number" }];
@@ -126,7 +157,7 @@ export function useFieldChoices(f: FormSummary | undefined, v: FormVersion | und
       [
         ...(v ? fieldsOf([{ ns: f ? nsOf(f.type) : "inspection", v }]) : []),
         ...fieldsOf((trees ?? []).filter((t) => nsList.split(",").includes(t.ns))),
-        ...(f?.type === "review" ? TIMING : f?.type === "start" ? CHECKIN_TIMING : []),
+        ...(f?.type === "review" ? [...TIMING, ...EXPERT] : f?.type === "start" ? CHECKIN_TIMING : []),
         ...(f && ["start", "end", "custom"].includes(f.type) ? SETTINGS : []), // where the server gives them
       ].filter((c, i, all) => all.findIndex((x) => x.value === c.value) === i), // one per question: forms can share keys
 

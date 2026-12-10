@@ -305,7 +305,9 @@ class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
                                  answers=s_.DictField(), defaults=s_.DictField(),
                                  overrides=s_.DictField(),
                                  row_version=s_.IntegerField(), who=s_.DictField(),
-                                 editable_sources=s_.ListField(child=s_.CharField())))
+                                 editable_sources=s_.ListField(child=s_.CharField()),
+                                 view_only=s_.ListField(child=s_.CharField()),
+                                 expert=s_.DictField()))
     @action(detail=True, methods=["get", "patch"])
     def review(self, request, pk=None):
         """Ops' Review of a completed booking (never experts: review.fill is not theirs)."""
@@ -315,7 +317,7 @@ class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
             raise PermissionDenied("Seeing bookings is needed for their Review.")
         b = self.get_object()
         if request.method == "PATCH":
-            if "row_version" not in request.data:
+            if request.data.get("row_version") is None:     # None would skip the check
                 raise ValidationError({"row_version": "This field is required."})
             review.save(request.user, b, request.data.get("answers") or {},
                         request.data.get("calc"), request.data["row_version"],
@@ -357,6 +359,21 @@ class InspectionDetail(generics.RetrieveUpdateAPIView):
                                            request.data.get("answers") or {},
                                            request.data["row_version"])
         return Response(InspectionSerializer(insp, context=self.get_serializer_context()).data)
+
+
+class InspectionLookup(InspectionDetail):
+    """GET: what a Lookup question of this inspection may pick, for Ops changing the answer
+    (the phone builds the same list from its own jobs)."""
+    http_method_names = ["get", "head", "options"]
+
+    def get_permissions(self):
+        return [perm("submissions.edit")()]
+
+    @extend_schema(responses={200: {"type": "array",
+                                    "items": {"type": "object", "additionalProperties": {}}}})
+    def get(self, request, *args, **kwargs):
+        return Response(submissions.lookup_options(self.get_object(), kwargs["part"],
+                                                   kwargs["key"]))
 
 
 class InspectionOverrides(generics.GenericAPIView):

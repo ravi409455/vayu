@@ -28,7 +28,7 @@ from .models import (
     VersionStatus,
     lock_draft,
 )
-from .system_fields import PAGE_TITLE, STARTER_FIELDS, SYSTEM_FIELDS
+from .system_fields import PAGE_TITLE, STARTER_CHECKS, STARTER_FIELDS, SYSTEM_FIELDS
 
 
 def _build_first_version(form: Form) -> FormVersion:
@@ -51,6 +51,8 @@ def _build_first_version(form: Form) -> FormVersion:
             config["ast"] = parse(config["formula"])
         Field.objects.create(version=version, section=sections[title], order=order,
                              is_system=locked, config=config, **spec)
+    for order, check in enumerate(STARTER_CHECKS.get(form.type, [])):
+        VersionCheck.objects.create(version=version, order=order, **check)
     if not sections:                                          # no system fields: one empty section
         Section.objects.create(version=version, page=page, title="Section 1", order=0)
     return version

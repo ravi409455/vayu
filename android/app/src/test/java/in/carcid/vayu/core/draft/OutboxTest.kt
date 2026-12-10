@@ -22,13 +22,17 @@ import java.io.File
 import java.nio.file.Files
 
 const val BOOKING = "00000000-0000-0000-0000-000000000002"
+private const val OTHER = "00000000-0000-0000-0000-000000000003"
 
 class OutboxTest {
     private val server = FakeServer()
     private val root = Files.createTempDirectory("vayu").toFile()
     private val drafts = DraftStore(File(root, "drafts"))
     private val jobs = JobStore(File(root, "jobs.json")).apply {
-        apply(payload(job(BOOKING, start = 1, end = 9, code = "DEMO-2"), forms = Fixtures.FORMS), 0)
+        // the check-in also has a Lookup ("Previous booking")
+        apply(payload(job(BOOKING, start = 1, end = 9, code = "DEMO-2"), forms = Fixtures.FORMS.replaceFirst("""{"key":"travel"""",
+            """{"key":"previous_booking","label":"Previous booking","type":"lookup","helper_text":"","required":false,"visible":true,
+            "level":"edit","config":{"source":"start"}},{"key":"travel"""")), 0)
     }
     private val outbox = Outbox(Api(server.url, MemoryTokenStore().apply { save("A", "R") }), drafts, 5) { d ->
         jobs.filled(d.bookingId, d.versions, d.answers, "2026-11-24")
@@ -106,6 +110,57 @@ class OutboxTest {
         now = start.plusSeconds(121 * 60)
         box.run(); box.run()
         assertEquals(3, server.bodiesOf("POST bookings/$BOOKING/progress").size)           // the 2 h one, once
+    }
+
+    /** This check-in's answer [key] holds [OTHER], a lead on the phone whose check-in is [other]. */
+    private fun picking(other: Draft, key: String = "previous_booking") {
+        ready()
+        drafts.save(other)
+        server.on("GET bookings/$OTHER/media", "[1]")                  // a damaged reply: OTHER stays unsent, whatever the order
+        drafts.update(BOOKING) { it.copy(answers = it.answers + ("start" to mapOf("travel" to "car",
+            key to mapOf("id" to OTHER, "label" to "DEMO-1")))) }
+    }
+
+    /** Sent on the phone (Send check-in), not at the server yet. */
+    private val sentOffline = Draft(OTHER, "DEMO-1", "Asha", mapOf("start" to 1, "inspection" to 7, "end" to 9), "pdi",
+        startedAt = "2026-11-24T14:00:00+05:30", reconcile = true)
+
+    @Test fun aCheckInWaitsForTheLeadItPickedToBeSentFirst() = runBlocking {
+        picking(sentOffline)
+        assertFalse(outbox.run())                                       // tried again later
+        assertTrue(server.bodiesOf("POST bookings/$BOOKING/start").isEmpty())
+        assertEquals("Waits for DEMO-1 to be sent first", drafts.get(BOOKING)!!.problem)
+        drafts.update(OTHER) { it.copy(startSent = true) }
+        outbox.run()
+        assertEquals(1, server.bodiesOf("POST bookings/$BOOKING/start").size)
+        assertEquals(null, drafts.get(BOOKING)!!.problem)
+    }
+
+    @Test fun aPickedCheckInThatCanNeverGoIsNotWaitedFor() = runBlocking {
+        // never sent, taken away, refused (update the app), no forms on the phone, submitted alone: the server decides
+        listOf(sentOffline.copy(startedAt = null), sentOffline.copy(problemCode = "NOT_ASSIGNED"),
+            sentOffline.copy(problemCode = "APP_TOO_OLD"), sentOffline.copy(versions = mapOf("start" to 1)),
+            sentOffline.copy(submitSent = true, reconcile = false)).forEachIndexed { i, other ->
+            picking(other)
+            drafts.update(BOOKING) { it.copy(startSent = false, submitSent = false) }
+            outbox.run()
+            assertEquals("case $i", i + 1, server.bodiesOf("POST bookings/$BOOKING/start").size)
+        }
+    }
+
+    @Test fun aCheckInTakenAwayDoesNotWaitAndKeepsItsReason() = runBlocking {
+        picking(sentOffline)
+        drafts.update(BOOKING) { it.copy(problem = "Given to another expert.", problemCode = "NOT_ASSIGNED") }
+        server.on("POST bookings/$BOOKING/start", """{"code":"NOT_ASSIGNED","detail":"Given to another expert."}""", code = 403)
+        outbox.run()
+        assertEquals(1, server.bodiesOf("POST bookings/$BOOKING/start").size)     // not held: tried, refused again
+        assertEquals(1, server.bodiesOf("POST bookings/$BOOKING/submit").size)    // so the submit goes alone
+    }
+
+    @Test fun onlyALookupAnswerIsWaitedFor() = runBlocking {
+        picking(sentOffline, key = "travel_ref")                        // an answer with an "id", not a Lookup
+        outbox.run()
+        assertEquals(1, server.bodiesOf("POST bookings/$BOOKING/start").size)
     }
 
     @Test fun runningAgainSendsNothingTwice() = runBlocking {

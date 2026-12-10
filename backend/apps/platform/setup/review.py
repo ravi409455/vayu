@@ -4,9 +4,7 @@ from django.db.models import F
 
 from apps.accounts.models import User
 from apps.forms import services as form_services
-from apps.forms.formula import parse
-from apps.forms.models import Field, Form, Page, Section, VersionStatus
-from apps.forms.system_fields import PAY, PAY_V1, VISIT_FIELDS
+from apps.forms.models import Field, Form, Section, VersionStatus
 
 from . import build
 
@@ -19,8 +17,9 @@ PAYOUT_COLUMNS = (
     ("booking.customer_name", "Customer"), ("booking.inspection_type", "Type"),
     ("booking.car_make_model", "Car"), ("sys.stage", "Final Booking Status"),
     ("review.tshirt", "T-Shirt Bonus"), ("review.on_time", "On-Time Bonus"),
-    ("review.google_review", "Review Bonus"), ("review.conveyance", "Per Day Conveyance"),
-    ("review.total_fee", "Total Inspection Fee"), ("booking.lead_owner", "Handled By"),
+    ("review.google_review", "Review Bonus"), ("review.conveyance_pay", "Per Day Conveyance"),
+    ("review.total_fee", "Total Inspection Fee"), ("review.no_fee_reason", "Why no fee"),
+    ("booking.lead_owner", "Handled By"),
 )
 
 
@@ -78,32 +77,6 @@ def _late_reason(draft) -> None:
         Field.objects.create(version=draft, section=on_time.section, order=on_time.order + n,
                              key=key, label=label, type="show_answer",
                              config={"source": f"start.{source}"})
-
-
-def visit_questions(admin: User) -> str:
-    """A Review form published before the visit questions (owner, 2026-12-07) gets them: a new
-    version with "What happened?" and "Expert waited about 1 hour?" on top, and the Total fee
-    worked out by them while it is still the starter formula (an Admin's own formula is theirs).
-    Skipped while the Admin has a draft open, or once the form has the questions."""
-    form = build.system_form("review")
-    live = form.versions.filter(status=VersionStatus.PUBLISHED).order_by("-number").first()
-    if live is None or Field.objects.filter(version=live, key="outcome").exists():
-        return "unchanged"
-    if form.versions.filter(status=VersionStatus.DRAFT).exists():
-        return "skipped: a draft is open, add the visit questions in the builder"
-    draft = form_services.create_draft(admin, form)
-    page = Page.objects.filter(version=draft).order_by("order")[0]
-    Section.objects.filter(version=draft, page=page).update(order=F("order") + 1)
-    sec = Section.objects.create(version=draft, page=page, title="Visit", order=0)
-    for n, spec in enumerate(VISIT_FIELDS):
-        spec = {k: v for k, v in spec.items() if k != "section"}
-        Field.objects.create(version=draft, section=sec, order=n, **spec)
-    fee = Field.objects.filter(version=draft, key="total_fee", type="calc").first()
-    if fee is not None and fee.config.get("formula") == PAY_V1:
-        Field.objects.filter(pk=fee.pk).update(
-            config={**fee.config, "formula": PAY, "ast": parse(PAY)})
-    draft.refresh_from_db()
-    return f"published v{form_services.publish_version(admin, draft.id, draft.row_version).number}"
 
 
 def payout_report(admin: User) -> str:

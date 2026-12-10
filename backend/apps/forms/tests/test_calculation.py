@@ -89,6 +89,13 @@ def test_unknown_and_unusable_questions(form_v, add_field, admin):
         <= issues
 
 
+def test_only_a_lookup_answer_can_be_named_with_a_dot(form_v, add_field, admin):
+    v, s = form_v
+    add_field(s, "km", type="number")
+    calc(add_field, s, "fee", "{inspection.km.copied.booking.km} + 1")
+    assert ("fields.fee.config.formula", "UNKNOWN_FIELD") in validate(admin, v)
+
+
 def test_calculations_in_a_loop(form_v, add_field, admin):
     v, s = form_v
     for key, formula in (("fa", "{inspection.fb} + 1"), ("fb", "{inspection.fa} + 1"),

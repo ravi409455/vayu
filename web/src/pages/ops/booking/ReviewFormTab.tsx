@@ -28,8 +28,12 @@ type Review = {
   row_version: number;
   /** Show answer questions this person may change here ("form.key"; beta round 2) */
   editable_sources?: string[];
+  /** questions this person sees but may not change (their access is "view") */
+  view_only?: string[];
   /** who changed the Review last and when; null until someone does */
   last: { by: string; at: string } | null;
+  /** the assigned expert's facts its formulas read (the server's EXPERT_FACTS) */
+  expert?: { travel_rate: number | null };
 };
 
 /** Typing pauses this long before what changed is saved (no request per keystroke). */
@@ -216,6 +220,7 @@ export function ReviewFormTab({
       )}
       <FormRenderer
         kind="review"
+        readOnlyKeys={r.view_only}
         tree={tree.data}
         values={values}
         ctx={{
@@ -224,6 +229,7 @@ export function ReviewFormTab({
           inspection: parts.inspection,
           end: parts.end,
           timing: timing ?? undefined,
+          expert: r.expert,
           overrides: r.overrides.calc,
           labels,
         }}

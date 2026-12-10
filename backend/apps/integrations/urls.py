@@ -19,6 +19,7 @@ urlpatterns = [
     path("docs", views.DocsView.as_view(url_name="schema")),
     # the REST API for other systems (API key authentication)
     path("ext/forms", ext_read.Forms.as_view()),
+    path("ext/forms/<int:pk>", ext_read.FormDetail.as_view()),
     path("ext/forms/<int:pk>/submissions", ext_read.Submissions.as_view()),
     path("ext/forms/<int:pk>/entries", ext_views.FormEntries.as_view()),
     path("ext/entries/<str:ref>", ext_views.EntryDetail.as_view()),
@@ -27,5 +28,9 @@ urlpatterns = [
     path("ext/bookings/bulk", ext_views.BulkBookings.as_view()),
     path("ext/bookings/<str:ref>", ext_views.BookingDetail.as_view()),
     path("ext/bookings/<str:ref>/inspection", ext_views.BookingInspection.as_view()),
+    path("ext/bookings/<str:ref>/report", ext_views.BookingReportAgain.as_view()),
+    path("ext/bookings/<str:ref>/review", ext_views.BookingReviewAnswers.as_view()),
+    path("ext/bookings/<str:ref>/inspection/files/<str:key>",
+         ext_views.BookingInspectionFile.as_view()),
     path("ext/bookings/<str:ref>/<str:action>", ext_views.BookingAction.as_view()),
 ]

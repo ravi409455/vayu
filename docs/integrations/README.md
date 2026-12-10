@@ -9,8 +9,8 @@ How another system works with Vayu. Two ways, often used together:
 
 ## A first integration, end to end
 
-1. **Get a key.** An Admin opens Admin → API keys → New key, names it ("CRM"), gives it the
-   `booking` form with `*` (all fields), and copies the key shown once.
+1. **Get a key.** An Admin opens Admin → API keys → New key, names it ("CRM"), adds a permission:
+   Booking with Create, Read and Update, and copies the key shown once.
 2. **Create a booking** from your system:
    `POST /api/v1/ext/bookings` with `{"answers": {...}}` ([details](rest-api.md#create-a-booking)).
    Keep the `id` it returns.
@@ -43,6 +43,13 @@ a reason code (`http_500`, `timeout`, `connection_error`, `missing_path_value`, 
 
 | Date | Change |
 |---|---|
+| 2026-12-10 | Choice answers may be sent as the option's word in any letter case (`"Audi"` for `audi`); Vayu saves the key, any other word is refused as before. New `GET ext/forms/{id}`: the form's questions in the key's scope with their type and options (key and word). |
+| 2026-12-10 | API keys hold permissions per form (and for the user list): Create, Read, Update, Delete; any write includes Read. Field lists, `allow_delete` and `allowed_actions` are gone: a key reads and writes every field of its forms, booking actions need Update on Booking, `DELETE` needs Delete. A missing permission is `403 OUT_OF_SCOPE`; API keys no longer answer `ACTION_NOT_ALLOWED`, `INVALID_ACTIONS` or `INVALID_TOGGLE` (`DELETE_NOT_ALLOWED` stays, for a booking that may not be deleted at all). Each form offers only the permissions it has an API for (Delete: Booking only; Users: Read only). A bulk call without Update is refused as a whole (`403`). `POST ext/forms/{id}/entries` on a form that is not filled on its own: `404 NOT_FOUND`. Scope shape: `{"forms": {"booking": ["read", "update"]}, "users": ["read"]}`. |
+| 2026-12-10 | `POST ext/bookings/{ref}/report` now waits for the PDF (up to 60 s) and answers `200 {"status": "ready", "revision", "pdf_url"}`, or `202 {"status": "making"}` to ask again; a current PDF is not made again; new `502 REPORT_FAILED`. New webhook value `result.text`: the whole inspection as the report reads it (sections, question: answer; only what Ops may see and the rules show; no files), for an AI summary. |
+| 2026-12-09 | New `PUT ext/bookings/{ref}/inspection/files/{key}` (a photo straight into a photo question of the submitted inspection; the body is the image) and `POST ext/bookings/{ref}/report` (make the report again). |
+| 2026-12-09 | `{{value \| label}}` sends an answer as people read it (choice label, list item or person name, dd-mm-yyyy; `result.defects` as question labels). New job values: `job.late_minutes`, `job.late`, `job.duration_minutes`, `job.min_minutes`, `job.too_quick` (as Ops see them on the booking) and `job.link` (the booking page). |
+| 2026-12-09 | New question type **Lookup** (docs/plan-lookup-field.md): its answer is `{"id", "label", "copied"}` (the picked entry: a booking's id for booking, check-in, inspection and wrap-up sources); `{{x \| label}}` sends the label. The seeded check-in asks "Coming from" and, for a previous booking, "Previous booking". |
+| 2026-12-09 | New `GET` / `PATCH ext/bookings/{ref}/review` (read and write Ops' Review questions in scope). The photo put refuses a file that is not a picture (`400 INVALID_MEDIA`) instead of answering `status: failed`; `CANNOT_REGENERATE` carries the booking's `stage`. |
 | 2026-11-29 | New read-only `GET ext/forms`, `ext/forms/{id}/submissions` (by date, ≤ 31 days; check-in rows carry `checked_in_at`, `day`, `last_of_day`) and `ext/users` (needs `"users": true` in the key's scope). A key's scope may now hold the Check-in and Wrap-up forms. |
 | 2026-11-26 | `GET ext/bookings/{ref}/inspection` reads the same inspection `PATCH` writes (the counted one; before any submission the running draft; nothing during a conflict). **Keys made before 2026-11-25 have no booking actions** (`allowed_actions` is empty): an Admin ticks assign / cancel / reschedule / change type on the key, or a PATCH that moves the date or the expert is refused with `ACTION_NOT_ALLOWED`. |
 | 2026-11-25 | OpenAPI: list operations renamed `*_list` (`api_keys_list`, `integrations_list`, `ext_bookings_list`, `pdf_shared_list`), `ext_bookings_action`, `verify_media_retrieve`; field types filled in where they showed as `string` (for example `locked` is a boolean). No request or response changes. |

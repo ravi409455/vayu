@@ -1,22 +1,24 @@
 /** A value as the server sends it for the picker. */
 export type CatalogueEntry = { group: string; ref: string; label: string; type: string };
 /** A string with {{ref}} tokens, taken apart: text and values alternate, always starting and ending with text. */
-export type Part = { t: string } | { r: string };
+export type Part = { t: string } | { r: string; f?: "text" | "label" };
 
-const TOKEN = /\{\{\s*([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_-]+)+)(?:\s*\|\s*text)?\s*\}\}/g;
+const TOKEN = /\{\{\s*([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_-]+)+)(?:\s*\|\s*(text|label))?\s*\}\}/g;
 
 export function parseParts(s: string): Part[] {
   const out: Part[] = [];
   let last = 0;
   for (const m of s.matchAll(TOKEN)) {
-    out.push({ t: s.slice(last, m.index) }, { r: m[1]! });
+    // the filter stays with its value, so an edit never turns {{x | label}} into {{x}}
+    out.push({ t: s.slice(last, m.index) }, m[2] ? { r: m[1]!, f: m[2] as "text" | "label" } : { r: m[1]! });
     last = m.index! + m[0].length;
   }
   out.push({ t: s.slice(last) });
   return out;
 }
 
-export const joinParts = (parts: Part[]): string => parts.map((p) => ("t" in p ? p.t : `{{${p.r}}}`)).join("");
+export const joinParts = (parts: Part[]): string =>
+  parts.map((p) => ("t" in p ? p.t : p.f ? `{{${p.r} | ${p.f}}}` : `{{${p.r}}}`)).join("");
 
 /** Put a value at `caret` inside the text part `at`. */
 export function insertValue(value: string, at: number, caret: number, ref: string): { value: string; focus: number } {

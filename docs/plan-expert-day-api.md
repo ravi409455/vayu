@@ -79,7 +79,7 @@ second key system. Everything below **reuses** them: no new key model, page or s
   default; audited with the key's other changes.
 
 ### New endpoints (`ext/…`, API key, read only)
-- `GET ext/forms` → the forms in the key's scope: `id`, `key`, `name`, `type`,
+- `GET ext/forms` → the forms the key may read: `id`, `key`, `name`, `type`,
   `inspection_type`, `is_active`.
 - `GET ext/forms/{id}/submissions?from=YYYY-MM-DD&to=YYYY-MM-DD[&expert=<id>][&page=]` — dates
   IST, both required, at most **31 days**, oldest first, the usual pages (50, `page_size` ≤ 200).
@@ -124,7 +124,7 @@ REQUIREMENTS, openapi, error codes.
 - `checked_in_at`: equals `arrived_at` at Start; kept after a release and a second check-in; the
   data migration fills old check-ins.
 - Scope: Check-in / Wrap-up forms accepted; `users` tick; a key without the form → `OUT_OF_SCOPE`;
-  without `users` → `OUT_OF_SCOPE`; field scope respected; a person's login on `ext/` → 401.
+  without `users` → `OUT_OF_SCOPE`; field scope respected (superseded 2026-12-10: per-form Create/Read/Update/Delete, no field lists); a person's login on `ext/` → 401.
 - Submissions for each form type; IST date filter; 31-day limit; paging; file links; query count.
 - `last_of_day`: before 9 PM null; after 9 PM the latest true, others false; a later check-in
   moves it; a released booking's check-in still counts; just after midnight = the new day.

@@ -21,7 +21,6 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 <!-- table -->
 | Code | HTTP | Meaning |
 |---|---|---|
-| `ACTION_NOT_ALLOWED` | 403 | This key may not …. Ask an Admin to allow it. |
 | `ADMIN_ONLY` | 403 | Only an Admin can manage Admin users. |
 | `ADMIN_ROLE_LOCKED` | 400 | The Admin role always has full access. |
 | `ADMIN_USE_WEB` | 403 | The app is for Ops and experts. Admins use the web. |
@@ -61,7 +60,6 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `INCOMPLETE_UPLOAD` | 400 | Some parts are missing or do not match. |
 | `INVALID` | 400 | A field is invalid; `fields` says which. |
 | `INVALID_ACCESS` | 400 | … |
-| `INVALID_ACTIONS` | 400 | allowed_actions is a list of: …. |
 | `INVALID_ANSWERS` | 400 | answers must be an object. |
 | `INVALID_BODY` | 400 | The body is JSON. |
 | `INVALID_BOOKING` | 400 | Pick a submitted booking inspected with this form. |
@@ -70,7 +68,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `INVALID_COLUMN` | 400 | '…' is not a column you can add, or is twice. |
 | `INVALID_COLUMNS` | 400 | Columns are up to … questions of this form, each once. |
 | `INVALID_CONFIG` | 400 | Unknown field type '…'. |
-| `INVALID_CONTENT_TYPE` | 400 | … is not allowed for a …. |
+| `INVALID_CONTENT_TYPE` | 400 | Send the photo as one of: …. |
 | `INVALID_COUNTS` | 400 | drafts and files must be whole numbers, 0 or more. |
 | `INVALID_CREDENTIALS` | 401 | Invalid username or password. |
 | `INVALID_DEFINITION` | 400 | A field definition needs key, label and type, and only these properties: …. |
@@ -88,7 +86,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `INVALID_INSPECTION` | 400 | Choose one of this booking's submitted inspections. |
 | `INVALID_KEY` | 400 | Field keys are 2-63 chars: a-z, 0-9, _, starting with a letter. |
 | `INVALID_KEY_CHECKS` | 400 | … |
-| `INVALID_MEDIA` | 400 | kind must be one of …. |
+| `INVALID_MEDIA` | 400 | The request body is the photo itself. |
 | `INVALID_METHOD` | 400 | Pick POST, PUT, PATCH, GET or DELETE. |
 | `INVALID_NAME` | 400 | Give the integration a name (up to 100 characters). |
 | `INVALID_OVERRIDES` | 400 | calc must be {key: number or null}. |
@@ -164,7 +162,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `OPS_UPLOAD_BLOCKED` | 403 | Admin has blocked uploads by Ops on '…'. |
 | `OPS_UPLOAD_NOT_ALLOWED` | 403 | Ops can add only photos, videos and files. |
 | `OUT_OF_RANGE` | 400 | The start must be after the check-in and before the wrap-up was sent. |
-| `OUT_OF_SCOPE` | 403 | This key may not read the user list. |
+| `OUT_OF_SCOPE` | 403 | … |
 | `PARSE_ERROR` | 400 | The body is not valid JSON (or not a JSON object). |
 | `PASSWORD_CHANGE_REQUIRED` | 403 | You must change your password first. |
 | `PATH_VALUE_EMPTY` | 400 | … is empty for this booking, so the URL cannot be built. |
@@ -174,6 +172,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `PUBLISH_BLOCKED` | 400 | Fix these problems before publishing. |
 | `PUSH_BLOCKED` | 409 | Fix these problems first; nothing was changed. |
 | `REASON_REQUIRED` | 400 | Say why the start time is being corrected. |
+| `REPORT_FAILED` | 502 | The report could not be made; Vayu tries again by itself within 30 minutes. |
 | `REQUEST_FAILED` | 400 | The request cannot be built: …. |
 | `REVIEW_NOT_OPEN` | 409 | The Review opens once the expert has checked in. |
 | `REVISION_REQUIRED` | 400 | Send the revision you started from. |
@@ -195,7 +194,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `SYSTEM_LIST` | 409 | The app itself uses this list, so it cannot be deleted. |
 | `TEMPLATE_EXISTS` | 409 | This form already has a PDF template. |
 | `THROTTLED` | 429 | Too many requests; wait and try again. |
-| `TOO_LARGE` | 400 | A … may be at most … MB. |
+| `TOO_LARGE` | 400 | A photo may be at most … MB. |
 | `TOO_MANY` | 409 | … entries match: narrow the filters to at most …. |
 | `TYPE_IMMUTABLE` | 400 | A library field's type can never change. |
 | `TYPE_LOCKED` | 409 | The inspection type is locked once the booking has started. |

@@ -163,6 +163,7 @@ class JobStore(private val file: File) {
             f.options.isNotEmpty() -> f.options.firstOrNull { it.key == v }?.label ?: v.toString()
             f.type == "master_list" -> label(f.config["list"] as? String ?: "", v.toString())
             f.type == "form_choice" -> types[v.toString()]?.jsonPrimitive?.contentOrNull ?: v.toString()
+            f.type == "lookup" -> ((v as? Map<*, *>)?.get("label") as? String).orEmpty()
             f.type == "user_picker" -> (v as? Number)?.let { people[it.toLong().toString()]?.jsonPrimitive?.contentOrNull }.orEmpty()
             f.type == "gps" -> (v as? Map<*, *>)?.let { "${it["lat"]}, ${it["lng"]}" }.orEmpty()
             f.type == "date" -> runCatching { java.time.LocalDate.parse(v.toString()).format(DAY) }.getOrDefault(v.toString())

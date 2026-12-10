@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.sp
 import `in`.carcid.vayu.core.draft.Draft
 import `in`.carcid.vayu.core.draft.DraftStore
 import `in`.carcid.vayu.core.draft.LocalFile
+import `in`.carcid.vayu.core.draft.WAITS_FOR_PICKED
 import `in`.carcid.vayu.core.forms.Field
 import `in`.carcid.vayu.core.forms.PARTS
 import `in`.carcid.vayu.core.forms.Filled
@@ -120,6 +121,8 @@ class InspectionEnv(
     /** Ops took it over (beta #19), as the phone last heard it. */
     val takenOver: () -> Boolean = { false },
     val refresh: () -> Unit = {},
+    /** What a Lookup question of this draft may pick, from the phone's own leads and drafts. */
+    val lookup: (Field, String, Draft) -> List<`in`.carcid.vayu.core.forms.LookupRow> = { _, _, _ -> emptyList() },
 )
 
 /**
@@ -325,7 +328,7 @@ private fun Wizard(env: InspectionEnv, draft: Draft, filled: Filled, onClose: ()
             Column(Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 20.dp)) {
                 if (draft.problem != null && !dismissed) {
                     Spacer(Modifier.height(12.dp))
-                    Banner(problemText(draft), Tone.BAD, { dismissed = true })
+                    Banner(problemText(draft), if (draft.problemCode == WAITS_FOR_PICKED) Tone.WARN else Tone.BAD, { dismissed = true })
                 }
                 env.opsChanges.forEach { Spacer(Modifier.height(12.dp)); Banner(it, Tone.WARN, {}) }
                 if (stillQueued(draft.beganAt != null && !draft.beginSent)) { Spacer(Modifier.height(12.dp))
@@ -363,7 +366,7 @@ private fun Wizard(env: InspectionEnv, draft: Draft, filled: Filled, onClose: ()
                                     onOpenFile = { fld, file -> tool = Tool.Review(part, fld, file) },
                                     onViewFile = { fld, file -> tool = Tool.View(fld, file) },
                                     onLocate = { _, done -> scope.launch { done(Locator.fix(ctx)?.let(Locator::answer)) } },
-                                    asset = env.asset)) { v ->
+                                    asset = env.asset, lookup = { env.lookup(it, part, model.draft) })) { v ->
                                 model.set(part, f.key, v, typed = f.isTyped)
                                 // a tap answer moves the eye to the next question still open on this page
                                 if (f.type in setOf("single_choice", "yes_no") && v != null) {
@@ -597,7 +600,8 @@ fun SubmittedScreen(draft: Draft, onClose: () -> Unit,
                 if (total > 0) StepLine(2, if (sent == total) "Files arrived" else "Files arriving · ${total - sent} left", sent == total)
                 StepLine(if (total > 0) 3 else 2, if (done) "Completed" else "Waiting to be completed", done)
             }
-            if (draft.problem != null) Text(problemText(draft), color = Vayu.colors.bad, modifier = Modifier.padding(top = 16.dp))
+            if (draft.problem != null) Text(problemText(draft), modifier = Modifier.padding(top = 16.dp),
+                color = if (draft.problemCode == WAITS_FOR_PICKED) Vayu.colors.warn else Vayu.colors.bad)
         }
     }
 }

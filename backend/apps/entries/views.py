@@ -19,7 +19,8 @@ from apps.core import log
 from apps.core.errors import fail
 from apps.core.pagination import Pages
 from apps.exports.build import XLSX, workbook
-from apps.exports.columns import Names, cell, file_links
+from apps.exports.columns import cell, file_links
+from apps.forms.labels import Names
 from apps.forms.models import EntryAction, Field, Form, FormType
 from apps.media.models import KINDS
 from apps.reports.entry_pdf import live_template

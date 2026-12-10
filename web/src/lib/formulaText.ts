@@ -27,6 +27,11 @@ export const FORM_WORDS: Record<string, string> = {
   end: "Wrap-up",
   review: "Review",
   timing: "Timing",
+  expert: "Assigned expert",
+};
+/** Facts a formula reads that are not questions, by what a person should do about a missing one. */
+export const FACT_NAMES: Record<string, string> = {
+  "expert.travel_rate": "the expert's ₹ per km (set it in Admin › Users)",
 };
 
 /** A question a formula can name. [name] is what goes between the braces; [form] its form's word. */

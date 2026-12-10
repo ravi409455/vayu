@@ -76,7 +76,7 @@ The message is the event name; values go in fields, never inside the message tex
 | `pdf.render_failed` | ERROR | booking, reason (`timeout`, `storage_failed`, `render_failed`) (+ stack trace) | same |
 | `webhook.delivery` | INFO (success) / WARNING | booking, delivery, integration, webhook_event, status, error, http, attempt, duration_ms | `integrations/webhooks` (every attempt) |
 | `api_key.used` | INFO | key_prefix, method | `integrations/apikeys` |
-| `api_key.refused` | WARNING | key_prefix (or `unknown`), reason (`invalid`, `revoked`, `action_not_allowed`), action | `integrations/apikeys`, `ext_views.need_action` |
+| `api_key.refused` | WARNING | key_prefix (or `unknown`), reason (`invalid`, `revoked`, `out_of_scope`), form (form key or `users`), op | `integrations/apikeys`, `ext_views.refuse` |
 | `library.pushed` | INFO | item, revision, forms, skipped, published, user_id | `forms/library_push` |
 
 `booking` is the booking's internal id (UUID); `booking_id` is its reference (`SA37926`).

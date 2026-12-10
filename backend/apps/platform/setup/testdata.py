@@ -134,12 +134,12 @@ def wipe() -> None:
 
 def make_users(password: str) -> dict[str, User]:
     """Everyone of the staff file, all with the testers' password."""
-    from apps.platform.management.commands.setup_platform import cities_of
+    from apps.platform.management.commands.setup_platform import cities_of, travel_of
 
     return {key: User.objects.create_user(
         username=row["username"], password=password, role=row["role"], name=row["name"],
         phone=row["phone"], email=row.get("email", ""), cities=cities_of(row),
-        must_change_password=False) for key, row in TEAM}
+        must_change_password=False, **travel_of(row)) for key, row in TEAM}
 
 
 # ---------------------------------------------------------------- pictures
@@ -262,7 +262,7 @@ def fill(version, ns: str, booking: Booking | None, who: User | None, rng: rando
             answers[f.key] = overrides[f.key]
             continue
         t, c = f.type, f.config or {}
-        if t in ("derived", "image", "form_choice", "user_picker"):
+        if t in ("derived", "image", "form_choice", "user_picker", "lookup"):
             continue
         if t in ("single_choice", "multi_choice"):
             opts = c.get("options", [])
@@ -572,13 +572,12 @@ def ops_review(bl: Builder, refs: list[str]) -> None:
                     "key_check_1_label": "Service history",
                     "key_check_1_value": "Verified, 3 services",
                     "key_check_2_label": "Second key", "key_check_2_value": "Available"}
+            mine["manufacturing_date"] = "March, 2024"   # every type: rockwell's, from the VIN
             if b.inspection_type == "used_car":       # the price and the service centre's record
                 mine.update(price_estimate="₹ 12,50,000 - ₹ 13,50,000",
                             last_service_date="12-08-2026", total_services="6",
                             last_odometer_reading="36,400 km",
                             service_history_analysis="Serviced on time at the authorised centre.")
-            else:
-                mine["manufacturing_date"] = "March 2026"
             submissions.edit_inspection(u["ops"], insp, {"inspection": mine}, insp.row_version)
         activity.log(b, u["ops"], "report_downloaded", {"revision": 1})
         if n == 0:

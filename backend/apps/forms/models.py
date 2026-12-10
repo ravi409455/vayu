@@ -306,6 +306,7 @@ class FieldType(models.TextChoices):
     YES_NO = "yes_no"
     MASTER_LIST = "master_list"
     USER_PICKER = "user_picker"
+    LOOKUP = "lookup"                     # an entry of a form, picked (docs/plan-lookup-field.md)
     SHORT_TEXT = "short_text"
     LONG_TEXT = "long_text"
     NUMBER = "number"

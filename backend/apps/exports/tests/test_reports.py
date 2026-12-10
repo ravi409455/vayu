@@ -147,7 +147,8 @@ def test_files_come_as_signed_vayu_links(renv, settings):
 
 
 def test_cells_are_text_as_the_app_shows_them():
-    from apps.exports.columns import Names, cell
+    from apps.exports.columns import cell
+    from apps.forms.labels import Names
     from apps.forms.models import Field
 
     names = Names()

@@ -34,15 +34,7 @@
         "type": "short_text",
         "config": {},
         "required": false,
-        "helper_text": "",
-        "show_if": {
-         "!=": [
-          {
-           "var": "booking.inspection_type"
-          },
-          "used_car"
-         ]
-        }
+        "helper_text": ""
        },
        {
         "key": "price_estimate",
@@ -58,6 +50,42 @@
           },
           "used_car"
          ]
+        }
+       },
+       {
+        "key": "report_cover_photo",
+        "label": "Report cover photo",
+        "type": "photo",
+        "config": {
+         "max_count": 1
+        },
+        "required": false,
+        "helper_text": "The report's cover. Empty: the first car photo is used."
+       },
+       {
+        "key": "slack_thread",
+        "label": "Slack thread",
+        "type": "short_text",
+        "config": {},
+        "required": false,
+        "helper_text": "Where the system posted this inspection in Slack (channel|ts).",
+        "access": {
+         "ops": {
+          "draft": "hidden",
+          "assigned": "hidden",
+          "in_progress": "hidden",
+          "submitted": "hidden",
+          "completed": "hidden",
+          "cancelled": "hidden"
+         },
+         "admin": {
+          "draft": "view",
+          "assigned": "view",
+          "in_progress": "view",
+          "submitted": "view",
+          "completed": "view",
+          "cancelled": "view"
+         }
         }
        }
       ]

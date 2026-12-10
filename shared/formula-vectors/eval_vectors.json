@@ -1926,5 +1926,68 @@
   "expected": {
    "value": 1
   }
+ },
+ {
+  "name": "conveyance: the assigned expert's ₹ per km, minus adjustment",
+  "text": "({review.km_to_here} + {review.km_back_home}) * {expert.travel_rate} + {review.adjustment}",
+  "ast": {
+   "op": "+",
+   "args": [
+    {
+     "op": "*",
+     "args": [
+      {
+       "op": "+",
+       "args": [
+        {
+         "ref": "review.km_to_here"
+        },
+        {
+         "ref": "review.km_back_home"
+        }
+       ]
+      },
+      {
+       "ref": "expert.travel_rate"
+      }
+     ]
+    },
+    {
+     "ref": "review.adjustment"
+    }
+   ]
+  },
+  "values": {
+   "review.km_to_here": 6,
+   "review.km_back_home": 8,
+   "expert.travel_rate": 4,
+   "review.adjustment": -10
+  },
+  "decimals": 0,
+  "expected": {
+   "value": 46
+  }
+ },
+ {
+  "name": "a Lookup's copied answer is read like any answer",
+  "text": "{start.previous_booking.copied.booking.final_amount} - 100",
+  "ast": {
+   "op": "-",
+   "args": [
+    {
+     "ref": "start.previous_booking.copied.booking.final_amount"
+    },
+    {
+     "num": 100
+    }
+   ]
+  },
+  "values": {
+   "start.previous_booking.copied.booking.final_amount": 2500
+  },
+  "decimals": 0,
+  "expected": {
+   "value": 2400
+  }
  }
 ]

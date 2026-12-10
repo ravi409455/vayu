@@ -145,7 +145,7 @@ def test_ops_own_page_comes_first_and_experts_never_see_it(admin):
         assert not first.gate                    # every page opens freely (owner, 2026-12-07)
         assert [s.title for s in pages[0].sections.order_by("order")] == [
             "Expert Comments", "Additional Details", "Key Checks"]
-        mine = ["expert_comments", "manufacturing_date", "price_estimate"] + [
+        mine = ["expert_comments", "manufacturing_date", "price_estimate", "report_cover_photo"] + [
             f"key_check_{n}_{x}" for n in range(1, 6) for x in ("label", "value")]
         if key == "used_car":             # its own Ops-only page of service history comes next
             assert pages[1].title == "Service History"
@@ -155,6 +155,10 @@ def test_ops_own_page_comes_first_and_experts_never_see_it(admin):
             assert {levels[k] for k in mine} == {"hidden"}, (key, stage)
         for stage in ("submitted", "completed"):
             assert {levels_for(v, "ops", stage)[k] for k in mine} == {"edit"}
+            # rockwell's Slack thread: Admin only (and the API key that writes it)
+            assert levels_for(v, "ops", stage)["slack_thread"] == "hidden"
+            assert levels_for(v, "admin", stage)["slack_thread"] == "view"
+        assert levels_for(v, "expert", "in_progress")["slack_thread"] == "hidden"
         # the Key Checks are these and no others; each starts from its own value
         want = ["Tyre Manufacturing Year", "Scratches And Dents", "Repainted Panels",
                 "Rusting in Body"]
@@ -162,7 +166,8 @@ def test_ops_own_page_comes_first_and_experts_never_see_it(admin):
             ["Accidental History"] if key == "used_car" else []) + want
         assert {kc["label"]: kc["default"] for kc in v.key_checks}["Tyre Manufacturing Year"] \
             == "2026"
-    # Manufacturing Date is asked on PDI and EV, Price Estimate on a Used Car (one shared section)
+    # Manufacturing Date on every type (rockwell fills it, owner 2026-12-09), Price Estimate on a
+    # Used Car (one shared section)
     from django.utils import timezone
 
     from apps.forms.rules import evaluate_form, spec_from_version
@@ -171,7 +176,7 @@ def test_ops_own_page_comes_first_and_experts_never_see_it(admin):
         spec = spec_from_version(Form.objects.get(key=key).versions.get(status="published"))
         r = evaluate_form(spec, {"booking": {"inspection_type": key}, "inspection": {}},
                           timezone.localdate().isoformat())
-        assert r.visible["manufacturing_date"] is (key != "used_car")
+        assert r.visible["manufacturing_date"] is True
         assert r.visible["price_estimate"] is (key == "used_car")
 
 
@@ -304,8 +309,11 @@ def test_a_late_start_is_a_library_page_of_every_inspection_form_after_ops_pages
 
     put_all(admin)
     start = live_fields("start")                  # all of it required (owner, 2026-11-29)
-    assert set(start) == {"selfie", "checkin_gps", "checkin_time", "late_reason", "late_known"}
-    assert all(f.required for f in start.values())
+    assert set(start) == {"selfie", "checkin_gps", "checkin_time", "late_reason", "late_known",
+                          "coming_from", "previous_booking"}           # Travel (2026-12-09)
+    # Previous booking: required only when the expert came from one
+    assert all(f.required for k, f in start.items() if k != "previous_booking")
+    assert start["previous_booking"].required_if == start["previous_booking"].show_if
     paying = ("delay_amount", "delay_payment_mode", "delay_pay_qr", "delay_payment_screenshot")
     for key in ("pdi", "used_car", "ev"):
         v = Form.objects.get(key=key).versions.get(status="published")
@@ -389,6 +397,12 @@ def test_each_inspection_gets_its_report_in_the_pdi_design(admin, s3):  # noqa: 
     assert d["filename"].endswith("PPI.pdf") and "Battery & Charger" not in titles
     ev = latest("ev")
     assert "Battery & Charger" in [p["title"] for p in ev["pages"]]
+    # the cover photo: rockwell's / Ops' cut-out when filled, else the first car photo
+    photos = d["pages"][0]["parts"][0]["columns"][0]["parts"]
+    assert photos[0]["source"]["fields"] == ["inspection.report_cover_photo"]
+    assert photos[0]["show_if"] == {"!!": [{"var": "inspection.report_cover_photo"}]}
+    assert photos[1]["show_if"] == {"!": photos[0]["show_if"]}
+    assert photos[1]["source"]["fields"] != photos[0]["source"]["fields"]
 
 
 def test_the_production_setup_never_imports_demo_code():
@@ -440,9 +454,9 @@ def test_the_review_form_is_live_and_the_payout_report_reads_it_once(admin):
     from apps.platform.setup import review
 
     assert review.publish(admin) == "published v1"
-    assert review.payout_report(admin) == "made with 14 columns"       # every column was found
+    assert review.payout_report(admin) == "made with 15 columns"       # every column was found
     live = live_fields_of_review()
-    assert live["conveyance"].type == "currency" and live["total_fee"].type == "calc"
+    assert live["conveyance"].type == "calc" and live["total_fee"].type == "calc"
     assert live["total_fee"].config["money"] is True
     assert live["delay_amount_shown"].config == {"source": "inspection.delay_amount"}
     # the review bonus is judged in its own section, beside what the expert sent at wrap-up
@@ -452,8 +466,8 @@ def test_the_review_form_is_live_and_the_payout_report_reads_it_once(admin):
                      ("review_screenshot_shown", "end.review_screenshot"), ("google_review", None)]
     titles = list(Section.objects.filter(version=live["tshirt"].version).order_by("order")
                   .values_list("title", flat=True))
-    assert titles == ["Visit", "Expert conduct", "Google review", "Payment", "Expert pay",
-                      "Approval"]
+    assert titles == ["Visit", "Expert conduct", "Google review", "Payment", "Conveyance",
+                      "Expert pay", "Approval"]
     payout = ReportTemplate.objects.get(name="Expert payout")
     assert payout.filters == {"stage": "completed,cancelled"}      # a paid cancel counts too
     assert [c["ref"] for c in payout.columns] == [ref for ref, _ in review.PAYOUT_COLUMNS]
@@ -461,51 +475,6 @@ def test_the_review_form_is_live_and_the_payout_report_reads_it_once(admin):
     ReportTemplate.objects.filter(pk=payout.pk).update(columns=payout.columns[:2])
     assert (review.publish(admin), review.payout_report(admin)) == ("unchanged", "unchanged")
     assert len(ReportTemplate.objects.get(name="Expert payout").columns) == 2
-
-
-def test_a_review_form_live_before_the_visit_questions_gets_them_once(admin):
-    """Servers set up before 2026-12-07: the questions on top, the starter fee worked out by them;
-    the old payout filter takes in cancelled bookings. An Admin's own formula stays theirs."""
-    from apps.exports.models import ReportTemplate
-    from apps.forms.formula import parse
-    from apps.forms.models import VersionStatus
-    from apps.forms.system_fields import PAY, PAY_V1
-    from apps.platform.setup import review
-
-    draft = Form.objects.get(type="review").versions.get(status=VersionStatus.DRAFT)
-    Field.objects.filter(version=draft, key__in=["outcome", "waited_hour"]).delete()
-    fee = Field.objects.get(version=draft, key="total_fee")
-    Field.objects.filter(pk=fee.pk).update(config={**fee.config, "formula": PAY_V1,
-                                                        "ast": parse(PAY_V1)})
-    review.publish(admin)
-    review.payout_report(admin)
-    ReportTemplate.objects.filter(name="Expert payout").update(filters={"stage": "completed"})
-    assert review.visit_questions(admin) == "published v2"
-    live = live_fields_of_review()
-    assert live["outcome"].section.title == "Visit" and live["outcome"].section.order == 0
-    assert live["waited_hour"].type == "yes_no" and live["total_fee"].config["formula"] == PAY
-    assert review.visit_questions(admin) == "unchanged"
-    assert review.payout_report(admin) == "now counts cancelled bookings too"
-    assert review.payout_report(admin) == "unchanged"
-
-
-def test_the_visit_questions_leave_an_admins_formula_and_open_draft_alone(admin):
-    from apps.forms import services as form_services
-    from apps.forms.formula import parse
-    from apps.forms.models import VersionStatus
-    from apps.platform.setup import review
-
-    draft = Form.objects.get(type="review").versions.get(status=VersionStatus.DRAFT)
-    Field.objects.filter(version=draft, key__in=["outcome", "waited_hour"]).delete()
-    fee = Field.objects.get(version=draft, key="total_fee")
-    Field.objects.filter(pk=fee.pk).update(config={**fee.config, "formula": "500 + 1",
-                                                        "ast": parse("500 + 1")})
-    review.publish(admin)
-    form_services.create_draft(admin, Form.objects.get(type="review"))
-    assert review.visit_questions(admin).startswith("skipped")
-    form_services.discard_draft(admin, Form.objects.get(type="review"))
-    assert review.visit_questions(admin).startswith("published v")
-    assert live_fields_of_review()["total_fee"].config["formula"] == "500 + 1"
 
 
 def live_fields_of_review():

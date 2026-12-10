@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import `in`.carcid.vayu.core.api.Me
 import `in`.carcid.vayu.core.draft.JOB_CLOSED
 import `in`.carcid.vayu.core.draft.LocalFile
+import `in`.carcid.vayu.core.draft.WAITS_FOR_PICKED
 import `in`.carcid.vayu.ui.components.ExpertBottomBar
 import `in`.carcid.vayu.ui.components.ExpertTab
 import `in`.carcid.vayu.ui.components.SoftButton
@@ -48,6 +49,7 @@ import `in`.carcid.vayu.ui.theme.Vayu
 fun waitingFor(d: `in`.carcid.vayu.core.draft.Draft, listed: Boolean): String? = when {
     d.problemCode == JOB_CLOSED -> "Closed on the server · discard it"
     d.submitSent -> null
+    d.problemCode == WAITS_FOR_PICKED -> d.problem
     !listed && d.startedAt == null -> "No longer on your list · never started"
     !listed -> "No longer on your list · send or discard it"
     d.submittedAt == null -> "Not submitted yet"

@@ -56,6 +56,25 @@ def test_a_custom_body_reads_entry_answers_and_facts(ienv, http):
     assert body["id"] == "SH0001" and body["name"] == "Meera" and body["who"]
 
 
+def test_a_label_reads_an_entry_choice_as_its_words(ienv, http):
+    from apps.forms.models import Field
+
+    form = Form.objects.create(key="service_history", type=FormType.ENTRY, name="Service history",
+                               entry_prefix="SH", entry_access={"ops": ["fill", "see", "edit"]})
+    _version(form, 1, [*FIELDS, ("vendor", "single_choice", False)])
+    Field.objects.filter(version__form=form, key="vendor").update(config={"options": [
+        {"key": "v1", "label": "Vendor 1"}, {"key": "v2", "label": "Vendor 2"}]})
+    make(ienv, form.pk, event="entry.submitted", body_mode="custom",
+         body={"vendor": "{{entry.vendor | label}}", "raw": "{{entry.vendor}}",
+               "name": "{{entry.customer_name | label}}"})
+    r = ienv.admin.post(f"/api/v1/entry-forms/{form.pk}/entries", {
+        "answers": {"customer_name": "Meera", "registration_no": "X", "amount": 1,
+                    "vendor": "v2"}, "submit": True}, format="json")
+    assert r.status_code == 201, r.json()
+    [body] = _sent(http)
+    assert body == {"vendor": "Vendor 2", "raw": "v2", "name": "Meera"}
+
+
 def test_booking_events_never_reach_an_entry_form(ienv):
     form = _form()
     bad = ienv.admin.post("/api/v1/integrations", {"form": form.pk, "name": "x", "url": HOOK,

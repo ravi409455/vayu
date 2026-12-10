@@ -87,6 +87,35 @@ function mount(review: Record<string, unknown> | { status: number; body: unknown
 const REVIEW = { open: true, version: 9, answers: {}, defaults: { tshirt: true }, overrides: {}, row_version: 1, last: null };
 
 describe("the Review tab", () => {
+  it("locks what this person may only view, and works a fee out from the expert's rate", async () => {
+    const rate = "{expert.travel_rate} * 10";
+    const tree = structuredClone(TREE) as unknown as { pages: { sections: { fields: unknown[] }[] }[] };
+    tree.pages[0]!.sections[0]!.fields.push(
+      field("km", "km to here", "number"),
+      field("pay", "Pay", "calc", { formula: rate, ast: parse(rate), money: true }),
+    );
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) =>
+      String(url).includes("form-versions/9")
+        ? json(tree)
+        : json({ ...REVIEW, answers: { km: 6 }, view_only: ["km"], expert: { travel_rate: 4 } }),
+    );
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ToastProvider>
+          <ReviewFormTab
+            booking={{ id: "b1", stage: "completed", answers: {} } as unknown as Booking}
+            insp={undefined}
+            trees={{ start: null, inspection: null, end: null } as never}
+            bookingTree={null}
+          />
+        </ToastProvider>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByRole("spinbutton", { name: "km to here" })).toBeDisabled();
+    expect(screen.getByRole("spinbutton", { name: "Conveyance" })).toBeEnabled();
+    expect(screen.getByText("₹40")).toBeInTheDocument();
+  });
+
   it("shows a suggestion, works the fee out live and saves once typing pauses", async () => {
     const sent = mount(REVIEW);
     expect(await screen.findByText("Suggested · saved with your next change")).toBeInTheDocument();

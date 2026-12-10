@@ -105,7 +105,8 @@ test.describe("admin screens", () => {
     await page.getByRole("button", { name: "New key" }).click();
     const d = page.getByRole("dialog");
     await d.getByLabel("Name").fill("ERP");
-    await d.getByLabel("Fields of booking").fill("*");
+    await d.getByRole("button", { name: "+ Add permission" }).click();
+    await d.getByLabel("Form 1").selectOption({ label: "Booking" }); // Read is ticked with a new row
     await d.getByRole("button", { name: "Save" }).click();
     const key = (await page.getByTestId("api-key").textContent())!.trim();
     expect(key).toMatch(/^vk_[0-9a-f]{8}_/);

@@ -4969,8 +4969,9 @@ paths:
       operationId: ext_bookings_action
       description: |-
         POST ext/bookings/<ref>/<action>: assign (or reassign) {"expert"}, cancel {"reason"},
-        reschedule {"date", "time", "reason"}, change-type {"inspection_type"}. Each one is a flag on
-        the key, off by default (F-228); audited; the same rules and webhooks as on the web.
+        reschedule {"date", "time", "reason"}, change-type {"inspection_type"}. Each is an update of
+        the booking (the key needs Update on Booking); audited; the same rules and webhooks as on
+        the web.
       parameters:
       - in: path
         name: action
@@ -5091,6 +5092,281 @@ paths:
                 $ref: '#/components/schemas/Error'
     patch:
       operationId: ext_bookings_inspection_partial_update
+      parameters:
+      - in: path
+        name: ref
+        schema:
+          type: string
+        required: true
+      tags:
+      - ext
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: {}
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              additionalProperties: {}
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: {}
+      security:
+      - apiKey: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict with the current state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/ext/bookings/{ref}/inspection/files/{key}:
+    put:
+      operationId: ext_bookings_inspection_file_update
+      description: |-
+        A photo put straight into a photo question of the submitted inspection: the request body
+        is the image itself (JPEG, PNG, WebP or HEIC). A full question has its last photo replaced
+        (kept as history), as Ops' Replace does; the report goes out of date. Rockwell's cover
+        photo (docs/plan-rockwell-integration.md). Update on the inspection's form is the gate: the
+        key may fill any of its photo questions, also one Ops may only view (the key acts as the
+        service Admin).
+      parameters:
+      - in: path
+        name: key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: ref
+        schema:
+          type: string
+        required: true
+      tags:
+      - ext
+      requestBody:
+        content:
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+          image/png:
+            schema:
+              type: string
+              format: binary
+          image/webp:
+            schema:
+              type: string
+              format: binary
+          image/heic:
+            schema:
+              type: string
+              format: binary
+      security:
+      - apiKey: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict with the current state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/ext/bookings/{ref}/report:
+    post:
+      operationId: ext_bookings_report_regenerate
+      description: |-
+        Make the report from today's answers and wait for it (as Ops' Regenerate makes it: one
+        new PDF, one pdf.ready). For a key with Update on the booking's inspection form: rockwell
+        asks once after it filled the inspection in, then posts the PDF (P4).
+        200 {status: ready, revision, pdf_url}: a PDF with today's answers. A current PDF is
+        returned as it is, and a render already asked for is waited for, never asked again.
+        202 {status: making}: not done yet (busy, or past the wait); ask again a little later.
+        409 CANNOT_REGENERATE: not completed yet (the report is made at completion).
+        502 REPORT_FAILED: the render asked for failed; Vayu tries it again by itself.
+      parameters:
+      - in: path
+        name: ref
+        schema:
+          type: string
+        required: true
+      tags:
+      - ext
+      security:
+      - apiKey: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '202':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict with the current state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/ext/bookings/{ref}/review:
+    get:
+      operationId: ext_bookings_review_retrieve
+      description: |-
+        Ops' Review of a booking: read its answers (Approved? among them; Read on Review) and
+        write them (Update on Review), as the Review tab saves them (checked,
+        Calculations worked out again, logged). Rockwell writes the conveyance km from the
+        check-ins and reads Approved? before it posts an expert's day (docs/plan-rockwell-
+        integration.md, P3.4). The Review opens at the check-in: before it, 409 REVIEW_NOT_OPEN.
+      parameters:
+      - in: path
+        name: ref
+        schema:
+          type: string
+        required: true
+      tags:
+      - ext
+      security:
+      - apiKey: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict with the current state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    patch:
+      operationId: ext_bookings_review_partial_update
+      description: |-
+        Ops' Review of a booking: read its answers (Approved? among them; Read on Review) and
+        write them (Update on Review), as the Review tab saves them (checked,
+        Calculations worked out again, logged). Rockwell writes the conveyance km from the
+        check-ins and reads Approved? before it posts an expert's day (docs/plan-rockwell-
+        integration.md, P3.4). The Review opens at the check-in: before it, 409 REVIEW_NOT_OPEN.
       parameters:
       - in: path
         name: ref
@@ -5340,6 +5616,61 @@ paths:
       operationId: ext_forms_retrieve
       description: The forms this key may read (to find, say, the Check-in form's
         id).
+      tags:
+      - ext
+      security:
+      - apiKey: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict with the current state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/ext/forms/{id}:
+    get:
+      operationId: ext_forms_detail
+      description: |-
+        One form's questions (Read on the form), as its latest published version has them, so
+        another system knows each question's key and type and, for a choice, the options' keys
+        (writes take the key or the option's word, in any case).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
       tags:
       - ext
       security:
@@ -7247,6 +7578,74 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Inspection'
+          description: ''
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict with the current state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/inspections/{id}/lookup/{part}/{key}:
+    get:
+      operationId: inspections_lookup_retrieve
+      description: |-
+        GET: what a Lookup question of this inspection may pick, for Ops changing the answer
+        (the phone builds the same list from its own jobs).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: part
+        schema:
+          type: string
+        required: true
+      tags:
+      - inspections
+      security:
+      - deviceToken: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: {}
           description: ''
         '400':
           description: Invalid request
@@ -13461,6 +13860,7 @@ components:
       - yes_no
       - master_list
       - user_picker
+      - lookup
       - short_text
       - long_text
       - number
@@ -13486,6 +13886,7 @@ components:
         * `yes_no` - Yes No
         * `master_list` - Master List
         * `user_picker` - User Picker
+        * `lookup` - Lookup
         * `short_text` - Short Text
         * `long_text` - Long Text
         * `number` - Number
@@ -14578,14 +14979,23 @@ components:
           type: array
           items:
             type: string
+        view_only:
+          type: array
+          items:
+            type: string
+        expert:
+          type: object
+          additionalProperties: {}
       required:
       - answers
       - defaults
       - editable_sources
+      - expert
       - open
       - overrides
       - row_version
       - version
+      - view_only
       - who
     RoleEnum:
       enum:

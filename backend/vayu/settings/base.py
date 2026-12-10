@@ -176,6 +176,9 @@ FCM_CREDENTIALS = env("FIREBASE_CREDENTIALS_FILE", "")
 
 # Android: apps older than this cannot start new jobs (they can still finish one in progress)
 MIN_APP_VERSION = int(env("MIN_APP_VERSION", "0"))
+# the first app build that answers a Lookup question: setup adds the check-in's Travel section
+# only once a forced release at least this new is out (0: not yet; a local server always has it)
+LOOKUP_APP_BUILD = int(env("LOOKUP_APP_BUILD", "0"))
 
 # Auth policy (REQUIREMENTS §2)
 LOCKOUT_MAX_FAILURES = 5

@@ -240,6 +240,18 @@ textarea {
   min-height: 84px;
   resize: vertical;
 }
+/* an answer this person may see but not change (view-only access, or set by its own action):
+   greyed out, still readable */
+input:disabled,
+select:disabled,
+textarea:disabled,
+input[readonly],
+textarea[readonly] {
+  background: var(--hover);
+  border-color: var(--line);
+  color: var(--ink-2);
+  cursor: not-allowed;
+}
 input[type="checkbox"],
 input[type="radio"] {
   width: auto;
@@ -6756,4 +6768,62 @@ dialog .preview-media {
 .pick-end .filter-pop {
   left: auto;
   right: 0;
+}
+/* a Lookup answer: what was copied from the picked entry, read-only */
+.lookup-copied {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 14px;
+  margin: 8px 0 0;
+  font-size: 13px;
+}
+.lookup-copied > div {
+  display: contents;
+}
+.lookup-copied dt {
+  color: var(--muted);
+}
+.lookup-copied dd {
+  margin: 0;
+}
+/* the Add field picker: one line under each type saying what it is for */
+.tile-about {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+  line-height: 1.35;
+}
+/* API keys: one permission per row: form, Create/Read/Update/Delete, remove */
+.perm-row {
+  display: grid;
+  grid-template-columns: minmax(0, 12rem) minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.perm-row .chip-toggle {
+  min-height: 36px;
+  padding: 4px 12px;
+}
+.perm-row > button {
+  min-width: 36px;
+  min-height: 36px;
+}
+.perm-add {
+  margin-top: 8px;
+  border: 1px dashed var(--line-strong);
+}
+.chip-toggle[aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: default;
+}
+@media (max-width: 600px) {
+  .perm-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .perm-row .chip-row {
+    grid-column: 1 / -1;
+    order: 3;
+  }
 }

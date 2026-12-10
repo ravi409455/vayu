@@ -24,6 +24,7 @@ import { useCrumb } from "../../ui/crumb";
 import { MoreMenu } from "../../ui/Menu";
 import { keys } from "../../api/keys";
 import { useUnsaved } from "./builder/useUnsaved";
+import { SOURCE_TYPES } from "../../lib/lookup";
 
 type Issue = { path: string; code: string; message: string };
 
@@ -489,7 +490,11 @@ export function FormBuilder() {
               setSel({ kind: "field", id: r.id });
             });
           }}
-          skip={f.type === "entry" ? ["show_answer", "form_choice"] : []}
+          skip={[
+            ...(f.type === "entry" ? ["show_answer", "form_choice"] : []),
+            // a Lookup works only where the expert's phone builds its list (owner, 2026-12-09)
+            ...(SOURCE_TYPES.includes(f.type) ? [] : ["lookup"]),
+          ]}
           onLibrary={
             f.type === "entry"
               ? undefined

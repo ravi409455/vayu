@@ -591,11 +591,11 @@ class Command(BaseCommand):
         shown, prefix, hashed = apikeys.generate()
         ApiKey.objects.create(
             name="ERP read access", prefix=prefix, key_hash=hashed, created_by=admin,
-            scope={"forms": {"booking": ["*"], "pdi": ["chassis_no", "odometer"]}},
+            scope={"forms": {"booking": ["read"], "pdi": ["read"]}},
             last_used_at=now - timedelta(hours=2))
         _, old_prefix, old_hash = apikeys.generate()
         ApiKey.objects.create(
             name="Old partner key (revoked)", prefix=old_prefix, key_hash=old_hash,
-            created_by=admin, scope={"forms": {"booking": ["booking_id", "stage"]}},
+            created_by=admin, scope={"forms": {"booking": ["read"]}},
             revoked_at=now - timedelta(days=9))
         self.stdout.write(f"A demo API key to try (shown only now): {shown}")

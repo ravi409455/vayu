@@ -4,6 +4,7 @@ import { useList } from "../../../api/hooks";
 import { defaultConfig, FIELD_TYPES, iconFor, slugKey, typeLabel } from "../../../lib/fieldTypes";
 import { Field, LoadError, Modal, Tabs } from "../../../ui/kit";
 import { keys } from "../../../api/keys";
+import { LookupStart } from "./LookupSettings";
 
 type LibItem = {
   id: number;
@@ -37,6 +38,8 @@ export function AddFieldDialog({
   const [label, setLabel] = useState("");
   const [key, setKey] = useState("");
   const [file, setFile] = useState<File | null>(null);
+  // a Lookup is made complete: its source and the first answer a row shows (H2)
+  const [lookup, setLookup] = useState<Record<string, unknown>>({});
   const lib = useList<LibItem>(keys.library(), "library", { kind: "field" });
   // Key Checks now live on their own tab: the old Yes/No field is no longer offered
   const groups = useMemo(() => [...new Set(FIELD_TYPES.map((t) => t.group))].filter((g) => g !== "Old"), []);
@@ -51,8 +54,18 @@ export function AddFieldDialog({
             <button onClick={() => setType(null)}>Back</button>
             <button
               className="primary"
-              disabled={!label || !key || (type === "image" && !file)}
-              onClick={() => onAdd({ key, label, type, config: defaultConfig(type), ...(file ? { __file: file } : {}) })}
+              disabled={
+                !label || !key || (type === "image" && !file) || (type === "lookup" && !(Array.isArray(lookup.show) && lookup.show.length))
+              }
+              onClick={() =>
+                onAdd({
+                  key,
+                  label,
+                  type,
+                  config: { ...defaultConfig(type), ...(type === "lookup" ? lookup : {}) },
+                  ...(file ? { __file: file } : {}),
+                })
+              }
             >
               Add field
             </button>
@@ -88,7 +101,7 @@ export function AddFieldDialog({
       {!type &&
         tab === "new" &&
         groups.map((g) => {
-          const types = FIELD_TYPES.filter((t) => t.group === g && !skip.includes(t.id) && match(t.label + t.id));
+          const types = FIELD_TYPES.filter((t) => t.group === g && !skip.includes(t.id) && match(t.label + t.id + t.about));
           return types.length === 0 ? null : (
             <div key={g}>
               <h3>{g}</h3>
@@ -96,11 +109,24 @@ export function AddFieldDialog({
                 {types.map((t) => {
                   const I = iconFor(t.id);
                   return (
-                    <button key={t.id} type="button" className="tile" onClick={() => setType(t.id)}>
+                    // named by the type alone; the line about it is its description
+                    <button
+                      key={t.id}
+                      type="button"
+                      className="tile"
+                      aria-label={t.label}
+                      aria-describedby={t.about ? `tile-about-${t.id}` : undefined}
+                      onClick={() => setType(t.id)}
+                    >
                       <span className="type-badge">
                         <I size={16} aria-hidden />
                       </span>
                       <strong>{t.label}</strong>
+                      {t.about && (
+                        <span className="tile-about" id={`tile-about-${t.id}`}>
+                          {t.about}
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -156,6 +182,7 @@ export function AddFieldDialog({
           >
             <input value={key} onChange={(e) => setKey(e.target.value)} />
           </Field>
+          {type === "lookup" && <LookupStart cfg={lookup} setCfg={(c) => setLookup((x) => ({ ...x, ...c }))} />}
           {type === "image" && (
             <Field label="Picture" tip="PNG or JPEG, up to 2 MB, shown to the expert in the form." help="Choose the picture to show.">
               <input

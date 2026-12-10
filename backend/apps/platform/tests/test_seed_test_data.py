@@ -109,10 +109,11 @@ def test_it_fills_every_flow(settings, s3):  # noqa: F811
         assert "Inspection Delay" not in text and "45 Minutes Delayed" not in text
     plain = report_text(9)
     assert "Additional key checks" not in plain and "Key Check 1" not in plain
-    assert "Mfg. Date" in named and "March 2026" in named            # on the cover (PDI, EV)
+    assert "Mfg. Date" in named and "March, 2024" in named          # on the cover (PDI, EV)
     assert "Estimated Price" in used_report and "12,50,000" in used_report
     assert "Service history" in used_report and "36,400 km" in used_report
     assert "Not able to check" in used_report           # an empty answer prints its fallback
+    # a Used Car has the date in Vayu (rockwell fills it) but not on its report (owner)
     assert "Mfg. Date" not in used_report and "Estimated Price" not in named
     # the cover counts everything the expert recorded; "Not able to check" has no tile or list
     for text in (named, plain, used_report):

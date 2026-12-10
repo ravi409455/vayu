@@ -5,7 +5,7 @@ package `in`.carcid.vayu.core.rules
  * backend/apps/forms/rules.py and web/src/rules/rules.ts; all three pass the same shared cases.
  */
 object FormRules {
-    val FORMS = listOf("booking", "start", "end", "inspection", "review", "timing", "settings", "entry")
+    val FORMS = listOf("booking", "start", "end", "inspection", "review", "timing", "settings", "entry", "expert")
     private val CHOICE = setOf("single_choice", "multi_choice")
 
     data class Container(val id: String, val kind: String, val parent: String? = null,
@@ -125,10 +125,14 @@ object FormRules {
         val keys = calcs.map { it.key }.toSet()
         val done = linkedMapOf<String, Formula.Outcome?>()
         fun value(ref: String): Any? {
-            val (form, key) = ref.split(".", limit = 2).let { it[0] to it.getOrElse(1) { "" } }
+            val parts = ref.split(".")
+            val form = parts[0]
+            val key = parts.getOrElse(1) { "" }
             if (form == own && key in done) return (done[key] as? Formula.Outcome.Value)?.value
             var v = base[form]?.get(key)
             if (form == own && visible[key] == false) v = null
+            // into a Lookup's copied answers (start.previous_booking.copied.booking.km), as the server reads them
+            for (step in parts.drop(2)) v = (v as? Map<*, *>)?.get(step)
             val options = choices[ref]
             if (v is String && options != null) return Formula.Choice(v, options[v] ?: v)
             return v.takeUnless { it is List<*> || it is Map<*, *> }

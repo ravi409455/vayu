@@ -12,8 +12,16 @@ from urllib.parse import quote
 
 from apps.forms.fieldtypes import NOT_VALUES
 
-# {{ref}}, or {{ref | text}} to send the value as text
-TOKEN = re.compile(r"\{\{\s*([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_\-]+)+)(\s*\|\s*text)?\s*\}\}")
+# {{ref}}; {{ref | text}} sends the value as text; {{ref | label}} as people read it (a choice's
+# label, a list item's or a person's name, a date as dd-mm-yyyy), like the Excel reports
+TOKEN = re.compile(
+    r"\{\{\s*([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_\-]+)+)(\s*\|\s*(text|label))?\s*\}\}")
+LABEL = "|label"          # a ref asked for as a label reaches `get` as "<ref>|label"
+
+
+def _asked(m: re.Match[str]) -> str:
+    """The ref `get` is asked for: with LABEL when the token says `| label`."""
+    return m.group(1) + (LABEL if m.group(3) == "label" else "")
 MAX_NODES, MAX_HEADERS, MAX_QUERY, MAX_DEPTH = 500, 20, 30, 8
 
 GROUPS = {"booking": "Booking form", "start": "Check-in (start)", "inspection": "Inspection",
@@ -30,7 +38,17 @@ JOB = {"job.booking_id": ("Booking ID", "text"),
        "job.stage": ("Stage", "text"), "job.city": ("City", "text"),
        "job.expert": ("Expert", "text"), "job.form": ("Inspection form", "text"),
        "job.created_at": ("Created at", "datetime"),
-       "job.submitted_at": ("Submitted at", "datetime"), "job.revision": ("Revision", "number")}
+       "job.submitted_at": ("Submitted at", "datetime"), "job.revision": ("Revision", "number"),
+       # timing, as Ops see it on the booking (apps.bookings.timing): None until it applies
+       "job.late_minutes": ("Minutes late (arrival against the booked time)", "number"),
+       "job.late": ("Arrived late (past the grace minutes)", "boolean"),
+       "job.duration_minutes": ("Inspection minutes (start to finish)", "number"),
+       "job.min_minutes": ("Shortest allowed inspection, in minutes", "number"),
+       "job.too_quick": ("Finished too quickly", "boolean"),
+       "job.link": ("Booking page in Vayu", "text")}
+TIMING = {"job.late_minutes": "late_minutes", "job.late": "late",
+          "job.duration_minutes": "duration_minutes", "job.min_minutes": "min_minutes",
+          "job.too_quick": "quick"}
 # checkin.completed: facts of that one check-in (docs/plan-checkin-event.md)
 CHECKIN = {"checkin.number": ("Check-in number (1st, 2nd …)", "number"),
            "checkin.expert": ("Expert who checked in", "text"),
@@ -164,6 +182,7 @@ def catalogue(form: Any, event: str | None = None,
             add("result", f"result.key_check.{kc['key']}", f"Key Check: {kc['label']}",
                 {"number": "number", "date": "date"}.get(kc["type"], "text"))
         add("result", "result.defects", "Fields with defects", "list")
+        add("result", "result.text", "Whole inspection as text (no photos or files)", "text")
     if "pdf" in keep and form.type == FormType.CUSTOM:
         add("link", "link.pdf", "PDF link", "text")
     if "zip" in keep and form.type == FormType.CUSTOM:
@@ -227,13 +246,14 @@ def render(text: str, get: Callable[[str], Any], *, as_text: bool = False, sep: 
     empty) unless `as_text`. `encode` is for the URL path: values are percent-encoded and an empty
     one is an error."""
     one = TOKEN.fullmatch(text)
-    as_text = as_text or bool(one and one.group(2))
+    # `| text` forces text; `| label` keeps a list a list (e.g. result.defects as labels)
+    as_text = as_text or bool(one and one.group(3) == "text")
     if one and not as_text and not encode:
-        v = get(one.group(1))
+        v = get(_asked(one))
         return None if v == "" else v
 
     def fill(m: re.Match[str]) -> str:
-        s = text_of(get(m.group(1)), sep)
+        s = text_of(get(_asked(m)), sep)
         if encode:
             if not s:
                 raise MissingPathValue(m.group(1))
@@ -241,7 +261,7 @@ def render(text: str, get: Callable[[str], Any], *, as_text: bool = False, sep: 
         return s
 
     out = TOKEN.sub(fill, text)
-    if one and as_text and get(one.group(1)) is None:
+    if one and as_text and get(_asked(one)) is None:
         return None
     return out
 
@@ -357,6 +377,9 @@ class Resolver:
         self.limited = self.booking is None or d.event == "booking.deleted"
         self._cache: dict[str, Any] = {}
         self._insp: Any = False
+        self._names: Any = None                 # forms.labels.Names, loaded at the first | label
+        self._fields: dict[str, Any] = {}       # part -> {key: question}, read once per part
+        self._timing: Any = None                # timing.flags, worked out once
         # a check-in's delivery, or the Test button of a check-in integration
         integ = getattr(d, "integration", None)
         self.checkin = "checkin.completed" in (d.event, getattr(integ, "event", None))
@@ -397,6 +420,8 @@ class Resolver:
         return self._insp
 
     def _get(self, ref: str) -> Any:
+        if ref.endswith(LABEL):
+            return self._label(ref[: -len(LABEL)])
         head, _, rest = ref.partition(".")
         if head == "event":
             return self._event(rest)
@@ -439,6 +464,20 @@ class Resolver:
 
     def _job(self, name: str) -> Any:
         b, insp = self._booking(), None
+        if f"job.{name}" in TIMING:
+            from apps.bookings import timing
+
+            if self._timing is None:
+                f = timing.flags(b, timing.config())
+                # unknown before the arrival / the finish (as the Review reads them)
+                f["late"] = f["late"] if b.late_minutes is not None else None
+                f["quick"] = f["quick"] if b.duration_minutes is not None else None
+                self._timing = f
+            return self._timing[TIMING[f"job.{name}"]]
+        if name == "link":
+            from django.conf import settings
+
+            return f"{settings.PUBLIC_BASE_URL}/booking/{b.id}"
         if name == "previous_booking_id":
             return (self.d.context.get("booking_id_change") or [None])[0]
         if name == "submitted_at":
@@ -499,16 +538,64 @@ class Resolver:
             version=version, type="photo").order_by("id").values_list("key", flat=True)] \
             if version else []
 
-    def _answer(self, part: str, key: str) -> Any:
+    # question types whose stored value is a key or a format people do not read as it is
+    NAMED = ("single_choice", "multi_choice", "master_list", "user_picker", "form_choice", "lookup",
+             "gps", "date", "datetime")
+
+    def _label(self, ref: str) -> Any:
+        """An answer as people read it, as the Excel reports write it; any other value as text.
+        A booking answer reads its labels from the latest published booking form (bookings do
+        not pin a version), as the picker does."""
+        v = self.get(ref)
+        if v is None:
+            return None
+        if ref == "result.defects" and isinstance(v, list) and self.mode != "sample":
+            # the questions with a defect answer, by their labels
+            return [getattr(self._field(*(str(r).split(".", 1) + [""])[:2]), "label", r)
+                    for r in v] or None
+        part, _, key = ref.partition(".")
+        field = self._field(part, key) if self.mode != "sample" else None
+        if field is None or field.type not in self.NAMED:
+            return text_of(v) or None
+        if self._names is None:             # every person, list item and type: once, when needed
+            from apps.forms.labels import Names
+
+            self._names = Names()
+        return self._names.text(field, v) or None
+
+    def _field(self, part: str, key: str) -> Any:
+        """The question behind an answer ref (booking / start / inspection / end / entry); one
+        query per part, however many defects or labels are asked for."""
         from apps.forms.models import Field
 
+        if part not in self._fields:
+            version = self._version(part)
+            self._fields[part] = {f.key: f for f in Field.objects.filter(version=version)} \
+                if version else {}
+        return self._fields[part].get(key)
+
+    def _version(self, part: str) -> Any:
+        """The form version a part's labels come from (called once per part, by _field)."""
+        if part == "booking":
+            from apps.bookings.submissions import latest_published
+            from apps.forms.models import Form, FormType
+
+            form = Form.objects.filter(type=FormType.BOOKING).first()
+            return latest_published(form) if form else None
+        if part in ("start", "inspection", "end") and not self.limited:
+            insp = self.inspection()
+            return {"inspection": insp.form_version, "start": insp.start_version,
+                    "end": insp.end_version}[part] if insp else None
+        if part == "entry" and self.entry is not None:
+            return self.entry.version
+        return None
+
+    def _answer(self, part: str, key: str) -> Any:
         insp = self.inspection()
         if insp is None:
             return None
-        version = {"inspection": insp.form_version, "start": insp.start_version,
-                   "end": insp.end_version}[part]
-        ftype = Field.objects.filter(version=version, key=key).values_list(
-            "type", flat=True).first() if version else None
+        field = self._field(part, key)              # one query per part, not per answer
+        ftype = field.type if field else None
         scores = insp.scores or {}
         if ftype == "derived":
             return scores.get("derived", {}).get(key)
@@ -521,6 +608,8 @@ class Resolver:
         from apps.forms.models import Field
 
         insp = self.inspection()
+        if name == "text":
+            return self._text() if insp else None
         s = (insp.scores or {}) if insp else {}
         if not s:
             return None
@@ -549,6 +638,61 @@ class Resolver:
         if name.startswith("rating."):
             return s.get("ratings", {}).get(name[7:], {}).get("value")
         return None
+
+    def _text(self) -> str:
+        """The whole inspection as the report reads it, for an AI summary (rockwell, P4): each
+        section's answered questions Ops may see and the rules show, then the results. No
+        photos, videos, files or signatures (links, not values)."""
+        from django.utils import timezone
+
+        from apps.forms.access import LEVELS, levels_for
+        from apps.forms.models import Field
+        from apps.forms.rules import evaluate_form, spec_from_version
+        from apps.reports.context import display
+
+        insp, b = self.inspection(), self._booking()
+        version, scores = insp.form_version, insp.scores or {}
+        # what Ops may see on a completed booking: the system's own notes (Slack thread) and
+        # anything an Admin hid from Ops never reach rockwell or the AI
+        seen = levels_for(version, "ops", "completed")
+        answers = {"booking": b.answers, **{p: dict(insp.answers.get(p) or {})
+                                            for p in ("start", "inspection", "end")}}
+        # what the rules show today, as the report decides it (reports.context)
+        shown = evaluate_form(spec_from_version(version), answers,
+                              timezone.localdate().isoformat()).visible
+        lines = [f"Booking ID: {b.booking_id}", f"Inspection: {version.form.name}"]
+        section = None
+        for f in Field.objects.filter(version=version).exclude(type__in=HIDDEN) \
+                .select_related("section").order_by("section__page__order", "section__order",
+                                                    "order", "id"):
+            if seen.get(f.key, LEVELS[0]) == LEVELS[0] or not shown.get(f.key, True):
+                continue
+            # choices, lists and people by their names; numbers, money, Yes/No and worked-out
+            # checks as the report prints them (units, ₹, the check's own words)
+            v = self.get(f"inspection.{f.key}{LABEL}") if f.type in self.NAMED else \
+                display(f, self.get(f"inspection.{f.key}"))[0] or None
+            if v is None:
+                continue
+            if f.section.title != section:
+                section = f.section.title
+                lines.append(f"\n{section}")
+            lines.append(f"{f.label}: {text_of(v)}")
+        ratings = scores.get("ratings") or {}
+        checks = scores.get("key_checks") or {}
+        results = [("Overall rating", self.get("result.overall")),
+                   *((f"Rating: {c['label']}", f"{ratings[c['key']]['value']}/5")
+                     for c in (version.rating_config or {}).get("categories", [])
+                     if c["key"] in ratings),
+                   *((f"Key Check: {kc['label']}", (checks.get(kc["key"]) or {}).get("value"))
+                     for kc in version.key_checks or [] if kc.get("in_report", True)),
+                   # forms from before Key Checks were a list: their worked-out checks
+                   *((f"Key Check: {k['name']}", k["result"]) for k in
+                     ([] if version.key_checks else self.get("result.key_checks") or [])),
+                   ("Questions with defects", self.get(f"result.defects{LABEL}"))]
+        results = [(k, text_of(v)) for k, v in results if text_of(v)]
+        if results:
+            lines += ["\nResults", *(f"{k}: {v}" for k, v in results)]
+        return "\n".join(lines)
 
     def _link(self, name: str) -> Any:
         from django.conf import settings

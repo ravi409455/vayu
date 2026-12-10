@@ -14,7 +14,19 @@ from .test_submissions import assign, start
 pytestmark = pytest.mark.django_db
 CHASSIS = {"chassis_no": "MA3YPKCSKTJ273129"}
 ANSWERS = {"outcome": "completed", "waited_hour": False, "tshirt": True, "on_time": True,
-           "google_review": False, "conveyance": 120}
+           "google_review": False, "adjustment": 120, "adjustment_reason": "Toll"}
+
+
+def rockwell_km(env, b, to=0, back=0) -> None:
+    """What rockwell writes: the km of the trip (the expert's rate ₹4); with no km the
+    conveyance is the adjustment alone."""
+    from apps.accounts.models import User
+
+    User.objects.filter(pk=env.expert_user.pk).update(travel_rate=4)
+    live = Form.objects.get(type="review").versions.filter(status="published").order_by("-number")
+    if live.exists():
+        BookingReview.objects.update_or_create(booking_id=b["id"], defaults={
+            "version": live.first(), "answers": {"km_to_here": to, "km_back_home": back}})
 
 
 def _review_draft() -> int:
@@ -45,6 +57,7 @@ def completed(env, **inspection):
     assert env.expert.post(f"/api/v1/bookings/{b['id']}/submit", body,
                            format="json").status_code == 200
     Booking.objects.filter(pk=b["id"]).update(stage="completed")
+    rockwell_km(env, b)
     return b
 
 
@@ -60,10 +73,15 @@ def save(client, b, answers, row_version=None, **extra):
 def test_the_review_form_is_a_system_form_with_the_pay_questions():
     form = Form.objects.get(type="review")
     keys = list(Field.objects.filter(version__form=form).values_list("key", flat=True))
-    assert keys == ["outcome", "waited_hour", "tshirt", "checkin_selfie", "on_time", "google_review", "delay_shown",
+    assert keys == ["outcome", "no_fee_reason", "waited_hour", "tshirt", "checkin_selfie", "on_time",
+                    "google_review",
+                    "booked_time_shown", "checkin_time_shown", "delay_shown",
                     "delay_amount_shown", "delay_mode_shown", "delay_screenshot_shown",
                     "payment_mode_shown", "payment_amount_shown", "payment_screenshot_shown",
-                    "payment_ok", "conveyance", "total_fee", "approved"]
+                    "payment_ok", "from_where", "km_to_here", "km_back_home",
+                    "conveyance_problem", "travel_rate", "adjustment", "adjustment_reason",
+                    "conveyance", "base_fee", "bonuses", "waiting_fee", "conveyance_pay",
+                    "total_fee", "approved"]
     fee = Field.objects.get(version__form=form, key="total_fee")
     assert fee.type == "calc" and fee.config["ast"]                      # read, as when saved
 
@@ -109,10 +127,11 @@ def test_a_cancel_after_the_check_in_is_paid_from_the_check_in_alone(renv):
     b = create(renv.ops, booking_id="RVCX").json()
     assign(renv, b)
     assert start(renv.expert, b).status_code == 200
+    rockwell_km(renv, b)
     assert renv.ops.post(f"/api/v1/bookings/{b['id']}/cancel",
                          {"reason": "on_arrival"}, format="json").status_code == 200
     assert renv.ops.get(url(b)).json()["open"] is True
-    r = save(renv.ops, b, {**ANSWERS, "outcome": "cancelled_on_arrival", "conveyance": 80})
+    r = save(renv.ops, b, {**ANSWERS, "outcome": "cancelled_on_arrival", "adjustment": 80})
     assert r.status_code == 200, r.json()
     assert r.json()["answers"]["total_fee"] == 280                        # 200 + 80
     r = save(renv.ops, b, {"outcome": "cancelled_after_wait", "waited_hour": True})
@@ -125,9 +144,10 @@ def test_a_cancelled_fee_needs_no_bonus_answers(renv):
     b = create(renv.ops, booking_id="RVCB").json()
     assign(renv, b)
     assert start(renv.expert, b).status_code == 200
+    rockwell_km(renv, b)
     assert renv.ops.post(f"/api/v1/bookings/{b['id']}/cancel",
                          {"reason": "on_arrival"}, format="json").status_code == 200
-    r = save(renv.ops, b, {"outcome": "cancelled_on_arrival", "conveyance": 80})
+    r = save(renv.ops, b, {"outcome": "cancelled_on_arrival", "adjustment": 80})
     assert r.status_code == 200, r.json()
     assert r.json()["answers"]["total_fee"] == 280                        # 200 + 80
 
@@ -141,6 +161,7 @@ def test_a_force_release_clears_the_review_and_logs_what_it_held(renv):
     b = create(renv.ops, booking_id="RVFR").json()
     assign(renv, b)
     assert start(renv.expert, b).status_code == 200
+    rockwell_km(renv, b)
     assert save(renv.ops, b, ANSWERS).status_code == 200
     assert renv.ops.post(f"/api/v1/bookings/{b['id']}/force-release").status_code == 200
     assert not BookingReview.objects.filter(booking_id=b["id"]).exists()
@@ -151,12 +172,12 @@ def test_a_force_release_clears_the_review_and_logs_what_it_held(renv):
 
 def test_a_stale_save_is_refused(renv):
     save(renv.ops, renv.b, ANSWERS)
-    r = save(renv.ops, renv.b, {"conveyance": 10}, row_version=0)
+    r = save(renv.ops, renv.b, {"adjustment": 10}, row_version=0)
     assert r.status_code == 409 and r.json()["code"] == "STALE_REVIEW"
 
 
 def test_answers_are_checked_like_any_form(renv):
-    r = save(renv.ops, renv.b, {"conveyance": "lots", "nope": 1})
+    r = save(renv.ops, renv.b, {"adjustment": "lots", "nope": 1})
     assert r.status_code == 400
     r = save(renv.ops, renv.b, "not an object")
     assert r.status_code == 400 and r.json()["code"] == "INVALID_ANSWERS"
@@ -234,12 +255,12 @@ def test_a_question_hidden_from_ops_is_neither_shown_nor_written(renv):
 
     save(renv.ops, renv.b, ANSWERS)
     version = BookingReview.objects.get().version
-    Field.objects.filter(version=version, key="conveyance").update(
+    Field.objects.filter(version=version, key="adjustment").update(
         access={"ops": {"completed": "hidden"}})
     access._published_levels.cache_clear()
     body = renv.ops.get(url(renv.b)).json()
-    assert "conveyance" not in body["answers"]
-    r = save(renv.ops, renv.b, {"conveyance": 1})
+    assert "adjustment" not in body["answers"]
+    r = save(renv.ops, renv.b, {"adjustment": 1})
     assert r.status_code == 403 and r.json()["code"] == "FIELD_ACCESS"
     Field.objects.filter(version=version, key="total_fee").update(
         config={**Field.objects.get(version=version, key="total_fee").config, "overwrite": True},
@@ -323,13 +344,15 @@ def test_a_default_is_suggested_until_answered_and_only_to_who_may_answer(env):
     _field(env.admin, v, "checked", "yes_no", default=True)
     publish_form(env.admin, Form.objects.get(type="review").id)
     b = completed(env)
-    assert env.ops.get(url(b)).json()["defaults"] == {"bonus": 200, "checked": True}
+    assert env.ops.get(url(b)).json()["defaults"] == {"bonus": 200, "checked": True,
+                                                    "adjustment": 0}
     save(env.ops, b, {"bonus": 300})
-    assert env.ops.get(url(b)).json()["defaults"] == {"checked": True}     # answered: no suggestion
+    assert env.ops.get(url(b)).json()["defaults"] == {"checked": True,     # answered: no suggestion
+                                                    "adjustment": 0}
     version = Form.objects.get(type="review").versions.get(status="published")
     Field.objects.filter(version=version, key="checked").update(access={"ops": {"completed": "view"}})
     access._published_levels.cache_clear()
-    assert env.ops.get(url(b)).json()["defaults"] == {}                    # can't answer it
+    assert env.ops.get(url(b)).json()["defaults"] == {"adjustment": 0}     # can't answer it
 
 
 def test_a_default_no_longer_a_valid_answer_is_left_empty(env):
@@ -338,7 +361,7 @@ def test_a_default_no_longer_a_valid_answer_is_left_empty(env):
     publish_form(env.admin, Form.objects.get(type="review").id)
     b = completed(env)
     Field.objects.filter(key="bonus").update(config={"default": "many"})
-    assert env.ops.get(url(b)).json()["defaults"] == {}
+    assert env.ops.get(url(b)).json()["defaults"] == {"adjustment": 0}
 
 
 def test_a_formula_can_use_the_booking_timing(env):
@@ -405,6 +428,7 @@ def test_fill_review_without_seeing_bookings_reaches_none(renv):
 def three(renv):
     """Three completed bookings: one approved, one reviewed but not approved, one not reviewed."""
     renv.approved, renv.waiting, renv.unreviewed = renv.b, completed(renv), completed(renv)
+    BookingReview.objects.filter(booking_id=renv.unreviewed["id"]).delete()     # rockwell's km too
     assert save(renv.ops, renv.approved, {**ANSWERS, "approved": True}).status_code == 200
     assert save(renv.ops, renv.waiting, ANSWERS).status_code == 200
     return renv
@@ -467,7 +491,7 @@ def test_an_answer_to_a_question_the_newer_form_dropped_never_blocks_a_save(renv
     gone = Field.objects.get(version=draft, key="remarks").id
     assert renv.admin.delete(f"/api/v1/fields/{gone}").status_code == 204
     publish_form(renv.admin, Form.objects.get(type="review").id)
-    assert save(renv.ops, renv.b, {"conveyance": 150}).status_code == 200
+    assert save(renv.ops, renv.b, {"adjustment": 150}).status_code == 200
     assert "remarks" not in BookingReview.objects.get().answers
 
 
@@ -514,13 +538,13 @@ def test_its_field_rules_are_the_completed_ones_at_every_open_stage(renv):
 
     save(renv.ops, renv.b, ANSWERS)
     version = BookingReview.objects.get().version
-    Field.objects.filter(version=version, key="conveyance").update(
+    Field.objects.filter(version=version, key="adjustment").update(
         access={"ops": {"completed": "hidden"}})
     access._published_levels.cache_clear()
     for stage in ("in_progress", "cancelled"):
         Booking.objects.filter(pk=renv.b["id"]).update(stage=stage)
-        assert "conveyance" not in renv.ops.get(url(renv.b)).json()["answers"], stage
-        assert save(renv.ops, renv.b, {"conveyance": 1}).status_code == 403, stage
+        assert "adjustment" not in renv.ops.get(url(renv.b)).json()["answers"], stage
+        assert save(renv.ops, renv.b, {"adjustment": 1}).status_code == 403, stage
 
 
 def test_an_approved_review_keeps_its_fee_when_the_expert_sends_more(renv):
@@ -530,6 +554,7 @@ def test_an_approved_review_keeps_its_fee_when_the_expert_sends_more(renv):
     b = create(renv.ops, booking_id="RVAP").json()
     assign(renv, b)
     assert start(renv.expert, b).status_code == 200
+    rockwell_km(renv, b)
     assert save(renv.ops, b, {**ANSWERS, "approved": True}).json()["answers"]["total_fee"] == 620
     review = BookingReview.objects.get(booking_id=b["id"])
     BookingReview.objects.filter(pk=review.pk).update(answers={**review.answers, "conveyance": 500})
@@ -705,3 +730,69 @@ def test_who_may_edit_only_their_own_bookings_changes_only_theirs_here(env, monk
     assert r.status_code == 403
     Booking.objects.filter(pk=b["id"]).update(assigned_expert=env.ops_user)   # now theirs
     assert env.ops.get(url(b)).json()["editable_sources"] == ["booking.customer_name"]
+
+
+def test_the_conveyance_is_the_km_at_the_assigned_experts_rate(renv):
+    """(km to here + km back home) × the expert's ₹ per km (Admin › Users) + adjustment; with no
+    rate set it waits instead of paying ₹0 (owner, 2026-12-09)."""
+    from apps.accounts.models import User
+
+    rockwell_km(renv, renv.b, to=6, back=8)
+    body = save(renv.ops, renv.b, {**ANSWERS, "adjustment": -10}).json()
+    assert body["answers"]["travel_rate"] == 4 and body["answers"]["conveyance"] == 46
+    assert body["answers"]["total_fee"] == 546                       # 400 + 50 + 50 + 0 + 46
+    assert renv.ops.get(url(renv.b)).json()["expert"] == {"travel_rate": 4.0}
+    # the km the system fills: Ops see them, the tab locks them, a save of them is refused
+    assert {"from_where", "km_to_here", "km_back_home"} <= set(
+        renv.ops.get(url(renv.b)).json()["view_only"])
+    assert save(renv.ops, renv.b, {"km_to_here": 7}).status_code == 403
+    User.objects.filter(pk=renv.expert_user.pk).update(travel_rate=None)
+    body = save(renv.ops, renv.b, {"adjustment": 0}).json()
+    assert body["answers"].get("conveyance") is None and body["answers"].get("total_fee") is None
+
+
+def test_an_adjustment_must_say_why_before_the_review_is_approved(renv):
+    r = save(renv.ops, renv.b, {**ANSWERS, "adjustment_reason": None, "approved": True})
+    assert r.status_code == 400, r.json()
+    r = save(renv.ops, renv.b, {**ANSWERS, "approved": True})            # with its reason
+    assert r.status_code == 200, r.json()
+
+
+def test_a_new_rate_works_the_expert_s_open_reviews_out_again(renv):
+    """Review of PR 133 (M5): Excel and the API read the stored conveyance, so a changed ₹ per
+    km must reach the expert's Reviews that are not approved yet."""
+    rockwell_km(renv, renv.b, to=6, back=8)
+    save(renv.ops, renv.b, {**ANSWERS, "adjustment": 0})
+    assert BookingReview.objects.get(booking_id=renv.b["id"]).answers["conveyance"] == 56
+    r = renv.admin.patch(f"/api/v1/users/{renv.expert_user.pk}", {"travel_rate": "5.00"},
+                         format="json")
+    assert r.status_code == 200, r.json()
+    assert BookingReview.objects.get(booking_id=renv.b["id"]).answers["conveyance"] == 70
+
+
+def test_no_pay_pays_nothing_and_conveyance_only_pays_the_travel(renv):
+    """Ops' own outcomes (owner, 2026-12-10): "No pay" is ₹0 whatever else is typed, an
+    adjustment included; "Conveyance only" keeps the travel, no fee or bonus."""
+    r = save(renv.ops, renv.b, {**ANSWERS, "outcome": "no_pay",
+                                "no_fee_reason": "Customer refunded: poor inspection"})
+    assert r.status_code == 200, r.json()
+    a = r.json()["answers"]
+    assert (a["base_fee"], a["bonuses"], a["conveyance_pay"], a["total_fee"]) == (0, 0, 0, 0)
+    a = save(renv.ops, renv.b, {"outcome": "conveyance_only"}).json()["answers"]
+    assert (a["base_fee"], a["bonuses"], a["conveyance_pay"], a["total_fee"]) == (0, 0, 120, 120)
+
+
+def test_no_fee_needs_its_reason_before_approval(renv):
+    r = save(renv.ops, renv.b, {**ANSWERS, "outcome": "no_pay"})
+    assert r.status_code == 200, r.json()                    # saved as Ops go, still to answer
+    r = save(renv.admin, renv.b, {"approved": True})
+    assert r.status_code == 400, r.json()
+    assert "Say why there is no fee" in str(r.json())
+    r = save(renv.admin, renv.b, {"no_fee_reason": "Refunded", "approved": True})
+    assert r.status_code == 200, r.json()
+
+
+def test_approval_waits_for_what_happened(renv):
+    """The pay lines wait for the outcome: approved without it, the payout would read blank."""
+    r = save(renv.admin, renv.b, {"adjustment": 0, "approved": True})
+    assert r.status_code == 400 and "Say what happened" in str(r.json()), r.json()

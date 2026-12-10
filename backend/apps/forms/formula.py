@@ -21,7 +21,9 @@ FUNCTIONS: dict[str, tuple[int, int | None]] = {
     "IF": (3, 3), "AND": (1, None), "OR": (1, None), "NOT": (1, 1), "ROUND": (2, 2),
     "MIN": (1, None), "MAX": (1, None), "ABS": (1, 1)}
 COMPARE = ("=", "<>", "<", ">", "<=", ">=")
-REF_RE = re.compile(r"(booking|start|inspection|end|review|timing)\.[a-z0-9_]{1,63}")
+REF_RE = re.compile(r"(booking|start|inspection|end|review|timing|expert)\.[a-z0-9_]{1,63}"
+                    # a Lookup's copied answer: start.previous_booking.copied.booking.km
+                    r"(?:\.copied\.(?:booking|start|inspection|end|entry)\.[a-z0-9_]{1,63})?")
 _TOKEN = re.compile(r"""
     (?P<space>\s+)
   | (?P<num>\d+(?:\.\d+)?)

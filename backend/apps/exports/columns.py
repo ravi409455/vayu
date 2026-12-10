@@ -7,19 +7,16 @@ photos, videos and files are download links.
 A person only ever gets what they may see: a question hidden from them, a form whose answers
 they may not see, or the Review without "Fill review" is never offered and comes out blank."""
 from dataclasses import dataclass
-from datetime import datetime
 from typing import Any
 
-from django.utils import timezone
-
-from apps.accounts.models import User
 from apps.accounts.permissions import scope_for
 from apps.bookings.dashboards import STAGE_LABELS
 from apps.bookings.models import Booking, BookingReview, Inspection
 from apps.bookings.submissions import latest_published
 from apps.forms.access import hidden_inspection_forms, levels_for
 from apps.forms.fieldtypes import TYPES as FIELD_TYPES
-from apps.forms.models import Field, Form, FormType, MasterListItem
+from apps.forms.labels import Names
+from apps.forms.models import Field, Form, FormType
 from apps.media.models import KINDS, MediaAsset
 
 PARTS: dict[str, str] = {FormType.BOOKING: "booking", FormType.START: "start",
@@ -163,60 +160,6 @@ def _fact(b: Booking, key: str, insp: Inspection | None) -> Any:
     if key == "finished_at":
         return insp.submitted_at if insp else None
     return getattr(b, key)                                 # late_minutes, duration_minutes
-
-
-class Names:
-    """Words for stored keys (a city, a car, a person, an inspection type), loaded once."""
-
-    def __init__(self):
-        self.lists = {(i.list.key, i.key): i.label
-                      for i in MasterListItem.objects.select_related("list")}
-        self.people = {str(u.pk): u.name or u.username for u in User.objects.all()}
-        self.types = dict(Form.objects.filter(type=FormType.CUSTOM)
-                          .values_list("inspection_type", "name"))
-
-    def text(self, f: Field | None, v: Any) -> str:
-        """An answer as people read it."""
-        if v is None or v == "" or v == []:
-            return ""
-        if isinstance(v, bool):
-            return "Yes" if v else "No"
-        if isinstance(v, datetime):           # India time; one saved without a zone as it is
-            return (timezone.localtime(v) if timezone.is_aware(v) else v).strftime(
-                "%d-%m-%Y %I:%M %p")
-        named = self._named(f, v) if f is not None else None
-        if named is not None:
-            return named
-        if isinstance(v, list):
-            return ", ".join(str(x) for x in v)
-        return _number(v) if isinstance(v, float) else str(v)
-
-    def _named(self, f: Field, v: Any) -> str | None:
-        """The words for a stored key or format, by question type; None: plain text will do."""
-        if f.type in ("single_choice", "multi_choice"):
-            labels = {o.get("key"): o.get("label") for o in f.config.get("options") or []
-                      if isinstance(o, dict)}
-            return ", ".join(str(labels.get(x) or x) for x in (v if isinstance(v, list) else [v]))
-        if f.type == "master_list":
-            return self.lists.get((f.config.get("list"), v), str(v))
-        if f.type == "user_picker":
-            return self.people.get(str(v), str(v))
-        if f.type == "form_choice":
-            return self.types.get(v, str(v))
-        if f.type == "gps" and isinstance(v, dict):
-            return f"{v.get('lat')}, {v.get('lng')}"
-        if f.type in ("date", "datetime") and isinstance(v, str):
-            try:
-                when = datetime.fromisoformat(v)
-            except ValueError:
-                return v
-            return when.strftime("%d-%m-%Y") if f.type == "date" else self.text(None, when)
-        return None
-
-
-def _number(v: float) -> str:
-    """12.50 -> "12.5", 3.0 -> "3", 123456.7 -> "123456.7": every digit, never 1.2e+05."""
-    return f"{v:.6f}".rstrip("0").rstrip(".")
 
 
 def cell(files: bool, f: Field | None, v: Any, names: Names, links: dict[str, str]) -> str | None:
