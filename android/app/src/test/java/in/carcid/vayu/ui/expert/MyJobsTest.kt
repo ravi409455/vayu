@@ -93,6 +93,26 @@ class MyJobsTest {
         assertEquals(0, compose.onAllNodes(hasText("Farhan Ali")).fetchSemanticsNodes().size)
     }
 
+    @Test fun aLinkToALeadOpensItAndAnotherExpertsLeadSaysSoAfterOneRefresh() {
+        val state = androidx.compose.runtime.mutableStateOf(JobsState(jobs))
+        val opening = androidx.compose.runtime.mutableStateOf<String?>("2")
+        var refreshes = 0
+        compose.setContent { VayuTheme(ThemeMode.LIGHT) {
+            ExpertHome(me, state.value, today, {}, { refreshes++; state.value = state.value.copy(syncing = true) },
+                ExpertExtras(opening = opening.value, onOpened = { opening.value = null }))
+        } }
+        assertEquals(0, compose.onAllNodes(hasText("Upcoming")).fetchSemanticsNodes().size)   // its page, not the list
+        assertEquals(null, opening.value)
+        assertEquals(0, refreshes)
+        opening.value = "99"                                      // not on the phone: one Refresh
+        compose.waitForIdle()
+        assertEquals(1, refreshes)
+        state.value = state.value.copy(syncing = false)           // still not there
+        compose.onNodeWithText("This lead isn't in your list.").assertIsDisplayed()
+        assertEquals(null, opening.value)
+        assertEquals(1, refreshes)
+    }
+
     @Test fun aJobMovedAwayShowsOnlyWhileThePhoneHoldsWorkForIt() {
         val moved = j("42", "Zoya Merchant", "20:45").copy(assignedToMe = false)
         val draft = `in`.carcid.vayu.core.draft.Draft("42", "DEMO-42", "Zoya Merchant", emptyMap(), "tour")

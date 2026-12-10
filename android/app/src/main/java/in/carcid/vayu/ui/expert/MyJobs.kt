@@ -209,13 +209,22 @@ fun ExpertHome(me: Me, state: JobsState, today: LocalDate, onProfile: () -> Unit
     var uploads by rememberSaveable { mutableStateOf(false) }
     var bell by rememberSaveable { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(bell) { if (bell) extras.onBell() }
-    androidx.compose.runtime.LaunchedEffect(extras.opening, state.jobs) {
-        val id = extras.opening ?: return@LaunchedEffect
-        if (state.jobs.any { it.id == id }) { inspectId = null; bell = false; uploads = false; openId = id; extras.onOpened() }
-    }
     val snack = remember { androidx.compose.material3.SnackbarHostState() }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val say: (String) -> Unit = { m -> scope.launch { snack.currentSnackbarData?.dismiss(); snack.showSnackbar(m) } }
+    // a lead a notice or link asks to open: not on the phone yet, one Refresh (it may be new); still
+    // missing after that, it isn't this expert's
+    var looked by remember(extras.opening) { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(extras.opening, state.jobs, state.syncing) {
+        val id = extras.opening ?: return@LaunchedEffect
+        when {
+            state.jobs.any { it.id == id } -> { inspectId = null; bell = false; uploads = false; openId = id; extras.onOpened() }
+            state.syncing -> {}
+            !looked -> { looked = true; onRefresh() }
+            else -> { extras.onOpened(); say(when { state.offline -> "Couldn't reach Vayu. Connect, then open the link again."
+                state.error != null -> state.error; else -> "This lead isn't in your list." }) }
+        }
+    }
     // Refresh says what happened once it is done (it is often too quick to see the spin)
     var asked by remember { mutableStateOf(false) }
     val refresh = { asked = true; onRefresh() }
