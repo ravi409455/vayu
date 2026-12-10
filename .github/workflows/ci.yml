@@ -66,6 +66,9 @@ jobs:
           uv run python manage.py spectacular --fail-on-warn --file /tmp/openapi.yaml
           diff openapi.yaml /tmp/openapi.yaml || (echo "Run: cd backend && DJANGO_SETTINGS_MODULE=vayu.settings.test uv run python manage.py spectacular --file openapi.yaml" && exit 1)
         env: {DJANGO_SETTINGS_MODULE: vayu.settings.test}
+      # A deliberate break needs [api-break-ok] in a commit message. With Squash and merge, put it in
+      # the squash commit's message too: on main only that commit is read (HEAD~1..HEAD), so a marker
+      # left in the PR's own commits is lost and the deploy is skipped (PR 133, 2026-12-10).
       - name: no breaking API changes (oasdiff)
         env:
           EVENT: ${{ github.event_name }}
