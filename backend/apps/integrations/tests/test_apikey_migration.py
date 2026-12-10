@@ -6,7 +6,7 @@ from django.db.migrations.executor import MigrationExecutor
 
 from apps.forms.models import Form, FormType
 
-pytestmark = pytest.mark.django_db(transaction=True)
+pytestmark = pytest.mark.django_db(transaction=True, serialized_rollback=True)
 BEFORE = [("integrations", "0005_api_key_actions")]
 AFTER = [("integrations", "0006_api_key_permissions")]
 
@@ -23,6 +23,9 @@ def old_apps():
         Form.objects.get_or_create(key=key, defaults={"type": kind, "name": key})
     yield migrate(BEFORE)
     migrate(MigrationExecutor(connection).loader.graph.leaf_nodes())
+    from django.contrib.contenttypes.models import ContentType
+
+    ContentType.objects.clear_cache()  # later tests flush the database (as test_form_type_migration)
 
 
 def test_old_keys_keep_what_they_could_do_and_gain_nothing(old_apps):
