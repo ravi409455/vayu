@@ -2,6 +2,7 @@
 # The end-to-end day test (scripts/e2e_day.py), on demand, not in CI.
 #
 #   scripts/e2e-day.sh            local Vayu (scripts/local.sh up) + local rockwell
+#   scripts/e2e-day.sh --only e1  one expert's day only (e1: the clean day; e2..e5 their own)
 #
 # Needs: Vayu running locally (scripts/local.sh up), rockwell running locally from
 # ROCKWELL_DIR (default ~/DevSpace/rockwell-vayu) with its .env pointing every Slack post
