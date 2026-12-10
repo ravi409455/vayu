@@ -15,7 +15,7 @@ from apps.media import storage
 from apps.media.models import MediaAsset
 from apps.media.tests.conftest import s3  # noqa: F401  (autouse: in-memory S3)
 
-from .test_apikeys import OPS, client, new_key
+from .test_apikeys import OPS, RU, client, new_key
 
 pytestmark = pytest.mark.django_db
 
@@ -131,6 +131,8 @@ def test_the_report_call_refuses_a_booking_not_completed(ienv, booking):
     assert r.json()["stage"] != "completed"
     other = client(new_key(ienv, {"forms": {"booking": OPS}}))
     assert other.post("/api/v1/ext/bookings/SA37926/report").json()["code"] == "OUT_OF_SCOPE"
+    read_only = client(new_key(ienv, {"forms": {"pdi": ["read"]}}))      # the report needs Update
+    assert read_only.post("/api/v1/ext/bookings/SA37926/report").json()["code"] == "OUT_OF_SCOPE"
 
 
 def test_an_out_of_date_report_is_asked_for_once_however_often_the_call_comes(report_api):
@@ -270,6 +272,6 @@ def test_a_key_scoped_to_the_inspection_never_reaches_the_check_in_photos(cenv, 
     check_in(cenv, booking, init["id"])
     submit(cenv.expert, booking)
     before = Inspection.objects.get().answers["start"]["selfie"]
-    r = put(client(new_key(cenv, {"forms": {"pdi": OPS}})), "SA37926", "selfie")
+    r = put(client(new_key(cenv, {"forms": {"pdi": RU}})), "SA37926", "selfie")
     assert r.status_code == 403 and r.json()["code"] == "OUT_OF_SCOPE", r.json()
     assert Inspection.objects.get().answers["start"]["selfie"] == before

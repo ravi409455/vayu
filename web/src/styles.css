@@ -6805,10 +6805,13 @@ dialog .preview-media {
   min-width: 36px;
   min-height: 36px;
 }
-.add-row {
-  width: 100%;
+.perm-add {
   margin-top: 8px;
-  border-style: dashed;
+  border: 1px dashed var(--line-strong);
+}
+.chip-toggle[aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: default;
 }
 @media (max-width: 600px) {
   .perm-row {

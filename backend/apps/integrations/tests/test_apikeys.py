@@ -15,6 +15,8 @@ from .conftest import HOOK, make
 
 pytestmark = pytest.mark.django_db
 OPS = ["create", "read", "update", "delete"]
+RU = ["read", "update"]                         # an inspection or the Review
+ENTRY = ["create", "read", "update"]            # a form filled on its own
 RW = {"forms": {"booking": ["create", "read", "update"]}}
 ALL = RW
 
@@ -63,7 +65,12 @@ def test_only_admin_manages_keys_and_everything_is_audited(env):
                                    {"forms": {"booking": ["write"]}},
                                    {"forms": {"booking": "read"}},
                                    {"forms": {"booking": [1]}}, {"users": ["fly"]},
-                                   {"users": "read"}])
+                                   {"users": "read"},
+                                   # only what the form has an API for (nothing else grants
+                                   # anything): the user list and Check-in are read only, an
+                                   # inspection has no create or delete
+                                   {"users": ["create"]}, {"forms": {"start": ["update"]}},
+                                   {"forms": {"pdi": ["delete"]}}])
 def test_bad_scopes_are_refused(env, scope):
     r = env.admin.post("/api/v1/api-keys", {"name": "x", "scope": scope}, format="json")
     assert r.status_code == 400 and r.json()["code"] == "INVALID_SCOPE"
@@ -81,8 +88,8 @@ def test_patch_validation_and_revoked_keys_are_frozen(env):
     assert env.admin.patch(url, {"name": ""}, format="json").status_code == 400
     # any write includes read; the operations come back in a fixed order
     assert env.admin.patch(url, {"scope": {"forms": {"booking": ["delete", "update"]},
-                                           "users": ["create"]}}, format="json").json()["scope"] \
-        == {"forms": {"booking": ["read", "update", "delete"]}, "users": ["create", "read"]}
+                                           "users": ["read"]}}, format="json").json()["scope"] \
+        == {"forms": {"booking": ["read", "update", "delete"]}, "users": ["read"]}
     env.admin.post(url + "/revoke")
     env.admin.post(url + "/revoke")                               # twice is harmless
     assert AuditLog.objects.filter(action="api_key.revoke").count() == 1
@@ -157,10 +164,12 @@ def test_listing_filters_and_shows_every_field(env, booking):
 
 
 def test_a_key_without_the_booking_form_in_scope_sees_nothing(ienv, booking):
-    c = client(new_key(ienv, {"forms": {"pdi": OPS}}))
+    c = client(new_key(ienv, {"forms": {"pdi": ["read", "update"]}}))
     for path in ("/api/v1/ext/bookings", f"/api/v1/ext/bookings/{booking['id']}"):
         r = c.get(path)
-        assert r.status_code == 403 and r.json()["code"] == "OUT_OF_SCOPE"
+        # a form the key has nothing on is not named
+        assert r.status_code == 403 and r.json() == {"code": "OUT_OF_SCOPE",
+                                                     "detail": "This key may not use that form."}
     assert c.post("/api/v1/ext/bookings", {"answers": answers()}, format="json").status_code == 403
 
 
@@ -186,7 +195,8 @@ def test_each_operation_needs_its_own_permission(env, booking, logged):
     assert c.get(url).status_code == 200
     r = c.patch(url, {"answers": {"customer_name": "Hacker"}}, format="json")
     assert r.status_code == 403 and r.json()["code"] == "OUT_OF_SCOPE"
-    assert r.json()["detail"] == "This key may not update the Booking form."
+    assert r.json()["detail"] == ("This key may not update the Booking form; an Admin can give it Update "
+                                  "on it.")
     assert logged("api_key.refused")[-1]["op"] == "update"
     assert Booking.objects.get(pk=booking["id"]).customer_name == "Asha"        # nothing written
     assert c.post("/api/v1/ext/bookings", {"answers": answers()}, format="json").status_code == 403
@@ -223,7 +233,7 @@ def test_delete_is_off_by_default_and_audited_when_granted(env, booking):
 
 
 def test_delete_on_another_form_is_not_delete_on_bookings(ienv, booking):
-    k = new_key(ienv, {"forms": {"pdi": OPS}})
+    k = new_key(ienv, {"forms": {"pdi": RU}})
     assert client(k).delete(f"/api/v1/ext/bookings/{booking['id']}").status_code == 403
 
 
@@ -247,9 +257,10 @@ def test_bulk_patch_reports_per_item_failures(env, booking):
     assert Booking.objects.get(booking_id="B2").answers["address"] == "Two"   # others went through
     assert Booking.objects.get(booking_id="SA37926").answers["address"] == "One"
     ro = client(new_key(env, {"forms": {"booking": ["read"]}}))
-    out = ro.post("/api/v1/ext/bookings/bulk", {"items": [{"ref": "B2", "answers": {
-        "address": "Three"}}]}, format="json").json()
-    assert out["failed"] == 1 and out["results"][0]["error"]["code"] == "OUT_OF_SCOPE"
+    # without Update the whole call is refused once (one refusal logged, not one per item)
+    r = ro.post("/api/v1/ext/bookings/bulk", {"items": [{"ref": "B2", "answers": {
+        "address": "Three"}}] * 3}, format="json")
+    assert r.status_code == 403 and r.json()["code"] == "OUT_OF_SCOPE"
 
 
 @pytest.mark.parametrize("items", [None, [], "x", [{"ref": "a"}] * 101])
@@ -415,4 +426,37 @@ def test_update_may_move_the_booking(env, booking):
                 format="json")
     assert r.status_code == 200 and r.json()["data"]["inspection_time"] == "09:00"
 
+
+# ---------------------------------------------------------------- forms switched off
+
+def test_a_switched_off_form_can_be_kept_but_not_given(env, django_assert_max_num_queries):
+    from apps.forms.models import Form, FormType
+
+    Form.objects.create(key="old", type=FormType.ENTRY, name="Old form")
+    k = new_key(env, {"forms": {"booking": ["read"], "old": ["read"]}})
+    Form.objects.filter(key="old").update(is_active=False)
+    url = f"/api/v1/api-keys/{k['id']}"
+    # the key still has it: renaming, or changing another permission, still saves
+    with django_assert_max_num_queries(12):     # the forms are read once, not one by one
+        r = env.admin.patch(url, {"name": "ERP2", "scope": {"forms": {
+            "booking": ["read", "update"], "old": ["read"]}}}, format="json")
+    assert r.status_code == 200, r.json()
+    # ...but not widened: it had Read only
+    r = env.admin.patch(url, {"scope": {"forms": {"old": ["read", "update"]}}}, format="json")
+    assert r.status_code == 400 and r.json()["code"] == "INVALID_SCOPE"
+    # a new key, or one that never had it, may not be given it
+    r = env.admin.post("/api/v1/api-keys", {"name": "x", "scope": {"forms": {"old": ["read"]}}},
+                       format="json")
+    assert r.status_code == 400 and r.json()["detail"] == "The Old form form is switched off."
+
+
+def test_the_user_list_refusal_is_logged_like_any_other(ienv, logged):
+    c = client(new_key(ienv))
+    assert c.get("/api/v1/ext/users").json()["code"] == "OUT_OF_SCOPE"
+    assert logged("api_key.refused")[-1]["form"] == "users"
+
+
+def test_the_review_is_refused_before_the_booking_is_looked_up(ienv):
+    c = client(new_key(ienv))                             # no Review permission
+    assert c.get("/api/v1/ext/bookings/NOPE/review").status_code == 403   # not 404
 

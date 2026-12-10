@@ -182,11 +182,26 @@ def test_the_setup_connects_rockwell_once_when_its_address_is_set(tmp_path, s3, 
     assert "already there" in out.getvalue()
     assert Integration.objects.filter(name__startswith="Rockwell").count() == 4
     assert ApiKey.objects.filter(name="Rockwell").count() == 1
-    key = ApiKey.objects.get(name="Rockwell")        # an older key, then the Admin's changes
-    key.scope = {"forms": {"pdi": ["read"], "service_history": ["create", "read"]}}
+    key = ApiKey.objects.get(name="Rockwell")
+    # the Admin narrows PDI, removes Booking and the user list, adds Service history
+    key.scope = {"forms": {"pdi": ["read"], "used_car": ["read", "update"],
+                           "service_history": ["create", "read"]}}
     key.save()
     call_command("setup_platform", stdout=StringIO())
     key.refresh_from_db()
+    assert key.scope == {"forms": {"pdi": ["read"], "used_car": ["read", "update"],
+                                   "service_history": ["create", "read"]}}   # all as the Admin left it
+    # a key from before setup kept count (made before rockwell read bookings): what it lacks is
+    # added once, audited; removed again by the Admin, it stays removed
+    key.setup_grants = []
+    key.save()
+    call_command("setup_platform", stdout=StringIO())
+    key.refresh_from_db()
+    assert key.scope["forms"]["booking"] == ["read"] and key.scope["users"] == ["read"]
     assert key.scope["forms"]["pdi"] == ["read"]                   # narrowed: stays narrowed
-    assert key.scope["forms"]["service_history"] == ["create", "read"]   # the Admin's, kept
-    assert key.scope["forms"]["booking"] == ["read"] and key.scope["users"] == ["read"]  # added
+    assert AuditLog.objects.filter(action="api_key.update", summary__contains="setup added").exists()
+    key.scope = {"forms": {"pdi": ["read"]}}
+    key.save()
+    call_command("setup_platform", stdout=StringIO())
+    key.refresh_from_db()
+    assert key.scope == {"forms": {"pdi": ["read"]}}

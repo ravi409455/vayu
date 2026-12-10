@@ -28,10 +28,19 @@ Delete include Read. Within a form a key reads and writes every field. In the AP
   form the booking actions: `assign`, `cancel`, `reschedule`, `change-type`.
 - **Delete**: remove them (`DELETE`; audited).
 
-Anything else answers `403 OUT_OF_SCOPE` ("This key may not update the Booking form."). Any form
-may have a permission, the Check-in (`start`) and Wrap-up (`end`) forms too; those two are read
-only here. **Users**: Read gives the user list, experts' home location and travel rate included;
-the user list has no Create, Update or Delete API yet.
+Each form offers only what it has an API for (an Admin cannot give more):
+
+| Form | Permissions |
+|---|---|
+| Booking | Create, Read, Update, Delete |
+| A form filled on its own (entries) | Create, Read, Update |
+| An inspection form (PDI, Used Car, EV…), the Review | Read, Update |
+| Check-in (`start`), Wrap-up (`end`) | Read |
+| Users | Read (the user list, experts' home location and travel rate included) |
+
+Anything else answers `403 OUT_OF_SCOPE`: "This key may not update the Booking form; an Admin can
+give it Update on it." A form the key has no permission on at all is not named ("This key may not
+use that form."). A form switched off stays on a key that has it, but cannot be given anew.
 
 Writes made with a key follow the same rules as the web app (validation, stages, audit log) and fire
 the same webhooks.
@@ -92,11 +101,11 @@ Answers `201` with the booking (the same shape as a list row). Invalid answers:
   `row_version` you read to be told if someone changed it since (`409 STALE_BOOKING`, with
   `changed_by`, `changed_at`, `changed_keys` and the current `row_version`). Without
   `row_version` the last write wins.
-- `DELETE /api/v1/ext/bookings/<ref>`: `204`; needs **allow_delete**; audited.
+- `DELETE /api/v1/ext/bookings/<ref>`: `204`; needs Delete on Booking; audited.
 
 ### Actions
 
-`POST /api/v1/ext/bookings/<ref>/<action>`; each needs its flag (see above):
+`POST /api/v1/ext/bookings/<ref>/<action>`; each needs Update on Booking:
 
 | Action | Body |
 |---|---|
@@ -212,7 +221,7 @@ Ops' Review of a booking (Read on the Review form; Update to write it).
     9 PM, even days later, and `last_of_day` moves to it. Read the whole period again just
     before you pay.
 
-### Users (read only, needs `users`)
+### Users (read only, needs Read on Users)
 
 `GET /api/v1/ext/users[?role=expert]`: every user, deactivated ones too (old check-ins still name
 them): `{"id", "name", "role", "phone", "is_active"}`; experts also `"home": {"lat", "lng"} | null`

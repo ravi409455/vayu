@@ -5,7 +5,7 @@ import contextlib
 import logging
 import time
 import uuid
-from typing import Any, cast
+from typing import Any, NoReturn, cast
 
 from django.db import transaction
 from django.utils import timezone
@@ -36,23 +36,39 @@ class HasApiKey(BasePermission):
 
 
 OPS = ("create", "read", "update", "delete")
+# what each kind of form has an API for: any other permission would grant nothing, so an Admin
+# can't give it (the user list: read only)
+ALLOWED: dict[str, tuple[str, ...]] = {
+    FormType.BOOKING: OPS, FormType.ENTRY: ("create", "read", "update"),
+    FormType.CUSTOM: ("read", "update"), FormType.REVIEW: ("read", "update"),
+    FormType.START: ("read",), FormType.END: ("read",)}
+USERS_OPS = ("read",)
 
 
 def can(request: Any, form: Form | None, op: str) -> bool:
     return form is not None and op in request.auth.scope.get("forms", {}).get(form.key, [])
 
 
+def refuse(request: Any, what: str | None, op: str, text: str) -> NoReturn:
+    log.event("api_key.refused", level=logging.WARNING, reason="out_of_scope",
+              key_prefix=request.auth.prefix, form=what, op=op)
+    raise CodedError("OUT_OF_SCOPE", text, 403)
+
+
 def need(request: Any, form: Form | None, op: str) -> None:
-    """Refuses (403 OUT_OF_SCOPE) unless the key may [op] this form."""
-    if not can(request, form, op):
-        log.event("api_key.refused", level=logging.WARNING, reason="out_of_scope",
-                  key_prefix=request.auth.prefix, form=form.key if form else None, op=op)
-        raise CodedError("OUT_OF_SCOPE", f"This key may not {op} "
-                         f"{'the ' + form.name + ' form' if form else 'that form'}.", 403)
+    """Refuses (403 OUT_OF_SCOPE) unless the key may [op] this form. A form the key has no
+    permission on at all is not named (a key can't learn other forms' names)."""
+    if can(request, form, op):
+        return
+    held = form is not None and bool(request.auth.scope.get("forms", {}).get(form.key))
+    refuse(request, form.key if form else None, op,
+           f"This key may not {op} the {form.name} form; an Admin can give it {op.title()} "
+           f"on it." if held and form else "This key may not use that form.")
 
 
-def answers_of(request: Any) -> dict[str, Any]:
-    answers = request.data.get("answers") if isinstance(request.data, dict) else None
+def answers_of(data: Any) -> dict[str, Any]:
+    """The "answers" object of a request body (or of one bulk item)."""
+    answers = data.get("answers") if isinstance(data, dict) else None
     if not isinstance(answers, dict):
         raise ValidationError({"answers": "An object of field keys and values is required."})
     return answers
@@ -108,16 +124,15 @@ class Bookings(ExtView):
 
     def post(self, request: Any) -> Response:
         need(request, booking_form(), "create")
-        b = services.create(request.user, answers_of(request))
+        b = services.create(request.user, answers_of(request.data))
         audit.record(request.user, "api.booking.create", "booking", b.id,
                      f"Created booking {b.booking_id} via API key {request.auth.prefix}")
         return Response(booking_body(b), status=201)
 
 
-def update_booking(request: Any, ref: str, answers: Any, row_version: Any=None) -> Booking:
-    need(request, booking_form(), "update")
-    if not isinstance(answers, dict):
-        raise ValidationError({"answers": "An object of field keys and values is required."})
+def update_booking(request: Any, ref: str, data: Any) -> Booking:
+    """The caller checks Update on Booking first (once, also for a bulk call)."""
+    answers, row_version = answers_of(data), data.get("row_version")
     b = find(ref)
     # an API write is last-write-wins unless the caller sends the row_version it read
     b = services.edit(request.user, b, answers, b.row_version if row_version is None
@@ -131,8 +146,8 @@ class BookingDetail(ExtView):
         return Response(booking_body(find(ref)))
 
     def patch(self, request: Any, ref: Any) -> Response:
-        b = update_booking(request, ref, request.data.get("answers"),
-                           request.data.get("row_version"))
+        need(request, booking_form(), "update")
+        b = update_booking(request, ref, request.data)
         return Response(booking_body(b))
 
     def delete(self, request: Any, ref: Any) -> Response:
@@ -185,6 +200,7 @@ class BulkBookings(ExtView):
         items = request.data.get("items")
         if not isinstance(items, list) or not items or len(items) > BULK_LIMIT:
             raise ValidationError({"items": f"Send 1 to {BULK_LIMIT} items."})
+        need(request, booking_form(), "update")
         results = []
         for item in items:
             ref = item.get("ref") if isinstance(item, dict) else None
@@ -192,7 +208,7 @@ class BulkBookings(ExtView):
                 if not isinstance(ref, str):
                     raise ValidationError({"ref": "A booking id or Booking ID is required."})
                 with transaction.atomic():
-                    b = update_booking(request, ref, item.get("answers"), item.get("row_version"))
+                    b = update_booking(request, ref, item)
                 results.append({"ref": ref, "ok": True, "booking": booking_body(b)})
             except APIException as e:
                 results.append({"ref": ref, "ok": False, "error": _error(e)})
@@ -223,7 +239,7 @@ class BookingInspection(ExtView):
     def patch(self, request: Any, ref: Any) -> Response:
         b = find(ref)
         need(request, inspection_form(b), "update")
-        answers = answers_of(request)
+        answers = answers_of(request.data)
         # only the inspection that counts: a draft is overwritten by the expert's submit, a
         # superseded one never reaches the report
         insp = b.counted_inspection()
@@ -254,14 +270,14 @@ class BookingReviewAnswers(ExtView):
                          "data": review.answers if review else {}})
 
     def get(self, request: Any, ref: Any) -> Response:
+        need(request, review_form(), "read")          # before the lookup: no probing for IDs
         b = find(ref)
-        need(request, review_form(), "read")
         return self._body(b, BookingReview.objects.filter(booking=b).first())
 
     def patch(self, request: Any, ref: Any) -> Response:
-        b = find(ref)
         need(request, review_form(), "update")
-        answers = answers_of(request)
+        b = find(ref)
+        answers = answers_of(request.data)
         # without row_version: the latest Review, read under its lock (two writers at once, e.g.
         # rockwell working one expert's day out twice, never refuse each other)
         review = review_service.save(request.user, b, answers, None,
@@ -288,13 +304,15 @@ class BookingInspectionFile(ExtView):
         from apps.media.services.uploads import LIMITS
 
         b = find(ref)
-        need(request, inspection_form(b), "update")
+        form = inspection_form(b)
+        need(request, form, "update")
         field = field_for(b, key)
         # the inspection's own question (its pinned form, also an older one), not the check-in's
         # or wrap-up's
         if field.version_id != current_versions(b)["inspection"].id:
-            raise CodedError("OUT_OF_SCOPE", "This key may not write these fields.", 403,
-                             keys=[key])
+            # a check-in or wrap-up photo: another form's, which this permission never reaches
+            refuse(request, form.key if form else None, "update",
+                   f"'{key}' is not a question of this inspection.")
         if field.type != "photo":
             raise CodedError("WRONG_KIND", f"'{key}' takes {field.type}, not a photo.", 400)
         limit, types = LIMITS["photo"]
@@ -425,9 +443,11 @@ class FormEntries(ExtView):
     def post(self, request: Any, pk: int) -> Response:
         from apps.entries import services as entries
 
-        form = Form.objects.filter(pk=pk, type=FormType.ENTRY).first()
-        need(request, form, "create")
-        e = entries.save(request.user, form, None, answers_of(request), submit=True)     # type: ignore[arg-type]
+        form = Form.objects.filter(pk=pk).first()
+        need(request, form, "create")            # first: a key learns nothing of other forms
+        if form is None or form.type != FormType.ENTRY:     # not a form filled on its own
+            raise CodedError("NOT_FOUND", "No such entry form.", 404)
+        e = entries.save(request.user, form, None, answers_of(request.data), submit=True)
         log.event("api.entry.created", key_prefix=request.auth.prefix, entry=str(e.id))
         return Response(_entry_body(e), status=201)
 
@@ -456,7 +476,7 @@ class EntryDetail(ExtView):
         from apps.entries import services as entries
 
         e = self._find(request, ref, "update")
-        answers = answers_of(request)
+        answers = answers_of(request.data)
         rv = request.data.get("row_version", e.row_version)
         e = entries.save(request.user, e.form, e, answers, rv)
         return Response(_entry_body(e))

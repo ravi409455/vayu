@@ -255,7 +255,7 @@ export type Integration = {
   is_active: boolean;
   broken_refs: string[];
 };
-/** Booking actions a key may take besides reading and editing (each off until the Admin turns it on). */
+/** What a key may do with a form or with the user list. */
 export type KeyOp = "create" | "read" | "update" | "delete";
 export type ApiKeyRow = {
   id: string;

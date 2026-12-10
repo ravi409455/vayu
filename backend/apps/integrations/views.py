@@ -20,7 +20,7 @@ from apps.core.pagination import Pages
 from apps.forms.models import Form, FormType
 
 from . import apikeys, values, webhooks
-from .ext_views import OPS
+from .ext_views import ALLOWED, OPS, USERS_OPS
 from .models import ApiKey, Delivery, Integration
 from .serializers import IntegrationSerializer
 
@@ -230,27 +230,36 @@ class Resend(APIView):
 
 # ------------------------------------------------------------------ API keys
 
-def _ops(raw: Any, what: str) -> list[str]:
+def _ops(raw: Any, what: str, allowed: tuple[str, ...]) -> list[str]:
     """A permission's operations in a fixed order; any write includes read."""
-    if not isinstance(raw, list) or not raw or any(o not in OPS for o in raw):
-        raise fail("INVALID_SCOPE", f"{what}: give one or more of {', '.join(OPS)}.")
+    if not isinstance(raw, list) or not raw or any(o not in allowed for o in raw):
+        raise fail("INVALID_SCOPE", f"{what}: give one or more of {', '.join(allowed)}.")
     got = set(raw) | {"read"}
     return [o for o in OPS if o in got]
 
 
-def _clean_scope(scope: Any) -> dict[str, Any]:
-    """{"forms": {form key: [operations]}, "users": [operations]?}: a key's permissions, one per
-    form (an active one) and one for the user list. At least one."""
+def _clean_scope(scope: Any, kept: dict[str, list[str]] | None = None) -> dict[str, Any]:
+    """{"forms": {form key: [operations]}, "users": ["read"]?}: a key's permissions, one per form
+    and one for the user list, each within what that form has an API for. At least one. A form
+    switched off is refused unless the key already had it ([kept]: its old permissions; an Admin
+    may still rename the key or change its other ones, but not widen that form's)."""
     if not isinstance(scope, dict) or not isinstance(scope.get("forms", {}), dict) \
             or set(scope) - {"forms", "users"} or not (scope.get("forms") or scope.get("users")):
         raise fail("INVALID_SCOPE", 'scope must look like {"forms": {"<form key>": ["read"]}, '
                    '"users": ["read"]}, with at least one permission.')
+    asked = scope.get("forms") or {}
+    known = {f.key: f for f in Form.objects.filter(key__in=list(asked))}
     out: dict[str, Any] = {}
-    for key, ops in (scope.get("forms") or {}).items():
-        if not Form.objects.filter(key=key, is_active=True).exists():
-            raise fail("INVALID_SCOPE", f"'{key}' is not an active form.")
-        out[key] = _ops(ops, f"'{key}'")
-    users = _ops(scope["users"], "users") if scope.get("users") else None
+    for key, ops in asked.items():
+        form = known.get(key)
+        if form is None:
+            raise fail("INVALID_SCOPE", f"There is no form '{key}'.")
+        held = (kept or {}).get(key)
+        if not form.is_active and held is None:
+            raise fail("INVALID_SCOPE", f"The {form.name} form is switched off.")
+        out[key] = _ops(ops, form.name, ALLOWED[form.type] if form.is_active
+                        else tuple(o for o in OPS if o in (held or ())))
+    users = _ops(scope["users"], "Users", USERS_OPS) if scope.get("users") else None
     return {"forms": out, **({"users": users} if users else {})}
 
 
@@ -307,7 +316,7 @@ class ApiKeyDetail(APIView):
                 raise fail("INVALID_NAME", "Give the key a name (up to 100 characters).")
             k.name = name.strip()
         if "scope" in request.data:
-            k.scope = _clean_scope(request.data["scope"])
+            k.scope = _clean_scope(request.data["scope"], (k.scope or {}).get("forms", {}))
         k.save()
         audit.record(request.user, "api_key.update", "api_key", k.id,
                      f"Updated API key {k.name} ({k.prefix}); {_said(k.scope)}")

@@ -1,65 +1,37 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { api } from "../../api/client";
 import { useList, useRefresh } from "../../api/hooks";
-import type { ApiKeyRow, FormSummary, KeyOp } from "../../api/types";
+import type { ApiKeyRow, FormSummary } from "../../api/types";
 import { Confirm, Empty, Field, LoadError, Modal, PageHeader, Pill, useToast, when } from "../../ui/kit";
 import { MoreMenu } from "../../ui/Menu";
 import { keys } from "../../api/keys";
+import { OPS, OP_LABEL, USERS, allowedOps, fitOps, fromScope, toScope, toggleOp, type Perm } from "../../lib/apiKeyPerms";
 
-export const OPS: KeyOp[] = ["create", "read", "update", "delete"];
-const OP_LABEL: Record<KeyOp, string> = { create: "Create", read: "Read", update: "Update", delete: "Delete" };
-/** The user list: a permission row like a form's (only Read has an API today). */
-export const USERS = "__users";
-
-/** One permission row: a form (or the user list) and what the key may do with it. */
-type Perm = { target: string; ops: KeyOp[] };
-type Edit = { id?: string; name: string; perms: Perm[] };
-const NEW_KEY: Edit = { name: "", perms: [] };
-
-/** Ticking an operation: any write brings Read with it; Read cannot be taken away while a write
- *  is ticked. The order is always Create, Read, Update, Delete. */
-export function toggleOp(ops: KeyOp[], op: KeyOp): KeyOp[] {
-  const has = new Set(ops);
-  if (has.has(op)) {
-    if (op === "read" && ops.some((o) => o !== "read")) return ops;
-    has.delete(op);
-  } else {
-    has.add(op);
-    if (op !== "read") has.add("read");
-  }
-  return OPS.filter((o) => has.has(o));
-}
-
-/** The rows as the API's scope; rows with nothing ticked are left out. */
-export function toScope(perms: Perm[]): ApiKeyRow["scope"] {
-  const forms: Record<string, KeyOp[]> = {};
-  let users: KeyOp[] | undefined;
-  for (const p of perms) {
-    if (p.ops.length === 0 || !p.target) continue;
-    if (p.target === USERS) users = p.ops;
-    else forms[p.target] = p.ops;
-  }
-  return { forms, ...(users ? { users } : {}) };
-}
-
-function fromScope(scope: ApiKeyRow["scope"]): Perm[] {
-  return [
-    ...Object.entries(scope.forms ?? {}).map(([target, ops]) => ({ target, ops })),
-    ...(scope.users?.length ? [{ target: USERS, ops: scope.users }] : []),
-  ];
-}
+type Edit = { id?: string; name: string; perms: Perm[]; had: string[] };
+const NEW_KEY: Edit = { name: "", perms: [], had: [] };
 
 export function ApiKeys() {
   const { say, fail } = useToast();
   const refresh = useRefresh();
   const apiKeys = useList<ApiKeyRow>(keys.apiKeys(), "api-keys");
   const forms = useList<FormSummary>(keys.forms(), "forms");
-  // every form, the Check-in and Wrap-up ones too, and the user list
-  const targets = [...(forms.data ?? []).map((f) => ({ key: f.key, name: f.name })), { key: USERS, name: "Users" }];
-  const name = (key: string) => targets.find((t) => t.key === key)?.name ?? key;
+  const all = forms.data ?? [];
+  const name = (key: string) => (key === USERS ? "Users" : (all.find((f) => f.key === key)?.name ?? key));
+  const kind = (key: string) => (key === USERS ? USERS : all.find((f) => f.key === key)?.type);
   const [edit, setEdit] = useState<Edit | null>(null);
-  const free = edit ? targets.find((t) => !edit.perms.some((p) => p.target === t.key)) : undefined;
+  // every active form (the Check-in and Wrap-up ones too), a switched-off one the key already
+  // has (so the row shows the truth and can be removed), and the user list
+  const targets = [
+    ...all
+      .filter((f) => f.is_active || edit?.had.includes(f.key))
+      .map((f) => ({ key: f.key, name: f.is_active ? f.name : `${f.name} (switched off)` })),
+    { key: USERS, name: "Users" },
+  ];
+  const free = edit && forms.data ? targets.find((t) => !edit.perms.some((p) => p.target === t.key)) : undefined;
+  const nextId = useRef(1000);
+  const addRef = useRef<HTMLButtonElement>(null);
+  const empty = edit?.perms.some((p) => p.ops.length === 0) ?? false;
   const [shown, setShown] = useState<string | null>(null);
   const [revoking, setRevoking] = useState<ApiKeyRow | null>(null);
   const save = useMutation({
@@ -101,7 +73,9 @@ export function ApiKeys() {
         </button>
       </PageHeader>
       {apiKeys.isError && <LoadError error={apiKeys.error} what="API keys" onRetry={apiKeys.refetch} />}
-      {apiKeys.data && apiKeys.data.length === 0 ? (
+      {apiKeys.isPending ? (
+        <p className="muted">Loading…</p>
+      ) : apiKeys.isError ? null : apiKeys.data.length === 0 ? (
         <Empty
           title="No API keys yet"
           action={
@@ -110,7 +84,7 @@ export function ApiKeys() {
             </button>
           }
         >
-          A key lets another system read and write bookings.
+          A key lets another system work with Vayu's forms: per form, Create, Read, Update or Delete.
         </Empty>
       ) : (
         <table>
@@ -126,7 +100,7 @@ export function ApiKeys() {
             </tr>
           </thead>
           <tbody>
-            {(apiKeys.data ?? []).map((k) => (
+            {apiKeys.data.map((k) => (
               <tr key={k.id}>
                 <td>
                   {k.name} {k.revoked_at && <Pill tone="bad">Revoked</Pill>}
@@ -139,6 +113,7 @@ export function ApiKeys() {
                         <strong>{name(p.target)}</strong> · {p.ops.map((o) => OP_LABEL[o]).join(", ")}
                       </span>
                     ))}
+                    {fromScope(k.scope).length === 0 && <span className="muted">None</span>}
                   </div>
                 </td>
                 <td>{when(k.last_used_at) || "never"}</td>
@@ -149,7 +124,8 @@ export function ApiKeys() {
                       items={[
                         {
                           label: "Edit",
-                          onClick: () => setEdit({ id: k.id, name: k.name, perms: fromScope(k.scope) }),
+                          onClick: () =>
+                            setEdit({ id: k.id, name: k.name, perms: fromScope(k.scope), had: Object.keys(k.scope.forms ?? {}) }),
                         },
                         { label: "Revoke…", danger: true, onClick: () => setRevoking(k) },
                       ]}
@@ -183,7 +159,7 @@ export function ApiKeys() {
               <button
                 className="primary"
                 onClick={() => save.mutate(edit)}
-                disabled={save.isPending || !edit.name.trim() || edit.perms.every((p) => p.ops.length === 0)}
+                disabled={save.isPending || !edit.name.trim() || edit.perms.length === 0 || empty}
               >
                 Save
               </button>
@@ -194,13 +170,28 @@ export function ApiKeys() {
             <input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} />
           </Field>
           <h3>Permissions</h3>
-          {edit.perms.length === 0 && <p className="muted small">No permissions yet: the key can do nothing.</p>}
+          {forms.isError && <LoadError error={forms.error} what="forms" onRetry={forms.refetch} />}
+          {edit.perms.length === 0 && <p className="muted small">Add at least one permission to save.</p>}
+          {empty && <p className="error">A permission with nothing ticked: tick Read at least, or remove it.</p>}
           {edit.perms.map((p, i) => {
-            const taken = new Set(edit.perms.filter((_, j) => j !== i).map((x) => x.target));
-            const set = (next: Perm) => setEdit({ ...edit, perms: edit.perms.map((x, j) => (j === i ? next : x)) });
+            const taken = new Set(edit.perms.filter((x) => x.id !== p.id).map((x) => x.target));
+            const set = (next: Perm) => setEdit({ ...edit, perms: edit.perms.map((x) => (x.id === p.id ? next : x)) });
+            const allowed = allowedOps(kind(p.target));
+            const remove = () => {
+              const rest = edit.perms.filter((x) => x.id !== p.id);
+              setEdit({ ...edit, perms: rest });
+              // focus stays in the list: the next row's form, else "+ Add permission"
+              const next = rest[i]?.id;
+              setTimeout(() => (next === undefined ? addRef.current : document.getElementById(`perm-${next}`))?.focus());
+            };
             return (
-              <div key={i} className="perm-row">
-                <select aria-label={`Form ${i + 1}`} value={p.target} onChange={(e) => set({ ...p, target: e.target.value })}>
+              <div key={p.id} className="perm-row">
+                <select
+                  id={`perm-${p.id}`}
+                  aria-label={`Form ${i + 1}`}
+                  value={p.target}
+                  onChange={(e) => set({ ...p, target: e.target.value, ops: fitOps(p.ops, allowedOps(kind(e.target.value))) })}
+                >
                   {targets.map((t) => (
                     <option key={t.key} value={t.key} disabled={taken.has(t.key)}>
                       {t.name}
@@ -208,24 +199,24 @@ export function ApiKeys() {
                   ))}
                 </select>
                 <div className="chip-row" role="group" aria-label={`What the key may do with ${name(p.target)}`}>
-                  {OPS.map((o) => (
-                    <button
-                      key={o}
-                      type="button"
-                      className="chip-toggle"
-                      aria-pressed={p.ops.includes(o)}
-                      disabled={o === "read" && p.ops.some((x) => x !== "read")}
-                      onClick={() => set({ ...p, ops: toggleOp(p.ops, o) })}
-                    >
-                      {OP_LABEL[o]}
-                    </button>
-                  ))}
+                  {OPS.filter((o) => allowed.includes(o)).map((o) => {
+                    const locked = o === "read" && p.ops.some((x) => x !== "read");
+                    return (
+                      <button
+                        key={o}
+                        type="button"
+                        className="chip-toggle"
+                        aria-pressed={p.ops.includes(o)}
+                        aria-disabled={locked || undefined}
+                        title={locked ? "Included with Create, Update and Delete" : undefined}
+                        onClick={() => !locked && set({ ...p, ops: toggleOp(p.ops, o) })}
+                      >
+                        {OP_LABEL[o]}
+                      </button>
+                    );
+                  })}
                 </div>
-                <button
-                  type="button"
-                  aria-label={`Remove ${name(p.target)}`}
-                  onClick={() => setEdit({ ...edit, perms: edit.perms.filter((_, j) => j !== i) })}
-                >
+                <button type="button" aria-label={`Remove ${name(p.target)}`} onClick={remove}>
                   ×
                 </button>
               </div>
@@ -233,16 +224,17 @@ export function ApiKeys() {
           })}
           {free && (
             <button
+              ref={addRef}
               type="button"
-              className="add-row"
-              onClick={() => setEdit({ ...edit, perms: [...edit.perms, { target: free.key, ops: ["read"] }] })}
+              className="add-row perm-add"
+              onClick={() => setEdit({ ...edit, perms: [...edit.perms, { id: nextId.current++, target: free.key, ops: ["read"] }] })}
             >
               + Add permission
             </button>
           )}
           <p className="muted small">
-            Create, Update and Delete include Read. Update on Booking also allows assign, cancel, reschedule and change type. The user list
-            has only a Read API for now.
+            Create, Update and Delete include Read. Each form offers only what it has an API for (Delete: Booking only). Update on Booking
+            also allows assign, cancel, reschedule and change type.
           </p>
         </Modal>
       )}

@@ -76,7 +76,6 @@ KEY_NAME = "Rockwell"
 FORMS: dict[str, list[str]] = {
     "pdi": ["read", "update"], "used_car": ["read", "update"], "ev": ["read", "update"],
     "review": ["read", "update"], "start": ["read"], "booking": ["read"]}
-SCOPE = {"forms": FORMS, "users": ["read"]}
 
 
 def apply(admin: User) -> tuple[str, str | None]:
@@ -117,21 +116,39 @@ def apply(admin: User) -> tuple[str, str | None]:
             return f"skipped: {name}: {why}", None
         Integration.objects.create(**s.validated_data, created_by=admin)
         made.append(form.name)
-    shown = None
+    shown, key_note = _key(admin)
+    done = f"webhooks made: {', '.join(made) or 'none (already there)'}" + (
+        f"; updated for the AI summary: {', '.join(updated)}" if updated else "")
+    return done + key_note, shown
+
+
+def _key(admin: User) -> tuple[str | None, str]:
+    """Rockwell's API key: made with the forms it needs (the active ones), or, once made, given
+    a form it newly needs once (setup_grants remembers what setup gave): what an Admin removed
+    or narrowed stays as the Admin left it. (the key shown once or None, what was done)"""
+    active = set(Form.objects.filter(key__in=list(FORMS), is_active=True)
+                 .values_list("key", flat=True))
+    needed = {k: v for k, v in FORMS.items() if k in active}
     old = ApiKey.objects.filter(name=KEY_NAME, revoked_at__isnull=True).first()
     if old is None:
         shown, prefix, hashed = apikeys.generate()
-        ApiKey.objects.create(name=KEY_NAME, prefix=prefix, key_hash=hashed, created_by=admin,
-                              scope=SCOPE)
-    else:
-        # the Admin's now: a form rockwell needs and the key never had (a key from before that
-        # need) is added; a permission the Admin changed or narrowed is left as it is
-        forms = {**{k: v for k, v in FORMS.items() if k not in old.scope.get("forms", {})},
-                 **old.scope.get("forms", {})}
-        scope = {"forms": forms, "users": old.scope.get("users", ["read"])}
-        if scope != old.scope:
-            old.scope = scope
-            old.save(update_fields=["scope"])
-    done = f"webhooks made: {', '.join(made) or 'none (already there)'}" + (
-        f"; updated for the AI summary: {', '.join(updated)}" if updated else "")
-    return done + ("; API key made" if shown else "; API key already there"), shown
+        k = ApiKey.objects.create(name=KEY_NAME, prefix=prefix, key_hash=hashed,
+                                  created_by=admin, scope={"forms": needed, "users": ["read"]},
+                                  setup_grants=sorted([*needed, "users"]))
+        audit.record(admin, "api_key.create", "api_key", k.id,
+                     f"Created API key {KEY_NAME} ({prefix}) (setup)")
+        return shown, "; API key made"
+    given = set(old.setup_grants)
+    forms = dict(old.scope.get("forms", {}))
+    added = [k for k in needed if k not in given and k not in forms]
+    forms.update({k: needed[k] for k in added})
+    users = old.scope.get("users") or ([] if "users" in given else ["read"])
+    if users and not old.scope.get("users"):
+        added.append("users")
+    old.scope = {"forms": forms, **({"users": users} if users else {})}
+    old.setup_grants = sorted(given | set(needed) | {"users"})
+    old.save(update_fields=["scope", "setup_grants"])
+    if added:
+        audit.record(admin, "api_key.update", "api_key", old.id,
+                     f"{KEY_NAME}: setup added {', '.join(added)}")
+    return None, "; API key already there" + (f" (added {', '.join(added)})" if added else "")

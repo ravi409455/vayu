@@ -9,7 +9,7 @@ from apps.bookings.tests.test_scoring import publish_form
 from apps.bookings.tests.test_submissions import assign, start
 from apps.forms.models import Form
 
-from .test_apikeys import OPS, client, new_key
+from .test_apikeys import RU, client, new_key
 
 pytestmark = pytest.mark.django_db
 KM = {"from_where": "Home", "km_to_here": 6, "km_back_home": 8}
@@ -62,7 +62,7 @@ def test_what_the_key_may_not_do(renv):
     assert r.status_code == 403 and r.json()["code"] == "OUT_OF_SCOPE"
     r = renv.key.patch(url(), {"answers": "km"}, format="json")
     assert r.status_code == 400
-    other = client(new_key(renv, {"forms": {"pdi": OPS}}))
+    other = client(new_key(renv, {"forms": {"pdi": RU}}))
     assert other.get(url()).json()["code"] == "OUT_OF_SCOPE"
     r = renv.key.patch(url(), {"answers": {"km_to_here": "far"}}, format="json")
     assert r.status_code == 400 and r.json()["code"] == "INVALID_ANSWERS"

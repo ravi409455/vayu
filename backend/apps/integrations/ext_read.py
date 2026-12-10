@@ -15,13 +15,13 @@ from rest_framework.response import Response
 from apps.accounts.models import Role, User
 from apps.bookings.models import Booking, BookingReview, Inspection
 from apps.core import links
-from apps.core.errors import CodedError, fail
+from apps.core.errors import fail
 from apps.core.pagination import Pages
 from apps.forms.models import Field, Form, FormType
 from apps.media.models import KINDS, MediaAsset
 
 from .apikeys import SERVICE_USERNAME
-from .ext_views import ExtView, need
+from .ext_views import ExtView, need, refuse
 
 MAX_DAYS = 31
 LAST_HOUR = 21        # after 9 PM an expert's latest check-in that day is their last (owner)
@@ -259,7 +259,7 @@ class Users(ExtView):
 
     def get(self, request: Any) -> Response:
         if "read" not in request.auth.scope.get("users", []):
-            raise CodedError("OUT_OF_SCOPE", "This key may not read the user list.", 403)
+            refuse(request, "users", "read", "This key may not read the user list.")
         qs = User.objects.exclude(username=SERVICE_USERNAME).order_by("id")
         role = request.query_params.get("role")
         if role:

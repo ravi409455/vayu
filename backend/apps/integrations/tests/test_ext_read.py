@@ -32,7 +32,7 @@ def renv(ienv):
 
 
 def key_for(env, *forms, users=False):
-    scope = {"forms": {f: OPS for f in forms}, **({"users": ["read"]} if users else {})}
+    scope = {"forms": {f: ["read"] for f in forms}, **({"users": ["read"]} if users else {})}
     return client(new_key(env, scope))
 
 
@@ -65,8 +65,8 @@ def rows(c, form, day_from="2026-11-01", day_to="2026-11-30", **extra):
 # ---------------------------------------------------------------- the key's scope
 
 def test_a_key_may_hold_the_check_in_form_and_the_user_list(renv):
-    k = new_key(renv, {"forms": {renv.start.key: OPS}, "users": ["read"]})
-    assert k["scope"] == {"forms": {renv.start.key: OPS}, "users": ["read"]}
+    k = new_key(renv, {"forms": {renv.start.key: ["read"]}, "users": ["read"]})
+    assert k["scope"] == {"forms": {renv.start.key: ["read"]}, "users": ["read"]}
     assert new_key(renv, {"forms": {}, "users": ["read"]})["scope"]["forms"] == {}      # users only
     for bad in ({"forms": {}, "users": False}, {"forms": {"booking": OPS}, "users": "yes"}):
         r = renv.admin.post("/api/v1/api-keys", {"name": "x", "scope": bad}, format="json")
@@ -321,7 +321,7 @@ def test_a_form_out_of_the_keys_scope_is_refused(renv):
 
 
 def test_a_write_may_send_an_options_word(renv, booking):
-    c = key_for(renv, "booking")
+    c = client(new_key(renv, {"forms": {"booking": ["read", "update"]}}))
     r = c.patch(f"/api/v1/ext/bookings/{booking['booking_id']}",
                 {"answers": {"city": "DELHI"}}, format="json")
     assert r.status_code == 200, r.json()

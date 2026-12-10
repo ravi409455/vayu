@@ -69,6 +69,9 @@ class ApiKey(models.Model):
     # what the key may do, per form and with the user list: {"forms": {"<form key>": ["create",
     # "read", "update", "delete"]}, "users": [...]}; any write includes "read" (owner, 2026-12-10)
     scope = models.JSONField(default=dict)
+    # the forms (and "users") the platform setup has ever given this key: setup adds a newly
+    # needed one once and never gives back what an Admin removed (rockwell's key)
+    setup_grants = models.JSONField(default=list, blank=True)
     revoked_at = models.DateTimeField(null=True, blank=True)
     last_used_at = models.DateTimeField(null=True, blank=True)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True,

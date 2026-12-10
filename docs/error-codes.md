@@ -162,7 +162,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `OPS_UPLOAD_BLOCKED` | 403 | Admin has blocked uploads by Ops on '…'. |
 | `OPS_UPLOAD_NOT_ALLOWED` | 403 | Ops can add only photos, videos and files. |
 | `OUT_OF_RANGE` | 400 | The start must be after the check-in and before the wrap-up was sent. |
-| `OUT_OF_SCOPE` | 403 | This key may not read the user list. |
+| `OUT_OF_SCOPE` | 403 | … |
 | `PARSE_ERROR` | 400 | The body is not valid JSON (or not a JSON object). |
 | `PASSWORD_CHANGE_REQUIRED` | 403 | You must change your password first. |
 | `PATH_VALUE_EMPTY` | 400 | … is empty for this booking, so the URL cannot be built. |
