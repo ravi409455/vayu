@@ -388,16 +388,21 @@ def _clean_calc(field, value: Any) -> Any:
 
 
 def _typed(allowed: bool, value: str, labels: dict[str, str]) -> str:
-    """An answer that is not one of the keys: when the field allows typed answers, the text the
-    expert typed (spaces tidied), or the key of the option whose label it spells (any case)."""
+    """An answer that is not one of the keys: the key of the option whose label it spells (any
+    case, spaces tidied), so another system may send "Audi" for `audi`; else, when the field
+    allows typed answers, the text as typed. Anything else is not one of the options."""
+    text = " ".join(value.split())
+    key = next((k for k, label in labels.items()
+                if " ".join(label.split()).lower() == text.lower()), None) if text else None
+    if key is not None:
+        return key
     if not allowed:
         raise AnswerError("INVALID_OPTION", "Not one of the options.")
-    text = " ".join(value.split())
     if not text:
         raise AnswerError("INVALID_TYPE", "Type an answer.")
     if len(text) > TYPED_MAX:
         raise AnswerError("TOO_LONG", f"Keep it to {TYPED_MAX} characters.")
-    return next((k for k, label in labels.items() if label.strip().lower() == text.lower()), text)
+    return text
 
 
 def _choice_labels(field) -> dict[str, str]:
@@ -450,10 +455,16 @@ def _clean_form_choice(field, value: Any) -> Any:
 
     if not isinstance(value, str):
         raise AnswerError("INVALID_TYPE", "Choose one option.")
-    if not Form.objects.filter(type=FormType.CUSTOM, is_active=True, inspection_type=value,
-                               versions__status=VersionStatus.PUBLISHED).exists():
+    live = Form.objects.filter(type=FormType.CUSTOM, is_active=True,
+                               versions__status=VersionStatus.PUBLISHED)
+    if live.filter(inspection_type=value).exists():
+        return value
+    # or the form's name, as people read it (any case): "Used Car" for `used`
+    key = live.filter(name__iexact=" ".join(value.split())).values_list(
+        "inspection_type", flat=True).first()
+    if key is None:
         raise AnswerError("INVALID_OPTION", "Not one of the options.")
-    return value
+    return key
 
 
 def _clean_user(field, value: Any) -> Any:
@@ -577,6 +588,12 @@ class FieldType:
     choice: bool = False
     system: bool = False
     worked_out: bool = False      # from a formula, by the server; what a client sends is dropped
+
+    @property
+    def writable(self) -> bool:
+        """A write may send its answer: not a picture or a shown answer, not filled by the
+        system, not worked out from a formula."""
+        return self.clean is not _no_answer and not self.system and not self.worked_out
 
 
 def _keys(*names: str) -> frozenset:

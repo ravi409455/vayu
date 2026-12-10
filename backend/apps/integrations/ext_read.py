@@ -190,6 +190,51 @@ class Forms(ExtView):
                          for f in rows])
 
 
+class FormDetail(ExtView):
+    """One form's questions in the key's scope, as its latest published version has them, so
+    another system knows each question's key and type and, for a choice, the options' keys
+    (writes take the key or the option's word, in any case)."""
+
+    def get(self, request: Any, pk: int) -> Response:
+        from apps.bookings.submissions import latest_published
+        from apps.forms.fieldtypes import TYPES
+        from apps.forms.models import MasterListItem, VersionStatus
+
+        form = Form.objects.filter(pk=pk).first()
+        allowed = need_form(request, form)
+        assert form is not None  # noqa: S101 - need_form refused a missing form
+        version = latest_published(form)
+        fields = [f for f in Field.objects.filter(version=version).select_related("section")
+                  .order_by("section__page__order", "section__order", "order", "id")
+                  if permitted(allowed, f.key)] if version else []
+        lists = {f.config.get("list") for f in fields if f.type == "master_list"}
+        items: dict[str, list[dict[str, str]]] = {}
+        for i in MasterListItem.objects.filter(list__key__in=lists, archived=False) \
+                .select_related("list").order_by("order", "id"):
+            items.setdefault(i.list.key, []).append({"key": i.key, "label": i.label})
+        types = [{"key": t, "label": n} for t, n in Form.objects.filter(
+            type=FormType.CUSTOM, is_active=True, versions__status=VersionStatus.PUBLISHED)
+            .distinct().order_by("id").values_list("inspection_type", "name")] \
+            if any(f.type == "form_choice" for f in fields) else []
+
+        def options(f: Field) -> list[dict[str, str]] | None:
+            if f.type in ("single_choice", "multi_choice"):
+                return [{"key": o["key"], "label": o.get("label", "")}
+                        for o in f.config.get("options") or []]
+            if f.type == "master_list":
+                return items.get(f.config.get("list"), [])
+            return types if f.type == "form_choice" else None
+
+        return Response({
+            "id": form.id, "key": form.key, "name": form.name, "type": form.type,
+            "version": version.number if version else None,
+            "questions": [{"key": f.key, "label": f.label, "type": f.type,
+                           "section": f.section.title, "required": f.required,
+                           "writable": TYPES[f.type].writable,
+                           **({"options": o} if (o := options(f)) is not None else {})}
+                          for f in fields]})
+
+
 class Submissions(ExtView):
     def get(self, request: Any, pk: int) -> Response:
         form = Form.objects.filter(pk=pk).first()

@@ -201,6 +201,36 @@ def test_typed_answers_only_where_the_field_allows_them():
     ok(typed, "x" * 100)
 
 
+def test_an_options_word_is_saved_as_its_key_even_without_typed_answers():
+    """Another system may send "Dent" for `dent` (API writes, 2026-12-10); anything else is
+    still refused."""
+    single = f("single_choice", options=OPTS)
+    ok(single, "dent")
+    ok(single, " DENT ", "dent")
+    ok(f("multi_choice", options=OPTS), ["Ok", "dent"], ["ok", "dent"])
+    bad(f("multi_choice", options=OPTS), ["ok", "OK"], "DUPLICATE_OPTION")
+    bad(single, "Dents", "INVALID_OPTION")
+    bad(single, "   ", "INVALID_OPTION")
+    lst = MasterList.objects.create(key="city", name="City")
+    MasterListItem.objects.create(list=lst, key="gurgaon", label="Gurugram")
+    MasterListItem.objects.create(list=lst, key="old", label="Old City", archived=True)
+    city = f("master_list", list="city")
+    ok(city, "gurugram", "gurgaon")
+    bad(city, "Old City", "INVALID_OPTION")             # an archived item is not offered
+
+
+def test_an_inspection_type_may_be_sent_as_its_forms_name():
+    from apps.forms.models import Form, FormType, FormVersion, VersionStatus
+
+    form = Form.objects.create(key="used_car", name="Used Car", type=FormType.CUSTOM,
+                               inspection_type="used")
+    FormVersion.objects.create(form=form, number=1, status=VersionStatus.PUBLISHED)
+    field = f("form_choice")
+    ok(field, "used")
+    ok(field, " used  car ", "used")
+    bad(field, "Old Car", "INVALID_OPTION")
+
+
 def test_typed_answers_in_multi_choice():
     typed = f("multi_choice", options=OPTS, allow_typed=True)
     ok(typed, ["ok", "Handle loose", "Hinge noise"])

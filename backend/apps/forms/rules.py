@@ -379,7 +379,9 @@ def validate_answers(version, answers: dict, today: str, overrides: dict | None 
         return {}, errors
     cleaned: dict[str, Any] = {}
     type_errors: dict[str, str] = {}
-    for key, value in raw.items():
+    # Lookups last: their "same as" rules read the other answers as stored (an option's word
+    # sent through the API is its key by then)
+    for key, value in sorted(raw.items(), key=lambda kv: fields[kv[0]].type == "lookup"):
         if is_empty(value):
             continue
         try:
@@ -387,7 +389,7 @@ def validate_answers(version, answers: dict, today: str, overrides: dict | None 
                 # sent back unchanged: what it copied at the pick stays (never changes after)
                 cleaned[key] = value if kept is not None and kept.get(key) == value else \
                     lookup.pick(fields[key], clean_answer(fields[key], value),
-                                replace(here or lookup.Here(None), answers=raw))
+                                replace(here or lookup.Here(None), answers={**raw, **cleaned}))
             else:
                 cleaned[key] = clean_answer(fields[key], value)
         except AnswerError as e:

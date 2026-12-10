@@ -36,6 +36,15 @@ Each key has three settings, chosen by the Admin:
 Writes made with a key follow the same rules as the web app (validation, stages, audit log) and fire
 the same webhooks.
 
+### Choice answers: the option's key or its word
+
+A choice question (single choice, multiple choice, list such as city or car) stores the option's
+**key** (`audi`, `ok`, `delhi`). A write may send the key or the option's **word** as people read
+it, in any letter case (`"Audi"`, `"AUDI"`): Vayu saves the key. A word that is no option is
+refused with `400` (`INVALID_OPTION`), unless the question allows typed answers, where it is kept
+as typed. A person question takes the user's `id` (`GET ext/users`). `GET ext/forms/<id>` lists
+each question's options (key and word).
+
 ## Finding a booking
 
 Every `<ref>` below is the booking's internal id (a UUID, preferred) or its Booking ID
@@ -166,6 +175,11 @@ Ops' Review of a booking (the Review form in the key's scope).
 
 - `GET /api/v1/ext/forms`: the forms in the key's scope, `[{"id", "key", "name", "type",
   "inspection_type", "is_active"}]`. Use it to find, say, the Check-in form's `id`.
+- `GET /api/v1/ext/forms/<id>`: that form's questions in the key's scope, as its latest
+  published version has them: `{"id", "key", "name", "type", "version", "questions": [{"key",
+  "label", "type", "section", "required", "options"?}]}`. `options` (`[{"key", "label"}]`) is
+  there for choice questions: the question's own options, a list's live items, or the inspection
+  types for an inspection-type question.
 - `GET /api/v1/ext/forms/<id>/submissions?from=YYYY-MM-DD&to=YYYY-MM-DD[&expert=<user id>]`:
   the form's submissions on those days (India time, both days included, **at most 31 days**),
   oldest first, in pages. Bad or missing dates: `400 INVALID_RANGE`.

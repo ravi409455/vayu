@@ -19,6 +19,7 @@ urlpatterns = [
     path("docs", views.DocsView.as_view(url_name="schema")),
     # the REST API for other systems (API key authentication)
     path("ext/forms", ext_read.Forms.as_view()),
+    path("ext/forms/<int:pk>", ext_read.FormDetail.as_view()),
     path("ext/forms/<int:pk>/submissions", ext_read.Submissions.as_view()),
     path("ext/forms/<int:pk>/entries", ext_views.FormEntries.as_view()),
     path("ext/entries/<str:ref>", ext_views.EntryDetail.as_view()),
