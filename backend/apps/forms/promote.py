@@ -103,7 +103,8 @@ def export_bundle(version: FormVersion) -> dict:
                  "submission_roles": version.form.submission_roles,
                  # a form filled on its own: its entry ID prefix and who may do what
                  **({"entry_prefix": version.form.entry_prefix,
-                     "entry_access": version.form.entry_access, "ops_see": version.form.ops_see}
+                     "entry_access": version.form.entry_access, "ops_see": version.form.ops_see,
+                     "allow_clone": version.form.allow_clone}
                     if version.form.type == FormType.ENTRY else {})},
         "version": {"rating_config": version.rating_config, "key_checks": version.key_checks,
                     "pages": pages,
@@ -373,7 +374,8 @@ def _entry_settings(form: dict) -> dict:
     ops = ops if isinstance(ops, list) and set(ops) <= set(EntryAction.values) else None
     return {"entry_prefix": form["entry_prefix"],
             "entry_access": {"ops": sorted(set(ops))} if ops is not None else {},
-            "ops_see": form.get("ops_see") if form.get("ops_see") in OpsSee.values else OpsSee.ALL}
+            "ops_see": form.get("ops_see") if form.get("ops_see") in OpsSee.values else OpsSee.ALL,
+            "allow_clone": form.get("allow_clone") is True}
 
 
 def import_bundle(actor, b: Any, as_new: dict | None = None) -> dict:

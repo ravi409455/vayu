@@ -384,6 +384,8 @@ class OpsFlowTest {
         show()
         waitFor("of 5 completed")
         compose.onNodeWithContentDescription("Experts: any").performClick()
+        // the sheet's rows come from the experts list, which loads on its own: wait for the row (exact words: not the list's)
+        compose.waitUntil(15_000) { compose.onAllNodes(hasText("Ravi Expert")).fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodes(hasText("Ravi Expert")).onLast().performClick()             // the row in the sheet, over the list
         tapWhenShown("Done · 1 chosen")
         compose.waitUntil(5_000) { compose.onAllNodes(hasText("Meera Expert")).fetchSemanticsNodes().isEmpty() }
@@ -613,7 +615,7 @@ class OpsFlowTest {
         waitFor("Manoj Pillai"); compose.onNodeWithText("Manoj Pillai").performClick()
         waitFor("Inspection Data"); compose.onNodeWithText("Inspection Data").performScrollTo().performClick()
         waitFor("Chassis number")
-        compose.onNodeWithText("page 2 of 4").assertExists()          // Vehicle: the second page of the whole inspection
+        waitFor("page 2 of 4")          // Vehicle: the second page of the whole inspection (once Check-in and Wrap-up have loaded)
         compose.onNodeWithText("Only problems · 1").assertExists()
         compose.onNodeWithContentDescription("Jump to a page").performClick()
         waitFor("Pages")
@@ -945,6 +947,37 @@ class OpsFlowTest {
         compose.onNodeWithText("Save").performClick()
         compose.waitUntil(15_000) { server.bodiesOf("POST bookings").isNotEmpty() }   // slow under a full run
         assertTrue(server.bodiesOf("POST bookings").single().contains("Ananya Gupta"))
+    }
+
+    @Test fun cloneOpensANewBookingFilledWithTheBookingsAnswers() {
+        server.on("GET forms", """[{"id":1,"type":"booking","is_active":true,"allow_clone":true,"published_version":{"id":2}}]""")
+        server.on("GET form-versions/2", """{"id":2,"checks":[],"pages":[{"id":1,"title":"Page 1","visible":true,"gate":false,"sections":[{"id":1,"title":"Customer","visible":true,"fields":[
+            {"key":"customer_name","label":"Customer name","type":"short_text","required":true,"visible":true,"config":{}},
+            {"key":"city","label":"City","type":"master_list","required":true,"visible":true,"config":{"list":"city"}}]}]}]}""")
+        server.on("POST bookings", """{"id":"$B4"}""")
+        server.on("GET bookings/$B4/inspections", "[]")
+        server.on("GET bookings/$B4/media", "[]")
+        server.on("GET bookings/$B4", day[0])
+        show()
+        compose.onNodeWithText("Bookings").performClick()
+        waitFor("Rohit Sharma"); compose.onNodeWithText("Rohit Sharma").performClick()
+        tapWhenShown("Clone")
+        waitFor("New booking")
+        tapWhenShown("Save")                                                     // nothing typed: all of it came from the booking
+        compose.waitUntil(15_000) { server.bodiesOf("POST bookings").isNotEmpty() }
+        val sent = server.bodiesOf("POST bookings").single()
+        assertTrue(sent, "Rohit Sharma" in sent && "delhi" in sent)
+    }
+
+    @Test fun cloneIsNotOfferedWhenTheBookingFormHasItOff() {
+        server.on("GET forms", """[{"id":1,"type":"booking","is_active":true,"allow_clone":false,"published_version":{"id":2}}]""")
+        show()
+        compose.onNodeWithText("Bookings").performClick()
+        waitFor("Manoj Pillai"); compose.onNodeWithText("Manoj Pillai").performClick()
+        waitFor("Inspection Data")
+        compose.waitUntil(5_000) { server.requests.any { it.first == "GET forms" } }   // the booking form's setting is in
+        compose.waitForIdle()
+        compose.onNodeWithText("Clone").assertDoesNotExist()
     }
 
     @Test fun bookingsFilterByAnAnswerSuchAsAPaymentNotYetVerified() {

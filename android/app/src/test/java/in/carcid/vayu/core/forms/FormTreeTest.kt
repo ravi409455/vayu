@@ -24,6 +24,12 @@ class FormTreeTest {
         assertFalse(t.field("seal")!!.answerable)
     }
 
+    @Test fun cloneKeepsAnswersButNotFilesWorkedOutValuesOrDroppedQuestions() {
+        val t = trees["inspection"]!!
+        val from = mapOf("chassis_no" to "MA1", "door_photos" to listOf("m1"), "seal" to "x", "gone" to "y", "odometer" to "")
+        assertEquals(mapOf("chassis_no" to "MA1"), t.cloneAnswers(from))
+    }
+
     @Test fun aFieldWithoutAMostFilesSettingTakesOneFile() {
         fun f(type: String, config: Map<String, Any?> = emptyMap()) =
             Field("k", "K", type, "", false, null, null, true, "edit", config)

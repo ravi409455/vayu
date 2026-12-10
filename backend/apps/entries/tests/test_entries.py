@@ -228,6 +228,7 @@ def test_the_forms_list_counts_entries_and_my_drafts(ev):
     new(ev, answers={}, submit=False)
     [f] = ev.client("ops").get("/api/v1/entry-forms").json()
     assert (f["entries"], f["my_drafts"], f["can"]["delete"]) == (1, 1, False)
+    assert f["allow_clone"] is False  # the phone and web show Clone from this
 
 
 def test_an_entry_form_never_shows_up_among_booking_forms(ev):

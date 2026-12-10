@@ -114,7 +114,7 @@ class FormSerializer(serializers.ModelSerializer):
         model = Form
         fields = ["id", "key", "type", "name", "is_active", "inspection_type", "submission_roles",
                   "draft_version", "published_version", "entry_prefix", "entry_access",
-                  "ops_see"]
+                  "ops_see", "allow_clone"]
         # entry settings change through forms/{id}/entry-settings (services.save_entry_settings)
         read_only_fields = ["type", "inspection_type", "entry_prefix", "entry_access",
                             "ops_see"]
@@ -137,9 +137,13 @@ class FormSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 {"type": "Only inspection forms and forms filled on their own can be created; "
                          "the booking, start and end forms already exist."})
-        form_type = self.instance.type if self.instance else FormType.CUSTOM
+        form_type = self.instance.type if self.instance else wanted
         if "submission_roles" in attrs and form_type != FormType.CUSTOM:
             raise serializers.ValidationError("Only custom forms have submissions to share.")
+        if attrs.get("allow_clone") and form_type not in (FormType.BOOKING, FormType.ENTRY):
+            raise serializers.ValidationError(
+                {"allow_clone": "Only the booking form and forms filled on their own "
+                                "can be cloned."})
         if self.instance is not None and self.instance.is_system \
                 and attrs.get("is_active") is False:
             raise CodedError("SYSTEM_FORM", "The booking, start and end forms cannot be "

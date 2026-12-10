@@ -59,7 +59,9 @@ def save_definition(actor, v: PdfTemplateVersion, definition,
     return v
 
 
+@transaction.atomic
 def create_draft(actor, t: PdfTemplate) -> PdfTemplateVersion:
+    t = PdfTemplate.objects.select_for_update().get(pk=t.pk)  # 2 at once: 2nd waits, gets 409
     if t.versions.filter(status="draft").exists():
         raise fail("DRAFT_EXISTS", "This template already has a draft.", 409)
     last = t.versions.order_by("-number").first()

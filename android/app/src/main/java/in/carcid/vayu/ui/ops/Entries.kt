@@ -47,6 +47,7 @@ import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -106,11 +107,13 @@ private val FILE_KINDS = setOf("photo", "video", "file", "signature")
 data class EntryFormRow(val id: Int, val name: String, val active: Boolean, val prefix: String, val version: Int?,
                         val entries: Int, val myDrafts: Int, val canFill: Boolean,
                         /** a PDF layout is published: entries offer Share PDF */
-                        val hasPdf: Boolean = false) : java.io.Serializable {
+                        val hasPdf: Boolean = false,
+                        /** submitted entries offer Clone to whoever may fill the form */
+                        val allowClone: Boolean = false) : java.io.Serializable {
     companion object {
         fun of(o: JsonObject) = EntryFormRow(o.int("id") ?: 0, o.s("name"), o.s("is_active") == "true", o.s("entry_prefix"),
             o.int("version"), o.int("entries") ?: 0, o.int("my_drafts") ?: 0, o.o("can").s("fill") == "true",
-            o.s("has_pdf") == "true")
+            o.s("has_pdf") == "true", o.s("allow_clone") == "true")
     }
 }
 
@@ -199,7 +202,9 @@ fun EntryListScreen(env: OpsEnv, form: EntryFormRow, onBack: () -> Unit, onOpen:
  *  the server takes it (the app may be closed meanwhile). Photos, videos, files and signatures go to a
  *  saved entry, sent as soon as they are taken or picked; a new entry is saved as a draft first, as on the web. */
 @Composable
-fun EntryFillScreen(env: OpsEnv, form: EntryFormRow, entryId: String?, onBack: () -> Unit,
+fun EntryFillScreen(env: OpsEnv, form: EntryFormRow, entryId: String?,
+                    /** Clone: a new entry starting with that entry's answers (no files) */
+                    cloneOf: String?, onBack: () -> Unit,
                     /** the entry's id; [editing]: a new entry was saved as a draft, open it to go on (files can be added now) */
                     onSaved: (id: String, editing: Boolean) -> Unit) {
     val ctx = LocalContext.current
@@ -224,8 +229,11 @@ fun EntryFillScreen(env: OpsEnv, form: EntryFormRow, entryId: String?, onBack: (
     var typing by remember { mutableStateOf(false) }
     var ruled by remember { mutableStateOf(values) }
     LaunchedEffect(values) { if (typing && ruled != null) delay(TYPING_PAUSE_MS); ruled = values }
-    LaunchedEffect(entry?.rowVersion) {
+    val sourceLoad = cloneOf?.let { rememberLoad(env, "entries/$it") }
+    val source = (sourceLoad?.value?.data as? JsonObject)?.let(EntryRow::of)
+    LaunchedEffect(entry?.rowVersion, source, tree) {
         if (values != null || (entryId != null && entry == null)) return@LaunchedEffect
+        if (cloneOf != null) { if (source != null && tree != null) values = tree.cloneAnswers(source.answers); return@LaunchedEffect }
         val kept = withContext(Dispatchers.IO) { env.data.typed(form.id, entryId) }
         if (kept != null) { values = kept.second; base = kept.first; restored = true }
         else { values = entry?.answers ?: emptyMap(); base = entry?.rowVersion }
@@ -237,7 +245,8 @@ fun EntryFillScreen(env: OpsEnv, form: EntryFormRow, entryId: String?, onBack: (
     // keep what is typed: written a moment after the last change; none when it matches the server's
     LaunchedEffect(values) {
         val v = values ?: return@LaunchedEffect
-        if (entryId != null && entry == null) return@LaunchedEffect
+        // a clone keeps no copy: it would take the place of a new entry's unsent typing
+        if ((entryId != null && entry == null) || cloneOf != null) return@LaunchedEffect
         delay(300)
         if (taken) return@LaunchedEffect
         val clean = arrivedOnly(v, media.keys)
@@ -331,7 +340,7 @@ fun EntryFillScreen(env: OpsEnv, form: EntryFormRow, entryId: String?, onBack: (
     val shown = values
     Column(Modifier.fillMaxSize().background(Vayu.colors.bg)) {
         SubHeader(entry?.entryId?.ifBlank { null } ?: "New entry", form.name, onBack)
-        if (tree == null || shown == null) { Text("Loading…", color = Vayu.colors.muted, modifier = Modifier.padding(20.dp)); return }
+        if (tree == null || shown == null) { Text(sourceLoad?.error ?: "Loading…", color = Vayu.colors.muted, modifier = Modifier.padding(20.dp)); return }
         val draft = entry == null || entry.draft
         val offline = entryLoad.value?.offline == true
         val filled = remember(tree, ruled) { Filled(mapOf(NS to tree), mapOf(NS to (ruled ?: shown)), emptyMap(), env.today().toString()) }
@@ -401,7 +410,8 @@ fun EntryFillScreen(env: OpsEnv, form: EntryFormRow, entryId: String?, onBack: (
                 }
                 taken = true
                 // not this screen's scope: the screen closes now, the copy must still go
-                kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch { env.data.forgetTyped(form.id, entryId) }
+                // a clone kept no copy: the one there is another new entry's unsent typing
+                if (cloneOf == null) kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch { env.data.forgetTyped(form.id, entryId) }
                 o?.s("id")?.let { onSaved(it, stay) }
             }
         }
@@ -416,7 +426,8 @@ fun EntryFillScreen(env: OpsEnv, form: EntryFormRow, entryId: String?, onBack: (
  *  a band per page, label over answer, photos at the right. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun EntryScreen(env: OpsEnv, id: String, form: EntryFormRow, onBack: () -> Unit, onEdit: (EntryRow) -> Unit, onGone: () -> Unit) {
+fun EntryScreen(env: OpsEnv, id: String, form: EntryFormRow, onBack: () -> Unit, onEdit: (EntryRow) -> Unit, onGone: () -> Unit,
+                onClone: (EntryRow) -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val load = rememberLoad(env, "entries/$id")
     val e = (load.value?.data as? JsonObject)?.let(EntryRow::of)
@@ -437,6 +448,8 @@ fun EntryScreen(env: OpsEnv, id: String, form: EntryFormRow, onBack: () -> Unit,
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = Vayu.colors.ink) }
             Text(e?.title.orEmpty(), fontSize = 13.sp, color = Vayu.colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             IconButton(onClick = { jump = true }) { Icon(Icons.AutoMirrored.Outlined.List, contentDescription = "Jump to a page", tint = Vayu.colors.ink) }
+            if (e != null && !load.value.offline && form.allowClone && form.canFill && e.status == "submitted")
+                TextButton({ onClone(e) }) { Text("Clone", color = Vayu.colors.ink) }
             if (e != null && !load.value.offline) Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "More", tint = Vayu.colors.ink) }
                 DropdownMenu(menu, { menu = false }) {

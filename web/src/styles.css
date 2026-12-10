@@ -5676,11 +5676,12 @@ label.link {
   color: var(--muted);
   border-color: var(--line);
 }
-/* Key Checks: the admin list and the Review tab rows */
-.kc-list {
+/* Key Checks: the admin list (rows as in the form builder's question list) and the Review tab rows;
+   its own class, so the booking page's .kc-list rows (a line under each, no side padding) stay out */
+.kc-admin {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 2px;
 }
 .kc-rows {
   display: flex;
@@ -6238,6 +6239,10 @@ fieldset.box legend {
 .kv > .seg,
 .kv > .multi-pick {
   justify-self: start;
+}
+/* a choice group under a label is as wide as its buttons, not the whole card */
+div.field > .seg {
+  align-self: flex-start;
 }
 .sum {
   background: var(--hover);

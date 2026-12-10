@@ -241,7 +241,7 @@ export function FormBuilder() {
                     { id: "ratings", label: "Ratings" },
                   ]
                 : []),
-              ...(f.type === "entry" ? [{ id: "entry", label: "Settings" }] : []),
+              ...(f.type === "entry" || f.type === "booking" ? [{ id: "entry", label: "Settings" }] : []),
             ]}
             value={tab}
             onChange={(t) => unsaved.guard(() => setTab(t as typeof tab))}
