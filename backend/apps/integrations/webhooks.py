@@ -69,7 +69,8 @@ def check_url(url: str) -> str | None:
     """A reason code if this URL must not be called, else None. Webhooks may only leave for
     public addresses, so a URL can never be used to reach our own network."""
     parts = urlparse(url)
-    if parts.scheme != "https" and not (parts.scheme == "http" and settings.WEBHOOK_ALLOW_HTTP):
+    plain_ok = settings.WEBHOOK_ALLOW_HTTP or (parts.hostname or "") in settings.WEBHOOK_HTTP_HOSTS
+    if parts.scheme != "https" and not (parts.scheme == "http" and plain_ok):
         return "https_required"
     if not parts.hostname or parts.username or parts.password:
         return "bad_url"
