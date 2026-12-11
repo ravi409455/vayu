@@ -58,6 +58,16 @@ class Booking(models.Model):
     alerts = models.JSONField(default=list)        # [{"code": ..., "at": ..., "detail": ...}]
     # an inspection on it was done while the phone's clock was not checked (F-222)
     unverified_time = models.BooleanField(default=False)
+    # the expert's Accept / Deny (answers.py, docs/plan-booking-acknowledgement.md). asked_at: when
+    # the current expert was asked (null: no expert, or assigned before asking existed: counts as
+    # accepted); accepted_at: his Accept for that ask reached us; asked_why: new | time_changed
+    asked_at = models.DateTimeField(null=True, blank=True)
+    asked_why = models.CharField(max_length=12, blank=True)
+    accepted_at = models.DateTimeField(null=True, blank=True)
+    reminded_at = models.DateTimeField(null=True, blank=True)     # the 1 h reminder went
+    # the deny Ops see on Unassigned, until the next assign
+    last_deny = models.ForeignKey("LeadAnswer", null=True, blank=True, on_delete=models.SET_NULL,
+                                  related_name="+")
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT,
                                    related_name="+")
     created_at = models.DateTimeField(default=timezone.now)
@@ -72,7 +82,12 @@ class Booking(models.Model):
                    models.Index(fields=["assigned_expert", "inspection_date"],
                                 name="booking_expert_date"),
                    # "Mine": the Lead owner answer (dashboards, Bookings list; beta #9)
-                   models.Index(KeyTransform("lead_owner", "answers"), name="booking_lead_owner")]
+                   models.Index(KeyTransform("lead_owner", "answers"), name="booking_lead_owner"),
+                   # the 1 h reminder's scan: only leads still waiting for an answer
+                   models.Index(fields=["inspection_date"], name="booking_waiting_answer",
+                                condition=models.Q(stage="assigned", asked_at__isnull=False,
+                                                   accepted_at__isnull=True,
+                                                   reminded_at__isnull=True))]
 
     def counted_inspection(self) -> "Inspection | None":
         """The inspection that counts: what the report, its ZIPs, webhooks and the external API
@@ -83,6 +98,36 @@ class Booking(models.Model):
         if self.conflict:
             return done[0] if len(done) > 1 else None
         return done[-1] if done else None
+
+
+class LeadAnswer(models.Model):
+    """An expert's Accept or Deny of a lead, kept for good (who, when, for which slot). A deny
+    has a typed reason or a voice note (or both)."""
+
+    class Answer(models.TextChoices):
+        ACCEPTED = "accepted"
+        DENIED = "denied"
+
+    booking = models.ForeignKey(Booking, on_delete=models.CASCADE, related_name="lead_answers")
+    expert = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+                               related_name="+")
+    answer = models.CharField(max_length=8, choices=Answer.choices)
+    reason = models.TextField(blank=True)
+    voice = models.ForeignKey("media.MediaAsset", null=True, blank=True,
+                              on_delete=models.SET_NULL, related_name="+")
+    voice_seconds = models.PositiveSmallIntegerField(null=True, blank=True)
+    slot_date = models.CharField(max_length=10, blank=True)     # the slot the phone showed
+    slot_time = models.CharField(max_length=5, blank=True)
+    answered_at = models.DateTimeField()                        # the phone's time
+    received_at = models.DateTimeField(default=timezone.now)
+    client_uuid = models.UUIDField(unique=True)
+
+    class Meta:
+        ordering = ["-received_at", "-id"]
+        indexes = [models.Index(fields=["booking", "-received_at"], name="lead_answer_booking")]
+        constraints = [models.CheckConstraint(
+            condition=models.Q(answer="accepted") | ~models.Q(reason="")
+            | models.Q(voice__isnull=False), name="deny_has_reason")]
 
 
 class RescheduleLog(models.Model):

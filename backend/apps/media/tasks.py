@@ -22,6 +22,7 @@ MAX_EDGE = 2048
 PREVIEW_EDGE = 480
 # the first box of an MP4 / MOV file (QuickTime files may begin with any of these)
 VIDEO_BOXES = {b"ftyp", b"moov", b"mdat", b"wide", b"free", b"skip"}
+NOT_MP4 = {"video": "not_a_video", "audio": "not_audio"}   # kinds that must be MP4 / MOV
 WAITING = timedelta(minutes=15)       # an arrived file not checked by now lost its check
 
 
@@ -104,9 +105,11 @@ def _check(asset: MediaAsset) -> bool:
         total += len(chunk)
         head = (head + chunk[:8])[:8]
     # a video must really be one: its first box names an MP4 / MOV container (F-244)
-    not_video = asset.kind == "video" and head[4:8] not in VIDEO_BOXES
-    if digest.hexdigest() != asset.sha256 or total != asset.size or not_video:
-        _failed(asset, "not_a_video" if not_video else "checksum")
+    # a video (or a voice note, AAC in MP4) must really be one: its first box names an MP4 / MOV
+    # container (F-244)
+    wrong_box = asset.kind in NOT_MP4 and head[4:8] not in VIDEO_BOXES
+    if digest.hexdigest() != asset.sha256 or total != asset.size or wrong_box:
+        _failed(asset, NOT_MP4[asset.kind] if wrong_box else "checksum")
         return False
     # a file that is a picture gets a preview too, but its original is kept as sent (a document)
     picture_file = asset.kind == "file" and asset.content_type in ("image/jpeg", "image/png")
@@ -193,6 +196,23 @@ RETENTION = {"photo": "photo_days", "file": "photo_days", "signature": "photo_da
              "video": "video_days"}
 
 
+def _purge_voice(batch: int) -> int:
+    """A deny's voice note is kept 90 days, whatever the booking (owner, 2026-12-11); the
+    timeline keeps the line, and its link says the file was removed."""
+    from apps.bookings.lead_answers import VOICE_KEEP_DAYS
+
+    from .services import asset_keys
+
+    old = list(MediaAsset.objects.filter(
+        kind="audio", created_at__lt=timezone.now() - timedelta(days=VOICE_KEEP_DAYS))
+        .exclude(status="purged").order_by("created_at")[:batch])
+    for a in old:
+        for key in asset_keys(a):
+            storage.delete(key)
+    MediaAsset.objects.filter(pk__in=[a.pk for a in old]).update(status="purged")
+    return len(old)
+
+
 @shared_task
 def purge_expired(batch: int = 500) -> int:
     """Admin's retention setting: original files of completed jobs (and of cancelled jobs, counted
@@ -234,6 +254,7 @@ def purge_expired(batch: int = 500) -> int:
             if a.entry_id:
                 entries.add(a.entry_id)
             done += 1
+    done += _purge_voice(batch)
     stale = timezone.now() - timedelta(days=settings.ZIP_LINK_DAYS)
     # the cached file goes (made before the purge, or past its 7 days, F-081); the row stays, so
     # a link still inside the Settings days builds it again when opened

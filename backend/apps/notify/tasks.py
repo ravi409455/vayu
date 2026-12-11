@@ -70,6 +70,43 @@ def late_starts() -> int:
     return count
 
 
+@shared_task(soft_time_limit=60, time_limit=120)
+def answer_reminders(batch: int = 200) -> int:
+    """Every 5 min: a lead still waiting for the expert's Accept / Deny 1 h before its slot →
+    one reminder to him (never to Ops: owner, 2026-12-11). Safe to run twice: the row lock and
+    reminded_at decide."""
+    from django.db import transaction
+
+    from apps.bookings import timing
+    from apps.bookings.lead_answers import REMIND_BEFORE, waiting
+    from apps.bookings.models import Booking
+
+    from .handlers import _when, to_user
+
+    now = timezone.now()
+    today = timezone.localdate(now)
+    sent = 0
+    # ponytail: the partial index keeps this scan to waiting leads of today and tomorrow
+    ids = list(Booking.objects.filter(
+        stage="assigned", asked_at__isnull=False, accepted_at__isnull=True,
+        reminded_at__isnull=True, inspection_date__range=(today, today + timedelta(days=1)),
+    ).order_by("inspection_date").values_list("pk", flat=True)[:batch])
+    for pk in ids:
+        with transaction.atomic():
+            b = Booking.objects.select_for_update().get(pk=pk)
+            booked = timing.slot(b)
+            if not waiting(b) or b.reminded_at or booked is None \
+                    or not booked - REMIND_BEFORE <= now < booked:
+                continue
+            b.reminded_at = now
+            b.save(update_fields=["reminded_at"])
+            to_user(b.assigned_expert_id, b, "answer_remind",
+                    f"Lead needs your answer · {_when(None, b.answers.get('inspection_time'))}",
+                    f"{b.booking_id} · Accept or deny to check in.")
+            sent += 1
+    return sent
+
+
 @shared_task
 def notice_pushes() -> int:
     """Every minute: the push of a notice set to start later goes out when it starts."""

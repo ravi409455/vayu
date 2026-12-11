@@ -24,6 +24,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `ADMIN_ONLY` | 403 | Only an Admin can manage Admin users. |
 | `ADMIN_ROLE_LOCKED` | 400 | The Admin role always has full access. |
 | `ADMIN_USE_WEB` | 403 | The app is for Ops and experts. Admins use the web. |
+| `ALREADY_ACCEPTED` | 409 | You accepted this lead. Call Ops if you can't go. |
 | `ALREADY_LINKED` | 409 | This item is already linked to the library. |
 | `ALREADY_STARTED` | 409 | The expert has started; force-release the booking first. |
 | `ALREADY_SUBMITTED` | 409 | Ops took this inspection over. |
@@ -105,7 +106,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `INVALID_SHARED` | 400 | A shared item needs a kind and a key (a-z, 0-9, _). |
 | `INVALID_SORT` | 400 | Sort by up to two of the report's columns. |
 | `INVALID_SOURCES` | 400 | sources must be {ref: [seen, new]}. |
-| `INVALID_STAGE` | 409 | A … booking cannot be assigned. |
+| `INVALID_STAGE` | 409 | A … lead can't be answered. |
 | `INVALID_TEMPLATE` | 400 | Send the template as an object. |
 | `INVALID_TEMPLATE_FILE` | 400 | This is not a Vayu report template file. |
 | `INVALID_TOGGLE` | 400 | … must be true or false. |
@@ -114,6 +115,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `INVALID_URL` | 400 | This URL cannot be used (bad_url). |
 | `INVALID_VALUE` | 400 | … must be text of up to … characters. |
 | `INVALID_VERSION` | 400 | That form version is not one this lead can use. |
+| `INVALID_VOICE` | 400 | Record the voice note again (up to 60 seconds) and send it first. |
 | `IN_USE` | 409 | This item is used by a form; archive it instead. |
 | `KEY_IMMUTABLE` | 400 | A library field's key can never change. |
 | `KEY_RESERVED` | 400 | Key '…' was used before as a … field; pick another key. |
@@ -128,6 +130,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `METHOD_NOT_ALLOWED` | 405 | This endpoint does not take that method. |
 | `NAME_TAKEN` | 409 | Another report has this name. |
 | `NOTHING_TO_COPY` | 409 | This form has no published version yet. |
+| `NOT_ACCEPTED` | 409 | Accept the lead before you check in. |
 | `NOT_AN_ENTRY_FORM` | 400 | Only a form filled on its own has these settings. |
 | `NOT_ASSIGNED` | 409 | This lead is no longer assigned to you. |
 | `NOT_AUTHENTICATED` | 401 | Sign in first. |
@@ -171,7 +174,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `PREFIX_LOCKED` | 409 | The prefix can't change once there are entries. |
 | `PUBLISH_BLOCKED` | 400 | Fix these problems before publishing. |
 | `PUSH_BLOCKED` | 409 | Fix these problems first; nothing was changed. |
-| `REASON_REQUIRED` | 400 | Say why the start time is being corrected. |
+| `REASON_REQUIRED` | 400 | Type a reason or record a voice note. |
 | `REPORT_FAILED` | 502 | The report could not be made; Vayu tries again by itself within 30 minutes. |
 | `REQUEST_FAILED` | 400 | The request cannot be built: …. |
 | `REVIEW_NOT_OPEN` | 409 | The Review opens once the expert has checked in. |
@@ -194,6 +197,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `SYSTEM_LIST` | 409 | The app itself uses this list, so it cannot be deleted. |
 | `TEMPLATE_EXISTS` | 409 | This form already has a PDF template. |
 | `THROTTLED` | 429 | Too many requests; wait and try again. |
+| `TIME_CHANGED` | 409 | The lead's time changed. Look at the new time and answer again. |
 | `TOO_LARGE` | 400 | A photo may be at most … MB. |
 | `TOO_MANY` | 409 | … entries match: narrow the filters to at most …. |
 | `TYPE_IMMUTABLE` | 400 | A library field's type can never change. |

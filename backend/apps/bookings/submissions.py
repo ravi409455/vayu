@@ -252,6 +252,10 @@ def _start(actor, b: Booking, client_uuid, client_started_at, inspection_type, a
         raise fail("APP_TOO_OLD", "Update the app to start new leads.", 426)
     if b.assigned_expert_id != actor.pk:
         raise fail("NOT_ASSIGNED", "This lead is no longer assigned to you.", 409)
+    from .lead_answers import waiting
+
+    if waiting(b):          # the phone sends the Accept first; an old app or a lost one hits this
+        raise fail("NOT_ACCEPTED", "Accept the lead before you check in.", 409)
     if b.stage == "in_progress":
         # the expert's phone lost its saved session (new device, cleared storage): hand back
         # their own open inspection so they can carry on instead of being locked out

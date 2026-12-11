@@ -10,6 +10,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.accounts.permissions import scope_for
+from apps.bookings.lead_answers import VOICE_FIELD
 from apps.bookings.models import Booking
 from apps.core import log
 from apps.core.errors import fail
@@ -36,7 +37,9 @@ LIMITS = {
     "video": (300 * MB, {"video/mp4", "video/quicktime"}),
     "file": (20 * MB, {"image/jpeg", "image/png", "application/pdf"}),
     "signature": (2 * MB, {"image/png"}),
+    "audio": (1 * MB, {"audio/mp4"}),       # a deny's voice note (60 s AAC is ~250 KB)
 }
+VOICE_LOOSE = 5        # voice notes one expert may have on one lead (re-recordings included)
 
 
 def booking_media(request: Any, booking_id: Any) -> list[dict[str, Any]]:
@@ -147,6 +150,8 @@ def initiate(request: Any, data: dict[str, Any]) -> tuple[dict[str, Any], bool]:
         return _again(existing, existing.booking_id == booking.id, user, sha, size), False
     if closed:
         raise refusal
+    if data.get("field_key") == VOICE_FIELD:
+        return _initiate_voice(user, booking, kind, ctype, size, sha, client_uuid), True
     field = field_for(booking, data.get("field_key", ""))
     _check_field(field, kind, ctype)
     replaces = data.get("replaces")
@@ -186,6 +191,28 @@ def initiate(request: Any, data: dict[str, Any]) -> tuple[dict[str, Any], bool]:
     log.event("upload.initiated", user=user, booking=str(booking.id), media=str(asset.id),
               kind=kind, size=size)
     return _body(asset, True), True
+
+
+def _initiate_voice(user: Any, booking: Booking, kind: str, ctype: str, size: int, sha: str,
+                    client_uuid: uuid.UUID) -> dict[str, Any]:
+    """A voice note for the expert's Deny (bookings.lead_answers): only on a lead still his and
+    not checked in, a few at most (he may record again)."""
+    if kind != "audio":
+        raise fail("WRONG_KIND", "A voice note is audio.")
+    if booking.assigned_expert_id != user.pk or booking.stage != "assigned":
+        raise fail("NOT_ASSIGNED", "This lead is no longer assigned to you.", 409)
+    with transaction.atomic():
+        Booking.objects.select_for_update().get(pk=booking.pk)
+        if MediaAsset.objects.filter(booking=booking, field_key=VOICE_FIELD,
+                                     uploaded_by=user).count() >= VOICE_LOOSE:
+            raise fail("TOO_MANY", "Too many voice notes on this lead. Type the reason instead.",
+                       409)
+        asset = _start(MediaAsset(client_uuid=client_uuid, booking=booking, uploaded_by=user,
+                                  field_key=VOICE_FIELD, kind=kind, content_type=ctype, size=size,
+                                  sha256=sha, source="camera"), f"bookings/{booking.id}")
+    log.event("upload.initiated", user=user, booking=str(booking.id), media=str(asset.id),
+              kind=kind, size=size)
+    return _body(asset, True)
 
 
 def initiate_for_entry(user: Any, data: dict[str, Any]) -> tuple[dict[str, Any], bool]:
@@ -270,4 +297,5 @@ def stuck_uploads(hours: int | None = None) -> Any:
     return MediaAsset.objects.exclude(status__in=("verified", "purged", "failed")) \
         .filter(created_at__lt=cutoff, replaced_at__isnull=True) \
         .exclude(booking__stage__in=("completed", "cancelled")) \
+        .exclude(kind="audio") \
         .filter(booking__isnull=False)            # an entry's: its screen shows it waiting

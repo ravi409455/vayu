@@ -11,9 +11,10 @@ from .models import BookingActivity
 # like these, shown only to people who may see that field
 SAFE_KEYS = {"alert", "stage", "assigned_expert", "inspection_date", "inspection_time",
              "inspection_type", "conflict", "media", "revision", "how", "missing", "began_at",
-             "reason"}
+             "reason", "voice"}
 # not form answers: always visible ("missing": how many files a job was finished without)
-COLUMNS = {"alert", "stage", "conflict", "revision", "how", "missing", "began_at", "reason"}
+COLUMNS = {"alert", "stage", "conflict", "revision", "how", "missing", "began_at", "reason",
+           "voice"}
 # Admin / Ops only, never Experts
 TIMING_KINDS = ("late_reviewed", "quick_reviewed", "start_corrected")
 REPORT_KINDS = ("report_downloaded", "report_shared")   # who passed the report on: not Experts

@@ -57,14 +57,15 @@ def test_reassigned_away_and_cancelled(env, booking):
     assert handlers._when("x", "y") == "x y" and handlers._when("2026-10-14", "") == "Wed 14 Oct"
 
 
-def test_rescheduled_shows_old_and_new_time(env, booking):
+def test_a_new_time_asks_the_expert_again_with_old_and_new_time(env, booking):
     assign(env, booking)
     with mock.patch("apps.bookings.services.active_item", return_value=True):
         r = env.ops.post(f"/api/v1/bookings/{booking['id']}/reschedule",
                          {"date": "2026-10-16", "time": "10:00", "reason": "x"}, format="json")
     assert r.status_code == 200, r.json()
-    n = Notification.objects.get(user=env.expert_user, kind="rescheduled")
-    assert (n.title, n.body) == ("Lead time changed · SA37926", "Wed 14 Oct, 3:30 pm → Fri 16 Oct, 10:00 am")
+    n = Notification.objects.get(user=env.expert_user, kind="ask_again")
+    assert (n.title, n.body) == ("Lead time changed · accept or deny",
+                                 "SA37926 · Wed 14 Oct, 3:30 pm → Fri 16 Oct, 10:00 am")
 
 
 def test_ops_hear_progress_and_can_mute_all_but_problems(ienv, booking):

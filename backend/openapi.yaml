@@ -1504,6 +1504,76 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/bookings/{id}/answer:
+    post:
+      operationId: bookings_answer_create
+      description: |-
+        The expert's Accept or Deny ({"client_uuid", "answer": "accept"|"deny", "slot_date",
+        "slot_time": the time the phone showed, "answered_at", deny: "reason" and / or "voice"
+        (a _deny_voice audio upload) with "voice_seconds"}). Accept answers the lead; deny 204.
+        Repeating a client_uuid changes nothing.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this booking.
+        required: true
+      tags:
+      - bookings
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Booking'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Booking'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Booking'
+        required: true
+      security:
+      - deviceToken: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+          description: ''
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict with the current state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/v1/bookings/{id}/assign:
     post:
       operationId: bookings_assign_create
@@ -13810,10 +13880,22 @@ components:
           nullable: true
         unverified_time:
           type: boolean
+        answer:
+          type: object
+          additionalProperties: {}
+          nullable: true
+          readOnly: true
+        last_deny:
+          type: object
+          additionalProperties: {}
+          nullable: true
+          readOnly: true
       required:
+      - answer
       - booking_id
       - finished_at
       - id
+      - last_deny
       - reschedules
     Check:
       type: object
@@ -14592,6 +14674,16 @@ components:
           nullable: true
         unverified_time:
           type: boolean
+        answer:
+          type: object
+          additionalProperties: {}
+          nullable: true
+          readOnly: true
+        last_deny:
+          type: object
+          additionalProperties: {}
+          nullable: true
+          readOnly: true
     PatchedCheck:
       type: object
       properties:

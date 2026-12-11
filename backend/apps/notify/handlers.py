@@ -95,19 +95,21 @@ def _changed(changes: dict, fields: dict) -> str:
 
 def on_event(name: str, payload: dict) -> None:
     if name not in PROBLEMS and name not in PROGRESS and name not in (
-            "booking.created", "booking.updated", "booking.assigned"):
+            "booking.created", "booking.updated", "booking.assigned", "lead.denied"):
         return
     from apps.bookings.models import Booking
 
     if not payload.get("booking"):
         return
     b = (Booking.objects.filter(pk=payload["booking"])
-         .select_related("created_by", "assigned_expert").first())
+         .select_related("created_by", "assigned_expert", "last_deny__expert").first())
     if b is None:
         return
     bid, who = b.booking_id, b.answers.get("customer_name") or ""
     when = _when(*(b.answers.get(k) for k in WHEN))
-    if name in PROBLEMS:
+    if name == "lead.denied":
+        _denied(b)
+    elif name in PROBLEMS:
         to_ops(b, "problem", PROBLEMS[name].format(bid=bid), _join(who, _type(b)),
                quiet=QUIET_FOR.get(name, QUIET_DEFAULT))
     elif name in PROGRESS:
@@ -119,11 +121,11 @@ def on_event(name: str, payload: dict) -> None:
         if b.created_by and b.created_by.username == SERVICE_USERNAME:   # API / ERP only
             to_ops(b, "new_booking", _join("New booking", when or bid, sep=" · "), _lines(b, set()))
         if b.assigned_expert_id:                       # created with an expert already chosen
-            _new_lead(b.assigned_expert_id, b, when)
+            new_lead(b.assigned_expert_id, b, when)
     elif name == "booking.assigned":
         if payload.get("expert") is None:
             return
-        _new_lead(payload["expert"], b, when)
+        new_lead(payload["expert"], b, when)
     else:
         _updated(b, payload.get("changes") or {}, bid, _for_expert(b, who), payload.get("by"))
 
@@ -156,9 +158,22 @@ def _lines(b, hidden: set) -> str:
                  _join(value("customer_name"), value("address") or value("city")), sep="\n")
 
 
-def _new_lead(expert, b, when: str) -> None:
+def new_lead(expert, b, when: str) -> None:
     to_user(expert, b, "assigned", _join("New lead", when or b.booking_id),
             _lines(b, _expert_view(b)[1]))
+
+
+def _denied(b) -> None:
+    """Ops hear "<expert> denied · <booking>" with the reason: a problem, so never muted. The
+    lock screen shows only the title (no customer)."""
+    d = b.last_deny
+    if d is None:
+        return
+    said = (d.reason[:120] + ("…" if len(d.reason) > 120 else "")) if d.reason else \
+        f"Voice note · {d.voice_seconds // 60}:{d.voice_seconds % 60:02d}"
+    to_ops(b, "problem", f"{d.expert.shown_name} denied · {b.booking_id}",
+           _join(said, _join(_type(b), b.answers.get("car_make_model") or ""), sep="\n"),
+           quiet=QUIET_DEFAULT)
 
 
 def _for_expert(b, who: str) -> str:
@@ -185,8 +200,10 @@ def _updated(b, changes: dict, bid: str, who: str, by) -> None:
         return
     elif any(k in changes for k in WHEN):
         was = [changes.get(k, [b.answers.get(k)])[0] for k in WHEN]
-        to_user(expert, b, "rescheduled", f"Lead time changed · {bid}",
-                f"{_when(*was)} → {_when(*(b.answers.get(k) for k in WHEN))}")
+        # only a lead not checked in can be moved: he must Accept or Deny it again (owner,
+        # 2026-12-11)
+        to_user(expert, b, "ask_again", "Lead time changed · accept or deny",
+                _join(bid, f"{_when(*was)} → {_when(*(b.answers.get(k) for k in WHEN))}"))
     elif "assigned_expert" not in changes and set(changes) - QUIET:
         # never what the expert may not see: not its value, not even its name (F-068)
         fields, hidden = _expert_view(b)

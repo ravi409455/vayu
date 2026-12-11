@@ -6,7 +6,7 @@ from apps.accounts.permissions import scope_for
 from apps.forms.access import hidden_inspection_forms, levels_by_stage, visible_answers
 from apps.forms.rules import settings_facts
 
-from . import timing
+from . import lead_answers, timing
 from .models import Booking, Inspection, RescheduleLog
 
 
@@ -24,6 +24,10 @@ class BookingSerializer(serializers.ModelSerializer):
     reschedules = RescheduleSerializer(many=True, read_only=True)
     # when the expert pressed Submit; only the booking list fills it (see BookingViewSet)
     finished_at = serializers.DateTimeField(read_only=True, required=False)
+    # the expert's Accept / Deny (lead_answers.py): {state, since, why} | {state, at} | null
+    answer = serializers.SerializerMethodField()
+    # who denied it last and why, until the next assign: Ops and Admin only
+    last_deny = serializers.SerializerMethodField()
 
     class Meta:
         model = Booking
@@ -33,7 +37,16 @@ class BookingSerializer(serializers.ModelSerializer):
                   "finished_at", "cancel_reason",
                   "released_by", "released_draft_expected", "last_edited_by", "last_edited_at",
                   "reschedules", "created_at", "conflict", "alerts", "withdrawn_expert",
-                  "unverified_time"]
+                  "unverified_time", "answer", "last_deny"]
+
+    def get_answer(self, obj) -> dict | None:
+        return lead_answers.state(obj)
+
+    def get_last_deny(self, obj) -> dict | None:
+        request = self.context.get("request")
+        if request is None or request.user.role == "expert":
+            return None
+        return lead_answers.deny_shown(obj)
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
@@ -45,6 +58,7 @@ class BookingSerializer(serializers.ModelSerializer):
             role = request.user.role
             if role == "expert":           # why Ops cancelled: Ops and Admin only (beta #11)
                 data.pop("cancel_reason", None)
+                data.pop("last_deny", None)
             if "version" not in cache:
                 from .services import booking_form_version
 

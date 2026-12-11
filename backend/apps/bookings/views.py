@@ -18,7 +18,7 @@ from apps.core.errors import fail
 from apps.forms.access import hidden_inspection_forms
 from apps.platform.schema import obj
 
-from . import services, submissions, sync
+from . import lead_answers, services, submissions, sync
 from .filters import filtered
 from .models import Booking, Inspection
 from .serializers import BookingSerializer, InspectionSerializer
@@ -35,7 +35,7 @@ ACTION_PERMISSIONS = {
     "answer_fields": "submissions.view", "clear_alert": "bookings.edit",
     "count": "bookings.view", "review": "review.fill",
     "progress": "submissions.fill", "complete": "submissions.edit", "take_over": "submissions.edit",
-    "give_back": "submissions.edit",
+    "give_back": "submissions.edit", "answer": "submissions.fill",
 }
 
 
@@ -78,6 +78,7 @@ class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
             return Booking.objects.none()
         qs = Booking.objects.select_related(
             "last_edited_by", "released_by", "late_reviewed_by", "quick_reviewed_by",
+            "last_deny__expert",
         ).prefetch_related("reschedules__by")
         key = ACTION_PERMISSIONS.get(self.action, "bookings.view")
         if key == "review.fill":        # the Review: only of bookings this person may see at all
@@ -85,7 +86,7 @@ class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
         scoped = ("bookings.view", "bookings.edit", "submissions.fill", "submissions.view")
         if key in scoped and scope_for(self.request.user, key, self.request) == "own":
             # start / submit: also a job moved away while its expert worked offline
-            rule = (submissions.deliver_filter if self.action in ("start", "submit")
+            rule = (submissions.deliver_filter if self.action in ("start", "submit", "answer")
                     else submissions.own_filter)
             qs = qs.filter(rule(self.request.user)).distinct()
         if self.action not in ("list", "count"):
@@ -104,6 +105,13 @@ class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
 
     def _filtered(self, qs):
         return filtered(qs, self.request.user, self.request.query_params, self.request)
+
+    def retrieve(self, request, *args, **kwargs):
+        b = self.get_object()
+        data = self.get_serializer(b).data
+        if request.user.role != "expert":       # the Assign picker's "Denied this at …"
+            data["denials"] = lead_answers.denials(b)
+        return Response(data)
 
     def create(self, request, *args, **kwargs):
         b = services.create(request.user, request.data.get("answers") or {})
@@ -220,6 +228,23 @@ class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
             "inspection": InspectionSerializer(insp, context=ctx).data,
             **self._forms(insp.pinned(), request.user.role),
             "server_time": timezone.now().isoformat()})
+
+    @action(detail=True, methods=["post"])
+    def answer(self, request, pk=None):
+        """The expert's Accept or Deny ({"client_uuid", "answer": "accept"|"deny", "slot_date",
+        "slot_time": the time the phone showed, "answered_at", deny: "reason" and / or "voice"
+        (a _deny_voice audio upload) with "voice_seconds"}). Accept answers the lead; deny 204.
+        Repeating a client_uuid changes nothing."""
+        d = request.data
+        if d.get("answer") not in ("accept", "deny"):
+            raise fail("INVALID", "answer must be accept or deny.")
+        args = (request.user, self.get_object(), self._uuid("client_uuid"),
+                (str(d.get("slot_date") or ""), str(d.get("slot_time") or "")),
+                _when(d.get("answered_at"), "answered_at"))
+        if d["answer"] == "deny":
+            lead_answers.deny(*args, d.get("reason"), d.get("voice"), d.get("voice_seconds"))
+            return Response(status=status.HTTP_204_NO_CONTENT)
+        return self._out(lead_answers.accept(*args))
 
     @action(detail=True, methods=["post"])
     def begin(self, request, pk=None):

@@ -22,7 +22,8 @@ class InspectionStatus(models.TextChoices):
 STAGES = tuple(Stage.values)
 _LEGAL = {
     "draft": {"assigned", "cancelled"},
-    "assigned": {"assigned", "in_progress", "cancelled"},       # assigned->assigned = reassign
+    # assigned->assigned = reassign; ->draft = the expert denied (answers.deny)
+    "assigned": {"assigned", "in_progress", "cancelled", "draft"},
     "in_progress": {"submitted", "assigned", "cancelled"},      # ->assigned = force-release
     "submitted": {"completed"},
     "completed": set(),
