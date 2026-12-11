@@ -88,10 +88,10 @@ fun AppRoot(vm: AppViewModel) {
     val screen by vm.screen.collectAsState()
     val update by vm.update.collectAsState()
     val showUpdate by vm.showUpdate.collectAsState()
-    val newest by vm.newest.collectAsState()
+    val updateNote by vm.updateNote.collectAsState()
     val ctx = LocalContext.current
-    androidx.compose.runtime.LaunchedEffect(newest) {
-        if (newest) { android.widget.Toast.makeText(ctx, "You have the newest Vayu.", android.widget.Toast.LENGTH_SHORT).show(); vm.newest.value = false }
+    androidx.compose.runtime.LaunchedEffect(updateNote) {
+        updateNote?.let { android.widget.Toast.makeText(ctx, it, android.widget.Toast.LENGTH_SHORT).show(); vm.updateNote.value = null }
     }
     VayuTheme(themeOf(screen)) {
         // status bar icons follow the app's own light / dark look, not the phone's setting
@@ -133,7 +133,8 @@ fun AppRoot(vm: AppViewModel) {
                 BackHandler { vm.closeProfile() }
                 val extras = if (s.me.role == "expert") expertExtras(vm, s.me) else null
                 ProfileScreen(s, vm::closeProfile, vm::setTheme, { vm.signOut() }, vm::setNotify, storage = extras?.let { e -> { e.storage } },
-                    version = BuildConfig.VERSION_NAME, update = update?.name, onUpdate = { vm.showUpdate.value = true },
+                    version = BuildConfig.VERSION_NAME, update = update?.name, onUpdate = vm::checkNow,
+                    checking = vm.checking.collectAsState().value, checked = vm.checked.collectAsState().value,
                     onSignOutAnyway = { vm.signOut(confirmed = true) }, onStaySignedIn = vm::keepSignedIn)
             }
         }

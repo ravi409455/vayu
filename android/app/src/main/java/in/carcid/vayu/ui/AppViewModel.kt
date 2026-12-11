@@ -181,6 +181,7 @@ class AppViewModel(val graph: Graph, private val deviceName: String,
             try {
                 val u = `in`.carcid.vayu.core.update.parseUpdate(api.appLatest(), appVersion)
                 update.value = u
+                checked.value = true
                 if (u != null && u.code > offered) { offered = u.code; showUpdate.value = true }
             } catch (_: ApiError) {}
         }
@@ -190,19 +191,31 @@ class AppViewModel(val graph: Graph, private val deviceName: String,
     fun later() { showUpdate.value = false }
 
     /** The update banner, an update notice in the bell, or its push was tapped: show the update screen. */
-    fun openUpdate() {
-        if (update.value != null) { showUpdate.value = true; return }
+    fun openUpdate() { if (update.value != null) showUpdate.value = true else checkNow() }
+
+    /** Profile's "Check for updates" (and [openUpdate] with nothing known): always asks the server afresh, so
+     *  the newest build wins over one known from earlier; says so when there is none or the check fails. */
+    fun checkNow() {
+        if (checking.value) return
+        checking.value = true
         viewModelScope.launch {
             try {
                 val u = `in`.carcid.vayu.core.update.parseUpdate(api.appLatest(), appVersion)
                 update.value = u
-                if (u != null) { offered = u.code; showUpdate.value = true } else newest.value = true
-            } catch (_: ApiError) {}
+                checked.value = true
+                if (u != null) { offered = u.code; showUpdate.value = true } else updateNote.value = "You have the newest Vayu."
+            } catch (_: ApiError) {
+                updateNote.value = "Couldn't check. Check the internet and try again."
+            } finally { checking.value = false }
         }
     }
 
-    /** An old update row was tapped on the newest build: "You have the newest Vayu" shows once. */
-    val newest = MutableStateFlow(false)
+    /** A check is under way (Profile's row says "Checking…"), and whether one has ever worked ("· up to date"). */
+    val checking = MutableStateFlow(false)
+    val checked = MutableStateFlow(false)
+
+    /** A one-off message from a check ("You have the newest Vayu."), shown once as a toast. */
+    val updateNote = MutableStateFlow<String?>(null)
 
     /** Tell the server what this phone still holds (it refuses another phone while work is here). */
     private fun heartbeat(userId: Int) {

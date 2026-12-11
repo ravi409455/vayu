@@ -66,14 +66,41 @@ class BellScreensTest {
         val changes = mutableListOf<Pair<String, Boolean>>()
         val me = Me(5, "priya", "Priya Ops", "ops", false, "light", muted = setOf("new_bookings"))
         compose.setContent { VayuTheme(ThemeMode.LIGHT) {
-            ProfileScreen(Screen.Profile(me), {}, {}, {}, onNotify = { k, on -> changes += k to on }, version = "0.1.0")
+            ProfileScreen(Screen.Profile(me), {}, {}, {}, onNotify = { k, on -> changes += k to on }, version = "0.1.0", checked = true)
         } }
         compose.onNodeWithText("Always on").assertExists()
         compose.onNodeWithText("New bookings").assertIsOff()
         compose.onNodeWithText("Submitted and completed").assertIsOn().performClick()
         assertEquals(listOf("submitted" to false), changes)
+        compose.onNodeWithText("Check for updates").assertExists()
         compose.onNodeWithText("Vayu 0.1.0 · up to date").assertExists()
         compose.onNode(isRoot()).captureRoboImage("src/test/screenshots/profile_ops_notifications.png", roborazziOptions = options)
+    }
+
+    /** "· up to date" only after a check worked; while checking the row says so and can't be tapped twice. */
+    @Test fun checkForUpdatesRowStates() {
+        val me = Me(5, "priya", "Priya Ops", "ops", false, "light")
+        var taps = 0
+        val checking = androidx.compose.runtime.mutableStateOf(false)
+        compose.setContent { VayuTheme(ThemeMode.LIGHT) {
+            ProfileScreen(Screen.Profile(me), {}, {}, {}, version = "0.1.0", checking = checking.value, onUpdate = { taps++ })
+        } }
+        compose.onNodeWithText("Vayu 0.1.0").assertExists()
+        compose.onNodeWithText("Check for updates").performScrollTo().performClick()
+        assertEquals(1, taps)
+        checking.value = true
+        compose.onNodeWithText("Checking…").performClick()
+        assertEquals(1, taps)
+    }
+
+    /** A known update while a fresh check runs: never "up to date". */
+    @Test fun checkingWithAnUpdateKnownNeverSaysUpToDate() {
+        val me = Me(5, "priya", "Priya Ops", "ops", false, "light")
+        compose.setContent { VayuTheme(ThemeMode.LIGHT) {
+            ProfileScreen(Screen.Profile(me), {}, {}, {}, version = "0.1.0", update = "0.2.0", checking = true, checked = true)
+        } }
+        compose.onNodeWithText("Checking…").assertExists()
+        compose.onNodeWithText("Vayu 0.1.0").assertExists()
     }
 
     @Test fun blockedNoticesAreSaidOnProfileWithAWayToTurnThemOn() {
