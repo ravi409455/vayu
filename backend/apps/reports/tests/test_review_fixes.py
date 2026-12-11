@@ -224,3 +224,47 @@ def test_the_newest_layout_is_checked_against_the_form_as_it_is_now(renv):
                 "kind": "fields", "rows": [{"field": "inspection.nope"}]}}]}]})
     issues = latest_layout_issues(form)
     assert [i["code"] for i in issues] == ["UNKNOWN_FIELD"] and "nope" in issues[0]["message"]
+
+
+def test_review_questions_admin_places_publish_and_print(renv, settings):
+    from apps.bookings.models import BookingReview
+    from apps.bookings.tests.test_review import publish_form
+    from apps.forms.models import Form
+    from apps.reports.tasks import render_report
+    from apps.reports.tests.test_reports import DEFN, complete_job, pdf_text, set_template
+
+    review = Form.objects.get(type="review")
+    publish_form(renv.admin, review.id)
+    page = {"title": "Review", "parts": [
+        {"type": "table", "source": {"kind": "fields", "rows": [
+            {"field": "review.adjustment_reason", "label": "Why adjusted"}]}},
+        {"type": "text", "html": "<p>Ops note: {{ review.adjustment_reason }}</p>"}]}
+    pages = DEFN["pages"]
+    assert isinstance(pages, list)
+    set_template(renv, {**DEFN, "pages": [*pages, page]})                # publishes, no problems
+    b = complete_job(renv, settings=settings)
+    BookingReview.objects.update_or_create(booking_id=b["id"], defaults={
+        "answers": {"adjustment_reason": "Toll gate"},
+        "version": review.versions.get(status="published")})
+    render_report(b["id"])
+    text = pdf_text(b["id"])[0]
+    assert "Why adjusted" in text and "Ops note: Toll gate" in text
+
+
+def test_a_mistyped_review_question_is_still_caught(renv):
+    from apps.bookings.tests.test_review import publish_form
+    from apps.forms.models import Form
+    from apps.reports.models import PdfTemplate, PdfTemplateVersion
+    from apps.reports.service import latest_layout_issues
+    from apps.reports.tests.test_reports import set_template
+
+    publish_form(renv.admin, Form.objects.get(type="review").id)
+    set_template(renv)
+    form = Form.objects.get(pk=renv.form_id)
+    PdfTemplateVersion.objects.create(
+        template=PdfTemplate.objects.get(form=form), number=99, definition={
+            "schema": 2, "pages": [{"title": "T", "parts": [{"type": "table", "source": {
+                "kind": "fields", "rows": [{"field": "review.outcom"}]}}]}]})
+    issues = latest_layout_issues(form)
+    assert [i["code"] for i in issues] == ["UNKNOWN_FIELD"]
+    assert issues[0]["suggestion"] == "review.outcome"                    # did you mean

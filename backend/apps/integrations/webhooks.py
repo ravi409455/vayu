@@ -210,9 +210,9 @@ def _scoped(answers: dict[str, Any], allowed: list[Any]) -> dict[str, Any]:
 
 def build_payload(d: Delivery, preview: bool = False) -> dict[str, Any]:
     """The standard JSON body. `preview` shows example ZIP links instead of building a ZIP."""
+    from apps.bookings import checkin
     from apps.bookings.models import Booking
     from apps.media import zips
-    from apps.media.models import MediaAsset
     from apps.reports.models import Report
 
     integ = d.integration
@@ -249,10 +249,9 @@ def build_payload(d: Delivery, preview: bool = False) -> dict[str, Any]:
             if preview:
                 body[f"{kind}_zip_url"] = f"{settings.PUBLIC_BASE_URL}/zip/example-{kind}-link"
                 continue
-            has = MediaAsset.objects.filter(booking=booking, status="verified",
-                                           kind__in=zips.KIND_TYPES[kind]).exists()
-            # integrations get hidden files too (owner, 2026-11-28)
-            z = zips.request_zip(booking, kind, for_customer=False) if has else None
+            # the counted inspection's files only; none while a conflict is open
+            z = zips.integration_zip(booking, kind,
+                                     checkin.submitted_files(insp) if insp else set())
             body[f"{kind}_zip_url"] = (f"{settings.PUBLIC_BASE_URL}/zip/"
                                        f"{zips.token_for(z.id)}" if z else None)
     return body

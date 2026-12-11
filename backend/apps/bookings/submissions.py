@@ -131,6 +131,15 @@ def _alert(b: Booking, code: str, detail: str) -> None:
     b.alerts = [*b.alerts, {"code": code, "detail": detail, "at": timezone.now().isoformat()}]
 
 
+def _released_draft_arrived(b: Booking) -> None:
+    """A draft Ops force-released was sent after all: a conflict Ops settle (REQUIREMENTS:
+    force-release). The booking keeps its expert and stage; no report until Ops choose."""
+    b.conflict = "RELEASED_DRAFT_ARRIVED"
+    _alert(b, "RELEASED_DRAFT_ARRIVED", "A force-released draft was submitted.")
+    events.emit("alert.conflict", booking=str(b.id), booking_id=b.booking_id,
+                code="RELEASED_DRAFT_ARRIVED")
+
+
 # a phone's clock may be a few minutes off the server's (it is corrected at each sync)
 CLOCK_ALLOWANCE = timedelta(minutes=10)
 
@@ -763,18 +772,16 @@ def _advance(actor, b: Booking, insp: Inspection, client_submitted_at=None,
             _alert(b, "CONFLICT_TWO_EXPERTS", "Two experts inspected this booking.")
             events.emit("alert.conflict", booking=str(b.id), booking_id=b.booking_id,
                         code="CONFLICT_TWO_EXPERTS")
+        elif b.released_draft_expected:   # Ops threw this draft away: they decide, the job stays
+            _released_draft_arrived(b)
         else:                                         # the new expert never began: back to this one
             b.withdrawn_expert_id = other
-            b.assigned_expert = actor
-            b.answers = {**b.answers, "assigned_expert": actor.pk}
+            b.set_expert(actor)
             changes = {"stage": [b.stage, "submitted"], "assigned_expert": [other, actor.pk]}
             b.stage = "submitted"
     elif b.stage in ("in_progress", "assigned"):
         if b.stage == "assigned" and b.released_draft_expected:
-            b.conflict = "RELEASED_DRAFT_ARRIVED"
-            _alert(b, "RELEASED_DRAFT_ARRIVED", "A force-released draft was submitted.")
-            events.emit("alert.conflict", booking=str(b.id), booking_id=b.booking_id,
-                        code="RELEASED_DRAFT_ARRIVED")
+            _released_draft_arrived(b)
         b.released_draft_expected = False
         changes = {"stage": [b.stage, "submitted"]}
         b.stage = "submitted"
@@ -998,7 +1005,7 @@ def resolve_conflict(actor, b: Booking, inspection_id) -> Booking:
     if b.assigned_expert_id != keep.expert_id:
         changes["assigned_expert"] = [b.assigned_expert_id, keep.expert_id]
     b.conflict, b.withdrawn_expert = "", None
-    b.assigned_expert = keep.expert
+    b.set_expert(keep.expert)
     if b.stage in ("assigned", "in_progress"):
         changes["stage"] = [b.stage, "submitted"]
         b.stage = "submitted"

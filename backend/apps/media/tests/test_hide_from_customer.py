@@ -163,3 +163,13 @@ def test_a_hidden_field_dropped_from_the_newest_version_stays_hidden_for_older_b
     assert env.admin.delete(f"/api/v1/fields/{f.id}").status_code == 204
     publish_form(env.admin, form_id)                      # the newest version has no photo_a
     assert customer_hidden(booking) == {"photo_a"}        # what the booking used still decides
+
+
+def test_an_integration_zip_holds_only_the_files_given_and_none_without_any(job):
+    env, b = job
+    ids = done(env, b)
+    booking = Booking.objects.get(pk=b["id"])
+    with mock.patch("apps.media.zips.build_zip.delay"):
+        z = zips.integration_zip(booking, "image", {ids["photo_a"]})
+        assert z is not None and z.only == [ids["photo_a"]] and z.with_hidden
+        assert zips.integration_zip(booking, "image", set()) is None       # nothing to send

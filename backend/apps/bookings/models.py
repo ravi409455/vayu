@@ -1,5 +1,6 @@
 """Bookings, their reschedule history, the inspections experts submit, and the activity timeline."""
 import uuid
+from typing import Any
 
 from django.conf import settings
 from django.db import models
@@ -83,6 +84,12 @@ class Booking(models.Model):
                                 name="booking_expert_date"),
                    # "Mine": the Lead owner answer (dashboards, Bookings list; beta #9)
                    models.Index(KeyTransform("lead_owner", "answers"), name="booking_lead_owner")]
+
+    def set_expert(self, expert: Any) -> None:
+        """The expert lives in two places: the column (lists, scope) and the answer (fee
+        formulas, Excel columns, the phone heading). Change them only together."""
+        self.assigned_expert = expert
+        self.answers = {**self.answers, "assigned_expert": expert.pk}
 
     def counted_inspection(self) -> "Inspection | None":
         """The inspection that counts: what the report, its ZIPs, webhooks and the external API

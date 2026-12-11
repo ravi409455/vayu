@@ -694,6 +694,16 @@ class Resolver:
             lines += ["\nResults", *(f"{k}: {v}" for k, v in results)]
         return "\n".join(lines)
 
+    def _files(self) -> set[str]:
+        """The files this event may send: its inspection's (a check-in: that check-in's own),
+        never another attempt's or a replaced one; none while a conflict is open."""
+        from apps.bookings import checkin
+
+        insp = self.inspection()
+        if insp is None:
+            return set()
+        return checkin.files(insp) if self.checkin else checkin.submitted_files(insp)
+
     def _link(self, name: str) -> Any:
         from django.conf import settings
 
@@ -712,18 +722,11 @@ class Resolver:
             kind = name[:5]
             if self.mode == "preview":
                 return f"{settings.PUBLIC_BASE_URL}/zip/example-{kind}-link"
-            has = MediaAsset.objects.filter(booking=b, status="verified",
-                                            kind__in=zips.KIND_TYPES[kind]).exists()
-            z = zips.request_zip(b, kind, for_customer=False) if has else None
+            z = zips.integration_zip(b, kind, self._files())
             return f"{settings.PUBLIC_BASE_URL}/zip/{zips.token_for(z.id)}" if z else None
         if name.startswith("photos."):
             # integrations get "Hide from customer" photos too (owner, 2026-11-28)
             rows = MediaAsset.objects.filter(booking=b, status="verified", kind="photo",
-                                             field_key=name[7:])
-            if self.checkin:                             # only that check-in's own files
-                from apps.bookings import checkin
-
-                insp = self.inspection()
-                rows = rows.filter(pk__in=checkin.files(insp) if insp else [])
+                                             field_key=name[7:], pk__in=self._files())
             return [links.url("file", str(a.id)) for a in rows.order_by("created_at")]
         return None

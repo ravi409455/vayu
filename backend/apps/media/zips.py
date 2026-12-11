@@ -141,6 +141,14 @@ def request_zip(booking, kind: str, excluded: list[str] | None = None,
     return MediaZip.objects.filter(pk=z.pk).first() or z      # gone: its booking was deleted
 
 
+def integration_zip(booking, kind: str, ids: set[str]) -> MediaZip | None:
+    """An integration's ZIP of these files (the counted inspection's): None when none is ready
+    to send. "Hide from customer" files are in it (owner, 2026-11-28)."""
+    has = MediaAsset.objects.filter(booking=booking, status="verified", pk__in=ids,
+                                    kind__in=KIND_TYPES[kind]).exists()
+    return request_zip(booking, kind, only=sorted(ids), for_customer=False) if has else None
+
+
 def entry_hidden(entry) -> set[str]:
     """An entry's questions set to "Hide from customer"."""
     from apps.forms.models import Field
