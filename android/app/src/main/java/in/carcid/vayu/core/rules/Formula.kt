@@ -64,18 +64,20 @@ object Formula {
      * [values]: ref -> Double, String, Boolean, Choice, or null for an empty answer. An empty
      * answer it needs makes it wait; one only in an IF branch not taken doesn't.
      */
-    fun evaluate(tree: Any?, values: Map<String, Any?>, decimals: Int = 0): Outcome {
+    fun evaluate(tree: Any?, values: Map<String, Any?>, decimals: Int = 0): Outcome = try {
         val need = needed(tree, values)
         val waiting = refs(tree).filter { it in need }
-        if (waiting.isNotEmpty()) return Outcome.Waiting(waiting)
-        return try {
-            when (val v = run(tree, values)) {
-                is Double -> Outcome.Value(roundHalfAway(v, decimals))
-                else -> Outcome.Error("NOT_A_NUMBER_RESULT")
-            }
-        } catch (e: Fail) {
-            Outcome.Error(e.code)
+        if (waiting.isNotEmpty()) Outcome.Waiting(waiting)
+        else when (val v = run(tree, values)) {
+            is Double -> Outcome.Value(roundHalfAway(v, decimals))
+            else -> Outcome.Error("NOT_A_NUMBER_RESULT")
         }
+    } catch (e: Fail) {
+        Outcome.Error(e.code)
+    } catch (e: RuntimeException) {
+        // a formula shape this app version doesn't know (a newer server's function…): no value, never
+        // a crash while the form is drawn (Android review SE-A-11)
+        Outcome.Error("UNKNOWN")
     }
 
     /**
@@ -141,7 +143,7 @@ object Formula {
         val x = num(a)
         val y = num(b)
         if (op == "/" && y == 0.0) throw Fail("DIVIDE_BY_ZERO")
-        return finite(when (op) { "+" -> x + y; "-" -> x - y; "*" -> x * y; else -> x / y })
+        return finite(when (op) { "+" -> x + y; "-" -> x - y; "*" -> x * y; "/" -> x / y; else -> throw Fail("UNKNOWN") })
     }
 
     private fun function(fn: String, args: List<*>, values: Map<String, Any?>): Any? {
@@ -155,11 +157,12 @@ object Formula {
             "ABS" -> kotlin.math.abs(nums[0])
             "MIN" -> nums.min()
             "MAX" -> nums.max()
-            else -> {                                              // ROUND
+            "ROUND" -> {
                 val places = nums[1]
                 if (places != kotlin.math.floor(places) || places < 0 || places > 10) throw Fail("BAD_ROUND_PLACES")
                 roundHalfAway(nums[0], places.toInt())
             }
+            else -> throw Fail("UNKNOWN")                          // a function this app version doesn't know
         }
     }
 }
