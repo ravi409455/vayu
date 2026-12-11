@@ -68,6 +68,13 @@ check-in's "Previous booking".
 
 - **Web** (builder preview, Ops editing): `GET /api/v1/fields/{id}/lookup?for=<inspection|booking|
   entry id>`, `[{"id", "label", "copied", "at"}]`, built for that entry's person and time.
+- **Web, the expert filling in** (the web check-in, before the inspection exists; owner, 2026-12-11):
+  `POST /api/v1/bookings/{id}/lookup` `{"part", "key", "answers"}` (POST, so answers never go in a
+  URL), `[{"id", "label", "copied", "at"}]`. Built for the caller at the check-in time (the one
+  sent, else their inspection's, else now), from their own entries only whatever the rules (as the
+  phone). A Lookup hidden from them is 404; answers hidden from experts are left out of the words and
+  the copies, even when hidden after the Lookup was published. The page asks again only when the
+  check-in time or an answer a rule compares with changes (once typing stops).
 - **Android**: always from the phone's own data (its jobs and entries), the same rules, offline.
 - **Old apps** show an unknown type read-only; a check-in form with a Lookup needs the new app
   (forced update with the release).
