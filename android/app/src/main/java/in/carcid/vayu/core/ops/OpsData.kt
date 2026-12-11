@@ -83,11 +83,19 @@ class OpsData(val api: Api, private val dir: File, val clock: () -> Long = Syste
         (o["row_version"] as? JsonPrimitive)?.longOrNull?.toInt() to answers
     }.getOrNull()
 
-    fun keepTyped(form: Int, entry: String?, rowVersion: Int?, answers: Map<String, Any?>) {
+    /** The saved answers the kept typing began from ([keepTyped]'s origin): null for a copy kept before. */
+    @Suppress("UNCHECKED_CAST")
+    fun typedOrigin(form: Int, entry: String?): Map<String, Any?>? = runCatching {
+        val o = Json.parseToJsonElement(typedFile(form, entry).readText()).jsonObject
+        o["origin"]?.let { `in`.carcid.vayu.core.rules.JsonLogic.fromJson(it) as Map<String, Any?> }
+    }.getOrNull()
+
+    fun keepTyped(form: Int, entry: String?, rowVersion: Int?, answers: Map<String, Any?>, origin: Map<String, Any?>? = null) {
         runCatching {       // a full phone only loses the copy, never the screen
             writeAtomically(typedFile(form, entry), buildJsonObject {
                 rowVersion?.let { put("row_version", JsonPrimitive(it)) }
                 put("answers", `in`.carcid.vayu.core.rules.JsonLogic.toJson(answers))
+                origin?.let { put("origin", `in`.carcid.vayu.core.rules.JsonLogic.toJson(it)) }
             }.toString().toByteArray())
         }
     }

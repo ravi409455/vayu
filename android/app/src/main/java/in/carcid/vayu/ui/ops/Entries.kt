@@ -218,6 +218,8 @@ fun EntryFillScreen(env: OpsEnv, form: EntryFormRow, entryId: String?,
     // kept across a turn of the phone and a trip to the background, and in a file until the server takes it
     var values by rememberSaveable(entryId) { mutableStateOf<Map<String, Any?>?>(null) }
     var base by rememberSaveable(entryId) { mutableStateOf<Int?>(null) }        // the row version the typing began on
+    var origin by remember(entryId) { mutableStateOf<Map<String, Any?>?>(null) }  // the saved answers at [base]
+    var stale by remember { mutableStateOf(false) }                              // refused: someone else saved first
     var restored by rememberSaveable(entryId) { mutableStateOf(false) }
     var errors by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var words by remember { mutableStateOf<String?>(null) }
@@ -237,8 +239,26 @@ fun EntryFillScreen(env: OpsEnv, form: EntryFormRow, entryId: String?,
         if (values != null || (entryId != null && entry == null)) return@LaunchedEffect
         if (cloneOf != null) { if (source != null && tree != null) values = tree.cloneAnswers(source.answers); return@LaunchedEffect }
         val kept = withContext(Dispatchers.IO) { env.data.typed(form.id, entryId) }
-        if (kept != null) { values = kept.second; base = kept.first; restored = true }
-        else { values = entry?.answers ?: emptyMap(); base = entry?.rowVersion }
+        if (kept != null) {
+            values = kept.second; base = kept.first; restored = true
+            origin = withContext(Dispatchers.IO) { env.data.typedOrigin(form.id, entryId) }
+        } else { values = entry?.answers ?: emptyMap(); base = entry?.rowVersion; origin = entry?.answers }
+    }
+    // someone else saved first (STALE_ENTRY): their version is loaded, and the typing moves onto it.
+    // An answer this person changed stays theirs to save; one the other person also changed shows
+    // the other person's, said by name, never overwritten (Android review SE-C-4)
+    LaunchedEffect(stale, entry?.rowVersion) {
+        val e = entry ?: return@LaunchedEffect
+        val v = values ?: return@LaunchedEffect
+        if (!stale || e.rowVersion == base) return@LaunchedEffect
+        val from = origin ?: e.answers                // a copy kept before origins were kept: every change counts as mine
+        val mine = (v.keys + from.keys).filter { v[it] != from[it] }.toSet()
+        val clash = mine.filter { e.answers[it] != from[it] && e.answers[it] != v[it] }.toSet()
+        values = e.answers + v.filterKeys { it in mine && it !in clash }
+        origin = e.answers; base = e.rowVersion; stale = false; errors = emptyMap()
+        val names = tree?.fields.orEmpty().filter { it.key in clash }.map { it.label }
+        words = if (names.isEmpty()) "Someone else saved this entry meanwhile. Your changes are kept on their version; save again."
+            else "Someone else changed ${names.joinToString(", ")} meanwhile; their answer is shown. Check and save again."
     }
     // files on their way when the screen was rebuilt (a turn of the phone) went with it: out of the answers
     LaunchedEffect(values != null, media.size) {
@@ -254,7 +274,7 @@ fun EntryFillScreen(env: OpsEnv, form: EntryFormRow, entryId: String?,
         val clean = arrivedOnly(v, media.keys)
         withContext(Dispatchers.IO) {
             if (clean == arrivedOnly(entry?.answers ?: emptyMap(), media.keys)) env.data.forgetTyped(form.id, entryId)
-            else env.data.keepTyped(form.id, entryId, base, clean)
+            else env.data.keepTyped(form.id, entryId, base, clean, origin)
         }
     }
     // the entry's files already on the server: small copies for the tiles
@@ -403,6 +423,7 @@ fun EntryFillScreen(env: OpsEnv, form: EntryFormRow, entryId: String?,
             busy = true
             env.actions.send(method, path, body, if (submit) "Submitted." else if (draft) "Draft saved. Only you can see it." else "Saved.",
                 refused = { e ->
+                    if (e.code == "STALE_ENTRY") { stale = true; words = e.message; env.refresh(); return@send }
                     errors = e.answerErrors().mapValues { (_, v) -> v.ifBlank { null }?.let { refusalText(it) } ?: e.message }
                     // name the questions to fix: their notes may be further down, out of sight
                     val named = tree.fields.filter { it.key in errors }.map { it.label }
