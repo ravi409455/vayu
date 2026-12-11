@@ -1,5 +1,7 @@
 package `in`.carcid.vayu.ui
 
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonArray
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -61,21 +63,26 @@ data class BellState(val notes: List<Note> = emptyList(), val unread: Int = 0, v
 data class Notice(val id: Long, val level: String, val title: String, val body: String, val endsAt: OffsetDateTime?,
                   val live: Boolean, val done: Boolean)
 
-fun parseNotices(o: JsonObject): List<Notice> = o["results"]?.jsonArray.orEmpty().map { it.jsonObject }.map { n ->
-    fun s(k: String) = n[k]?.jsonPrimitive?.contentOrNull
-    Notice(n["id"]?.jsonPrimitive?.longOrNull ?: 0, s("level") ?: "info", s("title").orEmpty(), s("body").orEmpty(),
-        s("ends_at")?.let { runCatching { OffsetDateTime.parse(it) }.getOrNull() },
-        n["live"]?.jsonPrimitive?.booleanOrNull ?: false, n["done"]?.jsonPrimitive?.booleanOrNull ?: false)
+// a row that is not what the bell expects (no id, not an object, a value of the wrong kind) is left
+// out, never a crash: two rows with no id used to share key 0 and crash the list (Android review PT-CD-26)
+private fun rows(o: JsonObject) = (o["results"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+    .filter { (it["id"] as? JsonPrimitive)?.longOrNull != null }.distinctBy { (it["id"] as JsonPrimitive).longOrNull }
+private fun JsonObject.p(k: String) = this[k] as? JsonPrimitive
+private fun JsonObject.s(k: String) = p(k)?.contentOrNull
+
+fun parseNotices(o: JsonObject): List<Notice> = rows(o).map { n ->
+    Notice(n.p("id")!!.longOrNull!!, n.s("level") ?: "info", n.s("title").orEmpty(), n.s("body").orEmpty(),
+        n.s("ends_at")?.let { runCatching { OffsetDateTime.parse(it) }.getOrNull() },
+        n.p("live")?.booleanOrNull ?: false, n.p("done")?.booleanOrNull ?: false)
 }
 
 fun parseNotes(o: JsonObject): BellState = BellState(
-    notes = o["results"]?.jsonArray.orEmpty().map { it.jsonObject }.map { n ->
-        fun s(k: String) = n[k]?.jsonPrimitive?.contentOrNull
-        Note(n["id"]?.jsonPrimitive?.longOrNull ?: 0, s("kind").orEmpty(), s("title").orEmpty(), s("body").orEmpty(),
-            s("booking"), s("created_at")?.let { runCatching { OffsetDateTime.parse(it) }.getOrNull() },
-            n["read"]?.jsonPrimitive?.booleanOrNull ?: false)
+    notes = rows(o).map { n ->
+        Note(n.p("id")!!.longOrNull!!, n.s("kind").orEmpty(), n.s("title").orEmpty(), n.s("body").orEmpty(),
+            n.s("booking"), n.s("created_at")?.let { runCatching { OffsetDateTime.parse(it) }.getOrNull() },
+            n.p("read")?.booleanOrNull ?: false)
     },
-    unread = o["unread"]?.jsonPrimitive?.intOrNull ?: 0, loaded = true)
+    unread = o.p("unread")?.intOrNull ?: 0, loaded = true)
 
 /**
  * The signed-in person's bell: the server's notices plus the phone's own (reminders, photos not
