@@ -146,8 +146,16 @@ prototype of every screen below is approved.**
 
 ## Notifications
 
-- **Expert pushes:** lead assigned, rescheduled, cancelled or reassigned away, booking details
-  changed; plus a **reminder 60 min before each lead** (booking times are India time, whatever zone the phone is in); plus an on-phone alert when **photos have
+- **Accept or Deny** (docs/plan-booking-acknowledgement.md): a lead waiting for his answer has
+  Deny / Accept on its card and page (Check in opens after Accept) and on its notice (Accept works
+  without opening the app; Deny opens the Deny sheet). Deny needs a typed reason or a held voice note
+  (up to 60 s; TalkBack: tap to start and stop). Answers wait for signal and go before the lead's
+  check-in; a sent one counts until the next download of leads. A lead on the Upcoming tab: the banner
+  says so and a tap opens it. Ops phones show "Waiting for answer · 25 min" / "Accepted 10:05 am"
+  beside the stage word, and the deny (reason or voice note) on Unassigned.
+- **Expert pushes:** lead assigned, time changed (both Accept · Deny · Open), cancelled or reassigned
+  away, booking details changed; "Lead needs your answer" 1 h before an unanswered lead (instead of the
+  phone's own reminder); plus a **reminder 60 min before each accepted lead** (booking times are India time, whatever zone the phone is in); plus an on-phone alert when **photos have
   not sent for 2 hours**. Every push also triggers a sync.
 - **Ops pushes:** Needs-you problems (stuck uploads, two-expert conflict, rejected type change,
   PDF failed, payment mismatch), inspection submitted and completed, booking started and **late start

@@ -81,6 +81,7 @@ The message is the event name; values go in fields, never inside the message tex
 | `lead.accepted` | INFO | booking, user_id | `bookings/lead_answers.accept` |
 | `lead.denied` | INFO | booking, user_id, has_reason, has_voice (never the reason) | `bookings/lead_answers.deny` |
 | `leads.asked_open` | INFO | count | `manage.py ask_open_leads` (launch day) |
+| `lead.reminded` | INFO | booking | `notify/tasks.answer_reminders` (1 h before, unanswered) |
 
 `booking` is the booking's internal id (UUID); `booking_id` is its reference (`SA37926`).
 The booking events are made from the domain events (`apps/core/events.py`) by
