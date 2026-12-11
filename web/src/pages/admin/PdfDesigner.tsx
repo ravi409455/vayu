@@ -204,6 +204,7 @@ export function Designer({
   useEffect(() => {
     if (v) {
       setDef(withIds({ ...v.definition, pages: v.definition.pages ?? [] }));
+      history.current = [];
       rowVersion.current = v.row_version;
       setDirty(false);
       setSaving("saved");
@@ -212,10 +213,39 @@ export function Designer({
 
   const fieldChoices = useMemo(() => choices.map((c) => ({ value: c.value, label: c.label, type: c.type })), [choices]);
 
+  // Undo (web review GAP-3): one click could delete a part, a page, a whole grid (source switch) or a
+  // column's parts, saved a moment later. Each change keeps the design before it; changes within a
+  // second (typing) count as one step
+  const history = useRef<Definition[]>([]);
+  const lastStep = useRef(0);
   const edit = (d: Definition) => {
+    const now = Date.now();
+    if (def && now - lastStep.current > 1000) history.current = [...history.current.slice(-49), def];
+    lastStep.current = now;
     setDef(d);
     setDirty(true);
   };
+  const undo = () => {
+    const before = history.current.pop();
+    if (!before) return;
+    lastStep.current = 0;
+    setDef(before);
+    setDirty(true);
+  };
+  const undoRef = useRef(undo);
+  undoRef.current = undo;
+  useEffect(() => {
+    // Ctrl/Cmd+Z outside a text box (a text box keeps its own undo)
+    const key = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z" && !t?.closest("input, textarea, select, [contenteditable]")) {
+        e.preventDefault();
+        undoRef.current();
+      }
+    };
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  }, []);
 
   // autosave: the draft follows every change, a moment after it
   const saved = useDebounced(def, 700);
@@ -398,6 +428,11 @@ export function Designer({
                   ? "Unsaved changes…"
                   : "All changes saved"}
         </span>
+        {draft && (
+          <button type="button" className="small" onClick={undo} disabled={history.current.length === 0} title="Undo the last change (Ctrl+Z)">
+            Undo
+          </button>
+        )}
         <span className="grow" />
         <label className="bar small muted" style={{ margin: 0 }}>
           Show with
