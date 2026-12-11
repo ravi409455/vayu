@@ -2,8 +2,9 @@
 
 Asked by Ops; settled with the owner on 2026-12-11 (grill, 21 decisions, then one change the same
 day). Prototype approved the same day: `docs/prototypes/booking-acknowledgement.html`.
-Status: **backend built** (branch `feat/booking-ack`, 2026-12-11; review findings fixed); web and
-Android screens not built. Sections 1–4 and 7 below describe the backend as built.
+Status: **built** on branch `feat/booking-ack` (2026-12-11): backend + review fixes, Ops web, and
+Android (expert Accept / Deny with voice, push buttons; Ops chips, deny box, Assign note). Not
+pushed or reviewed yet; rollout steps below still to run. Sections 1–4 and 7 describe the backend as built.
 
 ## Why
 Today Ops assign a booking and only learn that the expert can't go when he doesn't turn up. Ops
