@@ -167,7 +167,13 @@ class Outbox(
         for (f in draft(id).files.filter { it.sent && !it.verified && !it.refused && it.serverId != null }) {
             val status = try { api.media(f.serverId!!).s("status") } catch (e: ApiError) {
                 if (transient(e)) throw e
-                "verified"                                        // gone from the server: nothing left to check
+                if (e.status == 404) "verified"                   // gone from the server: nothing left to check
+                else {
+                    // the server won't say (the lead moved away…): never "checked", or the phone and its backup
+                    // would drop the only good copy; kept, said, and no longer holding sign-out (Android review)
+                    mark(id, f.id) { it.copy(refused = true, error = "The server didn't confirm this file arrived. The phone keeps its copy; tell Ops.") }
+                    continue
+                }
             }
             when {
                 status == "verified" -> mark(id, f.id) { it.copy(verified = true, error = null) }

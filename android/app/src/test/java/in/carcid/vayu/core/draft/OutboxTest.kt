@@ -523,6 +523,21 @@ class OutboxTest {
         assertEquals(null, drafts.get(BOOKING)!!.files.single().failingSince)
     }
 
+    /** Android Medium SE-A-3: the server refusing to say how a sent file is (the lead moved away: 403) is
+     *  not "checked": the phone keeps its copy (and its backup) and says so; only a file gone (404) is done. */
+    @Test fun aFileTheServerWontReportOnIsKeptNotCountedChecked() = runBlocking {
+        val f = ready()
+        server.on("GET media/0000bbbb-0000-0000-0000-000000000001", """{"status":"uploaded","uploaded_parts":[]}""")
+        outbox.run()                                                           // sent, the server still checking
+        server.on("GET media/0000bbbb-0000-0000-0000-000000000001", """{"code":"NOT_ASSIGNED","detail":"Not yours."}""", code = 403)
+        outbox.run()
+        val kept = drafts.get(BOOKING)!!.files.single()
+        assertFalse(kept.verified)
+        assertTrue(kept.refused)                                               // sign-out is not held for it
+        assertNotNull(kept.error)
+        assertTrue(File(f.path).exists())
+    }
+
     /** A file storage can never take (too large, a bad request) is still refused for good. */
     @Test fun aPartStorageRefusesForGoodStaysRefused() = runBlocking {
         ready()
