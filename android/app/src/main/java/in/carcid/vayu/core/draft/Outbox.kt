@@ -179,7 +179,7 @@ class Outbox(
                 status == "verified" -> mark(id, f.id) { it.copy(verified = true, error = null) }
                 status == "failed" && File(f.path).exists() ->
                     mark(id, f.id) { it.copy(sent = false, progress = 0f, error = "Arrived damaged; sending again.") }
-                status == "failed" -> mark(id, f.id) { it.copy(refused = true, error = "This file arrived damaged and the phone has no copy. Remove it.") }
+                status == "failed" -> mark(id, f.id) { it.copy(sent = false, refused = true, error = "This file arrived damaged and the phone has no copy. Remove it.") }
                 else -> waiting = true
             }
         }
@@ -266,7 +266,8 @@ class Outbox(
     private fun outgoing(d: Draft, filled: Filled, part: String): JsonObject? {
         if (filled.trees[part] == null) return JsonObject(emptyMap())
         val server = d.files.associate { it.id to it.serverId }
-        val refused = d.files.filter { it.refused }.map { it.id }.toSet()
+        // a refused file the server never got is left out; one it has (sent, just not confirmed) stays in the answers
+        val refused = d.files.filter { it.refused && !it.sent }.map { it.id }.toSet()
         val values = filled.submittable(part).mapValues { (_, v) ->
             when (v) {
                 is String -> if (v in refused) null else if (v in server) server[v] ?: return null else v

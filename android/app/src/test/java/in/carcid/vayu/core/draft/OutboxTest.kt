@@ -536,6 +536,10 @@ class OutboxTest {
         assertTrue(kept.refused)                                               // sign-out is not held for it
         assertNotNull(kept.error)
         assertTrue(File(f.path).exists())
+        drafts.update(BOOKING) { it.copy(submitSent = false) }                // a submit still to go (held by a take-over…)
+        outbox.run()
+        // the server has the file: it stays in the answers
+        assertTrue(server.bodiesOf("POST bookings/$BOOKING/submit").last().contains("0000bbbb-0000-0000-0000-000000000001"))
     }
 
     /** Android Medium SE-B-8: a photo added to a lead that was submitted (locked) or discarded meanwhile is
