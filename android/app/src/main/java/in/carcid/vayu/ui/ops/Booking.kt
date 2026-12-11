@@ -437,10 +437,10 @@ private fun RowScope.Tile(icon: androidx.compose.ui.graphics.vector.ImageVector,
 }
 
 @Composable
-fun Confirm(title: String, text: String, yes: String?, onClose: () -> Unit, onYes: () -> Unit) = AlertDialog(onDismissRequest = onClose,
+fun Confirm(title: String, text: String, yes: String?, onClose: () -> Unit, no: String = "Back", onYes: () -> Unit) = AlertDialog(onDismissRequest = onClose,
     title = { Text(title) }, text = { Text(text) },
     confirmButton = { if (yes != null) TextButton(onYes) { Text(yes, color = Vayu.colors.bad) } },   // null: nothing to confirm yet
-    dismissButton = { TextButton(onClose) { Text("Back") } })
+    dismissButton = { TextButton(onClose) { Text(no) } })
 
 /** Assign or reassign: every expert with today's load and whether they're free at the booking's time. */
 @OptIn(ExperimentalMaterial3Api::class)

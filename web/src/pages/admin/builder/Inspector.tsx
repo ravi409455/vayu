@@ -5,7 +5,7 @@ import { AccessEditor } from "../../../ui/AccessEditor";
 import { ConditionBuilder, type FieldChoice } from "../../../ui/ConditionBuilder";
 import { Check, Field, Tabs } from "../../../ui/kit";
 import { LibraryBox } from "./LibraryBox";
-import { useReportDirty } from "./useUnsaved";
+import { useReportDirty } from "../../../ui/useUnsaved";
 
 type Pane = "settings" | "logic" | "access";
 

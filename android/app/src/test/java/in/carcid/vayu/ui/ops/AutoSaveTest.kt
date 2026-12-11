@@ -6,7 +6,10 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -34,6 +37,96 @@ class AutoSaveTest {
         assertEquals(5, sent.last().second)                     // the row version the save before got back
         advanceTimeBy(2600); runCurrent()
         assertNull(a.state["tshirt"])                           // "Saved" shows for a moment
+    }
+
+    /** The Review (owner, 2026-12-11): nothing goes until Save, however long Ops wait. */
+    @Test fun saveOnTapSendsOnlyWhenSaveIsTapped() = runTest {
+        val a = SaveOnTap(backgroundScope, 4, { c, rv -> sent += c to rv; Sent(rv + 1) })
+        a.change("km", 12); advanceTimeBy(60_000); runCurrent()
+        assertEquals(emptyList<Any>(), sent)
+        assertFalse(a.busy)                                     // the bar says nothing is on its way
+        a.flush(); runCurrent()
+        assertEquals(listOf(mapOf<String, Any?>("km" to 12) to 4), sent)
+    }
+
+    /** Discard drops what was not sent; a photo already on its way with Save is never taken back. */
+    @Test fun discardKeepsWhatIsOnItsWay() = runTest {
+        val gone = mutableListOf<Map<String, Any?>>()
+        val release = CompletableDeferred<Unit>()
+        val a = SaveOnTap(backgroundScope, 4, { c, rv -> sent += c to rv; release.await(); Sent(rv + 1) }, dropped = { gone += it })
+        a.change("src:start.photos", listOf("A")); a.flush(); runCurrent()
+        assertTrue(a.busy)
+        a.change("src:start.photos", listOf("A", "B")); a.discard()
+        assertEquals(listOf(mapOf<String, Any?>("src:start.photos" to listOf("B"))), gone)
+        assertEquals(emptyMap<String, Any?>(), a.unsent)
+        release.complete(Unit); runCurrent()
+        assertEquals(1, sent.size)
+    }
+
+    /** Someone else saved meanwhile: a waiting change over a question they changed gives way, said by
+     *  name (theirs shows, never overwritten); the others stay and go with the newer row version. */
+    @Test fun aNewerVersionGivesWayOnlyWhereSomeoneElseChangedTheAnswer() = runTest {
+        val said = mutableListOf<String>()
+        val server = mutableMapOf<String, Any?>("km" to 10, "toll" to 0)
+        val a = SaveOnTap(backgroundScope, 4, { c, rv -> sent += c to rv; Sent(rv + 1) }, say = { said += it })
+        a.savedNow = { server[it] }
+        a.change("km", 12); a.change("toll", 50)
+        server["km"] = 99; a.seen(9)                            // a colleague saved km meanwhile
+        assertEquals(mapOf<String, Any?>("toll" to 50), a.unsent)
+        assertEquals(listOf("Someone else changed km meanwhile; their answer is shown."), said)
+        a.flush(); runCurrent()
+        assertEquals(listOf(mapOf<String, Any?>("toll" to 50) to 9), sent)
+    }
+
+    /** A change made again while its save was on its way is Ops' own: a later newer version keeps it. */
+    @Test fun aChangeMadeAgainDuringItsSaveStaysOpsOwn() = runTest {
+        val server = mutableMapOf<String, Any?>("km" to null)
+        val release = CompletableDeferred<Unit>()
+        val a = SaveOnTap(backgroundScope, 4, { c, rv -> sent += c to rv; release.await(); server.putAll(c); Sent(rv + 1) })
+        a.savedNow = { server[it] }
+        a.change("km", 10); a.flush(); runCurrent()
+        a.change("km", 100)                                     // while 10 is on its way
+        release.complete(Unit); runCurrent()
+        a.seen(9)                                               // a recalculation afterwards
+        assertEquals(mapOf<String, Any?>("km" to 100), a.unsent)
+    }
+
+    /** Kept while its earlier value was still being saved: back later, it is still Ops' own. */
+    @Test fun aChangeKeptDuringItsSaveStaysOpsOwn() = runTest {
+        val server = mutableMapOf<String, Any?>("km" to null)
+        val release = CompletableDeferred<Unit>()
+        val first = SaveOnTap(backgroundScope, 4, { c, rv -> sent += c to rv; release.await(); server.putAll(c); Sent(rv + 1) })
+        first.savedNow = { server[it] }
+        first.change("km", 10); first.flush(); runCurrent()
+        first.change("km", 100)
+        val kept = first.keep()                                 // a link takes the screen away mid-save
+        release.complete(Unit); runCurrent()
+        val again = SaveOnTap(backgroundScope, 5, { c, rv -> sent += c to rv; Sent(rv + 1) })
+        again.savedNow = { server[it] }
+        again.restore(kept)
+        assertEquals(mapOf<String, Any?>("km" to 100), again.unsent)
+    }
+
+    /** A recalculation (a newer version, none of Ops' questions changed) keeps every change. */
+    @Test fun aRecalculationKeepsEveryChange() = runTest {
+        val a = SaveOnTap(backgroundScope, 4, { c, rv -> sent += c to rv; Sent(rv + 1) })
+        a.savedNow = { if (it == "km") 10 else null }
+        a.change("km", 12); a.seen(9)
+        assertEquals(mapOf<String, Any?>("km" to 12), a.unsent)
+    }
+
+    /** Changes kept while the screen was away come back as they were, checked against what is saved now. */
+    @Test fun keptChangesComeBackCheckedAgainstWhatIsSavedNow() = runTest {
+        val first = SaveOnTap(backgroundScope, 4, { c, rv -> sent += c to rv; Sent(rv + 1) })
+        first.savedNow = { if (it == "km") 10 else 0 }
+        first.change("km", 12); first.change("toll", 50)
+        val kept = first.keep()
+        assertEquals(emptyMap<String, Any?>(), first.unsent)
+        val again = SaveOnTap(backgroundScope, 9, { c, rv -> sent += c to rv; Sent(rv + 1) })
+        again.savedNow = { if (it == "km") 99 else 0 }          // km was changed by a colleague meanwhile
+        again.restore(kept); advanceTimeBy(60_000); runCurrent()
+        assertEquals(mapOf<String, Any?>("toll" to 50), again.unsent)
+        assertEquals(emptyList<Any>(), sent)                    // still waiting for Save
     }
 
     @Test fun aRefusalSaysWhyAndTryAgainSendsItAgain() = runTest {

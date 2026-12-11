@@ -6,7 +6,7 @@ import { AccessEditor } from "../../../ui/AccessEditor";
 import { ConditionBuilder, type FieldChoice } from "../../../ui/ConditionBuilder";
 import { CalcEditor } from "./CalcEditor";
 import { DefaultBox } from "./DefaultBox";
-import { useReportDirty } from "./useUnsaved";
+import { useReportDirty } from "../../../ui/useUnsaved";
 import { Check, Field, Pill, Tabs, useToast } from "../../../ui/kit";
 import { InfoTip } from "../../../ui/InfoTip";
 import { LookupSettings } from "./LookupSettings";

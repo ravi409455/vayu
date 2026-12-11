@@ -23,7 +23,7 @@ import { FieldEditor, type FieldDraft, type ValidationDraft } from "./builder/Fi
 import { useCrumb } from "../../ui/crumb";
 import { MoreMenu } from "../../ui/Menu";
 import { keys } from "../../api/keys";
-import { useUnsaved } from "./builder/useUnsaved";
+import { useUnsaved } from "../../ui/useUnsaved";
 import { SOURCE_TYPES } from "../../lib/lookup";
 
 type Issue = { path: string; code: string; message: string };
@@ -628,6 +628,7 @@ export function FormBuilder() {
           <p>Its key stays reserved, so old answers, PDFs and integrations never get confused.</p>
         </Confirm>
       )}
+      {unsaved.blocker}
       {unsaved.leaving && (
         <Confirm
           title="Leave without saving?"

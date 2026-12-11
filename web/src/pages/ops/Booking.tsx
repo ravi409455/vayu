@@ -10,7 +10,7 @@ import type { Booking, FormSummary, Inspection, User } from "../../api/types";
 import { useAuth } from "../../auth";
 import { allowedActions, checkedIn } from "../../lib/actions";
 import { cloneAnswers, type Answers } from "../../lib/formSpec";
-import { fmtPhone, fmtSlot, fmtStamp, mapsUrl } from "../../lib/format";
+import { fmtPhone, fmtSlot, fmtStamp, mapsUrl, nChanges } from "../../lib/format";
 import { timingFlags } from "../../lib/timing";
 import { usePinnedTrees, useTrees } from "../../lib/useTrees";
 import { Avatar } from "../../ui/Avatar";
@@ -34,7 +34,8 @@ import { type Activity, idsOf, labelOf, mediaFields, optionText, type Part } fro
 
 export function BookingPage() {
   const id = useParams().id!;
-  return id === "new" ? <NewBooking /> : <Detail id={id} />;
+  // keyed: another booking is a fresh page (its tabs never carry the last booking's changes)
+  return id === "new" ? <NewBooking /> : <Detail key={id} id={id} />;
 }
 
 function NewBooking() {
@@ -106,12 +107,14 @@ function Detail({ id }: { id: string }) {
     queryKey: keys.bookingPart(id, "inspections"),
     queryFn: ({ signal }) => fetchAll<Inspection>(`bookings/${id}/inspections`, undefined, signal),
   });
+  // only a first load that failed closes the tabs: a failed reload keeps them, and what is being typed
+  const inspsFailed = insps.isError && !insps.data;
   const activity = useQuery({
     queryKey: keys.bookingPart(id, "activity"),
     queryFn: ({ signal }) => api<Activity[]>(`bookings/${id}/activity`, { signal }),
   });
   const [tab, setTab] = useState<Tab | null>(null);
-  // unsaved inspection edits: a tab switch asks before throwing them away (owner, 2026-12-09)
+  // unsaved Inspection or Review edits: a tab switch asks before throwing them away (owner, 2026-12-09)
   const [unsaved, setUnsaved] = useState(0);
   const [leaving, setLeaving] = useState<Tab | null>(null);
   const [action, setAction] = useState<null | ActionKind>(null);
@@ -149,7 +152,7 @@ function Detail({ id }: { id: string }) {
   // the Review's questions name its activity (only for who may fill it; open from the check-in on)
   const reviewTree = useReview(id, can("review.fill") && !!b.data && checkedIn(b.data)).tree;
   const report = useReport(id, booking?.stage === "completed" && can("reports.view")); // for the "PDF out of date" label
-  if (b.isError) return <LoadError error={b.error} what="booking" onRetry={b.refetch} />;
+  if (b.isError && !b.data) return <LoadError error={b.error} what="booking" onRetry={b.refetch} />; // a failed reload keeps the page
   if (!booking) return <p className="muted pad">Loading…</p>;
   const current: Tab = tab ?? (insp?.status === "submitted" ? "inspection" : "booking");
   const expert = experts.data?.find((u) => u.id === booking.assigned_expert);
@@ -235,7 +238,7 @@ function Detail({ id }: { id: string }) {
       )}
       {leaving && (
         <Confirm
-          title={`Discard ${unsaved} change${unsaved === 1 ? "" : "s"}?`}
+          title={`Discard ${nChanges(unsaved)}?`}
           confirmLabel="Discard"
           cancelLabel="Keep editing"
           danger
@@ -246,7 +249,7 @@ function Detail({ id }: { id: string }) {
           }}
           onCancel={() => setLeaving(null)}
         >
-          {null}
+          They are not saved.
         </Confirm>
       )}
       <Tabs
@@ -348,7 +351,7 @@ function Detail({ id }: { id: string }) {
           {current !== "booking" && current !== "report" && insps.isError && (
             <LoadError error={insps.error} what="inspection" onRetry={insps.refetch} />
           )}
-          {insps.isError
+          {inspsFailed
             ? null
             : current === "inspection" && (
                 <InspectionTab
@@ -361,10 +364,10 @@ function Detail({ id }: { id: string }) {
                   onUnsaved={setUnsaved}
                 />
               )}
-          {!insps.isError && current === "media" && <MediaTab booking={booking} insp={insp} trees={pinned} onChanged={reload} />}
-          {!insps.isError && current === "ratings" && <ReviewTab booking={booking} insp={insp} trees={pinned} onSaved={reload} />}
-          {!insps.isError && current === "review" && can("review.fill") && (
-            <ReviewFormTab booking={booking} insp={insp} trees={pinned} bookingTree={trees.booking} />
+          {!inspsFailed && current === "media" && <MediaTab booking={booking} insp={insp} trees={pinned} onChanged={reload} />}
+          {!inspsFailed && current === "ratings" && <ReviewTab booking={booking} insp={insp} trees={pinned} onSaved={reload} />}
+          {!inspsFailed && current === "review" && can("review.fill") && (
+            <ReviewFormTab booking={booking} insp={insp} trees={pinned} bookingTree={trees.booking} onUnsaved={setUnsaved} />
           )}
           {current === "report" && <ReportTab booking={booking} activity={activity.data ?? []} />}
         </div>

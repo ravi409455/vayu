@@ -8,8 +8,12 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
@@ -680,9 +684,15 @@ class OpsFlowTest {
         compose.onNodeWithText("Last changed by Asha · ", substring = true).assertIsDisplayed()
         compose.onNodeWithText("₹170").assertIsDisplayed()           // live: 50 (suggested T-shirt) + 120, not the stale ₹90 stored
         shot("ops_review_form")
-        // answered on the page, saved by itself
+        // answered on the page, saved when Ops tap Save (owner, 2026-12-11): never by itself
         compose.onNodeWithText("No").performClick()
         afterPause()
+        assertTrue(server.bodiesOf("PATCH bookings/$B14/review").isEmpty())
+        compose.onNodeWithText("1 change not saved").assertIsDisplayed()
+        // back with a change not saved asks; Keep editing stays
+        compose.onNodeWithContentDescription("Back").performClick()
+        waitFor("Discard 1 change?"); compose.onNodeWithText("Keep editing").performClick()
+        compose.onNode(hasText("Save") and isEnabled()).performClick()
         compose.waitUntil(5_000) { server.bodiesOf("PATCH bookings/$B14/review").isNotEmpty() }
         savedBar()
         val body = Json.parseToJsonElement(server.bodiesOf("PATCH bookings/$B14/review").single()).jsonObject
@@ -691,11 +701,91 @@ class OpsFlowTest {
         // a Calculation Ops may type over: its number goes in "calc", the suggestion still confirmed
         compose.onNodeWithText("Total fee").performClick()
         compose.onNodeWithContentDescription("Total fee").performTextInput("999")
-        compose.onNodeWithText("Save").performClick()
+        compose.onNode(hasText("Save") and isEnabled()).performClick()           // the sheet's (the page's has nothing to save)
         compose.waitUntil(5_000) { server.bodiesOf("PATCH bookings/$B14/review").size == 2 }
         val typed = Json.parseToJsonElement(server.bodiesOf("PATCH bookings/$B14/review").last()).jsonObject
         assertEquals(999, typed["calc"]!!.jsonObject["total"]!!.jsonPrimitive.int)
         assertEquals("true", typed["answers"]!!.jsonObject["tshirt"]!!.jsonPrimitive.content)
+    }
+
+    /** A Review with a typed fee and a shown photo, for the "never lost" tests (owner, 2026-12-11). */
+    private fun reviewWithAPhoto() {
+        val photo = "bbbbbbbb-0000-0000-0000-000000000001"
+        server.on("GET form-versions/31", """{"id":31,"checks":[],"pages":[{"id":1,"title":"Review","visible":true,"gate":false,"sections":[
+            {"id":1,"title":"Pay","visible":true,"fields":[
+              {"key":"conveyance","label":"Conveyance","type":"currency","helper_text":"","required":false,"visible":true,"level":"edit","config":{}},
+              {"key":"front_seen","label":"Front photo","type":"show_answer","helper_text":"","required":false,"visible":true,"level":"edit",
+               "config":{"source":"inspection.front"}}]}]}]}""")
+        server.on("GET bookings/$B14/review", """{"open":true,"version":31,"answers":{},"defaults":{},"overrides":{},"row_version":4,"last":null}""")
+        server.on("GET bookings/$B14/inspections", """[{"id":"aaaaaaaa-0000-0000-0000-000000000001","expert":4,"status":"submitted",
+            "submitted_at":"2026-11-24T10:40:00Z","created_at":"2026-11-24T09:00:00Z","row_version":2,"form_version":7,"start_version":null,
+            "end_version":null,"overrides":{},"scores":{},"answers":{"inspection":{"front":["$photo"]},"start":{},"end":{}}}]""")
+        server.on("GET bookings/$B14/media", """[{"id":"$photo","field_key":"front","kind":"photo","status":"verified"}]""")
+        server.on("GET form-versions/7", """{"id":7,"checks":[],"pages":[{"id":1,"title":"Photos","visible":true,"gate":false,"sections":[{"id":1,
+            "title":"Outside","visible":true,"fields":[{"key":"front","label":"Front","type":"photo","visible":true,"config":{"max_count":8}}]}]}]}""")
+        server.on("GET bookings/$B14", day[2].replace("\"stage\":\"submitted\"", "\"stage\":\"completed\""))
+    }
+
+    private fun typeAFeeOnTheReview() {
+        compose.onNodeWithText("Bookings").performClick()
+        waitFor("Manoj Pillai"); compose.onNodeWithText("Manoj Pillai").performClick()
+        waitFor("WhatsApp"); compose.onNodeWithText("Review", useUnmergedTree = true).performClick()
+        waitFor("Front photo")
+        compose.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("200")
+        waitFor("1 change not saved")
+    }
+
+    /** A photo opens over the Review: closing it, the change is still there, nothing asked or sent. */
+    @Test fun openingAPhotoOnTheReviewKeepsTheChange() {
+        reviewWithAPhoto()
+        show(user = me.copy(permissions = me.permissions + "review.fill"))
+        typeAFeeOnTheReview()
+        compose.waitUntil(5_000) { compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("photo front")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("photo front").performClick()
+        compose.waitForIdle()
+        androidx.test.espresso.Espresso.pressBack()            // closes the photo, not the Review
+        waitFor("1 change not saved")
+        compose.onNode(androidx.compose.ui.test.hasSetTextAction() and androidx.compose.ui.test.hasText("200", substring = true)).assertExists()
+        assertTrue(compose.onAllNodesWithText("Discard 1 change?").fetchSemanticsNodes().isEmpty())
+        assertTrue(server.bodiesOf("PATCH bookings/$B14/review").isEmpty())
+    }
+
+    /** The strip shows only while something is changed; its Discard asks, drops the change and stays. */
+    @Test fun theStripShowsOnlyWithChangesAndItsDiscardStaysOnTheReview() {
+        reviewWithAPhoto()
+        show(user = me.copy(permissions = me.permissions + "review.fill"))
+        compose.onNodeWithText("Bookings").performClick()
+        waitFor("Manoj Pillai"); compose.onNodeWithText("Manoj Pillai").performClick()
+        waitFor("WhatsApp"); compose.onNodeWithText("Review", useUnmergedTree = true).performClick()
+        waitFor("Front photo")
+        assertTrue(compose.onAllNodesWithText("not saved", substring = true).fetchSemanticsNodes().isEmpty())
+        compose.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("200")
+        waitFor("1 change not saved")
+        shot("ops_review_changed")
+        compose.onNodeWithText("Discard").performClick()
+        waitFor("Discard 1 change?")
+        compose.onAllNodesWithText("Discard").onLast().performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("1 change not saved").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithText("Front photo").assertExists()                 // still on the Review
+        assertTrue(server.bodiesOf("PATCH bookings/$B14/review").isEmpty())
+    }
+
+    /** A link (a push, a Slack link) opens a booking over everything: the Review's change waits for it. */
+    @Test fun aLinkAwayKeepsTheReviewChangeForWhenItOpensAgain() {
+        reviewWithAPhoto()
+        var link by androidx.compose.runtime.mutableStateOf<String?>(null)
+        compose.setContent {
+            VayuTheme(ThemeMode.LIGHT) {
+                OpsHome(me.copy(permissions = me.permissions + "review.fill"), data, { LocalDate.parse(TODAY) }, onProfile = {},
+                    opening = link, onOpened = { link = null })
+            }
+        }
+        typeAFeeOnTheReview()
+        link = B14                                              // the screen stack is replaced
+        waitFor("WhatsApp"); compose.onNodeWithText("Review", useUnmergedTree = true).performClick()
+        waitFor("1 change not saved")                           // back as it was
+        compose.onNode(androidx.compose.ui.test.hasSetTextAction() and androidx.compose.ui.test.hasText("200", substring = true)).assertExists()
+        assertTrue(server.bodiesOf("PATCH bookings/$B14/review").isEmpty())
     }
 
     /** Beta round 2, point 2: a shown answer set "Can be edited here" is changed on the Review and
@@ -715,7 +805,7 @@ class OpsFlowTest {
         waitFor("WhatsApp"); compose.onNodeWithText("Review", useUnmergedTree = true).performClick()
         waitFor("From Inspection · changing it changes the inspection answer")
         compose.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextReplacement("12500")
-        afterPause()
+        compose.onNode(hasText("Save") and isEnabled()).performClick()
         compose.waitUntil(5_000) { server.bodiesOf("PATCH bookings/$B14/review").isNotEmpty() }
         val body = Json.parseToJsonElement(server.bodiesOf("PATCH bookings/$B14/review").single()).jsonObject
         val sent = body["sources"]!!.jsonObject["inspection.odometer"]!!.toString()
@@ -724,7 +814,7 @@ class OpsFlowTest {
         server.on("PATCH bookings/$B14/review", """{"code":"SOURCE_NEEDS_MORE","detail":"Its own form also needs: Payment Screenshot. Fill it in on the Inspection tab.",
             "keys":["inspection.odometer"]}""", 400)
         compose.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextReplacement("12600")
-        afterPause()
+        compose.onNode(hasText("Save") and isEnabled()).performClick()
         waitFor("Its own form also needs: Payment Screenshot")
         compose.onNodeWithText("Undo").assertExists()
         compose.onNodeWithText("Not saved · Odometer seen", substring = true).assertExists()    // named, never a raw key

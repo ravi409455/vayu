@@ -2285,6 +2285,78 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/bookings/{id}/lookup:
+    post:
+      operationId: bookings_lookup_create
+      description: |-
+        What a Lookup question lists for the person filling in this booking's forms on the
+        web ({"part": "start", "key": ..., "answers": the part's answers so far}); a read, sent
+        as POST so the answers never go in a URL. Their own entries only, as on the phone.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this booking.
+        required: true
+      tags:
+      - bookings
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LookupAsk'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LookupAsk'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LookupAsk'
+        required: true
+      security:
+      - deviceToken: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: {}
+          description: ''
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict with the current state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/v1/bookings/{id}/media:
     get:
       operationId: bookings_media_retrieve
@@ -14462,6 +14534,20 @@ components:
         files:
           type: integer
           minimum: 0
+    LookupAsk:
+      type: object
+      properties:
+        part:
+          type: string
+        key:
+          type: string
+        answers:
+          type: object
+          additionalProperties: {}
+      required:
+      - answers
+      - key
+      - part
     MasterList:
       type: object
       properties:

@@ -30,6 +30,7 @@ ACTION_PERMISSIONS = {
     "force_release": "bookings.force_release", "destroy": "bookings.delete",
     "resolve_conflict": "bookings.edit", "activity": "bookings.view",
     "start": "submissions.fill", "forms": "submissions.fill", "submit": "submissions.fill",
+    "lookup": "submissions.fill",
     "inspections": "submissions.view", "timing_review": "bookings.review_timing",
     "begin": "submissions.fill", "start_time": "bookings.review_timing",
     "answer_fields": "submissions.view", "clear_alert": "bookings.edit",
@@ -282,6 +283,18 @@ class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
         once the check-in is done)."""
         b = self.get_object()
         return Response(self._forms(submissions.current_versions(b), request.user.role))
+
+    @extend_schema(request=obj("LookupAsk", part=s_.CharField(), key=s_.CharField(),
+                               answers=s_.DictField()),
+                   responses={200: {"type": "array",
+                                    "items": {"type": "object", "additionalProperties": {}}}})
+    @action(detail=True, methods=["post"])
+    def lookup(self, request, pk=None):
+        """What a Lookup question lists for the person filling in this booking's forms on the
+        web ({"part": "start", "key": ..., "answers": the part's answers so far}); a read, sent
+        as POST so the answers never go in a URL. Their own entries only, as on the phone."""
+        return Response(submissions.lookup_for_filler(request.user, self.get_object(),
+                                                      request.data))
 
     @action(detail=True, methods=["post"])
     def submit(self, request, pk=None):

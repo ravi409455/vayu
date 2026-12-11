@@ -6533,6 +6533,25 @@ textarea.formula {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+/* changes not saved on the Review (owner, 2026-12-11, option B): shown only while something is
+   changed, at the top of the form and kept in view under the top bar while scrolling */
+.changes-bar {
+  position: sticky;
+  top: 60px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  background: var(--warn-tint);
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  color: var(--ink);
+}
+.changes-bar.bad {
+  background: var(--bad-tint);
+}
 /* who changed the Review last: one quiet line, right-aligned over the cards */
 .review-last {
   display: flex;
