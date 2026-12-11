@@ -88,7 +88,8 @@ def _place(city: str | None, n: int) -> tuple[str, float, float]:
 
 def _gps_of(booking: Booking | None, rng: random.Random) -> dict:
     """Where the expert stands at the check-in: the booking's own place, a few metres off."""
-    a = booking.answers if booking else {}
+    # loadtest_prepare passes a stand-in object, not a Booking: it gets the default place
+    a = booking.answers if isinstance(booking, Booking) else {}
     lat, lng = next(((la, ln) for name, la, ln in PLACES.get(a.get("city") or "", [])
                      if str(a.get("address", "")).endswith(name)), _place(None, 0)[1:])
     return {"lat": round(lat + rng.uniform(-0.001, 0.001), 6),
