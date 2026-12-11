@@ -166,7 +166,8 @@ fun rememberOpsUploader(env: OpsEnv, id: String, data: Loaded3?, online: Boolean
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val (_, f, replaces) = target ?: return@rememberLauncherForActivityResult
         if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
+        // not stopped by Back: the upload (and its clean-up) finishes after the screen closes (Android review SE-C-8)
+        scope.launch(kotlinx.coroutines.NonCancellable) {
             val tmp = newFile(ctx.cacheDir, "up")
             val type = withContext(Dispatchers.IO) { copyIn(ctx, uri, tmp) } ?: return@launch
             upload(f, tmp, type, replaces, hand = hand)
@@ -178,7 +179,7 @@ fun rememberOpsUploader(env: OpsEnv, id: String, data: Loaded3?, online: Boolean
         filling = null
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
         done()
-        scope.launch {
+        scope.launch(kotlinx.coroutines.NonCancellable) {
             var sent = 0
             for ((uri, slot) in uris.zip(slots)) {          // in the order picked; extra ones not used
                 val tmp = newFile(ctx.cacheDir, "up")
