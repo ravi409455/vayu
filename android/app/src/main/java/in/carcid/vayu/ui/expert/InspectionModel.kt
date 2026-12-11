@@ -123,10 +123,17 @@ class InspectionModel(
     suspend fun addFile(part: String, field: String, kind: String, file: File, contentType: String, source: String, label: String, single: Boolean,
                         max: Int = Int.MAX_VALUE, page: String = "") {
         // locked, or the field already holds its most: not kept
-        if (draft.locked || (!single && ((draft.answer(part, field) as? List<*>)?.size ?: 0) >= max)) { file.delete(); return }
+        fun refused(d: Draft) = d.locked || (!single && ((d.answer(part, field) as? List<*>)?.size ?: 0) >= max)
+        if (drafts.get(bookingId)?.let(::refused) != false) { file.delete(); return }
         val hash = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { sha256(file) }
         val f = LocalFile(UUID.randomUUID().toString(), part, field, kind, file.path, contentType, source, file.length(), hash, label)
-        commit { d ->
+        // checked again: the hash of a big video takes seconds, and meanwhile the lead may have been submitted
+        // (locked), filled up, or its draft discarded (Android review SE-B-8)
+        var kept = false
+        var code = ""
+        drafts.update(bookingId) { d ->
+            if (refused(d)) return@update d
+            kept = true; code = d.code
             val cur = d.answer(part, field)
             val value: Any? = if (single) f.id else ((cur as? List<*>).orEmpty() + f.id)
             val replaced = if (single) d.files.firstOrNull { it.id == cur } else null
@@ -135,9 +142,10 @@ class InspectionModel(
             d.copy(files = d.files.filterNot { single && it.id == cur } + f, discards = d.discards + listOfNotNull(replaced?.serverId))
                 .withAnswer(part, field, value)
         }
+        if (!kept) { file.delete(); return }
         kick()
         backup?.let { b -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            b.copy(`in`.carcid.vayu.core.backup.BackupCopies.Copy(bookingId, draft.code, f.id, page, label, contentType), file)
+            b.copy(`in`.carcid.vayu.core.backup.BackupCopies.Copy(bookingId, code, f.id, page, label, contentType), file)
         } }
     }
 

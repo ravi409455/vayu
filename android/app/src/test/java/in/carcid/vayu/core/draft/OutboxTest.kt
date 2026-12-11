@@ -538,6 +538,21 @@ class OutboxTest {
         assertTrue(File(f.path).exists())
     }
 
+    /** Android Medium SE-B-8: a photo added to a lead that was submitted (locked) or discarded meanwhile is
+     *  not kept and never crashes the app. */
+    @Test fun aFileAddedToALockedOrGoneDraftIsNotKept() = runBlocking {
+        ready()                                                                // submitted: locked
+        val model = `in`.carcid.vayu.ui.expert.InspectionModel(drafts, jobs, BOOKING, { java.time.Instant.now() }, {})
+        val late = File(drafts.filesDir, "late.jpg").apply { writeBytes(ByteArray(4)) }
+        model.addFile("inspection", "door_photos", "photo", late, "image/jpeg", "camera", "Door photos 2", single = false)
+        assertEquals(1, drafts.get(BOOKING)!!.files.size)
+        assertFalse(late.exists())
+        drafts.discard(BOOKING)
+        val gone = File(drafts.filesDir, "gone.jpg").apply { writeBytes(ByteArray(4)) }
+        model.addFile("inspection", "door_photos", "photo", gone, "image/jpeg", "camera", "Door photos 2", single = false)
+        assertFalse(gone.exists())
+    }
+
     /** A file storage can never take (too large, a bad request) is still refused for good. */
     @Test fun aPartStorageRefusesForGoodStaysRefused() = runBlocking {
         ready()
