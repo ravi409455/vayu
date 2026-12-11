@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answerChip, deniedAt, voiceLength, waited } from "./answer";
+import { answerChip, beforeVisit, deniedAt, voiceLength, waited } from "./answer";
 
 describe("answer chip", () => {
   const now = new Date("2026-12-11T05:00:00Z"); // 10:30 am IST
@@ -31,5 +31,11 @@ describe("answer chip", () => {
     expect(voiceLength(14)).toBe("0:14");
     expect(voiceLength(62)).toBe("1:02");
     expect(voiceLength(62.7)).toBe("1:02");
+  });
+  it("says how long before the visit a deny came (India time)", () => {
+    expect(beforeVisit("2026-12-11T09:03:00Z", "2026-12-11", "16:55")).toBe("2 h 22 min before the visit");
+    expect(beforeVisit("2026-12-11T12:00:00Z", "2026-12-11", "16:55")).toBe("after the visit time");
+    expect(beforeVisit("2026-12-11T09:03:00Z", "", "16:55")).toBeNull();
+    expect(beforeVisit("2026-12-11T09:03:00Z", "2026-12-11", undefined)).toBeNull();
   });
 });

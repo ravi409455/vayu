@@ -6850,43 +6850,89 @@ dialog .preview-media {
   }
 }
 
-/* a deny that sent a booking back to Unassigned (docs/plan-booking-acknowledgement.md) */
-.deny-note {
-  display: grid;
-  gap: 4px;
-  background: var(--bad-tint);
-  border-radius: 8px;
-  padding: 6px 10px;
-  max-width: 440px;
-  justify-items: start;
+/* a deny that sent a booking back to Unassigned: a red chip and its pop-up (docs/plan-booking-acknowledgement.md) */
+.deny-chip {
+  position: relative;
+  display: inline-block;
 }
-.deny-who {
+.deny-chip .pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.deny-pop {
+  width: 320px;
+  white-space: normal;
+  text-align: left;
+  font-size: 14px;
+  color: var(--ink);
+  cursor: default;
+}
+.deny-pop.left {
+  left: 0;
+  right: auto;
+}
+.deny-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.deny-head b {
   color: var(--bad);
-  font-weight: 600;
-  font-size: 13px;
 }
 .deny-reason {
-  font-size: 13px;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  background: var(--hover);
+  border-radius: 8px;
+  padding: 8px 10px;
+  overflow-wrap: anywhere;
 }
-.page-deny .deny-reason {
-  white-space: normal;
+.deny-actions {
+  display: flex;
+  justify-content: flex-end;
 }
-.page-deny {
-  max-width: none;
-  margin-bottom: 12px;
-}
-.voice-btn {
-  display: inline-flex;
+.voice {
+  display: grid;
   gap: 4px;
-  align-items: center;
 }
-.voice-player {
-  height: 32px;
-  max-width: 260px;
+.voice-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+button.voice-play {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 50%;
+  border: 0;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ink);
+  color: var(--panel);
+}
+button.voice-play:hover {
+  background: var(--ink-2);
+}
+.voice-track {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+  overflow: hidden;
+}
+.voice-track i {
+  display: block;
+  height: 100%;
+  background: var(--bad);
+}
+.voice-clock {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 /* Today board: a lead its expert hasn't answered, or one sent back by a deny */
 .job-block.asking,
