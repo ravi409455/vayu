@@ -107,13 +107,32 @@ fun fmtMinutes(m: Int?): String = when {
     else -> { val d = m / 1440; val h = m % 1440 / 60; "$d day${if (d == 1) "" else "s"}" + if (h != 0) " $h h" else "" }
 }
 
+/** How long Ops have waited for his answer: "just now", "25 min", "2 h 5 min". */
+fun waited(since: String?, now: java.time.Instant): String {
+    val m = instantOf(since)?.let { java.time.Duration.between(it, now).toMinutes().toInt() }?.coerceAtLeast(0) ?: return "—"
+    return if (m < 1) "just now" else fmtMinutes(m)
+}
+
+/** The deny on an Unassigned booking in one line: "Vikrant Singh · “Too far”" or "· voice note 0:14". */
+fun denyLine(d: `in`.carcid.vayu.core.ops.LastDeny): String = "Denied by ${d.by.name}" + when {
+    d.reason.isNotBlank() -> " · “${d.reason}”"
+    d.voice != null -> " · voice note ${d.voice.seconds / 60}:${(d.voice.seconds % 60).toString().padStart(2, '0')}"
+    else -> ""
+}
+
 /** One set of short words for a booking's stage, the same as the web app's. */
 val STAGE_WORDS = linkedMapOf("draft" to "Unassigned", "assigned" to "Assigned", "checked_in" to "Checked in", "in_progress" to "In progress",
     "submitted" to "Uploading", "completed" to "Completed", "cancelled" to "Cancelled")
 
-fun opsStatus(b: Bk): Pair<String, Tone> = when {
+fun opsStatus(b: Bk, now: java.time.Instant = java.time.Instant.now()): Pair<String, Tone> = when {
     b.conflict.isNotEmpty() -> "Conflict" to Tone.BAD
+    b.stage == "draft" && b.t.lastDeny != null -> "Denied" to Tone.BAD
     b.stage == "draft" -> "Unassigned" to Tone.WARN
+    // the expert's answer (web: lib/answer.ts): amber while he hasn't, green once he accepted
+    b.stage == "assigned" && b.t.answer?.state == "needed" ->
+        "Waiting · ${waited(b.t.answer.since, now)}" to Tone.WARN
+    b.stage == "assigned" && b.t.answer?.state == "accepted" ->
+        "Accepted ${instantOf(b.t.answer.at)?.atZone(ZoneId.systemDefault())?.let { "%d:%02d".format(it.hour, it.minute) }.orEmpty()}".trim() to Tone.OK
     b.stage == "assigned" -> "Assigned" to Tone.NEUTRAL
     b.stageKey == "checked_in" -> "Checked in" to Tone.OK
     b.stage == "in_progress" -> "In progress" to Tone.INFO
@@ -247,6 +266,9 @@ fun BookingRow(b: Bk, detail: String, today: LocalDate, onOpen: () -> Unit, trai
             Column(Modifier.padding(start = 60.dp)) {
                 Text(b.code, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Vayu.colors.ink2)
                 if (detail.isNotBlank()) Text(detail, fontSize = 13.sp, color = Vayu.colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                b.t.lastDeny?.takeIf { b.stage == "draft" }?.let {
+                    Text(denyLine(it), fontSize = 13.sp, color = Vayu.colors.bad, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
         HorizontalDivider(color = Vayu.colors.line)

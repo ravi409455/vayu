@@ -55,6 +55,11 @@ class Graph(val api: Api, val tokens: TokenStore, private val root: File,
 
     @Synchronized fun jobs(userId: Int) = jobStores.getOrPut(userId) { JobStore(File(root, "jobs-$userId.json")) }
     @Synchronized fun drafts(userId: Int) = draftStores.getOrPut(userId) { DraftStore(File(root, "drafts-$userId"), writer, onDamaged) }
+    private val answerStores = HashMap<Int, `in`.carcid.vayu.core.draft.AnswerStore>()
+    /** The expert's Accepts and Denies waiting for signal (docs/plan-booking-acknowledgement.md). */
+    @Synchronized fun answers(userId: Int) = answerStores.getOrPut(userId) { `in`.carcid.vayu.core.draft.AnswerStore(File(root, "answers-$userId.json")) }
+    /** Where a deny's voice note is recorded before it is sent (deleted once sent). */
+    fun voiceDir(): File = File(root, "voice").apply { mkdirs() }
 
     /** Form versions this person's drafts are pinned to (their forms must stay on the phone). */
     fun pinned(userId: Int): Set<Int> = drafts(userId).all().flatMap { it.versions.values.filterNotNull() }.toSet()
@@ -137,7 +142,7 @@ class Graph(val api: Api, val tokens: TokenStore, private val root: File,
     @Synchronized fun forgetDrafts(userId: Int, all: Boolean) {
         val store = drafts(userId)
         store.all().filter { all || !it.unsent }.forEach { store.discard(it.bookingId) }
-        if (all) { draftStores.remove(userId); File(root, "drafts-$userId").deleteRecursively() }
+        if (all) { draftStores.remove(userId); File(root, "drafts-$userId").deleteRecursively(); answers(userId).clear() }
     }
 
     /** A cleared store never writes again, so a later sign-in needs a fresh one. */
@@ -146,7 +151,8 @@ class Graph(val api: Api, val tokens: TokenStore, private val root: File,
         jobStores.remove(userId)?.clear(keep) ?: JobStore(File(root, "jobs-$userId.json")).clear(keep)
     }
 
-    fun outbox(userId: Int): Outbox = Outbox(api, drafts(userId), BuildConfig.VERSION_CODE, progressTimers = progressTimers) { d ->
+    fun outbox(userId: Int): Outbox = Outbox(api, drafts(userId), BuildConfig.VERSION_CODE, progressTimers = progressTimers,
+        answers = answers(userId)) { d ->
         jobs(userId).filled(d.bookingId, d.versions, d.answers, LocalDate.now().toString(), d.bookingAnswers, d.startedAt)
     }
 
@@ -158,7 +164,7 @@ class Graph(val api: Api, val tokens: TokenStore, private val root: File,
         val done = outbox(userId).run()
         runCatching { cleanBackups() }                // files the server now has start their 2 days
         val (drafts, files) = drafts(userId).unsentCounts()
-        try { api.heartbeat(drafts, files) } catch (e: ApiError) { if (e.code == "DEVICE_REVOKED") throw e }
+        try { api.heartbeat(drafts + answers(userId).unsent().size, files) } catch (e: ApiError) { if (e.code == "DEVICE_REVOKED") throw e }
         return done
     }
 

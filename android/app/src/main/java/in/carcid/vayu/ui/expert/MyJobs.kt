@@ -180,6 +180,17 @@ class ExpertExtras(
     /** Backup copies left by an earlier install (null: none); [onDeleteFound]: the expert sent them to Ops. */
     val found: `in`.carcid.vayu.core.backup.BackupCopies.Found? = null,
     val onDeleteFound: () -> Unit = {},
+    /** His Accepts and Denies this phone holds (waiting for signal, or refused), by booking id. */
+    val answers: Map<String, `in`.carcid.vayu.core.draft.LeadAnswer> = emptyMap(),
+    val onAccept: (Job) -> Unit = {},
+    val onDeny: (Job, String, Voice?) -> Unit = { _, _, _ -> },
+    /** A refused answer was read: forget it. */
+    val onAnswerSeen: (String) -> Unit = {},
+    /** Where the Deny sheet records voice notes. */
+    val voiceDir: java.io.File? = null,
+    /** A notice's Deny button: open this lead with the Deny sheet up (null: none). */
+    val denying: String? = null,
+    val onDenyShown: () -> Unit = {},
 ) {
     /** Phone storage, as Uploads and App settings show it. */
     val storage: StorageInfo get() = StorageInfo(freeBytes, sentBytes, drafts.values.sumOf { d -> d.files.count { !it.verified } }) {
@@ -235,6 +246,16 @@ fun ExpertHome(me: Me, state: JobsState, today: LocalDate, onProfile: () -> Unit
                 state.error != null -> state.error; else -> "Leads up to date." })
         }
     }
+    var denyFor by remember { mutableStateOf<Job?>(null) }
+    val accept: (Job) -> Unit = { j -> extras.onAccept(j)
+        say(if (state.offline) "Accepted. Sent when you're back online. You can check in now." else "Accepted. Ops can see it.") }
+    // a notice's Deny button: the lead with the Deny sheet up
+    androidx.compose.runtime.LaunchedEffect(extras.denying, state.jobs, state.syncing) {
+        val id = extras.denying ?: return@LaunchedEffect
+        if (state.syncing) return@LaunchedEffect                 // the lead may come with this sync
+        state.jobs.firstOrNull { it.id == id && needsAnswer(it, extras.answers[id]) }?.let { inspectId = null; bell = false; uploads = false; openId = id; denyFor = it }
+        extras.onDenyShown()
+    }
     val inspecting = state.jobs.firstOrNull { it.id == inspectId }
     val open = state.jobs.firstOrNull { it.id == openId }
     var discarding by remember { mutableStateOf<Job?>(null) }
@@ -262,7 +283,9 @@ fun ExpertHome(me: Me, state: JobsState, today: LocalDate, onProfile: () -> Unit
                     notices = extras.notices.filter { it.first == open.id }.map { it.second },
                     onStart = { now -> startNow = now; inspectId = open.id }, onDiscard = { discarding = open },
                     onCancelSeen = { extras.onCancelSeen(open.id) },
-                    onDiscardInspection = { extras.onDiscardInspection(open.id); say("Data discarded") })
+                    onDiscardInspection = { extras.onDiscardInspection(open.id); say("Data discarded") },
+                    ask = needsAnswer(open, extras.answers[open.id]), onAccept = { accept(open) }, onDeny = { denyFor = open },
+                    refused = extras.answers[open.id]?.refused, onRefusedSeen = { extras.onAnswerSeen(open.id) }, offline = state.offline)
             }
             uploads -> {
                 BackHandler { uploads = false }
@@ -273,7 +296,7 @@ fun ExpertHome(me: Me, state: JobsState, today: LocalDate, onProfile: () -> Unit
                 val d = extras.drafts[j.id]
                 // submitted, or checked in and waiting to start: straight to that screen
                 if (d != null && (d.locked || d.waiting)) inspectId = j.id else openId = j.id
-            }, onUploads = { uploads = true }, onBell = { bell = true })
+            }, onUploads = { uploads = true }, onBell = { bell = true }, onAccept = accept, onDeny = { denyFor = it })
         }
         // discarding never happens on one tap: the same question as Uploads
         discarding?.let { j ->
@@ -283,6 +306,12 @@ fun ExpertHome(me: Me, state: JobsState, today: LocalDate, onProfile: () -> Unit
                     Text("Discard", color = Vayu.colors.bad) } },
                 dismissButton = { androidx.compose.material3.TextButton({ discarding = null }) { Text("Keep") } })
         }
+        denyFor?.let { j -> extras.voiceDir?.let { dir ->
+            DenySheet(j, dir, onDismiss = { denyFor = null }) { reason, voice ->
+                denyFor = null; openId = null; extras.onDeny(j, reason, voice)
+                say(if (state.offline) "Saved. Ops hear when you're back online." else "Lead sent back to Ops.")
+            }
+        } }
         androidx.compose.material3.SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp))
     }
 }
@@ -314,13 +343,17 @@ fun NotificationsScreen(bell: `in`.carcid.vayu.ui.BellState, today: LocalDate, o
 @Composable
 fun MyJobsScreen(me: Me, state: JobsState, today: LocalDate, onProfile: () -> Unit, onRefresh: () -> Unit,
                  extras: ExpertExtras = ExpertExtras(), onOpen: (Job) -> Unit, onUploads: () -> Unit = {},
-                 onBell: () -> Unit = {}) {
+                 onBell: () -> Unit = {}, onAccept: (Job) -> Unit = {}, onDeny: (Job) -> Unit = {}) {
     var closed by rememberSaveable { mutableStateOf(setOf<String>()) }
     var tab by rememberSaveable { mutableStateOf(JobTab.TODAY) }
     var query by rememberSaveable { mutableStateOf("") }
     val needle = query.trim().lowercase()
     // a job moved to someone else shows only while this phone holds work for it (submit or discard)
+    // a lead he denied leaves at once, even before the deny reaches Ops
     val mine = state.jobs.filter { it.assignedToMe || it.myDraft != null || extras.drafts[it.id] != null }
+        .filter { extras.drafts[it.id] != null || !denyWaiting(extras.answers[it.id]) }
+    val asks = mine.count { needsAnswer(it, extras.answers[it.id]) }
+    val denies = extras.answers.values.count { denyWaiting(it) }
     val shown = mine.filter { tabOf(it, today, extras.drafts[it.id]) == tab }
         .filter { needle.isEmpty() || it.bookingId.lowercase().contains(needle) || it.customer.lowercase().contains(needle) }
         .let { if (tab == JobTab.DONE) it.reversed() else it }
@@ -348,6 +381,8 @@ fun MyJobsScreen(me: Me, state: JobsState, today: LocalDate, onProfile: () -> Un
                     extras.notices.forEach { (id, text) -> add("ops:$id:$text" to (text to Tone.WARN)) }
                     if (extras.freeBytes < 2 * GB) add("space" to ("%.1f GB free. Clear sent photos on the Uploads tab before it runs out.".format(extras.freeBytes.toDouble() / GB) to Tone.WARN))
                     if (extras.updateNeeded) add("update" to ("Update needed to start new leads. Started leads can still be finished. Tap to update." to Tone.BAD))
+                    if (denies > 0) add("denies:$denies" to ("$denies deny waiting for signal · it goes to Ops when you're back online." to Tone.INFO))
+                    if (asks > 0) add("asks:$asks" to ((if (asks == 1) "1 lead needs your answer" else "$asks leads need your answer") to Tone.WARN))
                 }.filter { it.first !in closed }
                 banners.forEach { (key, b) ->
                     Banner(b.first, b.second, { closed = closed + key },
@@ -364,7 +399,7 @@ fun MyJobsScreen(me: Me, state: JobsState, today: LocalDate, onProfile: () -> Un
                 val d = extras.drafts[j.id]
                 // no buttons on the list (owner, 2026-12-07): a lead taken away or cancelled is sent or
                 // discarded from its own page
-                JobRow(j, today, d, onOpen)
+                JobRow(j, today, d, onOpen, ask = needsAnswer(j, extras.answers[j.id]), onAccept = onAccept, onDeny = onDeny)
             }
             if (shown.isEmpty()) item {
                 Text(when {
@@ -382,14 +417,15 @@ fun MyJobsScreen(me: Me, state: JobsState, today: LocalDate, onProfile: () -> Un
 }
 
 @Composable
-private fun JobRow(j: Job, today: LocalDate, d: Draft?, onOpen: (Job) -> Unit) {
+private fun JobRow(j: Job, today: LocalDate, d: Draft?, onOpen: (Job) -> Unit, ask: Boolean = false,
+                   onAccept: (Job) -> Unit = {}, onDeny: (Job) -> Unit = {}) {
     val overdue = j.open && j.date.isNotEmpty() && j.date < today.toString()
     val tab = tabOf(j, today, d)
     val lead = when {
         overdue || tab != JobTab.TODAY -> runCatching { LocalDate.parse(j.date).format(SHORT_DAY) }.getOrDefault("")
         else -> j.time
     }
-    val (label, tone) = statusOf(j, d)
+    val (label, tone) = if (ask) askLabel(j) to Tone.WARN else statusOf(j, d)
     Column(Modifier.fillMaxWidth().clickable(role = Role.Button) { onOpen(j) }) {
         Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             // the column grows with the phone's text size, so "22 Nov" never reads "22 No"
@@ -416,6 +452,11 @@ private fun JobRow(j: Job, today: LocalDate, d: Draft?, onOpen: (Job) -> Unit) {
                 }?.let { Text(it, fontSize = 13.sp, color = Vayu.colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         }
+        // the prototype the owner approved (2026-12-11): answer from the list, the one place with buttons
+        if (ask) Row(Modifier.padding(start = 64.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SoftButton("Deny", { onDeny(j) }, Modifier.weight(1f), color = Vayu.colors.bad)
+            PrimaryButton("Accept", { onAccept(j) }, Modifier.weight(1f))
+        }
         HorizontalDivider(color = Vayu.colors.line)
     }
 }
@@ -426,7 +467,11 @@ private val IN_HEADING = setOf("booking_id", "customer_name", "inspection_date",
 fun JobDetailScreen(j: Job, ready: Boolean, today: LocalDate, onBack: () -> Unit, onStart: (Boolean) -> Unit,
                     draft: Draft? = null, blocked: String? = null, notices: List<String> = emptyList(), onDiscard: () -> Unit = {},
                     now: () -> java.time.Instant = java.time.Instant::now, onCancelSeen: () -> Unit = {},
-                    onDiscardInspection: () -> Unit = {}) {
+                    onDiscardInspection: () -> Unit = {},
+                    /** He hasn't answered: Check in is locked until he accepts. */
+                    ask: Boolean = false, onAccept: () -> Unit = {}, onDeny: () -> Unit = {},
+                    /** The server refused his last answer (said once); [onRefusedSeen] closes it. */
+                    refused: String? = null, onRefusedSeen: () -> Unit = {}, offline: Boolean = false) {
     val uri = LocalUriHandler.current
     // no check-in form: one tap is the arrival and the start, asked once more like on Ready to start
     val noCheckIn = j.versions["start"] == null
@@ -464,6 +509,10 @@ fun JobDetailScreen(j: Job, ready: Boolean, today: LocalDate, onBack: () -> Unit
             if (j.stage == "cancelled") { Spacer(Modifier.height(12.dp)); Banner("Lead cancelled", Tone.BAD, null) }
             if (byOps) { Spacer(Modifier.height(12.dp)); Banner(byOpsText(j.stage), Tone.OK, null) }
             notices.forEach { Spacer(Modifier.height(12.dp)); Banner(it, Tone.WARN, {}) }
+            if (refused != null) { Spacer(Modifier.height(12.dp)); Banner("Your answer wasn't taken: $refused", Tone.BAD, onRefusedSeen) }
+            if (ask) { Spacer(Modifier.height(12.dp))
+                Banner(if (j.askedWhy == "time_changed") "Ops changed the time to ${listOf(dayLabel(j.date, today), time12(j.time)).filter { it.isNotEmpty() }.joinToString(", ")}. Can you still go?"
+                    else "Ops assigned this lead to you. Can you go?", Tone.WARN, null) }
             val fresh = draft == null && j.stage == "assigned" && j.open && j.assignedToMe
             if (fresh && noCheckIn) { Spacer(Modifier.height(12.dp))
                 Banner("No check-in for this inspection. Tap Start when the customer and car are ready; it also counts as your arrival.", Tone.INFO, null) }
@@ -486,6 +535,16 @@ fun JobDetailScreen(j: Job, ready: Boolean, today: LocalDate, onBack: () -> Unit
         val mine = j.open && j.assignedToMe
         if (mine || draft != null) Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 22.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (ask && draft == null) {
+                Text("Check in opens after you accept.", color = Vayu.colors.muted, style = MaterialTheme.typography.bodyMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SoftButton("Deny", onDeny, Modifier.weight(1f), color = Vayu.colors.bad)
+                    PrimaryButton("Accept", onAccept, Modifier.weight(1f))
+                }
+                Text(if (offline) "No signal: your answer is saved and sent when you're back online." else "Ops see your answer at once.",
+                    color = Vayu.colors.muted, style = MaterialTheme.typography.bodySmall)
+                return@Column
+            }
             if (blocked != null) Text(blocked, color = Vayu.colors.bad, style = MaterialTheme.typography.bodyMedium)
             // a cancelled lead discards only its inspection answers, once started (owner, 2026-12-07)
             if (draft != null && !draft.locked && j.stage == "cancelled") {
@@ -504,6 +563,9 @@ fun JobDetailScreen(j: Job, ready: Boolean, today: LocalDate, onBack: () -> Unit
                 startsHere -> "Start inspection"
                 else -> "Check in"
             }, { if (startsHere) asking = shortTime(stamp("datetime", now())) else onStart(false) }, enabled = blocked == null)
+            // after Accept there is no Deny (owner, 2026-12-11)
+            if (draft == null && j.stage == "assigned" && j.answer != null) Text("Can't go any more? Call Ops.",
+                color = Vayu.colors.muted, style = MaterialTheme.typography.bodySmall)
         }
     }
     asking?.let { at -> StartDialog(at, onNo = { asking = null }) { asking = null; onStart(true) } }

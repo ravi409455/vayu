@@ -42,6 +42,8 @@ fun HistoryScreen(env: OpsEnv, id: String, onBack: () -> Unit) {
             rows.forEach { r ->
                 Column(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 8.dp)) {
                     Text(activityText(r, env) { k -> kcs.firstOrNull { it.s("key") == k }?.s("label") ?: k }, color = Vayu.colors.ink)
+                    if (r.s("kind") == "denied") r.o("changes").o("voice").takeIf { it.s("id").isNotEmpty() }?.let { v ->
+                        OpsVoice(env, v.s("id"), v.s("seconds").toIntOrNull() ?: 0) }
                     Text(whenStamp(r.s("at"), env.today()), fontSize = 13.sp, color = Vayu.colors.muted)
                 }
                 HorizontalDivider(color = Vayu.colors.line)

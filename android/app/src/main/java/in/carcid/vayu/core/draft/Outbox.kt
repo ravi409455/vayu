@@ -54,6 +54,8 @@ class Outbox(
     private val now: () -> java.time.Instant = java.time.Instant::now,
     /** The check-in reached the server at [startedAt]: wake the outbox when each progress copy is due. */
     private val progressTimers: (bookingId: String, startedAt: String) -> Unit = { _, _ -> },
+    /** The expert's Accepts and Denies waiting for signal (null: none, e.g. Ops). */
+    private val answers: AnswerStore? = null,
     /** The forms and booking answers of a draft (null when the phone no longer has its forms). */
     private val filledOf: (Draft) -> Filled?,
 ) {
@@ -70,6 +72,16 @@ class Outbox(
     suspend fun run(): Boolean {
         waited = false
         var done = true
+        // a lead's Accept goes before its check-in: the server refuses the check-in without it
+        if (answers != null) try {
+            sendAnswers(api, answers, appVersion)
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            throw e
+        } catch (e: ApiError) {
+            if (e.code == "DEVICE_REVOKED") throw e
+            return false
+        }
+        if (answers?.unsent()?.isNotEmpty() == true) done = false        // a voice note arrived damaged
         for (d in drafts.all().filter { it.unsent }) {
             try {
                 if (!push(d.bookingId)) done = false

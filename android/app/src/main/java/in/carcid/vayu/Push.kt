@@ -38,6 +38,8 @@ object Notices {
     private const val PROBLEMS = "problems"
     const val EXTRA_BOOKING = "booking"
     const val EXTRA_UPDATE = "update"
+    /** A notice's Deny button: open the lead with the Deny sheet up. */
+    const val EXTRA_DENY = "deny"
 
     private fun channels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
@@ -77,7 +79,11 @@ object Notices {
             .setPublicVersion(NotificationCompat.Builder(ctx, channel).setSmallIcon(icon).setColor(color)
                 .setContentTitle(lockTitle(title)).setContentText("Unlock to see the details.").build())
             .setContentIntent(open)
-        if (lead != null) leadButtons(ctx, tag, lead).forEach { (label, intent) -> n.addAction(0, label, intent) }
+        val user = (ctx.applicationContext as? VayuApp)?.graph?.signedInId()
+        val asks = lead != null && user != null && `in`.carcid.vayu.ui.expert.needsAnswer(lead,
+            (ctx.applicationContext as VayuApp).graph.answers(user).of(lead.id))
+        if (asks) answerButtons(ctx, tag, lead!!).forEach { (label, intent) -> n.addAction(0, label, intent) }
+        else if (lead != null) leadButtons(ctx, tag, lead).forEach { (label, intent) -> n.addAction(0, label, intent) }
         if (lead != null || (problem && !booking.isNullOrBlank())) n.addAction(0, if (problem) "Open booking" else "Open", open)
         runCatching { NotificationManagerCompat.from(ctx).notify(tag, 0, n.build()) }
     }
@@ -90,6 +96,14 @@ object Notices {
         val last = title.substringAfterLast(" · ", "")
         return if (last.isNotEmpty() && last.none { it.isWhitespace() }) title.substringBeforeLast(" · ") else title
     }
+
+    /** Accept from the notice (no app opens); Deny opens the lead on the Deny sheet (a reason is needed). */
+    internal fun answerButtons(ctx: Context, tag: String, j: `in`.carcid.vayu.core.sync.Job): List<Pair<String, PendingIntent>> = listOf(
+        "Accept" to PendingIntent.getBroadcast(ctx, "$tag-accept".hashCode(), Intent(ctx, AnswerReceiver::class.java)
+            .putExtra("booking", j.id).putExtra("tag", tag), FLAGS),
+        "Deny" to PendingIntent.getActivity(ctx, "$tag-deny".hashCode(), Intent(ctx, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra(EXTRA_DENY, j.id), FLAGS),
+    )
 
     /** Directions and Call, as the lead page has them (digits only: a "*#06#" code never reaches the dialer). */
     internal fun leadButtons(ctx: Context, tag: String, j: `in`.carcid.vayu.core.sync.Job): List<Pair<String, PendingIntent>> {
@@ -130,7 +144,8 @@ class VayuMessaging : FirebaseMessagingService() {
         val id = message.data["id"]?.toLongOrNull() ?: return
         val note = runCatching { kotlinx.coroutines.runBlocking { `in`.carcid.vayu.ui.parseNotes(graph.api.notifications()) } }
             .getOrNull()?.notes?.firstOrNull { it.id == id } ?: return
-        val lead = if (note.kind == "assigned") runCatching { kotlinx.coroutines.runBlocking { leadFor(graph, note.booking) } }.getOrNull() else null
+        val lead = if (note.kind in LEAD_KINDS) runCatching { kotlinx.coroutines.runBlocking {
+            leadFor(graph, note.booking, fresh = note.kind != "assigned") } }.getOrNull() else null
         Notices.show(this, "push-$id", note.title, note.body, note.booking, problem = note.kind == "problem", lead = lead,
             update = note.kind == "update")
         // the app is open: it refreshes now; closed: an expert's jobs are fetched so they're there offline
@@ -146,6 +161,28 @@ suspend fun syncJobs(graph: Graph, user: Int) {
         keep = keep, elapsed = android.os.SystemClock.elapsedRealtime())
 }
 
+/** The notices that ask for an answer, and carry the lead's buttons. */
+val LEAD_KINDS = setOf("assigned", "ask_again", "answer_remind")
+
+/**
+ * A notice's Accept: saved like the app's own, sent with signal (the outbox); the notice then says so.
+ * The time is the one the phone holds for the lead (the server refuses an Accept for an older one).
+ */
+class AnswerReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val graph = (context.applicationContext as VayuApp).graph
+        val user = graph.signedInId() ?: return
+        val id = intent.getStringExtra("booking") ?: return
+        val tag = intent.getStringExtra("tag") ?: return
+        val j = graph.jobs(user).jobs().firstOrNull { it.id == id && it.assignedToMe } ?: return
+        val now = java.time.Instant.ofEpochMilli(System.currentTimeMillis() + graph.jobs(user).clockOffset())
+        graph.answers(user).put(leadAnswer(j, true, now))
+        graph.kick()
+        graph.pushed()                                             // an open app redraws
+        Notices.show(context, tag, "Accepted · ${j.bookingId}", "You can check in when you arrive.", j.id)
+    }
+}
+
 /** How long a new-lead notice waits for the lead's details (its Directions / Call buttons). */
 const val LEAD_WAIT_MS = 3_000L
 
@@ -154,11 +191,12 @@ const val LEAD_WAIT_MS = 3_000L
  * fetched once if the push came before the lead (null for Ops, offline, or a lead that isn't theirs).
  * The fetch waits at most [LEAD_WAIT_MS] (owner, 2026-11-27): on weak signal the notice still shows, without buttons.
  */
-suspend fun leadFor(graph: Graph, booking: String?): `in`.carcid.vayu.core.sync.Job? {
+suspend fun leadFor(graph: Graph, booking: String?, fresh: Boolean = false): `in`.carcid.vayu.core.sync.Job? {
     val user = graph.signedInId() ?: return null
     if (booking == null || graph.tokens.me()?.get("role") != "expert") return null
     fun find() = graph.jobs(user).jobs().firstOrNull { it.id == booking && it.assignedToMe }
-    if (find() != null) return find()
+    // [fresh]: a time change asks again, so the saved copy (the old time, accepted) won't do
+    if (!fresh && find() != null) return find()
     // the download can't be cut off midway (a blocking call), so the notice stops *waiting* after
     // 3 s while the download finishes on its own (it fills My leads either way)
     val download = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).async { syncJobs(graph, user) }

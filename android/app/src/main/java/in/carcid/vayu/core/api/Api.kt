@@ -181,6 +181,19 @@ class Api(private val baseUrl: String, private val tokens: TokenStore,
             put("answers", answers)
         })
 
+    /** The expert's Accept or Deny of a lead (B: lead_answers); same uuid = same answer. */
+    suspend fun answer(a: `in`.carcid.vayu.core.draft.LeadAnswer, appVersion: Int): JsonObject {
+        val bookingId = a.bookingId
+        return call("POST", "bookings/$bookingId/answer", buildJsonObject {
+            put("client_uuid", a.uuid); put("answer", if (a.accept) "accept" else "deny")
+            put("slot_date", a.slotDate); put("slot_time", a.slotTime); put("answered_at", a.answeredAt)
+            if (!a.accept) {
+                put("reason", a.reason)
+                a.voiceId?.let { put("voice", it); put("voice_seconds", a.voiceSeconds ?: 0) }
+            }
+        }, headers = mapOf("X-App-Version" to appVersion.toString()))
+    }
+
     /** Register a file (same client_uuid = same file); returns id, status, part_size and part URLs.
      *  [bookingId] "entry:<id>": the file belongs to that entry (Forms) instead. */
     suspend fun mediaInitiate(bookingId: String, clientUuid: String, fieldKey: String, kind: String,
