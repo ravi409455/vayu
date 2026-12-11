@@ -1254,8 +1254,10 @@ def edges(a, tag: str, day: date, admin: Api, o1: Api, people: dict, visits: lis
     r = ext.get(base + f"ext/bookings/{b2['booking_id']}", timeout=30)
     R.check("KEY-REVOKE revoked key refused at once", r.status_code == 401, str(r.status_code))
 
-    # MF-SLACK: the inspection card still posts for the finished booking (Vayu waits ≤ 5 min)
-    hit = slack.wait_for("card", lambda t: b4["booking_id"] in t and "inspection completed" in t, 360)
+    # MF-SLACK: the inspection card still posts for the finished booking. Finishing doesn't
+    # hurry it: Vayu still waits up to 5 minutes after Submit for the files, then rockwell takes
+    # about a minute (staging, 2026-12-11: 6 min 6 s), so give it 10
+    hit = slack.wait_for("card", lambda t: b4["booking_id"] in t and "inspection completed" in t, 600)
     R.check("MF-SLACK card in #inspection_completed for the booking finished without files",
             hit is not None)
     for b in (b1, b2):          # Admin may delete any booking: staging's lists stay clean
