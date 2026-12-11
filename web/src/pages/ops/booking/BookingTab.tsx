@@ -7,11 +7,24 @@ import { saveDirty } from "../../../lib/saveDirty";
 import { AnswerSheet } from "../../../ui/AnswerSheet";
 import { FormRenderer } from "../../../ui/FormRenderer";
 import { type Stale, StaleDialog } from "../../../ui/StaleDialog";
-import { useToast } from "../../../ui/kit";
+import { Confirm, useToast } from "../../../ui/kit";
+import { useUnsaved } from "../../../ui/useUnsaved";
+import { nChanges } from "../../../lib/format";
 import { SectionEditor } from "./SectionEditor";
 import { onlySection } from "./parts";
 
-export function BookingTab({ booking, tree, onSaved }: { booking: Booking; tree: FormVersion; onSaved: () => void }) {
+export function BookingTab({
+  booking,
+  tree,
+  onSaved,
+  onUnsaved,
+}: {
+  booking: Booking;
+  tree: FormVersion;
+  onSaved: () => void;
+  /** How many changes are not saved, for the page's tab switch (web review UI-AB-3) */
+  onUnsaved?: (n: number) => void;
+}) {
   const { can } = useAuth();
   const { say, fail } = useToast();
   const [values, setValues] = useState<Answers>(booking.answers);
@@ -20,6 +33,15 @@ export function BookingTab({ booking, tree, onSaved }: { booking: Booking; tree:
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [editing, setEditing] = useState<{ page: FormPage; section: FormSection } | null>(null);
   const [saving, setSaving] = useState(false);
+  // typed booking changes are never lost without asking: a tab switch (the page asks), a link, closing
+  // the browser tab, or opening another section's Edit (web review UI-AB-3)
+  const unsaved = Object.keys(dirty).length;
+  const guard = useUnsaved();
+  useEffect(() => {
+    onUnsaved?.(unsaved);
+    guard.onDirty(unsaved > 0);
+  }, [unsaved]); // eslint-disable-line react-hooks/exhaustive-deps -- tells the page, nothing more
+  useEffect(() => () => onUnsaved?.(0), []); // eslint-disable-line react-hooks/exhaustive-deps -- the tab closed
   useEffect(() => {
     setValues({ ...booking.answers, ...dirty });
   }, [booking.row_version]); // eslint-disable-line react-hooks/exhaustive-deps -- takes the server's answers only for a new row version; unsaved edits stay on top
@@ -84,14 +106,31 @@ export function BookingTab({ booking, tree, onSaved }: { booking: Booking; tree:
         part={{ kind: "booking", tree, values }}
         onEdit={
           can("bookings.edit") && !during
-            ? (page, section) => {
-                cancel();
-                setEditing({ page, section });
-              }
+            ? (page, section) =>
+                guard.guard(() => {
+                  cancel();
+                  setEditing({ page, section });
+                })
             : undefined
         }
         editing={editing ? { sectionId: editing.section.id, node: editor } : null}
       />
+      {guard.blocker}
+      {guard.leaving && (
+        <Confirm
+          title={`Discard ${nChanges(unsaved)}?`}
+          confirmLabel="Discard"
+          cancelLabel="Keep editing"
+          danger
+          onConfirm={() => {
+            cancel();
+            guard.leave();
+          }}
+          onCancel={guard.stay}
+        >
+          They are not saved.
+        </Confirm>
+      )}
       {stale && (
         <StaleDialog
           info={stale}

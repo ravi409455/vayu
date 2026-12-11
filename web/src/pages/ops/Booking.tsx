@@ -338,7 +338,7 @@ function Detail({ id }: { id: string }) {
           </aside>
         )}
         <div className="record-main">
-          {current === "booking" && trees.booking && <BookingTab booking={booking} tree={trees.booking} onSaved={reload} />}
+          {current === "booking" && trees.booking && <BookingTab booking={booking} tree={trees.booking} onSaved={reload} onUnsaved={setUnsaved} />}
           {/* a failed load is never "No inspection yet" on a submitted booking */}
           {current !== "booking" && current !== "report" && insps.isError && (
             <LoadError error={insps.error} what="inspection" onRetry={insps.refetch} />
