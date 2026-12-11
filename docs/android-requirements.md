@@ -168,7 +168,7 @@ prototype of every screen below is approved.**
   on the booking; an expert on their lead (not on the phone: one Refresh, then "This lead isn't in your
   list."). The live app takes `vayu.carcid.in`, Vayu Staging `vayu-staging.carcid.in`; Android checks the
   server's `/.well-known/assetlinks.json`. No app or a computer: the website, as before.
-- Notices are private on the lock screen ("New notice. Unlock to see it."): no customer name or address.
+- Lock screen (owner, 2026-12-11): the notice text is not trimmed by the app; the customer name and address are hidden only when the phone's "hide sensitive content" lock-screen setting is on, and experts and Ops are asked to turn it on. The notice buttons (Accept, Call, Directions, Open) need the phone unlocked on Android 12+; before 12, Accept is left off the notice.
 - When Android blocks notices, Profile says so with **Turn on** (the app's notification settings).
 - Words: experts read **lead**, Ops **booking**, nobody "job" (docs/plan-leads-bookings-words.md; `WordsTest`
   checks every text). The notification channel is named "Leads and updates" / "Bookings and updates" by role.
