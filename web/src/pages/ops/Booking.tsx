@@ -95,7 +95,12 @@ function Detail({ id }: { id: string }) {
   const { can } = useAuth();
   const { say, fail } = useToast();
   const refresh = useRefresh();
-  const b = useQuery({ queryKey: keys.booking(id), queryFn: ({ signal }) => api<Booking>(`bookings/${id}`, { signal }) });
+  // every minute: the expert's Accept or Deny shows without a reload
+  const b = useQuery({
+    queryKey: keys.booking(id),
+    queryFn: ({ signal }) => api<Booking>(`bookings/${id}`, { signal }),
+    refetchInterval: 60_000,
+  });
   useCrumb(b.data?.booking_id);
   const insps = useQuery({
     queryKey: keys.bookingPart(id, "inspections"),

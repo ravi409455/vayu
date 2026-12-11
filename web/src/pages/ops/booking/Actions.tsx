@@ -6,6 +6,7 @@ import { fetchAll } from "../../../api/hooks";
 import { keys } from "../../../api/keys";
 import { useInspectionTypes, useLabels, useListItems, useTypeLabels } from "../../../api/labels";
 import type { Booking, User } from "../../../api/types";
+import { deniedAt } from "../../../lib/answer";
 import { fmtSlot, fmtStamp, fmtTime } from "../../../lib/format";
 import { Confirm, Field, Modal } from "../../../ui/kit";
 
@@ -56,7 +57,8 @@ function ExpertPick({
     enabled: !!day,
     queryFn: ({ signal }) => fetchAll<Booking>("bookings", { date_from: day, date_to: day, order: "schedule" }, signal),
   });
-  // who denied this booking before (the detail has it; the booking page has it cached already)
+  // who denied this booking before (the detail has it; the booking page has it cached already, and the
+  // picker shows that copy at once while it checks for a newer one)
   const one = useQuery({
     queryKey: keys.booking(booking.id),
     queryFn: ({ signal }) => api<Booking>(`bookings/${booking.id}`, { signal }),
@@ -96,7 +98,7 @@ function ExpertPick({
                 ) : q.data && a.at !== null ? (
                   <span className="small ok-text">Free at {fmtTime(booking.answers.inspection_time)}</span>
                 ) : null}
-                {denied(u.id) && <span className="small warn-text">Denied this · {fmtStamp(denied(u.id))}</span>}
+                {denied(u.id) && <span className="small warn-text">{deniedAt(denied(u.id)!)}</span>}
               </span>
             </button>
           );

@@ -158,9 +158,8 @@ internal fun leadAnswer(j: `in`.carcid.vayu.core.sync.Job, accept: Boolean, now:
                         voice: `in`.carcid.vayu.ui.expert.Voice? = null) = `in`.carcid.vayu.core.draft.LeadAnswer(
     bookingId = j.id, code = j.bookingId, uuid = java.util.UUID.randomUUID().toString(), accept = accept,
     slotDate = j.date, slotTime = j.time, answeredAt = now.toString(), reason = reason,
-    voicePath = voice?.file?.path, voiceSeconds = voice?.seconds, voiceSize = voice?.file?.length() ?: 0,
-    voiceSha = voice?.file?.let { `in`.carcid.vayu.ui.expert.sha256(it) }.orEmpty(),
-    voiceUuid = if (voice != null) java.util.UUID.randomUUID().toString() else "")
+    voicePath = voice?.file?.path, voiceSeconds = voice?.seconds,      // size and hash: worked out when it is sent
+    voiceUuid = if (voice != null) java.util.UUID.randomUUID().toString() else "", askedSince = j.askedSince)
 
 /** Drafts, notices and the inspection screens for the signed-in expert. */
 @Composable
@@ -214,8 +213,8 @@ private fun expertExtras(vm: AppViewModel, me: `in`.carcid.vayu.core.api.Me): Ex
             found = found,
             onDeleteFound = { Thread { vm.graph.backup?.dropFound() }.start() },
             answers = answers.all().associateBy { it.bookingId },
-            onAccept = { j -> answers.put(leadAnswer(j, true, vm.jobs.now())); vm.graph.kick() },
-            onDeny = { j, reason, voice -> answers.put(leadAnswer(j, false, vm.jobs.now(), reason, voice)); vm.graph.kick() },
+            onAccept = { j -> vm.answer(ctx, leadAnswer(j, true, vm.jobs.now())) },
+            onDeny = { j, reason, voice -> vm.answer(ctx, leadAnswer(j, false, vm.jobs.now(), reason, voice)) },
             onAnswerSeen = { answers.remove(it) },
             voiceDir = vm.graph.voiceDir(),
             denying = denying, onDenyShown = { vm.denying.value = null },

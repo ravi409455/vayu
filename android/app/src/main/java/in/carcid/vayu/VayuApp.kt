@@ -125,11 +125,13 @@ class Graph(val api: Api, val tokens: TokenStore, private val root: File,
      */
     @Synchronized fun forgetOthers(userId: Int) {
         val others = root.listFiles().orEmpty()
-            .mapNotNull { Regex("^(?:jobs|ops|drafts)-(\\d+)").find(it.name)?.groupValues?.get(1)?.toIntOrNull() }.toSet() - userId
+            .mapNotNull { Regex("^(?:jobs|ops|drafts|answers)-(\\d+)").find(it.name)?.groupValues?.get(1)?.toIntOrNull() }.toSet() - userId
         for (id in others) {
             File(root, "ops-$id").deleteRecursively()
             val store = drafts(id)
-            if (store.all().none { it.unsent } && store.unreadable().isEmpty()) { forgetDrafts(id, all = false); forgetJobs(id) }
+            if (store.all().none { it.unsent } && store.unreadable().isEmpty() && answers(id).unsent().isEmpty()) {
+                forgetDrafts(id, all = false); forgetJobs(id); answers(id).clear()
+            }
         }
         if (others.isNotEmpty()) clearDownloads()
     }
@@ -168,9 +170,20 @@ class Graph(val api: Api, val tokens: TokenStore, private val root: File,
         return done
     }
 
+    /** Answers the downloaded leads now show (or whose lead is gone) leave the phone, and so do voice notes
+     *  nobody's answer holds (a sheet the app was killed on); the last hour's may be in a sheet still. */
+    fun pruneAnswers(userId: Int) {
+        answers(userId).prune(jobs(userId).jobs().filter { it.assignedToMe }.associate { it.id to (it.answer to it.askedSince) })
+        val held = root.listFiles().orEmpty().mapNotNull { Regex("^answers-(\\d+)\\.json$").find(it.name)?.groupValues?.get(1)?.toIntOrNull() }
+            .flatMap { answers(it).all().mapNotNull { a -> a.voicePath } }.toSet()
+        val hourAgo = System.currentTimeMillis() - 3_600_000
+        voiceDir().listFiles().orEmpty().filter { it.path !in held && it.lastModified() < hourAgo }.forEach { it.delete() }
+    }
+
     /** Finished work the server has in full, for jobs that are done or gone, leaves the phone. */
     fun prune(userId: Int, now: java.time.Instant = java.time.Instant.now()) {
         val jobs = jobs(userId).jobs().associateBy { it.id }
+        pruneAnswers(userId)
         val drafts = drafts(userId)
         // a copy the server said it already had may differ from it: kept 7 days after the server said so
         // (work sent offline long after its submit gets its 7 days too), then tidied like the rest
@@ -275,7 +288,8 @@ class OutboxWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                 done -> Result.success()
                 // the files are there and the server checks them in seconds: ask again soon, not after
                 // the growing pause earlier failed sends built up (F-5: 16 minutes of "checking")
-                graph.drafts(user).all().filter { it.unsent }.all { it.onlyChecking } -> {
+                graph.drafts(user).all().filter { it.unsent }.all { it.onlyChecking } &&
+                    graph.answers(user).unsent().isEmpty() -> {
                     enqueue(applicationContext, delaySeconds = 20); Result.success()
                 }
                 else -> Result.retry()

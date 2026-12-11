@@ -141,9 +141,9 @@ class OpsTextTest {
             Labels(), { LocalDate.of(2026, 11, 24) }, 0, {}, {})
         fun row(kind: String, changes: String) = Json.parseToJsonElement("""{"kind":"$kind","by":{"name":"Priya Ops"},"changes":$changes}""").jsonObject
         assertEquals("Priya Ops downloaded the report", activityText(row("report_downloaded", """{"revision":2}"""), env))
-        assertEquals("Priya Ops accepted the lead", activityText(row("accepted", """{"slot":"2026-10-14 15:30"}"""), env))
-        assertEquals("Priya Ops denied the lead · “too far”", activityText(row("denied", """{"reason":"too far"}"""), env))
-        assertEquals("Priya Ops denied the lead · Voice note 1:14",
+        assertEquals("Priya Ops accepted the booking", activityText(row("accepted", """{"slot":"2026-10-14 15:30"}"""), env))
+        assertEquals("Priya Ops denied the booking · “too far”", activityText(row("denied", """{"reason":"too far"}"""), env))
+        assertEquals("Priya Ops denied the booking · Voice note 1:14",
             activityText(row("denied", """{"reason":"","voice":{"id":"v","seconds":74}}"""), env))
         assertEquals("Rescheduled by Priya Ops · expert asked to answer again",
             activityText(row("changed", """{"inspection_time":["10:00","11:00"],"asked_again":true}"""), env))
@@ -201,5 +201,29 @@ class OpsTextTest {
         val rows = listOf("""{"id":"a","field_key":"pay","kind":"photo","status":"verified","hidden_from_customer":true}""",
             """{"id":"b","field_key":"front","kind":"photo","status":"verified"}""").map { Json.parseToJsonElement(it).jsonObject }
         assertEquals(listOf(true, false), `in`.carcid.vayu.core.ops.MediaItem.list(rows).map { it.hiddenFromCustomer })
+    }
+
+    @Test fun anAssignedBookingKeepsItsStageWordAndShowsTheAnswerBesideIt() {
+        val tz = java.util.TimeZone.getDefault()
+        java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Asia/Kolkata"))
+        try {
+            fun bk(json: String) = Bk(Json.parseToJsonElement(json).jsonObject)
+            val now = java.time.Instant.parse("2026-12-11T05:00:00Z")
+            val waiting = bk("""{"stage":"assigned","answer":{"state":"needed","since":"2026-12-11T04:35:00Z","why":"new"}}""")
+            assertEquals("Assigned", opsStatus(waiting).first)                       // the stage word stays (plan)
+            assertEquals("Waiting for answer · 25 min" to `in`.carcid.vayu.ui.components.Tone.WARN, answerChip(waiting, now))
+            val accepted = bk("""{"stage":"assigned","answer":{"state":"accepted","at":"2026-12-11T08:35:00Z"}}""")
+            assertEquals("Accepted ${`in`.carcid.vayu.ui.expert.time12("14:05")}" to `in`.carcid.vayu.ui.components.Tone.OK,
+                answerChip(accepted, now))   // 12-hour, as web
+            assertEquals(null, answerChip(bk("""{"stage":"assigned"}"""), now))      // asked before answers existed
+            val denied = bk("""{"stage":"draft","last_deny":{"by":{"id":7,"name":"Vikrant Singh"},"at":"2026-12-11T05:12:00Z","reason":"",
+                "voice":{"id":"v","seconds":74}}}""")
+            assertEquals("Unassigned", opsStatus(denied).first)
+            assertEquals(null, answerChip(denied, now))
+            assertEquals("Denied by Vikrant Singh · voice note 1:14", denyLine(denied.t.lastDeny!!))
+            val t = `in`.carcid.vayu.ui.expert.time12("10:42")
+            assertEquals("Denied this at $t", deniedAt("2026-12-11T05:12:00Z", LocalDate.of(2026, 12, 11)))
+            assertEquals("Denied this on Wed 9 Dec, $t", deniedAt("2026-12-09T05:12:00Z", LocalDate.of(2026, 12, 11)))
+        } finally { java.util.TimeZone.setDefault(tz) }
     }
 }

@@ -43,6 +43,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -63,15 +65,23 @@ const val VOICE_MAX_S = 60
 private const val VOICE_MIN_MS = 1000L
 
 /**
- * Does this lead wait for the expert's Accept or Deny on this phone? An answer the phone holds for the
- * time it shows counts (it goes with signal); one refused, or for an older time, does not.
+ * Does this lead wait for the expert's Accept or Deny on this phone? An answer the phone holds for this
+ * ask counts (waiting for signal, or sent and not yet in the downloaded leads); one refused, for an older
+ * time or for an earlier ask, does not.
  */
 fun needsAnswer(j: Job, mine: LeadAnswer?): Boolean =
-    j.stage == "assigned" && j.assignedToMe && j.answer == "needed" &&
-        (mine == null || mine.refused != null || mine.slotDate != j.date || mine.slotTime != j.time)
+    j.stage == "assigned" && j.assignedToMe && j.answer == "needed" && !answers(j, mine)
 
-/** He denied it and the deny waits for signal: the lead leaves his list at once. */
+/** [mine] answers the lead's current ask. */
+private fun answers(j: Job, mine: LeadAnswer?): Boolean = mine != null && mine.refused == null &&
+    mine.slotDate == j.date && mine.slotTime == j.time &&
+    (mine.askedSince.isEmpty() || j.askedSince.isEmpty() || mine.askedSince == j.askedSince)
+
+/** He denied it (sent or waiting for signal): the lead leaves his list at once. */
 fun denyWaiting(mine: LeadAnswer?): Boolean = mine != null && !mine.accept && mine.refused == null
+
+/** His Accept waits for signal (the row says so). */
+fun acceptWaiting(mine: LeadAnswer?): Boolean = mine != null && mine.accept && mine.refused == null && !mine.sent
 
 /** The chip on a lead waiting for his answer. */
 fun askLabel(j: Job): String = if (j.askedWhy == "time_changed") "Time changed · needs your answer" else "Needs your answer"
@@ -88,8 +98,8 @@ data class Voice(val file: File, val seconds: Int)
  */
 @Composable
 fun DenySheet(j: Job, dir: File, onDismiss: () -> Unit, onDeny: (String, Voice?) -> Unit) {
-    var text by remember { mutableStateOf("") }
-    var voice by remember { mutableStateOf<Voice?>(null) }
+    var text by remember(j.id) { mutableStateOf("") }
+    var voice by remember(j.id) { mutableStateOf<Voice?>(null) }
     val can = text.isNotBlank() || voice != null
     // the voice note leaves with the deny; one dropped or abandoned goes from the phone
     VayuSheet(onDismiss = { voice?.file?.delete(); onDismiss() }, footer = {
@@ -125,28 +135,38 @@ private fun Recorder(dir: File, onDone: (Voice) -> Unit) {
     var hint by remember { mutableStateOf<String?>(null) }
     val rec = remember { VoiceRecorder(ctx, dir) }
     DisposableEffect(Unit) { onDispose { rec.cancel() } }
+    fun finish() {
+        recording = false
+        val v = rec.stop()
+        if (v == null) hint = "Hold the mic while you speak." else onDone(v)
+    }
+    fun begin() {
+        if (!allowed) { ask.launch(Manifest.permission.RECORD_AUDIO); return }
+        hint = null
+        if (!rec.start()) { hint = "The mic is busy. Try again."; return }
+        recording = true
+    }
     LaunchedEffect(recording) {
         secs = 0
         while (recording) {
             delay(1000); secs++
-            if (secs >= VOICE_MAX_S) { recording = false; rec.stop()?.let(onDone) }
+            if (secs >= VOICE_MAX_S) finish()      // the recorder's own limit is a second later, so this one stops it
         }
     }
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
         Box(Modifier.size(72.dp).clip(CircleShape).background(if (recording) Vayu.colors.bad else Vayu.colors.soft)
-            .semantics { contentDescription = "Hold to record a voice note" }
+            // TalkBack can't hold: a double tap starts, another stops
+            .semantics {
+                role = Role.Button
+                contentDescription = if (recording) "Stop recording" else "Record a voice note"
+                onClick { if (recording) finish() else begin(); true }
+            }
             .pointerInput(allowed) {
                 detectTapGestures(onPress = {
-                    if (!allowed) { ask.launch(Manifest.permission.RECORD_AUDIO); return@detectTapGestures }
-                    hint = null
-                    if (!rec.start()) { hint = "The mic is busy. Try again."; return@detectTapGestures }
-                    recording = true
+                    begin()
+                    if (!recording) return@detectTapGestures
                     tryAwaitRelease()
-                    if (recording) {
-                        recording = false
-                        val v = rec.stop()
-                        if (v == null) hint = "Hold the mic while you speak." else onDone(v)
-                    }
+                    if (recording) finish()
                 })
             }, contentAlignment = Alignment.Center) {
             Icon(Icons.Outlined.Mic, contentDescription = null, tint = if (recording) Vayu.colors.bg else Vayu.colors.ink, modifier = Modifier.size(32.dp))
@@ -155,7 +175,7 @@ private fun Recorder(dir: File, onDone: (Voice) -> Unit) {
         Text(when {
             recording -> "Recording · ${voiceClock(secs)} · let go to stop"
             refused -> "The mic is off for Vayu. Type the reason, or allow the mic in Settings."
-            hint != null -> hint!!
+            hint != null -> hint.orEmpty()
             else -> "Hold to record · up to 60 s"
         }, style = MaterialTheme.typography.bodyMedium, color = if (refused) Vayu.colors.bad else Vayu.colors.muted)
         if (refused) Text("Open Settings", color = Vayu.colors.brand, fontWeight = FontWeight.SemiBold,
@@ -170,20 +190,24 @@ private fun Recorder(dir: File, onDone: (Voice) -> Unit) {
 @Composable
 fun VoicePlayer(v: Voice, onDelete: (() -> Unit)? = null) {
     var playing by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
     val player = remember { mutableStateOf<MediaPlayer?>(null) }
     DisposableEffect(v.file) { onDispose { player.value?.release(); player.value = null } }
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(14.dp)).background(Vayu.colors.soft).padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = {
             if (playing) { player.value?.stop(); player.value?.release(); player.value = null; playing = false }
-            else runCatching {
-                MediaPlayer().apply {
-                    setDataSource(v.file.path); prepare(); start()
-                    setOnCompletionListener { playing = false; release(); player.value = null }
-                }.also { player.value = it; playing = true }
+            else {
+                val p = MediaPlayer()
+                try {
+                    p.setDataSource(v.file.path); p.prepare(); p.start()
+                    p.setOnCompletionListener { playing = false; it.release(); player.value = null }
+                    player.value = p; playing = true; failed = false
+                } catch (e: Exception) { p.release(); failed = true }
             }
         }) { Icon(if (playing) Icons.Outlined.Stop else Icons.Outlined.PlayArrow, contentDescription = if (playing) "Stop" else "Play the voice note", tint = Vayu.colors.ink) }
-        Text("Voice note · ${voiceClock(v.seconds)}", color = Vayu.colors.ink, modifier = Modifier.weight(1f))
+        Text(if (failed) "Couldn't play it" else "Voice note · ${voiceClock(v.seconds)}",
+            color = if (failed) Vayu.colors.bad else Vayu.colors.ink, modifier = Modifier.weight(1f))
         if (onDelete != null) IconButton(onClick = { player.value?.release(); player.value = null; onDelete() }) {
             Icon(Icons.Outlined.Delete, contentDescription = "Delete the voice note", tint = Vayu.colors.bad)
         }
@@ -203,7 +227,7 @@ private class VoiceRecorder(private val ctx: android.content.Context, private va
         r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
         r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
         r.setAudioChannels(1); r.setAudioEncodingBitRate(32_000); r.setAudioSamplingRate(22_050)
-        r.setMaxDuration(VOICE_MAX_S * 1000)
+        r.setMaxDuration((VOICE_MAX_S + 1) * 1000)      // a safety net: the sheet's own clock stops it at a minute
         r.setOutputFile(f.path)
         r.prepare(); r.start()
         rec = r; file = f; started = System.currentTimeMillis()

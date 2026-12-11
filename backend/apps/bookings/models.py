@@ -96,8 +96,9 @@ class Booking(models.Model):
 
 
 class LeadAnswer(models.Model):
-    """An expert's Accept or Deny of a lead, kept for good (who, when asked, when answered, for
-    which slot, whether he was reminded). A deny has a typed reason or a voice note (or both)."""
+    """An expert's Accept or Deny of a lead, kept as long as its booking (who, when asked, when
+    answered, for which slot, whether he was reminded); deleting the booking takes them, like its
+    reschedules. A deny has a typed reason or a voice note (or both)."""
 
     class Answer(models.TextChoices):
         ACCEPTED = "accepted"

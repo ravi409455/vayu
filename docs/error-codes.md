@@ -30,6 +30,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `ALREADY_SUBMITTED` | 409 | Ops took this inspection over. |
 | `APP_TOO_OLD` | 426 | Update the app to start new leads. |
 | `ARCHIVED` | 409 | This library item is archived. |
+| `ASKED_AGAIN` | 409 | Ops gave you this lead again after your deny. Look at it and answer again. |
 | `AUTHENTICATION_FAILED` | 401 | The token or key is not valid. |
 | `BAD_FILTER` | 400 | Choose one of the question's answers. |
 | `BAD_ORIGIN` | 403 | Sign in from the Vayu page itself. |
@@ -214,6 +215,8 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `VALIDATION_ERROR` | 400 | Pick a reason from the list. |
 | `VERSION_PUBLISHED` | 409 | Published versions cannot be changed. |
 | `VIA_SECTION` | 400 | This field is part of a linked section; unlink the section. |
+| `VOICE_FAILED` | 410 | This voice note arrived damaged. Call the expert to hear why. |
+| `VOICE_NOT_READY` | 409 | The voice note is still arriving. Try again in a minute. |
 | `VOICE_REMOVED` | 410 | This voice note was deleted after 90 days. |
 | `WRONG_KIND` | 400 | Expected a … item. |
 | `WRONG_VERSION` | 400 | Section belongs to another form version. |

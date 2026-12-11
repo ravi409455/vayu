@@ -57,6 +57,8 @@ data class Job(
     val answer: String? = null,
     /** Why he is asked: "new" or "time_changed" (Ops moved it). */
     val askedWhy: String = "",
+    /** When Ops asked (each new ask needs a new answer). */
+    val askedSince: String = "",
 ) {
     val open: Boolean get() = stage in OPEN
     companion object { val OPEN = setOf("assigned", "in_progress", "submitted") }
@@ -198,6 +200,7 @@ class JobStore(private val file: File) {
                 beganAt = j["began_at"]?.jsonPrimitive?.contentOrNull,
                 answer = (j["answer"] as? JsonObject)?.s("state")?.ifEmpty { null },
                 askedWhy = (j["answer"] as? JsonObject)?.s("why").orEmpty(),
+                askedSince = (j["answer"] as? JsonObject)?.s("since").orEmpty(),
                 details = questions.mapNotNull { f ->
                     val v = a[f.key]?.let { JsonLogic.fromJson(it) }
                     words(f, v).takeIf { it.isNotBlank() }?.let { Triple(f.key, f.label, it) } },

@@ -179,6 +179,7 @@ fun BookingScreen(env: OpsEnv, id: String, onBack: () -> Unit, onPart: (Part) ->
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 val (st, tone) = opsStatus(b)
                 Chip(listOf(st, why).filter { it.isNotBlank() }.joinToString(" · "), tone)
+                answerChip(b)?.let { (text, tn) -> Chip(text, tn) }
                 if (insp?.status == "draft" && insp.takenOverAt != null && b.stage == "in_progress") Chip("Taken over", Tone.WARN)   // beta #19
                 env.labels.type(b.type).takeIf { it.isNotBlank() }?.let { Chip(it) }
                 slot(b, t).takeIf { it.isNotBlank() }?.let { Chip(it) }
@@ -484,7 +485,7 @@ fun AssignSheet(env: OpsEnv, b: Bk, onClose: () -> Unit, onAssign: (Int) -> Unit
                             Text("${theirs.size} booking${if (theirs.size == 1) "" else "s"} that day", fontSize = 13.sp, color = Vayu.colors.muted)
                             Text(if (clash != null) "Busy: ${clash.code} at ${time12(clash.time)}" else if (at != null) "Free at ${time12(b.time)}" else "",
                                 fontSize = 13.sp, color = if (clash != null) Vayu.colors.warn else Vayu.colors.ok)
-                            denials[uid]?.let { Text("Denied this · ${whenStamp(it, env.today())}", fontSize = 13.sp, color = Vayu.colors.warn) }
+                            denials[uid]?.let { Text(deniedAt(it, env.today()), fontSize = 13.sp, color = Vayu.colors.warn) }
                         }
                     }
                 }

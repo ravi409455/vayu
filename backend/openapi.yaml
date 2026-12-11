@@ -1509,8 +1509,9 @@ paths:
       operationId: bookings_answer_create
       description: |-
         The expert's Accept or Deny ({"client_uuid", "answer": "accept"|"deny", "slot_date",
-        "slot_time": the time the phone showed, "answered_at", deny: "reason" and / or "voice"
-        (a _deny_voice audio upload) with "voice_seconds"}). Accept answers the lead; deny 204.
+        "slot_time": the time the phone showed, "answered_at", "asked_at": the ask it answers (the
+        lead's answer.since), deny: "reason" and / or "voice" (a _deny_voice audio upload) with
+        "voice_seconds"}). Accept answers the lead; deny 204.
         Repeating a client_uuid changes nothing.
       parameters:
       - in: path
@@ -13909,7 +13910,7 @@ components:
       - reschedules
     BookingDetail:
       type: object
-      description: 'One booking: also each expert who denied it, latest deny first
+      description: 'One booking: also each expert who denied it, with his latest deny
         (Ops and Admin only).'
       properties:
         id:
@@ -14324,6 +14325,9 @@ components:
         slot_time:
           type: string
         answered_at:
+          type: string
+          format: date-time
+        asked_at:
           type: string
           format: date-time
         reason:

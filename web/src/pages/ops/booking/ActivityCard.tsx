@@ -3,6 +3,7 @@ import type { User } from "../../../api/types";
 import { fmtClock, fmtSlot, fmtStamp } from "../../../lib/format";
 import { InfoTip } from "../../../ui/InfoTip";
 import { mediaUrl } from "../../../ui/MediaThumb";
+import { voiceLength } from "../../../lib/answer";
 import { VoiceNote } from "./DenyNote";
 import type { Activity } from "./parts";
 
@@ -16,8 +17,17 @@ function openOld(id: string) {
   });
 }
 
+/** A plain value an answer row keeps (not an [old, new] pair): the slot, the reason, the voice note. */
+const noted = (r: Activity, key: string): unknown => (r.changes as Record<string, unknown> | undefined)?.[key];
+const text = (v: unknown) => (typeof v === "string" ? v : "");
+
 /** A deny's voice note on its timeline row (Ops / Admin; experts never get these rows). */
-const voiceOf = (r: Activity) => r.changes?.voice as unknown as { id: string; seconds: number } | undefined;
+function voiceOf(r: Activity): { id: string; seconds: number } | undefined {
+  const v = noted(r, "voice");
+  if (!v || typeof v !== "object") return undefined;
+  const { id, seconds } = v as Record<string, unknown>;
+  return typeof id === "string" && typeof seconds === "number" ? { id, seconds } : undefined;
+}
 
 /** One line per thing that happened, newest first. */
 export function activityText(
@@ -62,14 +72,13 @@ export function activityText(
   }
   if (r.kind === "quick_reviewed") return `Quick finish reviewed by ${by}`;
   if (r.kind === "accepted") {
-    const [day, time] = String((c?.slot as unknown as string | undefined) ?? "").split(" ");
-    return `${by} accepted the lead${day ? ` for ${fmtSlot(day, time)}` : ""}`;
+    const [day, time] = text(noted(r, "slot")).split(" ");
+    return `${by} accepted the booking${day ? ` for ${fmtSlot(day, time)}` : ""}`;
   }
   if (r.kind === "denied") {
-    const why = c?.reason as unknown as string | undefined;
-    const voice = c?.voice as unknown as { seconds?: number } | undefined;
-    const secs = Number(voice?.seconds ?? 0);
-    return `${by} denied the lead${why ? ` · “${why}”` : ""}${secs ? ` · Voice note ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}` : ""}`;
+    const why = text(noted(r, "reason"));
+    const secs = voiceOf(r)?.seconds ?? 0;
+    return `${by} denied the booking${why ? ` · “${why}”` : ""}${secs ? ` · Voice note ${voiceLength(secs)}` : ""}`;
   }
   const stage = c.stage?.[1];
   if (stage === "completed") return "Completed: every file uploaded";

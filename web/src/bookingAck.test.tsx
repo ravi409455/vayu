@@ -49,7 +49,7 @@ const EXPERTS = [
 describe("a deny Ops read", () => {
   it("names who and when, the reason, and calls him", () => {
     shell(<DenyNote deny={TEXT} phone="+919876500000" />);
-    expect(screen.getByText("Denied by Vikrant Singh · 10:42 am")).toBeInTheDocument();
+    expect(screen.getByText(/^Denied by Vikrant Singh · .*10:42 am$/)).toBeInTheDocument(); // with the day
     expect(screen.getByText("Too far for 11 am.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Call Vikrant" })).toHaveAttribute("href", "tel:+919876500000");
   });
@@ -63,7 +63,30 @@ describe("a deny Ops read", () => {
     serve({ "media/v1/url": json({ code: "VOICE_REMOVED", detail: "This voice note was deleted after 90 days." }, 410) });
     shell(<DenyNote deny={VOICE} />);
     await userEvent.click(screen.getAllByRole("button", { name: "Voice note 0:14" })[0]!);
-    expect(await screen.findByText("Voice note deleted after 90 days")).toBeInTheDocument();
+    expect(await screen.findByText("This voice note was deleted after 90 days.")).toBeInTheDocument();
+  });
+
+  it("says when a voice note is not there yet, and can be tried again", async () => {
+    serve({ "media/v1/url": json({ code: "VOICE_NOT_READY", detail: "The voice note is still arriving. Try again in a minute." }, 409) });
+    shell(<DenyNote deny={VOICE} />);
+    await userEvent.click(screen.getByRole("button", { name: "Voice note 0:14" }));
+    expect(await screen.findByText("The voice note is still arriving. Try again in a minute.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Voice note 0:14" })).toBeEnabled();
+  });
+
+  it("never opens the booking when Ops use the player in a row", async () => {
+    serve({ "media/v1/url": { url: "https://r2/v1.m4a", preview_url: null } });
+    const open = vi.fn();
+    shell(
+      // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+      <div onClick={open}>
+        <DenyNote deny={VOICE} />
+      </div>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Voice note 0:14" }));
+    await waitFor(() => expect(document.querySelector("audio")).not.toBeNull());
+    await userEvent.click(document.querySelector("audio")!);
+    expect(open).not.toHaveBeenCalled();
   });
 });
 
@@ -78,13 +101,20 @@ describe("the answer chip", () => {
     );
     expect(screen.getAllByText("Accepted 10:05 am")).toHaveLength(1);
   });
+
+  it("adds when Ops moved the time", () => {
+    const answer = { state: "needed" as const, since: "2026-12-11T03:45:00Z", why: "time_changed" as const };
+    shell(<AnswerPill booking={booking({ stage: "assigned", answer })} />);
+    expect(screen.getByText(/^Waiting for answer · /)).toBeInTheDocument();
+    expect(screen.getByText("Time changed 9:15 am")).toBeInTheDocument();
+  });
 });
 
 describe("assigning a denied booking", () => {
   it("marks each expert who denied it, and says he must accept", async () => {
     serve({ "bookings/b1": booking({ denials: [{ expert: 7, at: "2026-12-11T05:12:00Z" }] }) });
     shell(<Actions kind="assign" booking={booking()} experts={EXPERTS} onClose={() => {}} onDone={() => {}} fail={() => {}} />);
-    expect(await screen.findByText(/^Denied this · .*10:42 am$/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Denied this (at|on) .*10:42 am$/)).toBeInTheDocument();
     expect(screen.getAllByText(/^Denied this/)).toHaveLength(1); // Nitish never denied it
     expect(screen.getByText("They get a push and must accept before they can check in.")).toBeInTheDocument();
   });

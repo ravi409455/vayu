@@ -81,6 +81,7 @@ def answer_reminders(batch: int = 200) -> int:
     from apps.bookings import timing
     from apps.bookings.lead_answers import REMIND_BEFORE, waiting
     from apps.bookings.models import Booking
+    from apps.core import log
 
     from .handlers import _expert_view, _join, _when, to_user, what
 
@@ -99,7 +100,7 @@ def answer_reminders(batch: int = 200) -> int:
             booked = timing.slot(b)
             if not waiting(b) or b.reminded_at or booked is None \
                     or not booked - REMIND_BEFORE <= now < booked \
-                    or (b.asked_at or now) >= booked - REMIND_BEFORE:
+                    or (b.asked_at and b.asked_at >= booked - REMIND_BEFORE):
                 continue
             b.reminded_at = now
             b.save(update_fields=["reminded_at"])
@@ -107,8 +108,8 @@ def answer_reminders(batch: int = 200) -> int:
                     f"Lead needs your answer · {_when(None, b.answers.get('inspection_time'))}",
                     f"{_join(b.booking_id, what(b, _expert_view(b)[1]))}\n"
                     "Accept or deny to check in.")
+            log.event("lead.reminded", booking=str(b.pk))
             sent += 1
-    logging.getLogger(__name__).info("answer reminders sent", extra={"sent": sent})
     return sent
 
 

@@ -25,6 +25,7 @@ import `in`.carcid.vayu.core.alerts.reminders
 import `in`.carcid.vayu.core.alerts.stuck
 import `in`.carcid.vayu.core.api.ApiError
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.io.File
 import java.time.Duration
@@ -82,7 +83,7 @@ object Notices {
         val user = (ctx.applicationContext as? VayuApp)?.graph?.signedInId()
         val asks = lead != null && user != null && `in`.carcid.vayu.ui.expert.needsAnswer(lead,
             (ctx.applicationContext as VayuApp).graph.answers(user).of(lead.id))
-        if (asks) answerButtons(ctx, tag, lead!!).forEach { (label, intent) -> n.addAction(0, label, intent) }
+        if (asks) answerButtons(ctx, tag, lead).forEach { (label, intent) -> n.addAction(0, label, intent) }
         else if (lead != null) leadButtons(ctx, tag, lead).forEach { (label, intent) -> n.addAction(0, label, intent) }
         if (lead != null || (problem && !booking.isNullOrBlank())) n.addAction(0, if (problem) "Open booking" else "Open", open)
         runCatching { NotificationManagerCompat.from(ctx).notify(tag, 0, n.build()) }
@@ -97,10 +98,18 @@ object Notices {
         return if (last.isNotEmpty() && last.none { it.isWhitespace() }) title.substringBeforeLast(" · ") else title
     }
 
+    /** A lead's notices share one tag: a newer ask replaces the older, and an answer clears it. */
+    fun leadTag(booking: String) = "lead-$booking"
+
+    /** He answered the lead in the app: its notice (Accept · Deny) would only mislead. */
+    fun answered(ctx: Context, booking: String) {
+        runCatching { NotificationManagerCompat.from(ctx).cancel(leadTag(booking), 0) }
+    }
+
     /** Accept from the notice (no app opens); Deny opens the lead on the Deny sheet (a reason is needed). */
     internal fun answerButtons(ctx: Context, tag: String, j: `in`.carcid.vayu.core.sync.Job): List<Pair<String, PendingIntent>> = listOf(
         "Accept" to PendingIntent.getBroadcast(ctx, "$tag-accept".hashCode(), Intent(ctx, AnswerReceiver::class.java)
-            .putExtra("booking", j.id).putExtra("tag", tag), FLAGS),
+            .putExtra("booking", j.id).putExtra("tag", tag).putExtra("date", j.date).putExtra("time", j.time), FLAGS),
         "Deny" to PendingIntent.getActivity(ctx, "$tag-deny".hashCode(), Intent(ctx, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra(EXTRA_DENY, j.id), FLAGS),
     )
@@ -144,9 +153,11 @@ class VayuMessaging : FirebaseMessagingService() {
         val id = message.data["id"]?.toLongOrNull() ?: return
         val note = runCatching { kotlinx.coroutines.runBlocking { `in`.carcid.vayu.ui.parseNotes(graph.api.notifications()) } }
             .getOrNull()?.notes?.firstOrNull { it.id == id } ?: return
+        // fetched fresh: a lead the phone holds from before it was asked (launch day) shows Accept · Deny too
         val lead = if (note.kind in LEAD_KINDS) runCatching { kotlinx.coroutines.runBlocking {
-            leadFor(graph, note.booking, fresh = note.kind != "assigned") } }.getOrNull() else null
-        Notices.show(this, "push-$id", note.title, note.body, note.booking, problem = note.kind == "problem", lead = lead,
+            leadFor(graph, note.booking, fresh = true) } }.getOrNull() else null
+        val tag = if (note.kind in LEAD_KINDS && note.booking != null) Notices.leadTag(note.booking) else "push-$id"
+        Notices.show(this, tag, note.title, note.body, note.booking, problem = note.kind == "problem", lead = lead,
             update = note.kind == "update")
         // the app is open: it refreshes now; closed: an expert's jobs are fetched so they're there offline
         if (!graph.pushed()) SyncWorker.enqueue(this)
@@ -159,6 +170,7 @@ suspend fun syncJobs(graph: Graph, user: Int) {
     val keep = graph.pinned(user)
     store.apply(graph.api.syncJobs(store.haveVersions(), store.since(), keep), System.currentTimeMillis(),
         keep = keep, elapsed = android.os.SystemClock.elapsedRealtime())
+    graph.pruneAnswers(user)
 }
 
 /** The notices that ask for an answer, and carry the lead's buttons. */
@@ -174,12 +186,31 @@ class AnswerReceiver : android.content.BroadcastReceiver() {
         val user = graph.signedInId() ?: return
         val id = intent.getStringExtra("booking") ?: return
         val tag = intent.getStringExtra("tag") ?: return
-        val j = graph.jobs(user).jobs().firstOrNull { it.id == id && it.assignedToMe } ?: return
-        val now = java.time.Instant.ofEpochMilli(System.currentTimeMillis() + graph.jobs(user).clockOffset())
-        graph.answers(user).put(leadAnswer(j, true, now))
-        graph.kick()
-        graph.pushed()                                             // an open app redraws
-        Notices.show(context, tag, "Accepted · ${j.bookingId}", "You can check in when you arrive.", j.id)
+        val pending = goAsync()                                   // files are read and written off the main thread
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            try { accept(context, graph, user, id, tag, intent.getStringExtra("date"), intent.getStringExtra("time")) }
+            finally { pending.finish() }
+        }
+    }
+
+    private fun accept(ctx: Context, graph: Graph, user: Int, id: String, tag: String, date: String?, time: String?) {
+        val j = graph.jobs(user).jobs().firstOrNull { it.id == id && it.assignedToMe }
+        val answers = graph.answers(user)
+        when {
+            // answered in the app meanwhile (a deny waiting for signal stays a deny), or no longer his
+            j == null || !`in`.carcid.vayu.ui.expert.needsAnswer(j, answers.of(id)) ->
+                runCatching { NotificationManagerCompat.from(ctx).cancel(tag, 0) }
+            // the notice showed an older time: he answers the new one in the app
+            (date != null && date != j.date) || (time != null && time != j.time) ->
+                Notices.show(ctx, tag, "Lead time changed · ${j.bookingId}", "Open the lead to accept or deny.", j.id)
+            else -> {
+                val now = java.time.Instant.ofEpochMilli(System.currentTimeMillis() + graph.jobs(user).clockOffset())
+                answers.put(leadAnswer(j, true, now))
+                graph.kick()
+                graph.pushed()                                     // an open app redraws
+                Notices.show(ctx, tag, "Accepted · ${j.bookingId}", "You can check in when you arrive.", j.id)
+            }
+        }
     }
 }
 
@@ -263,7 +294,11 @@ object Reminders {
     fun schedule(ctx: Context, graph: Graph, user: Int) {
         cancel(ctx)
         val am = ctx.getSystemService(android.app.AlarmManager::class.java)
-        val set = reminders(graph.jobs(user).jobs(), Instant.now()).map { r ->
+        val jobs = graph.jobs(user).jobs()
+        val answers = graph.answers(user)
+        val skip = jobs.filter { `in`.carcid.vayu.ui.expert.needsAnswer(it, answers.of(it.id)) ||
+            `in`.carcid.vayu.ui.expert.denyWaiting(answers.of(it.id)) }.map { it.id }.toSet()
+        val set = reminders(jobs, Instant.now(), skip = skip).map { r ->
             am.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, r.at.toEpochMilli(), pending(ctx, r.jobId) {
                 putExtra("job", r.jobId); putExtra("user", user); putExtra("title", r.title); putExtra("body", r.body)
             })

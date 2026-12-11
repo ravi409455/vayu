@@ -7,7 +7,7 @@ import { shownStage, STAGE_LABEL, useLabels } from "../../api/labels";
 import type { Booking, User } from "../../api/types";
 import { useAuth } from "../../auth";
 import { answerChip } from "../../lib/answer";
-import { fmtClock, fmtTime, ist, today } from "../../lib/format";
+import { fmtStamp, fmtTime, ist, today } from "../../lib/format";
 import { useCount, viewQuery } from "../../lib/bookingViews";
 import { loadJSON, saveJSON } from "../../lib/store";
 import {
@@ -265,6 +265,7 @@ export function Today() {
   };
   const step = (dir: number) => goTo(Math.round(leftH) + dir);
   const [tip, setTip] = useState<{ b: Booking; sp: Span; who: string; x: number; y: number; up: boolean } | null>(null);
+  const tipChip = tip?.b.stage === "assigned" ? answerChip(tip.b.answer) : null;
   const showTip = (el: HTMLElement, b: Booking, sp: Span, who: string) => {
     // the card sits under the box, or over it near the bottom
     const r = el.getBoundingClientRect(),
@@ -562,17 +563,17 @@ export function Today() {
           <dl>
             <dt>Expert</dt>
             <dd>{tip.who === "Unassigned" ? "Not assigned yet" : tip.who}</dd>
-            {tip.b.stage === "assigned" && answerChip(tip.b.answer) && (
+            {tipChip && (
               <>
                 <dt>Answer</dt>
-                <dd className={tip.b.answer?.state === "needed" ? "bad" : ""}>{answerChip(tip.b.answer)!.text}</dd>
+                <dd className={tipChip.tone === "warn" ? "warn" : ""}>{tipChip.text}</dd>
               </>
             )}
             {tip.b.stage === "draft" && tip.b.last_deny && (
               <>
                 <dt>Denied by</dt>
                 <dd className="bad">
-                  {tip.b.last_deny.by.name} · {fmtClock(tip.b.last_deny.at)}
+                  {tip.b.last_deny.by.name} · {fmtStamp(tip.b.last_deny.at)}
                 </dd>
               </>
             )}

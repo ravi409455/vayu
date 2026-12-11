@@ -254,7 +254,7 @@ def _start(actor, b: Booking, client_uuid, client_started_at, inspection_type, a
         raise fail("NOT_ASSIGNED", "This lead is no longer assigned to you.", 409)
     from .lead_answers import must_accept
 
-    if must_accept(b, actor):   # the phone sends the Accept first; only a lost one hits this
+    if must_accept(b, actor, at):   # the phone sends the Accept first; only a lost one hits this
         raise fail("NOT_ACCEPTED", "Accept the lead before you check in.", 409)
     if b.stage == "in_progress":
         # the expert's phone lost its saved session (new device, cleared storage): hand back

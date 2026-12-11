@@ -90,6 +90,36 @@ class LeadAnswerTest {
         compose.onNodeWithText("1 deny waiting for signal · it goes to Ops when you're back online.").assertIsDisplayed()
     }
 
+    @Test fun anAcceptWaitingForSignalSaysSoOnTheRow() {
+        val waiting = LeadAnswer("17", "AA30017", "u", true, "2026-11-24", "11:00", "2026-11-24T09:00:00Z")
+        show(ExpertExtras(answers = mapOf("17" to waiting)))
+        compose.onNodeWithText("Accepted · sends with signal").assertIsDisplayed()
+        compose.onAllNodesWithText("Needs your answer").assertCountEquals(0)
+    }
+
+    @Test fun aSentAcceptNeverAsksAgainBeforeTheListCatchesUp() {
+        val sent = LeadAnswer("17", "AA30017", "u", true, "2026-11-24", "11:00", "2026-11-24T09:00:00Z", sent = true)
+        show(ExpertExtras(answers = mapOf("17" to sent)))
+        compose.onAllNodesWithText("Needs your answer").assertCountEquals(0)
+        compose.onNodeWithText("Radhika Iyer").performClick()
+        compose.onNodeWithText("Check in").assertIsDisplayed()
+    }
+
+    @Test fun aLeadAskingOnTheUpcomingTabIsOneTapAway() {
+        val tomorrow = asked.copy(date = "2026-11-25")
+        compose.setContent { VayuTheme(ThemeMode.LIGHT) { ExpertHome(me, JobsState(listOf(tomorrow), ready = setOf("17")), today, {}, {}, ExpertExtras()) } }
+        compose.onNodeWithText("Nothing for today.").assertIsDisplayed()
+        compose.onNodeWithText("1 lead needs your answer · Upcoming").performClick()
+        compose.onNodeWithText("Needs your answer").assertIsDisplayed()
+    }
+
+    @Test fun theMicWorksWithTalkBackToo() {
+        show(ExpertExtras(voiceDir = Files.createTempDirectory("voice").toFile()))
+        compose.onAllNodesWithText("Deny").onFirst().performClick()
+        compose.onNode(androidx.compose.ui.test.hasContentDescription("Record a voice note") and androidx.compose.ui.test.hasClickAction())
+            .assertExists()
+    }
+
     @Test fun aTimeChangeAsksAgainInDark() {
         val moved = asked.copy(askedWhy = "time_changed")
         compose.setContent { VayuTheme(ThemeMode.DARK) { ExpertHome(me, JobsState(listOf(moved), ready = setOf("17")), today, {}, {}, ExpertExtras()) } }

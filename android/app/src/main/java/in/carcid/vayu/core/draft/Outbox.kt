@@ -72,17 +72,18 @@ class Outbox(
     suspend fun run(): Boolean {
         waited = false
         var done = true
-        // a lead's Accept goes before its check-in: the server refuses the check-in without it
-        if (answers != null) try {
-            sendAnswers(api, answers, appVersion)
+        // a lead's Accept goes before its check-in: the server refuses the check-in without it; an
+        // answer held for later holds only its own lead's draft
+        val held = try {
+            answers?.let { sendAnswers(api, it, appVersion) }.orEmpty()
         } catch (e: kotlin.coroutines.cancellation.CancellationException) {
             throw e
         } catch (e: ApiError) {
             if (e.code == "DEVICE_REVOKED") throw e
             return false
         }
-        if (answers?.unsent()?.isNotEmpty() == true) done = false        // a voice note arrived damaged
-        for (d in drafts.all().filter { it.unsent }) {
+        if (held.isNotEmpty()) done = false
+        for (d in drafts.all().filter { it.unsent && it.bookingId !in held }) {
             try {
                 if (!push(d.bookingId)) done = false
             } catch (e: kotlin.coroutines.cancellation.CancellationException) {

@@ -461,3 +461,95 @@ def test_code_playing_the_expert_accepts_only_a_lead_that_waits(lead):
     lead_answers.accept_if_asked(env.expert_user, bk)        # already accepted: nothing more
     assert LeadAnswer.objects.filter(booking_id=b["id"]).count() == 1
     assert state(env.ops, b)["answer"]["state"] == "accepted"
+
+
+# ---------------------------------------------------------------- review fixes
+
+def test_a_check_in_made_before_ops_moved_the_time_is_taken(lead):
+    """He accepted, checked in with no signal, then Ops moved the time: he is there."""
+    env, b = lead
+    answer(env.expert, b, "accept")
+    row = Booking.objects.get(pk=b["id"]).row_version
+    env.ops.patch(f"/api/v1/bookings/{b['id']}", {"answers": {"inspection_time": "17:00"},
+                  "row_version": row}, format="json")
+    asked = Booking.objects.get(pk=b["id"]).asked_at
+    assert asked is not None
+    before = (asked - timedelta(minutes=5)).isoformat()
+    assert start(env.expert, b, client_started_at=before).status_code == 200
+
+
+def test_a_check_in_after_the_new_time_still_waits_for_the_accept(lead):
+    env, b = lead
+    answer(env.expert, b, "accept")
+    row = Booking.objects.get(pk=b["id"]).row_version
+    env.ops.patch(f"/api/v1/bookings/{b['id']}", {"answers": {"inspection_time": "17:00"},
+                  "row_version": row}, format="json")
+    after = (timezone.now() + timedelta(minutes=1)).isoformat()
+    assert start(env.expert, b, client_started_at=after).json()["code"] == "NOT_ACCEPTED"
+
+
+def test_a_lead_never_accepted_is_not_taken_by_an_early_check_in(lead):
+    env, b = lead
+    asked = Booking.objects.get(pk=b["id"]).asked_at
+    assert asked is not None
+    before = (asked - timedelta(minutes=5)).isoformat()
+    assert start(env.expert, b, client_started_at=before).json()["code"] == "NOT_ACCEPTED"
+
+
+def test_rescheduling_to_the_same_time_does_not_ask_again(lead):
+    env, b = lead
+    answer(env.expert, b, "accept")
+    with mock.patch("apps.bookings.services.active_item", return_value=True):
+        assert env.ops.post(f"/api/v1/bookings/{b['id']}/reschedule",
+                            {"date": SLOT["slot_date"], "time": SLOT["slot_time"], "reason": "x"},
+                            format="json").status_code == 200
+    assert state(env.ops, b)["answer"]["state"] == "accepted"
+    assert not Notification.objects.filter(user=env.expert_user, kind="ask_again").exists()
+
+
+def test_a_denys_request_id_sent_again_as_an_accept_is_refused(lead):
+    env, b = lead
+    again = str(uuid.uuid4())
+    assert answer(env.expert, b, "deny", reason="no", client_uuid=again).status_code == 204
+    assign(env, b)
+    r = answer(env.expert, b, "accept", client_uuid=again)
+    assert r.status_code == 409 and r.json()["code"] == "UUID_CONFLICT"
+
+
+def test_a_deny_for_an_earlier_ask_is_refused_the_current_one_taken(lead):
+    """He denied with no signal; meanwhile Ops gave it to him again."""
+    env, b = lead
+    earlier = Booking.objects.get(pk=b["id"]).asked_at
+    assert earlier is not None
+    assign(env, b, env.make_user(Role.EXPERT))
+    assign(env, b)
+    r = answer(env.expert, b, "deny", reason="no", asked_at=earlier.isoformat())
+    assert r.status_code == 409 and r.json()["code"] == "ASKED_AGAIN"
+    now = Booking.objects.get(pk=b["id"]).asked_at
+    assert now is not None
+    assert answer(env.expert, b, "deny", reason="no", asked_at=now.isoformat()).status_code == 204
+
+
+def test_an_answer_time_is_never_before_he_was_asked(lead):
+    env, b = lead
+    answer(env.expert, b, "accept")             # the phone's clock says the day before
+    row = LeadAnswer.objects.filter(booking_id=b["id"]).get()
+    assert row.answered_at == row.asked_at
+
+
+def test_ops_are_told_when_a_voice_note_is_still_arriving_or_arrived_damaged(lead, settings):
+    env, b = lead
+    vid = voice(env, b, settings)
+    answer(env.expert, b, "deny", voice=vid, voice_seconds=5)
+    MediaAsset.objects.filter(pk=vid).update(status="verifying")
+    r = env.ops.get(f"/api/v1/media/{vid}/url")
+    assert r.status_code == 409 and r.json()["code"] == "VOICE_NOT_READY"
+    MediaAsset.objects.filter(pk=vid).update(status="failed")
+    assert env.ops.get(f"/api/v1/media/{vid}/url").json()["code"] == "VOICE_FAILED"
+
+
+def test_a_deny_follows_the_stage_table(lead):
+    env, b = lead
+    with mock.patch("apps.bookings.lead_answers.can_transition", return_value=False):
+        r = answer(env.expert, b, "deny", reason="no")
+    assert r.status_code == 409 and r.json()["code"] == "NOT_ANSWERABLE"

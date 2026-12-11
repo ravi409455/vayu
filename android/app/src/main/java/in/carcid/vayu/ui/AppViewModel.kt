@@ -59,6 +59,17 @@ class AppViewModel(val graph: Graph, private val deviceName: String,
     val opening = MutableStateFlow<String?>(null)
     /** A notice's Deny button: this lead opens with the Deny sheet up. */
     val denying = MutableStateFlow<String?>(null)
+
+    /** Keep his Accept or Deny (sent with signal); the lead's notice, now answered, goes away. */
+    fun answer(ctx: android.content.Context, a: `in`.carcid.vayu.core.draft.LeadAnswer) {
+        `in`.carcid.vayu.Notices.answered(ctx, a.bookingId)
+        val user = graph.signedInId() ?: return
+        val app = ctx.applicationContext
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            graph.answers(user).put(a); graph.kick()
+            `in`.carcid.vayu.Reminders.schedule(app, graph, user)        // an accepted lead gets its "In 1 hour"
+        }
+    }
     /** The bell (notifications from the server), read on sign-in, on coming back and on each push. */
     val bell = BellModel(api, viewModelScope) { graph.signedInId()?.let(graph::localNotes) }
     private var lastPassword = ""

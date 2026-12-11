@@ -231,22 +231,26 @@ class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
                     answer=s_.ChoiceField(choices=["accept", "deny"]),
                     slot_date=s_.CharField(), slot_time=s_.CharField(),
                     answered_at=s_.DateTimeField(required=False),
+                    asked_at=s_.DateTimeField(required=False),
                     reason=s_.CharField(required=False, allow_blank=True),
                     voice=s_.UUIDField(required=False),
-                    voice_seconds=s_.IntegerField(required=False, min_value=1, max_value=60)),
+                    voice_seconds=s_.IntegerField(required=False, min_value=1,
+                                                  max_value=lead_answers.VOICE_MAX_SECONDS)),
         responses={200: BookingSerializer, 204: None})
     @action(detail=True, methods=["post"])
     def answer(self, request, pk=None):
         """The expert's Accept or Deny ({"client_uuid", "answer": "accept"|"deny", "slot_date",
-        "slot_time": the time the phone showed, "answered_at", deny: "reason" and / or "voice"
-        (a _deny_voice audio upload) with "voice_seconds"}). Accept answers the lead; deny 204.
+        "slot_time": the time the phone showed, "answered_at", "asked_at": the ask it answers (the
+        lead's answer.since), deny: "reason" and / or "voice" (a _deny_voice audio upload) with
+        "voice_seconds"}). Accept answers the lead; deny 204.
         Repeating a client_uuid changes nothing."""
         d = request.data
         if d.get("answer") not in ("accept", "deny"):
             raise fail("INVALID", "answer must be accept or deny.")
         reply = lead_answers.Reply(self._uuid("client_uuid"),
                                    (str(d.get("slot_date") or ""), str(d.get("slot_time") or "")),
-                                   _when(d.get("answered_at"), "answered_at"))
+                                   _when(d.get("answered_at"), "answered_at"),
+                                   _when(d.get("asked_at"), "asked_at"))
         if d["answer"] == "deny":
             lead_answers.deny(request.user, self.get_object(), reply, lead_answers.DenyReason(
                 d.get("reason"), d.get("voice"), d.get("voice_seconds")))

@@ -187,6 +187,7 @@ class Api(private val baseUrl: String, private val tokens: TokenStore,
         return call("POST", "bookings/$bookingId/answer", buildJsonObject {
             put("client_uuid", a.uuid); put("answer", if (a.accept) "accept" else "deny")
             put("slot_date", a.slotDate); put("slot_time", a.slotTime); put("answered_at", a.answeredAt)
+            if (a.askedSince.isNotEmpty()) put("asked_at", a.askedSince)      // the ask he answered
             if (!a.accept) {
                 put("reason", a.reason)
                 a.voiceId?.let { put("voice", it); put("voice_seconds", a.voiceSeconds ?: 0) }

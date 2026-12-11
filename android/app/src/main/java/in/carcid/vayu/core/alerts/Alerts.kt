@@ -19,10 +19,11 @@ val STUCK_AFTER: Duration = Duration.ofHours(2)
 
 /**
  * "In 1 hour: DEMO-8 at 11:00" for each job of mine not started yet whose reminder time is still
- * ahead. Jobs without a time, done or started, or already past, get none.
+ * ahead. Jobs without a time, done or started, or already past, get none; nor do [skip] (a lead he
+ * hasn't answered: the server's "needs your answer" comes then instead; one he denied).
  */
-fun reminders(jobs: List<Job>, now: Instant, zone: ZoneId = `in`.carcid.vayu.core.sync.IST): List<Reminder> =
-    jobs.filter { it.assignedToMe && it.stage == "assigned" && it.myDraft == null }.mapNotNull { j ->
+fun reminders(jobs: List<Job>, now: Instant, zone: ZoneId = `in`.carcid.vayu.core.sync.IST, skip: Set<String> = emptySet()): List<Reminder> =
+    jobs.filter { it.assignedToMe && it.stage == "assigned" && it.myDraft == null && it.id !in skip }.mapNotNull { j ->
         val slot = runCatching { LocalDate.parse(j.date).atTime(LocalTime.parse(j.time)).atZone(zone).toInstant() }.getOrNull()
             ?: return@mapNotNull null
         val at = slot - REMIND_BEFORE

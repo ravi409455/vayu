@@ -116,23 +116,35 @@ fun waited(since: String?, now: java.time.Instant): String {
 /** The deny on an Unassigned booking in one line: "Vikrant Singh · “Too far”" or "· voice note 0:14". */
 fun denyLine(d: `in`.carcid.vayu.core.ops.LastDeny): String = "Denied by ${d.by.name}" + when {
     d.reason.isNotBlank() -> " · “${d.reason}”"
-    d.voice != null -> " · voice note ${d.voice.seconds / 60}:${(d.voice.seconds % 60).toString().padStart(2, '0')}"
+    d.voice != null -> " · voice note ${`in`.carcid.vayu.ui.expert.voiceClock(d.voice.seconds)}"
     else -> ""
+}
+
+/** The Assign list's note on an expert who denied: "Denied this at 10:42 am", or "on Mon 23 Nov, 9:15 am". */
+fun deniedAt(iso: String, today: LocalDate): String {
+    val stamp = `in`.carcid.vayu.ui.expert.whenStamp(iso, today)
+    return if (stamp.startsWith("Today, ")) "Denied this at ${stamp.removePrefix("Today, ")}" else "Denied this on $stamp"
+}
+
+/**
+ * The expert's answer on an assigned booking, beside its stage (web: lib/answer.ts, the same words):
+ * "Waiting for answer · 25 min" (amber) or "Accepted 10:05 am" (green); null when not asked.
+ */
+fun answerChip(b: Bk, now: java.time.Instant = java.time.Instant.now()): Pair<String, Tone>? = when {
+    b.stage != "assigned" -> null
+    b.t.answer?.state == "needed" -> "Waiting for answer · ${waited(b.t.answer.since, now)}" to Tone.WARN
+    b.t.answer?.state == "accepted" ->
+        ("Accepted " + instantOf(b.t.answer.at)?.atZone(ZoneId.systemDefault())?.let { `in`.carcid.vayu.ui.clockOf(it) }.orEmpty()).trim() to Tone.OK
+    else -> null
 }
 
 /** One set of short words for a booking's stage, the same as the web app's. */
 val STAGE_WORDS = linkedMapOf("draft" to "Unassigned", "assigned" to "Assigned", "checked_in" to "Checked in", "in_progress" to "In progress",
     "submitted" to "Uploading", "completed" to "Completed", "cancelled" to "Cancelled")
 
-fun opsStatus(b: Bk, now: java.time.Instant = java.time.Instant.now()): Pair<String, Tone> = when {
+fun opsStatus(b: Bk): Pair<String, Tone> = when {
     b.conflict.isNotEmpty() -> "Conflict" to Tone.BAD
-    b.stage == "draft" && b.t.lastDeny != null -> "Denied" to Tone.BAD
     b.stage == "draft" -> "Unassigned" to Tone.WARN
-    // the expert's answer (web: lib/answer.ts): amber while he hasn't, green once he accepted
-    b.stage == "assigned" && b.t.answer?.state == "needed" ->
-        "Waiting · ${waited(b.t.answer.since, now)}" to Tone.WARN
-    b.stage == "assigned" && b.t.answer?.state == "accepted" ->
-        "Accepted ${instantOf(b.t.answer.at)?.atZone(ZoneId.systemDefault())?.let { "%d:%02d".format(it.hour, it.minute) }.orEmpty()}".trim() to Tone.OK
     b.stage == "assigned" -> "Assigned" to Tone.NEUTRAL
     b.stageKey == "checked_in" -> "Checked in" to Tone.OK
     b.stage == "in_progress" -> "In progress" to Tone.INFO
@@ -268,6 +280,9 @@ fun BookingRow(b: Bk, detail: String, today: LocalDate, onOpen: () -> Unit, trai
                 if (detail.isNotBlank()) Text(detail, fontSize = 13.sp, color = Vayu.colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 b.t.lastDeny?.takeIf { b.stage == "draft" }?.let {
                     Text(denyLine(it), fontSize = 13.sp, color = Vayu.colors.bad, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                answerChip(b)?.let { (text, tone) ->
+                    Text(text, fontSize = 13.sp, color = if (tone == Tone.OK) Vayu.colors.ok else Vayu.colors.warn, maxLines = 1)
                 }
             }
         }

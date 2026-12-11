@@ -88,11 +88,11 @@ fun activityText(r: JsonObject, env: OpsEnv, kcLabel: (String) -> String = { it 
         r.s("kind") == "late_reviewed" -> "Late arrival reviewed by $by"
         r.s("kind") == "start_corrected" -> "Start time corrected by $by" + (c.s("reason").takeIf { it.isNotBlank() }?.let { " · \"$it\"" } ?: "")
         r.s("kind") == "quick_reviewed" -> "Quick finish reviewed by $by"
-        r.s("kind") == "accepted" -> "$by accepted the lead"
+        r.s("kind") == "accepted" -> "$by accepted the booking"
         r.s("kind") == "denied" -> {
             val secs = c.o("voice").s("seconds").toIntOrNull() ?: 0
-            "$by denied the lead" + (c.s("reason").takeIf { it.isNotBlank() }?.let { " · “$it”" } ?: "") +
-                (if (secs > 0) " · Voice note ${secs / 60}:${(secs % 60).toString().padStart(2, '0')}" else "")
+            "$by denied the booking" + (c.s("reason").takeIf { it.isNotBlank() }?.let { " · “$it”" } ?: "") +
+                (if (secs > 0) " · Voice note ${`in`.carcid.vayu.ui.expert.voiceClock(secs)}" else "")
         }
         new("stage") == "completed" -> "Completed: every file uploaded"
         new("stage") == "submitted" -> "Submitted by $by"

@@ -17,10 +17,9 @@ from apps.core.errors import fail
 
 from . import activity
 from .models import Booking, LeadAnswer
-from .stages import AskedWhy, Stage
+from .stages import AskedWhy, Stage, can_transition
 from .timing import WHEN
 
-Why = AskedWhy
 VOICE_FIELD = "_deny_voice"         # the field key of a deny's voice note; no form may use it
 VOICE_MAX_SECONDS = 60
 VOICE_KEEP_DAYS = 90
@@ -36,11 +35,8 @@ class Reply:
     client_uuid: uuid.UUID
     slot: tuple[str, str]
     answered_at: datetime | None = None
-
-    @classmethod
-    def now(cls, b: Booking) -> "Reply":
-        """An answer to the lead as it stands (seeds and tests)."""
-        return cls(uuid.uuid4(), slot(b))
+    # the ask he answered (the lead's "since" on his phone; None: an older app)
+    asked_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -63,17 +59,33 @@ def ask(b: Booking, why: str) -> None:
     b.accepted_at = b.reminded_at = b.last_deny = None
 
 
+def ask_if_moved(b: Booking, changes: dict[str, Any]) -> bool:
+    """A new date or time on an assigned lead asks him again (True when it did); the same time
+    saved again does not."""
+    moved = any(k in changes and changes[k][0] != changes[k][1] for k in WHEN)
+    if b.stage == Stage.ASSIGNED and moved:
+        ask(b, AskedWhy.TIME_CHANGED)
+        return True
+    return False
+
+
 def waiting(b: Booking) -> bool:
     """Assigned and not accepted. A lead assigned before asking existed counts as accepted."""
     return b.stage == Stage.ASSIGNED and b.asked_at is not None and b.accepted_at is None
 
 
-def must_accept(b: Booking, expert: Any) -> bool:
-    """Is this check-in refused until he accepts? An expert who has never answered a lead is on
-    an app without the Accept button: he checks in as before.
-    ponytail: true until the forced update past the first Accept build (plan, rollout step 4),
-    after which no such app can start a lead; then drop the second half."""
-    return waiting(b) and LeadAnswer.objects.filter(expert=expert).exists()
+def must_accept(b: Booking, expert: Any, started_at: datetime | None = None) -> bool:
+    """Is this check-in refused until he accepts? Not when he accepted, checked in (offline) and Ops
+    moved the time after that: he is there. An expert who has never answered a lead is on an app
+    without the Accept button: he checks in as before.
+    ponytail: the last rule holds until the forced update past the first Accept build (plan,
+    rollout step 4), after which no such app can start a lead; then drop it."""
+    if not waiting(b):
+        return False
+    mine = LeadAnswer.objects.filter(expert=expert)
+    there_first = started_at is not None and b.asked_at is not None and started_at < b.asked_at \
+        and mine.filter(booking=b, answer=LeadAnswer.Answer.ACCEPTED).exists()
+    return not there_first and mine.exists()
 
 
 def state(b: Booking) -> dict[str, Any] | None:
@@ -104,12 +116,12 @@ def denials(b: Booking) -> list[dict[str, Any]]:
     return [{"expert": e, "at": at.isoformat()} for e, at in rows]
 
 
-def _again(b: Booking, actor: Any, reply: Reply) -> bool:
+def _again(b: Booking, actor: Any, reply: Reply, answer: str) -> bool:
     """A retried request: True when this answer is already in (same result again)."""
     done = LeadAnswer.objects.filter(client_uuid=reply.client_uuid).first()
     if done is None:
         return False
-    if done.booking_id != b.pk or done.expert_id != actor.pk:
+    if done.booking_id != b.pk or done.expert_id != actor.pk or done.answer != answer:
         raise fail("UUID_CONFLICT", "That request ID belongs to another request.", 409)
     return True
 
@@ -131,7 +143,9 @@ def _record(b: Booking, actor: Any, answer: str, reply: Reply, **extra: Any) -> 
         booking=b, expert=actor, answer=answer, client_uuid=reply.client_uuid,
         slot_date=reply.slot[0], slot_time=reply.slot[1], asked_at=b.asked_at,
         reminded=b.reminded_at is not None,
-        answered_at=min(reply.answered_at or now, now), received_at=now, **extra)
+        # the phone's clock: never later than now, never before he was asked
+        answered_at=max(min(reply.answered_at or now, now), b.asked_at or now),
+        received_at=now, **extra)
 
 
 def accept_if_asked(expert: Any, b: Booking) -> None:
@@ -139,14 +153,15 @@ def accept_if_asked(expert: Any, b: Booking) -> None:
     one, before it checks him in."""
     b = Booking.objects.get(pk=b.pk)
     if waiting(b):
-        accept(expert, b, Reply.now(b))
+        accept(expert, b, Reply(uuid.uuid4(), slot(b)))
 
 
 @transaction.atomic
 def accept(actor: Any, b: Booking, reply: Reply) -> Booking:
-    """A new time since the phone showed it: answer again (TIME_CHANGED)."""
+    """He takes the lead and may check in. Refused for a time other than the one his phone showed
+    (TIME_CHANGED): he looks at the new time and answers again."""
     b = Booking.objects.select_for_update().get(pk=b.pk)
-    if _again(b, actor, reply):
+    if _again(b, actor, reply, LeadAnswer.Answer.ACCEPTED):
         return b
     _check_lead(b, actor, reply)
     if b.accepted_at is not None:                    # a double tap
@@ -199,11 +214,15 @@ def deny(actor: Any, b: Booking, reply: Reply, why: DenyReason) -> None:
     from .services import _changed
 
     b = Booking.objects.select_for_update().get(pk=b.pk)
-    if _again(b, actor, reply):
+    if _again(b, actor, reply, LeadAnswer.Answer.DENIED):
         return
     _check_lead(b, actor, reply)
     if b.accepted_at is not None:
         raise fail("ALREADY_ACCEPTED", "You accepted this lead. Call Ops if you can't go.", 409)
+    if reply.asked_at is not None and b.asked_at is not None and reply.asked_at != b.asked_at:
+        # a deny sent offline before Ops gave it to him again: he may want it now
+        raise fail("ASKED_AGAIN", "Ops gave you this lead again after your deny. Look at it and "
+                   "answer again.", 409)
     if b.asked_at is None:
         raise fail("ALREADY_ACCEPTED", "This lead was given to you before answers were needed. "
                    "Call Ops if you can't go.", 409)
@@ -216,7 +235,8 @@ def deny(actor: Any, b: Booking, reply: Reply, why: DenyReason) -> None:
     noted: dict[str, Any] = {"reason": text}
     if voice is not None:
         noted["voice"] = {"id": str(voice.pk), "seconds": seconds}
-    # the stage table allows assigned -> draft for this (stages._LEGAL)
+    if not can_transition(b.stage, Stage.DRAFT):     # stages._LEGAL lets a deny do this
+        raise fail("NOT_ANSWERABLE", "This lead can't be denied now.", 409)
     changes = {"stage": [b.stage, Stage.DRAFT], "assigned_expert": [actor.pk, None]}
     b.stage, b.assigned_expert, b.last_deny = Stage.DRAFT, None, row
     b.asked_at = b.accepted_at = b.reminded_at = None

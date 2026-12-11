@@ -188,6 +188,7 @@ export function Bookings() {
     queryKey: keys.bookings("page", query),
     queryFn: ({ signal }) => api<Page<Booking>>("bookings", { query, signal }),
     placeholderData: keepPreviousData,
+    refetchInterval: 60_000, // an expert's Accept, and "waiting · N min", show without a reload
   });
   const experts = useList<User>(keys.users(), "users", { role: "expert" });
   const cities = useListItems("city");
@@ -488,11 +489,7 @@ export function Bookings() {
                         {car(b.answers.car_make_model)} · {fmtSlot(b.answers.inspection_date, b.answers.inspection_time)}
                       </div>
                       <div style={{ marginTop: 6 }}>{assignBtn(b)}</div>
-                      {b.stage === "assigned" && b.answer && (
-                        <div style={{ marginTop: 6 }}>
-                          <AnswerPill booking={b} />
-                        </div>
-                      )}
+                      <AnswerPill booking={b} style={{ marginTop: 6 }} />
                       {b.stage === "draft" && b.last_deny && (
                         <div style={{ marginTop: 6 }}>
                           <DenyNote deny={b.last_deny} />

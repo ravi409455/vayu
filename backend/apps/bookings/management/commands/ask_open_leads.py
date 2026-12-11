@@ -2,7 +2,8 @@
 acknowledgement.md, rollout): every lead assigned before asking existed, not checked in and booked
 for today or later now needs its expert's answer, and he gets the "New lead" push again (with
 Accept · Deny). Older ones stay as they are (counted as accepted): nobody is pushed about a day
-gone by. Safe to run twice: a lead already asked is left alone."""
+gone by. Safe to run twice: a lead already asked is left alone.
+ponytail: delete this command (and its test) once the launch has run it on production."""
 from django.core.management.base import BaseCommand
 from django.db import transaction
 from django.utils import timezone
@@ -10,6 +11,7 @@ from django.utils import timezone
 from apps.accounts import audit
 from apps.bookings import lead_answers
 from apps.bookings.models import Booking
+from apps.bookings.stages import AskedWhy
 from apps.core import log
 from apps.notify.handlers import new_lead
 
@@ -24,7 +26,7 @@ class Command(BaseCommand):
                 .values_list("pk", flat=True):
             with transaction.atomic():
                 b = Booking.objects.select_for_update().get(pk=pk)
-                lead_answers.ask(b, lead_answers.Why.NEW)
+                lead_answers.ask(b, AskedWhy.NEW)
                 b.save(update_fields=["asked_at", "asked_why", "accepted_at", "reminded_at",
                                       "last_deny"])
                 new_lead(b.assigned_expert_id, b)

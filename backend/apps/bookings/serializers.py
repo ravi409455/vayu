@@ -42,11 +42,13 @@ class BookingSerializer(serializers.ModelSerializer):
     def get_answer(self, obj) -> dict | None:
         return lead_answers.state(obj)
 
-    def get_last_deny(self, obj) -> dict | None:
+    def _ops(self) -> bool:
+        """Ops and Admin only: an expert never sees who denied, or why."""
         request = self.context.get("request")
-        if request is None or request.user.role == "expert":
-            return None
-        return lead_answers.deny_shown(obj)
+        return request is not None and request.user.role != "expert"
+
+    def get_last_deny(self, obj) -> dict | None:
+        return lead_answers.deny_shown(obj) if self._ops() else None
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
@@ -75,17 +77,14 @@ class BookingSerializer(serializers.ModelSerializer):
 
 
 class BookingDetailSerializer(BookingSerializer):
-    """One booking: also each expert who denied it, latest deny first (Ops and Admin only)."""
+    """One booking: also each expert who denied it, with his latest deny (Ops and Admin only)."""
     denials = serializers.SerializerMethodField()
 
     class Meta(BookingSerializer.Meta):
         fields = [*BookingSerializer.Meta.fields, "denials"]
 
     def get_denials(self, obj) -> list[dict]:
-        request = self.context.get("request")
-        if request is None or request.user.role == "expert":
-            return []
-        return lead_answers.denials(obj)
+        return lead_answers.denials(obj) if self._ops() else []
 
 
 class InspectionSerializer(serializers.ModelSerializer):
