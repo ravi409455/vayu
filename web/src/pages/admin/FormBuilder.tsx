@@ -427,9 +427,20 @@ export function FormBuilder() {
             </div>
           )}
           {tab === "entry" && <EntrySettings form={f} edit={can("forms.edit")} onSaved={() => void reload()} />}
-          {tab === "keychecks" && <KeyChecks version={v} choices={choices} edit={edit} run={(fn) => void run(fn, "Key Checks saved.")} />}
+          {tab === "keychecks" && (
+            <KeyChecks
+              key={`kc-${unsaved.round}`}
+              version={v}
+              choices={choices}
+              edit={edit}
+              run={(fn) => void run(fn, "Key Checks saved.")}
+              onDirty={unsaved.onDirty}
+            />
+          )}
           {tab === "ratings" && (
             <Ratings
+              key={`rt-${unsaved.round}`}
+              onDirty={unsaved.onDirty}
               version={v}
               sections={pages.flatMap((p) => p.sections.filter((s) => s.key).map((s) => ({ key: s.key!, title: s.title || s.key! })))}
               edit={edit}
