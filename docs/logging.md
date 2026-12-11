@@ -68,7 +68,7 @@ The message is the event name; values go in fields, never inside the message tex
 | `submission.rejected` | WARNING | booking, booking_id, user_id, code, errors (error codes only) | `bookings/submissions.submit` |
 | `upload.initiated` | INFO | booking, media, kind, size, user_id | `media/services/uploads.initiate` |
 | `upload.verified` | INFO | booking, media, kind, size | `media/tasks.verify_asset` |
-| `upload.failed` | WARNING | booking, media, field, reason (`checksum`, `not_a_video`, `unreadable_image`) | same |
+| `upload.failed` | WARNING | booking, media, field, reason (`checksum`, `not_a_video`, `not_audio`, `unreadable_image`) | same |
 | `zip.built` | INFO | booking, zip, kind, files, size, duration_ms | `media/zips.build_zip` |
 | `zip.failed` | ERROR | booking, zip, kind (+ stack trace) | same |
 | `pdf.render_started` | INFO | booking, revision | `reports/tasks.render_report` |
@@ -78,6 +78,9 @@ The message is the event name; values go in fields, never inside the message tex
 | `api_key.used` | INFO | key_prefix, method | `integrations/apikeys` |
 | `api_key.refused` | WARNING | key_prefix (or `unknown`), reason (`invalid`, `revoked`, `action_not_allowed`), action | `integrations/apikeys`, `ext_views.need_action` |
 | `library.pushed` | INFO | item, revision, forms, skipped, published, user_id | `forms/library_push` |
+| `lead.accepted` | INFO | booking, user_id | `bookings/lead_answers.accept` |
+| `lead.denied` | INFO | booking, user_id, has_reason, has_voice (never the reason) | `bookings/lead_answers.deny` |
+| `leads.asked_open` | INFO | count | `manage.py ask_open_leads` (launch day) |
 
 `booking` is the booking's internal id (UUID); `booking_id` is its reference (`SA37926`).
 The booking events are made from the domain events (`apps/core/events.py`) by
