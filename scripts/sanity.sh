@@ -60,6 +60,7 @@ case "${1:-}" in
     PHONE_PW=$(newpw) EMU_PW=$(newpw)
     staging_user e2ephone expert True "$PHONE_PW"
     staging_user e2eemu expert True "$EMU_PW"
+    staging_user e2esanops ops True "$(newpw)"     # owns the leads; nobody signs in as it
     printf '{"logins": {"e2ephone": "%s", "e2eemu": "%s"}}\n' "$PHONE_PW" "$EMU_PW" > .sanity-phone
     with_admin "$PY" scripts/sanity_phone.py setup
     exit 0 ;;

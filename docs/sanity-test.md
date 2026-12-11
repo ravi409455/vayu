@@ -31,6 +31,15 @@ runs one expert only (`--only e1`), so the 9 PM run never posts a beta tester's 
 Vayu's real channels (owner, 2026-12-10) and are deleted at the end. Edge-case bookings for tomorrow
 are deleted.
 
+**The emulator (set up once):** `avdmanager create avd -n vayu_sanity -k
+"system-images;android-35;google_apis;arm64-v8a"` (2 GB RAM, 4 GB disk), then install the staging app from
+`https://vayu-staging.carcid.in/api/v1/app/download`. Grant camera and location with `pm grant`, and
+file access with `appops set --uid in.carcid.vayu.staging MANAGE_EXTERNAL_STORAGE allow`. For GPS,
+`adb emu geo fix` does not reach the app; use the test providers instead:
+`cmd location providers add-test-provider gps` (and `fused`), `set-test-provider-enabled … true`,
+`set-test-provider-location … --location 28.4950,77.0890`. Go "offline" with `svc wifi disable` and
+`svc data disable`, not airplane mode: the emulator's airplane mode turns its GPS off too.
+
 **Never on staging:** a real required update (it would force every beta phone); the app floor is checked
 through the API only (UPD-FLOOR). No reseed, no Clappia writes.
 
@@ -93,8 +102,8 @@ The **How** column says who checks the row: `CI`, `Day test` (filled in by the s
 | PH-WRAPUP | Wrap-up: payment amount, mode, screenshot; Google review; perfume | Submit allowed only when complete | Phone (adb) |
 | PH-SUBMIT | Submit | files send; lead becomes Completed | Phone (adb) |
 | PH-NOTICE | The urgent notice | push and a card; Got it → Admin's count shows done | Phone (adb) |
-| PH-DARK | Switch the phone to dark mode | every screen readable, no white flashes | Phone (adb) |
-| PH-PROFILE | Profile: rate and day summary | numbers match the Review | Phone (adb) |
+| PH-DARK | Profile › Look › Dark (the app's own setting; a new login starts on Light) | leads, a lead, Ready to start, Uploads all readable | Phone (adb) |
+| PH-PROFILE | Profile | name, role and login, Look, app settings, Sign out, app version "up to date" | Phone (adb) |
 
 ## EMU — the emulator (`e2eemu`), for what would cut the phone's wireless adb
 

@@ -39,7 +39,8 @@ def setup() -> None:
         a.patch(f"users/{ids[name]}", {"cities": ["gurgaon"], "home_lat": P["home1"][0],
                                        "home_lng": P["home1"][1], "travel_rate": 4})
     cars = sorted(i["key"] for i in a.get("master-lists/car_make_model/items") or [])
-    me = a.get("auth/me")["id"]
+    # the leads' owner must be Ops: the run's own (sanity.sh made it), never a real one
+    me = next(u["id"] for u in users(a, "ops") if u["username"] == "e2esanops")
     now = datetime.now(IST)
     made = []
     for n, who, itype, mins in LEADS:
@@ -59,7 +60,7 @@ def setup() -> None:
     notice = notice_to(a, ids["e2ephone"], "gurgaon", f"{tag} sanity notice")
     state = json.loads(STATE.read_text())
     STATE.write_text(json.dumps(state | {"tag": tag, "bookings": made, "notice": notice["id"],
-                                         "experts": list(ids.values())}, indent=1))
+                                         "experts": [*ids.values(), me]}, indent=1))
     print(f"Phone run {tag}: {len(made)} leads, 1 notice. Logins in {STATE.name}.")
 
 
@@ -71,7 +72,7 @@ def done() -> None:
         print(f"  booking {b}: {'deleted' if r.status_code in (204, 404) else r.status_code}")
     if state.get("notice"):
         a.call("POST", f"admin/notices/{state['notice']}/end", ok=False)
-    for e in state.get("experts", []):
+    for e in state.get("experts", []):     # and the run's Ops
         a.patch(f"users/{e}", {"is_active": False})
     if state.get("tag"):
         gone = Slack(os.environ["E2E_SLACK_TOKEN"], os.environ["E2E_SLACK_CHANNEL"])
