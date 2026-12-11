@@ -65,11 +65,17 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** A tapped notice opens its lead or booking, or (an update notice) the update screen. */
+/** A tapped notice or booking link opens its lead or booking, or (an update notice) the update screen. */
 private fun opened(intent: android.content.Intent?, vm: AppViewModel) {
+    intent?.getStringExtra(Notices.EXTRA_DENY)?.let { vm.denying.value = it; intent.removeExtra(Notices.EXTRA_DENY) }
     intent?.getStringExtra(Notices.EXTRA_BOOKING)?.let { vm.opening.value = it; intent.removeExtra(Notices.EXTRA_BOOKING) }
+    bookingOf(intent?.data)?.let { vm.opening.value = it; intent?.data = null }
     if (intent?.getBooleanExtra(Notices.EXTRA_UPDATE, false) == true) { vm.openUpdate(); intent.removeExtra(Notices.EXTRA_UPDATE) }
 }
+
+/** The booking id of a link like https://vayu.carcid.in/booking/<id> (null: any other link). */
+fun bookingOf(link: android.net.Uri?): String? =
+    link?.pathSegments?.takeIf { it.size == 2 && it[0] == "booking" && it[1].isNotBlank() }?.get(1)
 
 fun themeOf(s: Screen): ThemeMode = when ((s as? Screen.Home)?.me?.theme ?: (s as? Screen.Profile)?.me?.theme) {
     "dark" -> ThemeMode.DARK
@@ -147,6 +153,14 @@ private fun AskForNotices() {
     }
 }
 
+/** The phone's copy of his Accept or Deny, as it goes to the server (the time he saw is the one he answers). */
+internal fun leadAnswer(j: `in`.carcid.vayu.core.sync.Job, accept: Boolean, now: java.time.Instant, reason: String = "",
+                        voice: `in`.carcid.vayu.ui.expert.Voice? = null) = `in`.carcid.vayu.core.draft.LeadAnswer(
+    bookingId = j.id, code = j.bookingId, uuid = java.util.UUID.randomUUID().toString(), accept = accept,
+    slotDate = j.date, slotTime = j.time, answeredAt = now.toString(), reason = reason,
+    voicePath = voice?.file?.path, voiceSeconds = voice?.seconds,      // size and hash: worked out when it is sent
+    voiceUuid = if (voice != null) java.util.UUID.randomUUID().toString() else "", askedSince = j.askedSince)
+
 /** Drafts, notices and the inspection screens for the signed-in expert. */
 @Composable
 private fun expertExtras(vm: AppViewModel, me: `in`.carcid.vayu.core.api.Me): ExpertExtras {
@@ -158,7 +172,10 @@ private fun expertExtras(vm: AppViewModel, me: `in`.carcid.vayu.core.api.Me): Ex
     val bell by vm.bell.state.collectAsState()
     val opening by vm.opening.collectAsState()
     val found = vm.graph.backup?.found?.collectAsState()?.value
-    return remember(tick, jobs, bell, opening, found) {
+    val answers = vm.graph.answers(me.id)
+    val answered by answers.changed.collectAsState()
+    val denying by vm.denying.collectAsState()
+    return remember(tick, jobs, bell, opening, found, answered, denying) {
         ExpertExtras(
             drafts = drafts.all().associateBy { it.bookingId },
             notices = vm.jobs.notices(),
@@ -179,7 +196,9 @@ private fun expertExtras(vm: AppViewModel, me: `in`.carcid.vayu.core.api.Me): Ex
                     typedList = store::typedList,
                     backup = vm.graph.backup, fileAccess = ::hasFileAccess, job = job,
                     stage = { store.jobs().firstOrNull { it.id == job.id }?.stage },
-                    takenOver = { store.jobs().firstOrNull { it.id == job.id }?.takenOver == true }, refresh = vm.jobs::sync)
+                    takenOver = { store.jobs().firstOrNull { it.id == job.id }?.takenOver == true }, refresh = vm.jobs::sync,
+                    lookup = { f, part, d -> `in`.carcid.vayu.core.draft.lookupRows(f, part, d, drafts.all(), store.jobs(),
+                        store::bookingAnswers, vm.jobs.now()) })
             },
             onDiscard = { drafts.discard(it); vm.graph.backup?.dropBooking(it) },
             onDiscardInspection = { InspectionModel(drafts, store, it, vm.jobs::now, vm.graph.kick, backup = vm.graph.backup).discardInspection() },
@@ -193,6 +212,12 @@ private fun expertExtras(vm: AppViewModel, me: `in`.carcid.vayu.core.api.Me): Ex
             opening = vm.opening.value, onOpened = { vm.opening.value = null },
             found = found,
             onDeleteFound = { Thread { vm.graph.backup?.dropFound() }.start() },
+            answers = answers.all().associateBy { it.bookingId },
+            onAccept = { j -> vm.answer(ctx, leadAnswer(j, true, vm.jobs.now())) },
+            onDeny = { j, reason, voice -> vm.answer(ctx, leadAnswer(j, false, vm.jobs.now(), reason, voice)) },
+            onAnswerSeen = { answers.remove(it) },
+            voiceDir = vm.graph.voiceDir(),
+            denying = denying, onDenyShown = { vm.denying.value = null },
         )
     }
 }

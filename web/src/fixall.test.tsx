@@ -69,8 +69,8 @@ describe("a failed load is never shown as empty (H-17)", () => {
   });
 });
 
-describe("API keys can be given booking actions (H-1)", () => {
-  it("sends the ticked actions and shows them in the list", async () => {
+describe("API keys hold a permission per form", () => {
+  it("adds a row, ticks Update (Read comes with it) and shows each key's permissions", async () => {
     const calls = serve({
       "/api-keys": (init) =>
         init?.method === "POST"
@@ -80,9 +80,7 @@ describe("API keys can be given booking actions (H-1)", () => {
                 id: "k1",
                 name: "ERP",
                 prefix: "ab",
-                scope: { forms: { booking: ["*"] } },
-                allow_delete: false,
-                allowed_actions: ["cancel"],
+                scope: { forms: { booking: ["read", "update"] }, users: ["read"] },
                 revoked_at: null,
                 last_used_at: null,
               },
@@ -90,16 +88,59 @@ describe("API keys can be given booking actions (H-1)", () => {
       "/forms": () => [{ id: 1, key: "booking", type: "booking", name: "Booking", is_active: true }],
     });
     shell(<ApiKeys />);
-    expect(await screen.findByText("Cancel bookings")).toBeTruthy();
+    const chip = await screen.findByText("Booking", { selector: "strong" });
+    expect(chip.parentElement!.textContent).toBe("Booking · Read, Update");
+    expect(screen.getByText("Users", { selector: "strong" }).parentElement!.textContent).toBe("Users · Read");
     await userEvent.click(screen.getAllByRole("button", { name: "New key" })[0]!);
     await userEvent.type(screen.getByLabelText("Name"), "CRM");
-    await userEvent.type(screen.getByLabelText("Fields of booking"), "*");
-    await userEvent.click(screen.getByLabelText("Assign and reassign experts"));
-    await userEvent.click(screen.getByLabelText("Reschedule bookings"));
+    await userEvent.click(screen.getByRole("button", { name: "+ Add permission" }));
+    await userEvent.click(screen.getByRole("button", { name: "Update" }));
+    expect(screen.getByRole("button", { name: "Read" }).getAttribute("aria-disabled")).toBe("true"); // locked, still reachable
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(calls.some((c) => c.init?.method === "POST")).toBe(true));
     const body = JSON.parse(String(calls.find((c) => c.init?.method === "POST")!.init!.body));
-    expect(body.allowed_actions).toEqual(["assign", "reschedule"]);
+    expect(body).toEqual({ name: "CRM", scope: { forms: { booking: ["read", "update"] } } });
+  });
+});
+
+describe("editing an API key", () => {
+  it("a switched-off form the key has shows as such and can be removed; offers only what each form has", async () => {
+    const calls = serve({
+      "/api-keys": (init) =>
+        init?.method === "PATCH"
+          ? { id: "k1" }
+          : [
+              {
+                id: "k1",
+                name: "ERP",
+                prefix: "ab",
+                scope: { forms: { old: ["read"], pdi: ["read", "update"] } },
+                revoked_at: null,
+                last_used_at: null,
+              },
+            ],
+      "/forms": () => [
+        { id: 1, key: "booking", type: "booking", name: "Booking", is_active: true },
+        { id: 2, key: "pdi", type: "custom", name: "PDI", is_active: true },
+        { id: 3, key: "old", type: "entry", name: "Old form", is_active: false },
+        { id: 4, key: "gone", type: "entry", name: "Gone form", is_active: false },
+      ],
+    });
+    shell(<ApiKeys />);
+    await userEvent.click(await screen.findByRole("button", { name: "Actions for ERP" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Edit" }));
+    const first = screen.getByLabelText("Form 1") as HTMLSelectElement;
+    expect(first.selectedOptions[0]!.textContent).toBe("Old form (switched off)");
+    expect(screen.queryByRole("option", { name: /Gone form/ })).toBeNull(); // switched off, not the key's
+    // PDI (an inspection) offers Read and Update only
+    const pdi = screen.getByRole("group", { name: "What the key may do with PDI" });
+    expect([...pdi.querySelectorAll("button")].map((x) => x.textContent)).toEqual(["Read", "Update"]);
+    await userEvent.click(screen.getByRole("button", { name: "Remove Old form" }));
+    expect(document.activeElement).toBe(screen.getByLabelText("Form 1")); // focus moves to the next row
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(calls.some((c) => c.init?.method === "PATCH")).toBe(true));
+    const body = JSON.parse(String(calls.find((c) => c.init?.method === "PATCH")!.init!.body));
+    expect(body.scope).toEqual({ forms: { pdi: ["read", "update"] } });
   });
 });
 

@@ -85,6 +85,13 @@ def _grid(columns: list, cells: list, **look) -> dict:
                        "rows": [{"label": "", "cells": cells}]}}
 
 
+def _photo(key: str, when: dict | None) -> dict:
+    """The cover's one 4:3 photo of a field, shown when `when` holds."""
+    return {"type": "photos", "per_row": 1, "shape": "4:3", "caption": "none",
+            "source": {"kind": "fields", "fields": [f"inspection.{key}"]},
+            **({"show_if": when} if when else {})}
+
+
 def _details(rows: list[tuple]) -> dict:
     """The cover's label / value list. A row is (label, a field or a line of text, shown when);
     one whose answer is empty is left out."""
@@ -258,7 +265,9 @@ def definition(version, form_key: str, logo: str, watermark: str) -> dict:
         rows = [(SHORT.get(f.label, f.label), {"field": f"inspection.{f.key}"},
                  None if f.key == "chassis_no" else _filled(f.key))
                 for f in details if f.label != VARIANT][:10]
-        if by_title.get(OPS_DETAILS) is not None:      # what Ops found on the plate (PDI, EV)
+        # from the chassis number (rockwell, Ops); a Used Car's report leaves it out: its
+        # registration year says it (owner, 2026-12-09)
+        if by_title.get(OPS_DETAILS) is not None and form_key != "used_car":
             rows.insert(1, ("Mfg. Date", {"field": "inspection.manufacturing_date"},
                             _filled("manufacturing_date")))
         kv_rows += rows
@@ -268,9 +277,12 @@ def definition(version, form_key: str, logo: str, watermark: str) -> dict:
     cover_photo = next((f.key for f in pics.fields.order_by("order") if f.type == "photo"),
                        None) if pics else None
 
-    cover = [_cols([{"type": "photos", "per_row": 1, "shape": "4:3", "caption": "none",
-                     "source": {"kind": "fields", "fields": [f"inspection.{cover_photo}"]}}]
-                   if cover_photo else [],
+    # the cover photo: Ops' / rockwell's cut-out when there is one, else the first car photo
+    own = by_title.get(OPS_DETAILS) is not None
+    photos = [_photo("report_cover_photo", _filled("report_cover_photo"))] if own else []
+    if cover_photo:
+        photos.append(_photo(cover_photo, {"!": _filled("report_cover_photo")} if own else None))
+    cover = [_cols(photos,
                    [_details(kv_rows)], widths=(52, 48),
                    align="middle"),          # the photo sits centred beside the details
              _heading("Overall rating"),

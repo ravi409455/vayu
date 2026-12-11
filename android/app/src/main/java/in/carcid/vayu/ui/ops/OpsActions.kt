@@ -46,11 +46,25 @@ class OpsActions(private val data: OpsData, private val scope: CoroutineScope,
                  kept: (JsonObject) -> Set<String>? = { null },
                  dropped: (Map<String, Any?>) -> Unit = {},
                  refusal: (ApiError, Set<String>) -> Refusal = { e, _ -> Refusal(e.message) }) =
-        AutoSave(scope, rowVersion, { changes, rv ->
-            val r = data.act("PATCH", path, body(changes, rv)) as? JsonObject
-            refresh()
-            val there = r?.let(kept)
-            Sent(r?.int("row_version") ?: rv,
-                if (there == null) emptySet() else changes.filterValues { !FormRules.isEmpty(it) }.keys - there)
-        }, refusal, say, dropped)
+        AutoSave(scope, rowVersion, patch(path, body, kept), refusal, say, dropped)
+
+    /** Saved when Save is tapped (SaveOnTap), the same PATCH; a save on its way finishes in this scope. */
+    fun saveOnTap(rowVersion: Int, path: String, body: (Map<String, Any?>, Int) -> JsonObject,
+                  kept: (JsonObject) -> Set<String>? = { null },
+                  dropped: (Map<String, Any?>) -> Unit = {},
+                  refusal: (ApiError, Set<String>) -> Refusal = { e, _ -> Refusal(e.message) }) =
+        SaveOnTap(scope, rowVersion, patch(path, body, kept), refusal, say, dropped)
+
+    /** Changes not saved, kept by screen while it is away (a photo, a link, the screen made again):
+     *  taken back by the screen when it opens again; gone with the app. */
+    val waiting = mutableMapOf<String, Kept>()
+
+    private fun patch(path: String, body: (Map<String, Any?>, Int) -> JsonObject,
+                      kept: (JsonObject) -> Set<String>?): suspend (Map<String, Any?>, Int) -> Sent = { changes, rv ->
+        val r = data.act("PATCH", path, body(changes, rv)) as? JsonObject
+        refresh()
+        val there = r?.let(kept)
+        Sent(r?.int("row_version") ?: rv,
+            if (there == null) emptySet() else changes.filterValues { !FormRules.isEmpty(it) }.keys - there)
+    }
 }

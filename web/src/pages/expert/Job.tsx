@@ -550,6 +550,7 @@ function Wizard({
             pages={[cur.page]}
             role="expert"
             bookingId={id}
+            lookupByBooking
             errors={errors[cur.kind]}
             onChange={set(cur.kind)}
             onDefaults={defaults(cur.kind)}

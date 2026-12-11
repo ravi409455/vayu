@@ -240,6 +240,18 @@ textarea {
   min-height: 84px;
   resize: vertical;
 }
+/* an answer this person may see but not change (view-only access, or set by its own action):
+   greyed out, still readable */
+input:disabled,
+select:disabled,
+textarea:disabled,
+input[readonly],
+textarea[readonly] {
+  background: var(--hover);
+  border-color: var(--line);
+  color: var(--ink-2);
+  cursor: not-allowed;
+}
 input[type="checkbox"],
 input[type="radio"] {
   width: auto;
@@ -4256,6 +4268,9 @@ input.switch:focus-visible {
 .job-tip dd.bad {
   color: var(--bad);
 }
+.job-tip dd.warn {
+  color: var(--warn);
+}
 .job-block.late {
   box-shadow: inset 4px 0 0 var(--warn);
 } /* one rule: a timing flag is a warning, orange everywhere */
@@ -5664,11 +5679,12 @@ label.link {
   color: var(--muted);
   border-color: var(--line);
 }
-/* Key Checks: the admin list and the Review tab rows */
-.kc-list {
+/* Key Checks: the admin list (rows as in the form builder's question list) and the Review tab rows;
+   its own class, so the booking page's .kc-list rows (a line under each, no side padding) stay out */
+.kc-admin {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 2px;
 }
 .kc-rows {
   display: flex;
@@ -6227,6 +6243,10 @@ fieldset.box legend {
 .kv > .multi-pick {
   justify-self: start;
 }
+/* a choice group under a label is as wide as its buttons, not the whole card */
+div.field > .seg {
+  align-self: flex-start;
+}
 .sum {
   background: var(--hover);
   border-radius: 8px;
@@ -6513,6 +6533,25 @@ textarea.formula {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+/* changes not saved on the Review (owner, 2026-12-11, option B): shown only while something is
+   changed, at the top of the form and kept in view under the top bar while scrolling */
+.changes-bar {
+  position: sticky;
+  top: 60px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  background: var(--warn-tint);
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  color: var(--ink);
+}
+.changes-bar.bad {
+  background: var(--bad-tint);
+}
 /* who changed the Review last: one quiet line, right-aligned over the cards */
 .review-last {
   display: flex;
@@ -6751,4 +6790,159 @@ dialog .preview-media {
 .pick-end .filter-pop {
   left: auto;
   right: 0;
+}
+/* a Lookup answer: what was copied from the picked entry, read-only */
+.lookup-copied {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 14px;
+  margin: 8px 0 0;
+  font-size: 13px;
+}
+.lookup-copied > div {
+  display: contents;
+}
+.lookup-copied dt {
+  color: var(--muted);
+}
+.lookup-copied dd {
+  margin: 0;
+}
+/* the Add field picker: one line under each type saying what it is for */
+.tile-about {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+  line-height: 1.35;
+}
+/* API keys: one permission per row: form, Create/Read/Update/Delete, remove */
+.perm-row {
+  display: grid;
+  grid-template-columns: minmax(0, 12rem) minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.perm-row .chip-toggle {
+  min-height: 36px;
+  padding: 4px 12px;
+}
+.perm-row > button {
+  min-width: 36px;
+  min-height: 36px;
+}
+.perm-add {
+  margin-top: 8px;
+  border: 1px dashed var(--line-strong);
+}
+.chip-toggle[aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: default;
+}
+@media (max-width: 600px) {
+  .perm-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .perm-row .chip-row {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+}
+
+/* a deny that sent a booking back to Unassigned: a red chip and its pop-up (docs/plan-booking-acknowledgement.md) */
+.deny-chip {
+  position: relative;
+  display: inline-block;
+}
+.deny-chip .pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.deny-pop {
+  width: 320px;
+  white-space: normal;
+  text-align: left;
+  font-size: 14px;
+  color: var(--ink);
+  cursor: default;
+}
+.deny-pop.left {
+  left: 0;
+  right: auto;
+}
+.deny-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.deny-head b {
+  color: var(--bad);
+}
+.deny-reason {
+  background: var(--hover);
+  border-radius: 8px;
+  padding: 8px 10px;
+  overflow-wrap: anywhere;
+}
+.deny-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+.voice {
+  display: grid;
+  gap: 4px;
+}
+.voice-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+button.voice-play {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 50%;
+  border: 0;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ink);
+  color: var(--panel);
+}
+button.voice-play:hover {
+  background: var(--ink-2);
+}
+.voice-track {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+  overflow: hidden;
+}
+.voice-track i {
+  display: block;
+  height: 100%;
+  background: var(--bad);
+}
+.voice-clock {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+/* Today board: a lead its expert hasn't answered, or one sent back by a deny */
+.job-block.asking,
+.job-block.denied {
+  outline: 2px dashed var(--warn);
+  outline-offset: -2px;
+}
+.job-block.denied {
+  outline-color: var(--bad);
+}
+.jb-ask {
+  font-weight: 600;
 }

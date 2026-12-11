@@ -42,6 +42,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Directions
 import androidx.compose.material.icons.automirrored.outlined.FactCheck
 import androidx.compose.material.icons.outlined.MoreVert
@@ -108,7 +109,8 @@ fun currentInspection(list: List<Inspection>): Inspection? =
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun BookingScreen(env: OpsEnv, id: String, onBack: () -> Unit, onPart: (Part) -> Unit, onAnswers: (String) -> Unit, onEdit: () -> Unit) {
+fun BookingScreen(env: OpsEnv, id: String, onBack: () -> Unit, onPart: (Part) -> Unit, onAnswers: (String) -> Unit, onEdit: () -> Unit,
+                  onClone: () -> Unit) {
     val uri = LocalUriHandler.current
     val scope = rememberCoroutineScope()
     val t = env.today()
@@ -116,6 +118,7 @@ fun BookingScreen(env: OpsEnv, id: String, onBack: () -> Unit, onPart: (Part) ->
     val insps = Inspection.list(rememberLoad(env, "bookings/$id/inspections").value?.data?.rows().orEmpty())
     val report = rememberLoad(env, "bookings/$id/report")
     val b = load.value?.data?.let { Bk(it as JsonObject) }
+    val cloneOn = rememberLoad(env, "forms").value?.data?.rows().orEmpty().any { it.s("type") == "booking" && it.s("allow_clone") == "true" }
     var menu by remember { mutableStateOf(false) }
     var action by remember { mutableStateOf<String?>(null) }
     var compare by remember { mutableStateOf(false) }
@@ -156,6 +159,9 @@ fun BookingScreen(env: OpsEnv, id: String, onBack: () -> Unit, onPart: (Part) ->
         Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = Vayu.colors.ink) }
             Text(b.code, fontWeight = FontWeight.SemiBold, color = Vayu.colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            // like the entry screen: Clone only with signal (it opens a form that needs the server)
+            if (cloneOn && online && env.can("bookings.create"))
+                IconButton(onClick = onClone) { Icon(Icons.Outlined.ContentCopy, contentDescription = "Clone", tint = Vayu.colors.ink) }
             if (actions.isNotEmpty()) Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "More actions", tint = Vayu.colors.ink) }
                 DropdownMenu(menu, { menu = false }) {
@@ -175,6 +181,8 @@ fun BookingScreen(env: OpsEnv, id: String, onBack: () -> Unit, onPart: (Part) ->
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 val (st, tone) = opsStatus(b)
                 Chip(listOf(st, why).filter { it.isNotBlank() }.joinToString(" · "), tone)
+                DeniedChip(env, b, online && env.can("bookings.assign")) { action = "assign" }
+                answerChip(b)?.let { (text, tn) -> Chip(text, tn) }
                 if (insp?.status == "draft" && insp.takenOverAt != null && b.stage == "in_progress") Chip("Taken over", Tone.WARN)   // beta #19
                 env.labels.type(b.type).takeIf { it.isNotBlank() }?.let { Chip(it) }
                 slot(b, t).takeIf { it.isNotBlank() }?.let { Chip(it) }
@@ -429,16 +437,19 @@ private fun RowScope.Tile(icon: androidx.compose.ui.graphics.vector.ImageVector,
 }
 
 @Composable
-fun Confirm(title: String, text: String, yes: String?, onClose: () -> Unit, onYes: () -> Unit) = AlertDialog(onDismissRequest = onClose,
+fun Confirm(title: String, text: String, yes: String?, onClose: () -> Unit, no: String = "Back", onYes: () -> Unit) = AlertDialog(onDismissRequest = onClose,
     title = { Text(title) }, text = { Text(text) },
     confirmButton = { if (yes != null) TextButton(onYes) { Text(yes, color = Vayu.colors.bad) } },   // null: nothing to confirm yet
-    dismissButton = { TextButton(onClose) { Text("Back") } })
+    dismissButton = { TextButton(onClose) { Text(no) } })
 
 /** Assign or reassign: every expert with today's load and whether they're free at the booking's time. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AssignSheet(env: OpsEnv, b: Bk, onClose: () -> Unit, onAssign: (Int) -> Unit) {
     val day = b.date.ifEmpty { env.today().toString() }
+    // who denied it before: only the booking's own page has the list (from Today, load it)
+    val denials = (if (b.t.denials.isNotEmpty()) b.t.denials else rememberLoad(env, "bookings/${b.id}").value?.data
+        ?.let { `in`.carcid.vayu.core.ops.Booking.from(it)?.denials }.orEmpty()).associate { it.expert to it.at }
     val jobs = rememberLoad(env, allPages("bookings?date_from=$day&date_to=$day&order=schedule")).value?.data?.rows().orEmpty().map(::Bk).filter { it.stage != "cancelled" }
     var find by remember { mutableStateOf("") }
     var pick by remember { mutableStateOf(b.expert) }
@@ -455,6 +466,7 @@ fun AssignSheet(env: OpsEnv, b: Bk, onClose: () -> Unit, onAssign: (Int) -> Unit
             Text(if (b.expert == null) "Assign an expert" else "Reassign", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Vayu.colors.ink)
             Text(listOf(b.code, slot(b, env.today()), env.labels.type(b.type), env.labels.city(b.a("city"))).filter { it.isNotBlank() }.joinToString(" · "),
                 color = Vayu.colors.muted, fontSize = 14.sp)
+            Text("They get a push and must accept before they can check in.", color = Vayu.colors.muted, fontSize = 13.sp)
             Spacer(Modifier.height(12.dp))
             SoftField(find, { find = it }, "Find an expert", icon = Icons.Outlined.Search)
             LazyColumn(Modifier.heightIn(max = 520.dp)) {
@@ -473,6 +485,7 @@ fun AssignSheet(env: OpsEnv, b: Bk, onClose: () -> Unit, onAssign: (Int) -> Unit
                             Text("${theirs.size} booking${if (theirs.size == 1) "" else "s"} that day", fontSize = 13.sp, color = Vayu.colors.muted)
                             Text(if (clash != null) "Busy: ${clash.code} at ${time12(clash.time)}" else if (at != null) "Free at ${time12(b.time)}" else "",
                                 fontSize = 13.sp, color = if (clash != null) Vayu.colors.warn else Vayu.colors.ok)
+                            denials[uid]?.let { Text(deniedAt(it, env.today()), fontSize = 13.sp, color = Vayu.colors.warn) }
                         }
                     }
                 }

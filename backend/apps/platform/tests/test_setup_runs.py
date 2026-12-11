@@ -90,9 +90,35 @@ def test_a_new_server_starts_with_the_real_staff(tmp_path, monkeypatch, s3):  # 
     assert staff["sandeep751"].cities == ["bangalore"] and staff["amit764"].cities == []
     made = dict(line.split() for line in (tmp_path / "staff.csv.passwords").read_text().splitlines())
     assert len(made) == 19 and rahul.check_password(made["rahul155"])
+    # every expert has a home and ₹ per km (copied once from Clappia's Expert Master)
+    experts = [u for u in staff.values() if u.role == Role.EXPERT]
+    assert len(experts) == 14
+    assert all(u.home_lat is not None and u.home_lng is not None and u.travel_rate == 4
+               for u in experts)
+    assert all(u.home_lat is None and u.travel_rate is None
+               for u in staff.values() if u.role != Role.EXPERT)
+    User.objects.filter(pk=rahul.pk).update(travel_rate=5)          # Admin › Users changed it
     out = StringIO()
     call_command("setup_platform", stdout=out)
     assert "users added: 0" in out.getvalue() and User.objects.count() == 19
+    assert "expert homes set: 0" in out.getvalue()
+    assert User.objects.get(pk=rahul.pk).travel_rate == 5            # never overwritten
+
+
+def test_a_staff_file_home_must_be_a_location_and_only_an_expert_s(tmp_path):
+    from django.core.management import CommandError
+
+    from apps.platform.management.commands.setup_platform import read_users
+
+    staff = tmp_path / "staff.csv"
+    head = "username,name,role,phone,email,cities,home,travel_rate\n"
+    for line, why in [("e1,E,expert,9000000001,,,28.4,4", "latitude, longitude"),
+                      ('e1,E,expert,9000000001,,,"91, 77",4', "latitude, longitude"),
+                      ('e1,E,expert,9000000001,,,"28.4, 77",-1', "latitude, longitude"),
+                      ('o1,O,ops,9000000002,,,"28.4, 77",4', "an expert's")]:
+        staff.write_text(head + line + "\n")
+        with pytest.raises(CommandError, match=why):
+            read_users(str(staff))
 
 
 def test_a_staff_file_with_a_city_not_in_the_list_or_for_ops_is_refused(tmp_path):
@@ -104,3 +130,78 @@ def test_a_staff_file_with_a_city_not_in_the_list_or_for_ops_is_refused(tmp_path
         with pytest.raises(CommandError, match="cities are an expert's"):
             call_command("setup_platform", users=str(staff))
     assert not User.objects.exists()
+
+
+def test_the_setup_connects_rockwell_once_when_its_address_is_set(tmp_path, s3, monkeypatch):  # noqa: F811
+    from io import StringIO
+
+    from django.core.management import call_command
+
+    from apps.integrations import webhooks
+    from apps.integrations.models import ApiKey, Integration
+
+    monkeypatch.chdir(tmp_path)
+    out = StringIO()
+    call_command("setup_platform", stdout=out)                 # not set: nothing made
+    assert "rockwell: skipped" in out.getvalue()
+    assert not Integration.objects.filter(name__startswith="Rockwell").exists()
+    monkeypatch.setattr(webhooks, "resolve", lambda host: ["93.184.216.34"])   # a public address
+    monkeypatch.setenv("ROCKWELL_URL", "https://rockwell.example.com/vayu/events")
+    monkeypatch.setenv("ROCKWELL_TOKEN", "t0ken")
+    call_command("setup_platform", stdout=StringIO())
+    hooks = {i.name: i for i in Integration.objects.filter(name__startswith="Rockwell")}
+    assert set(hooks) == {"Rockwell: Slack (PDI)", "Rockwell: Slack (Used Car)",
+                          "Rockwell: Slack (EV)", "Rockwell: Slack (Start)"}
+    pdi = hooks["Rockwell: Slack (PDI)"]
+    assert pdi.event == "inspection.submitted" and pdi.body_mode == "custom"
+    assert pdi.headers == [{"key": "Authorization", "value": "Bearer t0ken"}]
+    assert hooks["Rockwell: Slack (Start)"].event == "checkin.completed"
+    key = ApiKey.objects.get(name="Rockwell")
+    assert key.scope == {"forms": {"pdi": ["read", "update"], "used_car": ["read", "update"],
+                                   "ev": ["read", "update"], "review": ["read", "update"],
+                                   "start": ["read"], "booking": ["read"]},
+                         "users": ["read"]}
+    shown = (tmp_path / "rockwell-api-key.txt")
+    assert shown.read_text().startswith("vk_") and shown.stat().st_mode & 0o777 == 0o600
+    assert pdi.body["inspection_text"] == "{{result.text}}"
+    # a hook made before the AI summary (P4) gets the new values; the Admin's changes stay
+    pdi.body = {k: v for k, v in pdi.body.items()
+                if k not in ("inspection_text", "customer_name")} | {
+        "car": "{{job.type}}"}
+    pdi.save()
+    out = StringIO()
+    call_command("setup_platform", stdout=out)                 # again: kept, nothing new
+    assert "updated for the AI summary: PDI" in out.getvalue()
+    pdi.refresh_from_db()
+    assert pdi.body["inspection_text"] == "{{result.text}}" and pdi.body["car"] == "{{job.type}}"
+    assert "customer_name" not in pdi.body                     # the Admin removed it: stays out
+    from apps.accounts.models import AuditLog
+    assert AuditLog.objects.filter(action="integration.update", target_id=str(pdi.id)).count() == 1
+    out = StringIO()
+    call_command("setup_platform", stdout=out)
+    assert "already there" in out.getvalue()
+    assert Integration.objects.filter(name__startswith="Rockwell").count() == 4
+    assert ApiKey.objects.filter(name="Rockwell").count() == 1
+    key = ApiKey.objects.get(name="Rockwell")
+    # the Admin narrows PDI, removes Booking and the user list, adds Service history
+    key.scope = {"forms": {"pdi": ["read"], "used_car": ["read", "update"],
+                           "service_history": ["create", "read"]}}
+    key.save()
+    call_command("setup_platform", stdout=StringIO())
+    key.refresh_from_db()
+    assert key.scope == {"forms": {"pdi": ["read"], "used_car": ["read", "update"],
+                                   "service_history": ["create", "read"]}}   # all as the Admin left it
+    # a key from before setup kept count (made before rockwell read bookings): what it lacks is
+    # added once, audited; removed again by the Admin, it stays removed
+    key.setup_grants = []
+    key.save()
+    call_command("setup_platform", stdout=StringIO())
+    key.refresh_from_db()
+    assert key.scope["forms"]["booking"] == ["read"] and key.scope["users"] == ["read"]
+    assert key.scope["forms"]["pdi"] == ["read"]                   # narrowed: stays narrowed
+    assert AuditLog.objects.filter(action="api_key.update", summary__contains="setup added").exists()
+    key.scope = {"forms": {"pdi": ["read"]}}
+    key.save()
+    call_command("setup_platform", stdout=StringIO())
+    key.refresh_from_db()
+    assert key.scope == {"forms": {"pdi": ["read"]}}

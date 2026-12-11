@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApiError } from "./api/client";
 import { startMonitoring } from "./lib/monitor";
-import { BrowserRouter } from "react-router-dom";
+import { createBrowserRouter, RouterProvider } from "react-router-dom";
 import { App } from "./App";
 import { AuthProvider } from "./auth";
 import { ThemeSync } from "./ThemeSync";
@@ -16,17 +16,26 @@ const client = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFoc
 
 void startMonitoring(); // off unless VITE_SENTRY_DSN is set
 
+// a data router (one catch-all route; the app's own <Routes> inside): it lets a page with changes not
+// saved ask before any way of leaving it, the browser's Back included (useUnsaved)
+const router = createBrowserRouter([
+  {
+    path: "*",
+    element: (
+      <ToastProvider>
+        <AuthProvider>
+          <ThemeSync />
+          <App />
+        </AuthProvider>
+      </ToastProvider>
+    ),
+  },
+]);
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={client}>
-      <BrowserRouter>
-        <ToastProvider>
-          <AuthProvider>
-            <ThemeSync />
-            <App />
-          </AuthProvider>
-        </ToastProvider>
-      </BrowserRouter>
+      <RouterProvider router={router} />
     </QueryClientProvider>
   </StrictMode>,
 );

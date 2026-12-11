@@ -23,6 +23,8 @@ const val JOB_CLOSED = "JOB_CLOSED"
 
 /** The server already had this expert's submission for the lead; this phone's copy is kept 7 days (or until sign-out). */
 const val ALREADY_SUBMITTED = "ALREADY_SUBMITTED"
+/** This check-in waits for the lead its Lookup picked to reach the server first (said on the draft). */
+const val WAITS_FOR_PICKED = "WAITS_FOR_PICKED"
 const val CLOSED_TEXT = "This lead is closed on the server, so this work can't be sent. Discard the draft."
 
 /** Minutes after check-in when a progress copy goes (owner, 2026-12-07: three times only). */
@@ -52,6 +54,8 @@ class Outbox(
     private val now: () -> java.time.Instant = java.time.Instant::now,
     /** The check-in reached the server at [startedAt]: wake the outbox when each progress copy is due. */
     private val progressTimers: (bookingId: String, startedAt: String) -> Unit = { _, _ -> },
+    /** The expert's Accepts and Denies waiting for signal (null: none, e.g. Ops). */
+    private val answers: AnswerStore? = null,
     /** The forms and booking answers of a draft (null when the phone no longer has its forms). */
     private val filledOf: (Draft) -> Filled?,
 ) {
@@ -62,9 +66,24 @@ class Outbox(
      * checking a file, an unexpected error), true when done. One draft that fails never stops
      * the others; a signed-out phone stops at once.
      */
+    /** A check-in held this run for the lead it picked: run again once that one is sent. */
+    private var waited = false
+
     suspend fun run(): Boolean {
+        waited = false
         var done = true
-        for (d in drafts.all().filter { it.unsent }) {
+        // a lead's Accept goes before its check-in: the server refuses the check-in without it; an
+        // answer held for later holds only its own lead's draft
+        val held = try {
+            answers?.let { sendAnswers(api, it, appVersion) }.orEmpty()
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            throw e
+        } catch (e: ApiError) {
+            if (e.code == "DEVICE_REVOKED") throw e
+            return false
+        }
+        if (held.isNotEmpty()) done = false
+        for (d in drafts.all().filter { it.unsent && it.bookingId !in held }) {
             try {
                 if (!push(d.bookingId)) done = false
             } catch (e: kotlin.coroutines.cancellation.CancellationException) {
@@ -81,7 +100,7 @@ class Outbox(
                 done = false
             }
         }
-        return done
+        return done && !waited
     }
 
     private fun note(id: String, e: ApiError?) = drafts.update(id) { d ->
@@ -234,6 +253,14 @@ class Outbox(
         if (d.startSent || d.startedAt == null) return
         val filled = filledOf(d) ?: return
         val start = outgoing(d, filled, "start") ?: return          // a check-in file not registered yet
+        // a lead taken away does not wait: its start and submit go alone and its reason stays
+        val picked = if (d.problemCode in TAKEN_AWAY) null else waitsFor(d, filled)
+        if (picked != null) {
+            waited = true
+            drafts.update(id) { it.copy(problem = "Waits for ${picked.code} to be sent first", problemCode = WAITS_FOR_PICKED) }
+            return
+        }
+        if (d.problemCode == WAITS_FOR_PICKED) drafts.update(id) { it.copy(problem = null, problemCode = null) }
         try {
             api.start(id, d.startUuid, d.startedAt, d.inspectionType, start, appVersion, d.versions, d.unverifiedTime,
                 (filled.answers["timing"]?.get("late_minutes") as? Number)?.toInt())
@@ -247,6 +274,17 @@ class Outbox(
                 problemCode = e.code, fieldErrors = it.fieldErrors + errors, startedAt = if (errors.isEmpty()) it.startedAt else null) }
         }
     }
+
+    /** The lead a Lookup of [d]'s check-in picked whose check-in was sent on this phone but has not
+     *  reached the server yet: the server lists only sent ones and would refuse the pick, so this
+     *  check-in waits for it (H5). One that can't go now (never sent, refused, no forms, submitted alone)
+     *  is not waited for: the server decides. */
+    private fun waitsFor(d: Draft, filled: Filled): Draft? = filled.trees["start"]?.fields.orEmpty()
+        .filter { it.type == "lookup" }
+        .mapNotNull { (d.answer("start", it.key) as? Map<*, *>)?.get("id") as? String }
+        .mapNotNull { runCatching { drafts.get(it) }.getOrNull() }
+        .firstOrNull { !it.startSent && !it.submitSent && it.startedAt != null &&
+            (it.problemCode == null || it.problemCode == WAITS_FOR_PICKED) && filledOf(it) != null }
 
     /** The Start inspection tap, once the check-in is on the server (it needs the check-in first). */
     private suspend fun sendBegin(id: String) {
@@ -299,7 +337,7 @@ class Outbox(
         if (d.submittedAt == null || d.submitSent) return
         // the start (and the Start tap) must have reached the server, unless the job was taken away or
         // cancelled meanwhile (then the submit goes alone and the server records the conflict for Ops)
-        val alone = d.problemCode in setOf("NOT_ASSIGNED", "INVALID_STAGE")
+        val alone = d.problemCode in TAKEN_AWAY
         if (!d.startSent && !alone) return
         if (d.beganAt != null && !d.beginSent && !alone) return
         val filled = filledOf(d) ?: return
@@ -351,6 +389,9 @@ class Outbox(
     private fun mark(id: String, fileId: String, change: (LocalFile) -> LocalFile) =
         drafts.update(id) { d -> d.copy(files = d.files.map { if (it.id == fileId) change(it) else it }) }
 }
+
+/** The job was taken away or cancelled: the server refuses its check-in for good. */
+internal val TAKEN_AWAY = setOf("NOT_ASSIGNED", "INVALID_STAGE")
 
 /** The start was refused for the form version the phone filled (replaced before the start, or not a published one). */
 private val VERSION_REFUSED = setOf("FORM_VERSION_OLD", "INVALID_VERSION")

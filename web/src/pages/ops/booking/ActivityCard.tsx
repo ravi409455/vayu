@@ -3,6 +3,8 @@ import type { User } from "../../../api/types";
 import { fmtClock, fmtSlot, fmtStamp } from "../../../lib/format";
 import { InfoTip } from "../../../ui/InfoTip";
 import { mediaUrl } from "../../../ui/MediaThumb";
+import { voiceLength } from "../../../lib/answer";
+import { VoiceNote } from "./DenyNote";
 import type { Activity } from "./parts";
 
 /** Admin only (the server sends the old file's id to nobody else): open a replaced file. */
@@ -13,6 +15,18 @@ function openOld(id: string) {
     if (l?.url && w) w.location.href = l.url;
     else w?.close();
   });
+}
+
+/** A plain value an answer row keeps (not an [old, new] pair): the slot, the reason, the voice note. */
+const noted = (r: Activity, key: string): unknown => (r.changes as Record<string, unknown> | undefined)?.[key];
+const text = (v: unknown) => (typeof v === "string" ? v : "");
+
+/** A deny's voice note on its timeline row (Ops / Admin; experts never get these rows). */
+function voiceOf(r: Activity): { id: string; seconds: number } | undefined {
+  const v = noted(r, "voice");
+  if (!v || typeof v !== "object") return undefined;
+  const { id, seconds } = v as Record<string, unknown>;
+  return typeof id === "string" && typeof seconds === "number" ? { id, seconds } : undefined;
 }
 
 /** One line per thing that happened, newest first. */
@@ -57,6 +71,15 @@ export function activityText(
     return `Start time corrected ${fmtClock(c?.began_at?.[0])} → ${fmtClock(c?.began_at?.[1])} by ${by}${why ? ` · Reason: ${why}` : ""}`;
   }
   if (r.kind === "quick_reviewed") return `Quick finish reviewed by ${by}`;
+  if (r.kind === "accepted") {
+    const [day, time] = text(noted(r, "slot")).split(" ");
+    return `${by} accepted the booking${day ? ` for ${fmtSlot(day, time)}` : ""}`;
+  }
+  if (r.kind === "denied") {
+    const why = text(noted(r, "reason"));
+    const secs = voiceOf(r)?.seconds ?? 0;
+    return `${by} denied the booking${why ? ` · “${why}”` : ""}${secs ? ` · Voice note ${voiceLength(secs)}` : ""}`;
+  }
   const stage = c.stage?.[1];
   if (stage === "completed") return "Completed: every file uploaded";
   if (stage === "submitted") return `Submitted by ${by}`;
@@ -65,15 +88,31 @@ export function activityText(
   if (stage === "cancelled") return `Cancelled by ${by}${cancelReason ? ` · Reason: ${cancelReason}` : ""}`;
   if (stage === "assigned" && c.stage?.[0] === "in_progress") return `Force-released by ${by}`;
   if (c.assigned_expert) return `${c.assigned_expert[0] ? "Reassigned" : "Assigned"} to ${expertName(c.assigned_expert[1])} by ${by}`;
-  if (c.inspection_date || c.inspection_time) return `Rescheduled to ${fmtSlot(c.inspection_date?.[1], c.inspection_time?.[1])} by ${by}`;
+  if (c.inspection_date || c.inspection_time)
+    return `Rescheduled to ${fmtSlot(c.inspection_date?.[1], c.inspection_time?.[1])} by ${by}${c.asked_again ? " · expert asked to answer again" : ""}`;
   if (c.inspection_type) return `Type changed to ${typeLabel(c.inspection_type[1])} by ${by}`;
   if (c.conflict) return `Conflict resolved by ${by}`;
   return `${by} changed ${r.keys.map(label).join(", ") || "the booking"}`;
 }
 
 // already said by the line itself, or bookkeeping rather than an answer
-const NOT_DETAIL = new Set(["stage", "conflict", "alert", "revision", "how", "missing", "media", "began_at", "reason"]);
+const NOT_DETAIL = new Set([
+  "stage",
+  "conflict",
+  "alert",
+  "revision",
+  "how",
+  "missing",
+  "media",
+  "began_at",
+  "reason",
+  "voice",
+  "slot",
+  "asked_again",
+]);
 const NO_DETAIL_KINDS = new Set([
+  "accepted",
+  "denied",
   "key_checks_changed",
   "report_downloaded",
   "report_shared",
@@ -146,6 +185,7 @@ export function ActivityCard({
               text={activityText(r, name, labels, typeLabel, cancelReason)}
               details={activityDetails(r, name, labels, typeLabel, option)}
             />
+            {r.kind === "denied" && voiceOf(r) && <VoiceNote id={voiceOf(r)!.id} seconds={voiceOf(r)!.seconds} />}
             {typeof r.changes.media?.[0] === "string" && (
               <button className="link small" onClick={() => openOld(String(r.changes.media![0]))}>
                 Open the old file

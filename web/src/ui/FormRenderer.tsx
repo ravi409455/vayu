@@ -16,6 +16,11 @@ export type RenderProps = {
   readOnlyKeys?: string[]; // fields changed only through their own action (expert, type)
   role?: string;
   bookingId?: string; // needed for photo / video / file fields
+  /** the inspection being changed: its Lookup questions list from it (Ops editing) */
+  lookupFor?: string;
+  /** the person filling in this booking's forms (the expert on the web, before the inspection
+   *  exists): a Lookup asks the server by booking, from their own entries */
+  lookupByBooking?: boolean;
   preview?: boolean; // the builder's preview: nothing is uploaded or located
   pages?: FormPage[]; // render only these pages (the wizard shows one at a time)
   mediaUrl?: (id: string) => Promise<{ url: string; preview_url: string | null; removed?: boolean } | null>;

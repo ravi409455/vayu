@@ -23,10 +23,14 @@ from .formula import Choice, Outcome
 from .formula import evaluate as evaluate_formula
 from .formula import refs as formula_refs
 
-FORMS = ("booking", "start", "end", "inspection", "review", "timing", "settings", "entry")
+FORMS = ("booking", "start", "end", "inspection", "review", "timing", "settings", "entry",
+         "expert")
 # what Vayu itself knows about a booking's timing (bookings/timing.py), for the Review's formulas
 TIMING_FACTS = {"late": "yes_no", "late_minutes": "number", "quick": "yes_no",
                 "duration_minutes": "number"}
+# what the Review knows of the booking's assigned expert (their profile, Admin › Users), for
+# its formulas: ₹ per km for the conveyance (docs/plan-clappia-coexistence.md §2.4)
+EXPERT_FACTS = {"travel_rate": "number"}
 # what a check-in knows of its timing: how late the phone saw the arrival (beta #13)
 CHECKIN_FACTS = {"late_minutes": "number"}
 # Settings values any form's rules may read (owner, 2026-12-07): settings.<key>
@@ -253,12 +257,15 @@ def _work_out(spec: FormSpec, visible: dict[str, bool], base: dict, labels: dict
 
     def value(ref: str, done: dict[str, Outcome | None]) -> Any:
         form, _, key = ref.partition(".")
+        key, _, deep = key.partition(".")            # deep: into a Lookup's copied answers
         if form == own and key in done:
             out = done[key]
             return out.value if out is not None else None
         v = base.get(form, {}).get(key)
         if form == own and not visible.get(key, True):
             v = None
+        for step in deep.split(".") if deep else ():
+            v = v.get(step) if isinstance(v, dict) else None
         if isinstance(v, list | dict):
             return None
         if v is not None and ref in choices:           # a choice, or a user by their username
@@ -344,7 +351,7 @@ RULE_WORDS = {"required": "This is required.", "UNKNOWN_FIELD": "Not a field of 
 
 def validate_answers(version, answers: dict, today: str, overrides: dict | None = None,
                      kept: dict | None = None, messages: dict | None = None,
-                     calc_overrides: dict | None = None) -> tuple[dict, dict]:
+                     calc_overrides: dict | None = None, here: Any = None) -> tuple[dict, dict]:
     """Full server-side validation of one form's answers. Returns (cleaned, errors).
     [messages], when given, is filled with the words for each error (F-007): the field's own
     (a pattern's message), the Admin's check message, or the rule's, so no client rewrites them.
@@ -353,7 +360,12 @@ def validate_answers(version, answers: dict, today: str, overrides: dict | None 
 
     Type errors win over rule errors; answers to hidden fields are dropped unchecked. [kept]: the
     values stored before an edit; one sent back unchanged whose option was archived or whose user
-    was deactivated since is accepted (every other check, rules included, still runs)."""
+    was deactivated since is accepted (every other check, rules included, still runs).
+    [here]: the entry being filled (lookup.Here: whose and when), which a Lookup's pick is
+    checked for; unknown, a pick passes only rules that name no person."""
+    from dataclasses import replace
+
+    from . import lookup
     from .models import Field
 
     own = version.form.ns
@@ -367,11 +379,19 @@ def validate_answers(version, answers: dict, today: str, overrides: dict | None 
         return {}, errors
     cleaned: dict[str, Any] = {}
     type_errors: dict[str, str] = {}
-    for key, value in raw.items():
+    # Lookups last: their "same as" rules read the other answers as stored (an option's word
+    # sent through the API is its key by then)
+    for key, value in sorted(raw.items(), key=lambda kv: fields[kv[0]].type == "lookup"):
         if is_empty(value):
             continue
         try:
-            cleaned[key] = clean_answer(fields[key], value)
+            if fields[key].type == "lookup":
+                # sent back unchanged: what it copied at the pick stays (never changes after)
+                cleaned[key] = value if kept is not None and kept.get(key) == value else \
+                    lookup.pick(fields[key], clean_answer(fields[key], value),
+                                replace(here or lookup.Here(None), answers={**raw, **cleaned}))
+            else:
+                cleaned[key] = clean_answer(fields[key], value)
         except AnswerError as e:
             if e.code in GONE_STALE and kept is not None and kept.get(key) == value:
                 cleaned[key] = value
@@ -550,6 +570,7 @@ def _known_fields(version) -> dict[str, dict[str, str]]:
     if own.type == "review":           # the review reads every part; inspection: any custom form
         wanted += ["start", "end"]
         known["timing"] = dict(TIMING_FACTS)
+        known["expert"] = dict(EXPERT_FACTS)
         known["inspection"] = dict(Field.objects.filter(
             version__in=[v for f in Form.objects.filter(type="custom")
                          if (v := FormVersion.objects.filter(form=f).order_by("-number").first())]
@@ -617,7 +638,13 @@ def _formula_issues(text: str, path: str, known: dict) -> list[Issue]:
     issues = []
     for name in formula_refs(tree):
         form, _, key = name.partition(".")
+        key, _, deep = key.partition(".")
         ftype = known.get(form, {}).get(key)
+        if deep and ftype is not None:            # a Lookup's copied answer, read as a value
+            if ftype != "lookup":
+                issues.append(Issue(path, "UNKNOWN_FIELD", f"'{name}': only a Lookup's copied "
+                                    "answers can be named this way.", ref=name))
+            continue
         if ftype is None and form in ("start", "end") and form not in known:
             issues.append(Issue(path, "FORM_NOT_INCLUDED", f"'{name}' uses the {form} form, "
                                 "which this form does not include.", ref=name))
@@ -707,6 +734,7 @@ def _entry_form_issues(version) -> list[Issue]:
 
 
 def validate_version(version) -> list[Issue]:
+    from . import lookup
     from .models import Field, Page, Section, VersionCheck
 
     own = version.form.ns
@@ -734,6 +762,15 @@ def validate_version(version) -> list[Issue]:
             check_rule(f.config.get("rule"), f"fields.{f.key}.config.rule")
         if f.type == "calc":
             issues.extend(_calc_issues(f, own, known))
+        if f.type == "lookup" and version.form.type not in lookup.PLACES:
+            issues.append(Issue(f"fields.{f.key}.type", "NOT_HERE", "A Lookup can be asked only "
+                                "on the check-in, an inspection form or the wrap-up."))
+        elif f.type == "lookup":
+            hidden = lookup.hidden_refs(f.config, version, f.key)
+            if hidden:
+                issues.append(Issue(f"fields.{f.key}.config", "INVALID_CONFIG",
+                                    "Experts see this Lookup but not these answers, so it can't "
+                                    f"show or copy them: {', '.join(hidden)}."))
         if f.type == "show_answer":       # in any form; only the Review may show the Review
             source = f.config.get("source", "")
             form, _, key = source.partition(".")

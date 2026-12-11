@@ -19,7 +19,8 @@ from apps.core import log
 from apps.core.errors import fail
 from apps.core.pagination import Pages
 from apps.exports.build import XLSX, workbook
-from apps.exports.columns import Names, cell, file_links
+from apps.exports.columns import cell, file_links
+from apps.forms.labels import Names
 from apps.forms.models import EntryAction, Field, Form, FormType
 from apps.media.models import KINDS
 from apps.reports.entry_pdf import live_template
@@ -49,7 +50,7 @@ def _can(user: Any, form: Form, entry: Entry | None = None) -> dict[str, bool]:
 def _form_body(user: Any, form: Form, counts: dict) -> dict[str, Any]:
     c = counts.get(form.pk, {})
     return {"id": form.pk, "key": form.key, "name": form.name, "is_active": form.is_active,
-            "entry_prefix": form.entry_prefix,
+            "entry_prefix": form.entry_prefix, "allow_clone": form.allow_clone,
             "can": _can(user, form), "entries": c.get("n", 0), "my_drafts": c.get("mine", 0),
             "last_at": c.get("last"), "version": c.get("live"), "has_pdf": c.get("pdf", False)}
 

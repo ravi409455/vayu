@@ -27,6 +27,12 @@ RETRY_FAILED = timedelta(minutes=30)               # a failed render is tried ag
 MISSING_AFTER = timedelta(minutes=10)    # a completed booking with no report by now lost its render
 MISSING_FOR = timedelta(days=2)          # the sweep stops trying; Ops still see it in Problems
 logger = logging.getLogger(__name__)
+
+
+def rendering(report: Report | None) -> bool:
+    """A render of this report is running now (one older than STUCK_AFTER was killed)."""
+    started = report.render_started_at if report is not None else None
+    return started is not None and started > timezone.now() - STUCK_AFTER
 STREAM = re.compile(rb"stream\r?\n(.*?)\r?\nendstream", re.S)
 PAGE_COUNT = re.compile(rb"/Type\s*/Pages\b.*?/Count\s+(\d+)", re.S)
 

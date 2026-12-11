@@ -561,6 +561,10 @@ OPS_PAGE = "Additional Checks"
 OWN_CHECKS = 5
 STAGES = ("draft", "assigned", "in_progress", "submitted", "completed", "cancelled")
 NOT_FOR_EXPERTS = {"expert": {stage: "hidden" for stage in STAGES}}
+# Ops never see it; Admin may change it, so rockwell (its API key acts as an Admin) can write
+# where it posted the inspection in Slack (owner, 2026-12-10: "view" refused rockwell's save)
+SYSTEM_ONLY = {"ops": {stage: "hidden" for stage in STAGES},
+               "admin": {stage: "edit" for stage in STAGES}}
 
 
 def _text(key: str, label: str, kind: str = "short_text") -> dict:
@@ -568,7 +572,6 @@ def _text(key: str, label: str, kind: str = "short_text") -> dict:
             "helper_text": ""}
 
 
-NOT_USED_CAR = {"!=": [{"var": "booking.inspection_type"}, "used_car"]}
 # Used Car only, Ops only: what the authorised service centre's records say (Clappia's Key Checks)
 SERVICE_PAGE = "Service History Details"
 AT_CENTRE = "at Authorized Service Center"
@@ -584,10 +587,18 @@ def ops_sections() -> dict[str, dict]:
         _text(f"key_check_{n}_label", f"Key Check {n} Label"),
         _text(f"key_check_{n}_value", f"Key Check {n} Value"))]
     made = {"Expert Comments": [_text("expert_comments", "Expert Comments", "long_text")],
-            # one section for every form: each detail shows on the inspections it belongs to
+            # one section for every form: each detail shows on the inspections it belongs to.
+            # Rockwell fills the manufacturing date (from the chassis number, every type), the
+            # report's cover photo (the car cut out of the first car photo) and the Slack
+            # thread it posted to; Ops can change the first two (owner, 2026-12-09)
             "Additional Details": [
-                {**_text("manufacturing_date", "Manufacturing Date"), "show_if": NOT_USED_CAR},
-                {**_text("price_estimate", "Price Estimate"), "show_if": USED_CAR}],
+                _text("manufacturing_date", "Manufacturing Date"),
+                {**_text("price_estimate", "Price Estimate"), "show_if": USED_CAR},
+                {**_text("report_cover_photo", "Report cover photo", "photo"),
+                 "config": {"max_count": 1},
+                 "helper_text": "The report's cover. Empty: the first car photo is used."},
+                {**_text("slack_thread", "Slack thread"), "access": SYSTEM_ONLY,
+                 "helper_text": "Where the system posted this inspection in Slack (channel|ts)."}],
             "Key Checks": pairs}
     return {clappia.slug(name): {
         "name": name, "forms": list(FORMS), "parent": None,

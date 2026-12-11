@@ -6,9 +6,10 @@ import { AccessEditor } from "../../../ui/AccessEditor";
 import { ConditionBuilder, type FieldChoice } from "../../../ui/ConditionBuilder";
 import { CalcEditor } from "./CalcEditor";
 import { DefaultBox } from "./DefaultBox";
-import { useReportDirty } from "./useUnsaved";
+import { useReportDirty } from "../../../ui/useUnsaved";
 import { Check, Field, Pill, Tabs, useToast } from "../../../ui/kit";
 import { InfoTip } from "../../../ui/InfoTip";
+import { LookupSettings } from "./LookupSettings";
 import { MoreMenu } from "../../../ui/Menu";
 import {
   CHOICE_TYPES,
@@ -269,6 +270,7 @@ export function FieldEditor({
                 </select>
               </Field>
             )}
+            {!locked && field.type === "lookup" && <LookupSettings cfg={cfg} setCfg={setCfg} />}
             {!locked && field.type === "user_picker" && (
               <Field label="People from role">
                 <select value={String(cfg.role ?? "expert")} onChange={(e) => setCfg({ role: e.target.value })}>

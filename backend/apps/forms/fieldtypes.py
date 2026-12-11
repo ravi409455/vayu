@@ -234,6 +234,57 @@ def _check_show_answer(type: str, config: dict) -> None:
         raise ConfigError("editable must be true or false.")
 
 
+def _check_lookup(type: str, config: dict) -> None:
+    """docs/plan-lookup-field.md: which form's entries, what a row shows and copies, the rules."""
+    from . import lookup
+
+    if lookup.source_form(config.get("source")) is None:
+        raise ConfigError("Choose the form to look up: the check-in, the wrap-up or an "
+                          "inspection form.")
+
+    def refs(name: str, most: int, least: int, what: str) -> None:
+        got = config.get(name, [])
+        if not isinstance(got, list) or not least <= len(got) <= most or not all(
+                isinstance(r, str) and r.partition(".")[0] in lookup.PARTS
+                and KEY_RE.fullmatch(r.partition(".")[2]) for r in got):
+            raise ConfigError(f"Choose {what}.")
+    refs("show", lookup.MAX_SHOW, 1, f"1 to {lookup.MAX_SHOW} answers each row shows")
+    refs("copy", lookup.MAX_COPY, 0, f"at most {lookup.MAX_COPY} answers to copy")
+    _check_lookup_rules(config.get("rules", []))
+    if not isinstance(config.get("once", False), bool):
+        raise ConfigError("once must be true or false.")
+    if config.get("order", "newest") not in lookup.ORDERS:
+        raise ConfigError("order is newest or oldest.")
+
+
+def _check_lookup_rules(rules: Any) -> None:
+    from . import lookup
+
+    if not isinstance(rules, list) or not all(isinstance(r, dict) for r in rules):
+        raise ConfigError("rules must be a list of {op, ...}.")
+    for r in rules:
+        op, ref = r.get("op"), r.get("ref")
+        if op not in lookup.OPS:
+            raise ConfigError(f"A rule's op is one of: {', '.join(lookup.OPS)}.")
+        if op in ("equals", "equals_field") and not (
+                isinstance(ref, str) and ref.partition(".")[0] in lookup.PARTS
+                and KEY_RE.fullmatch(ref.partition(".")[2])):
+            raise ConfigError("An equals rule names an answer of the source as part.key (ref).")
+        if op == "equals" and not isinstance(r.get("value"), str | int | float | bool):
+            raise ConfigError("An equals rule needs a value (text, number or yes/no).")
+        if op == "equals_field" and not (isinstance(r.get("field"), str)
+                                         and KEY_RE.fullmatch(r["field"])):
+            raise ConfigError("An equals_field rule names a question of this form (field).")
+
+
+def _clean_lookup(field: Any, value: Any) -> Any:
+    """Only the shape here: which entry and whether it may be picked is checked with the entry
+    being filled (rules.validate_answers, lookup.pick)."""
+    if not isinstance(value, dict) or not isinstance(value.get("id"), str) or not value["id"]:
+        raise AnswerError("INVALID_TYPE", "Pick one from the list.")
+    return value
+
+
 def validate_config(type: str, config: Any) -> None:
     if not isinstance(config, dict):
         raise ConfigError("config must be an object.")
@@ -333,16 +384,21 @@ def _clean_calc(field, value: Any) -> Any:
 
 
 def _typed(allowed: bool, value: str, labels: dict[str, str]) -> str:
-    """An answer that is not one of the keys: when the field allows typed answers, the text the
-    expert typed (spaces tidied), or the key of the option whose label it spells (any case)."""
+    """An answer that is not one of the keys: the key of the option whose label it spells (any
+    case, spaces tidied), so another system may send "Audi" for `audi`; else, when the field
+    allows typed answers, the text as typed. Anything else is not one of the options."""
+    text = " ".join(value.split())
+    key = next((k for k, label in labels.items()
+                if " ".join(label.split()).lower() == text.lower()), None) if text else None
+    if key is not None:
+        return key
     if not allowed:
         raise AnswerError("INVALID_OPTION", "Not one of the options.")
-    text = " ".join(value.split())
     if not text:
         raise AnswerError("INVALID_TYPE", "Type an answer.")
     if len(text) > TYPED_MAX:
         raise AnswerError("TOO_LONG", f"Keep it to {TYPED_MAX} characters.")
-    return next((k for k, label in labels.items() if label.strip().lower() == text.lower()), text)
+    return text
 
 
 def _choice_labels(field) -> dict[str, str]:
@@ -395,10 +451,16 @@ def _clean_form_choice(field, value: Any) -> Any:
 
     if not isinstance(value, str):
         raise AnswerError("INVALID_TYPE", "Choose one option.")
-    if not Form.objects.filter(type=FormType.CUSTOM, is_active=True, inspection_type=value,
-                               versions__status=VersionStatus.PUBLISHED).exists():
+    live = Form.objects.filter(type=FormType.CUSTOM, is_active=True,
+                               versions__status=VersionStatus.PUBLISHED)
+    if live.filter(inspection_type=value).exists():
+        return value
+    # or the form's name, as people read it (any case): "Used Car" for `used`
+    key = live.filter(name__iexact=" ".join(value.split())).values_list(
+        "inspection_type", flat=True).first()
+    if key is None:
         raise AnswerError("INVALID_OPTION", "Not one of the options.")
-    return value
+    return key
 
 
 def _clean_user(field, value: Any) -> Any:
@@ -523,6 +585,12 @@ class FieldType:
     system: bool = False
     worked_out: bool = False      # from a formula, by the server; what a client sends is dropped
 
+    @property
+    def writable(self) -> bool:
+        """A write may send its answer: not a picture or a shown answer, not filled by the
+        system, not worked out from a formula."""
+        return self.clean is not _no_answer and not self.system and not self.worked_out
+
 
 def _keys(*names: str) -> frozenset:
     return frozenset(names)
@@ -548,6 +616,10 @@ TYPES: dict[str, FieldType] = {
     "master_list": FieldType(_keys("list", "default"), _clean_master_list, _check_master_list),
     "form_choice": FieldType(_keys("default"), _clean_form_choice),
     "user_picker": FieldType(_keys("role", "default"), _clean_user, _check_user_picker),
+    # picks an entry already submitted in a form and copies answers from it (docs/plan-lookup-
+    # field.md); the answer is {id, label, copied}
+    "lookup": FieldType(_keys("source", "show", "copy", "rules", "once", "order"), _clean_lookup,
+                        _check_lookup),
     # scan: the Android app offers to read it with the camera (the expert can still type over it)
     "short_text": FieldType(_keys("max_length", "pattern", "pattern_message", "scan", "default"),
                             _clean_text, _check_text),

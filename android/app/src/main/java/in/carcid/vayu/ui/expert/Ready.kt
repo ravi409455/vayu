@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import `in`.carcid.vayu.core.draft.Draft
+import `in`.carcid.vayu.core.draft.WAITS_FOR_PICKED
 import `in`.carcid.vayu.ui.components.PrimaryButton
 import `in`.carcid.vayu.ui.components.SoftButton
 import `in`.carcid.vayu.ui.ops.fmtMinutes
@@ -97,7 +98,8 @@ fun ReadyScreen(env: InspectionEnv, draft: Draft, hasCheckIn: Boolean, onClose: 
             }
             Column {
                 if (hasCheckIn) StepRow(Icons.Outlined.CheckCircle, Vayu.colors.ok, "Check-in",
-                    if (stillQueued(!draft.startSent)) "Waiting for signal" else "Sent")
+                    when { draft.problemCode == WAITS_FOR_PICKED -> draft.problem.orEmpty()
+                        stillQueued(!draft.startSent) -> "Waiting for signal"; else -> "Sent" })
                 StepRow(Icons.Outlined.Lock, Vayu.colors.muted, "Inspection", "Opens when you start")
                 StepRow(Icons.Outlined.Lock, Vayu.colors.muted, "Wrap-up", "After the inspection")
             }

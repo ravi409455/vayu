@@ -8,8 +8,13 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
@@ -178,6 +183,27 @@ class OpsFlowTest {
         compose.onNodeWithText("Arjun Mehta").assertIsDisplayed()
         compose.onNodeWithText("3:30\u00A0pm").assertIsDisplayed()                       // the same 12-hour times as "Next at"
         shot("ops_today")
+    }
+
+    @Test fun aDeniedBookingShowsAChipWhoseSheetSaysWhyAndOffersCallAndAssign() {
+        // Ravi denied DEMO-4 at 12:20 (40 min before 13:00), with a reason
+        val denied = day[0].replaceFirst("\"conflict\"", "\"last_deny\":{\"by\":{\"id\":3,\"name\":\"Ravi Expert\"},\"at\":\"${TODAY}T12:20:00+05:30\"," +
+            "\"reason\":\"Bike puncture, can't reach in time.\",\"voice\":null},\"conflict\"")
+        server.on("GET bookings", """{"count":${day.size},"results":[${(listOf(denied) + day.drop(1)).joinToString(",")}]}""")
+        server.on("GET bookings/$B4", denied)
+        server.on("GET bookings/$B4/inspections", "[]")
+        server.on("GET bookings/$B4/media", "[]")
+        server.on("GET users", """{"count":1,"results":[{"id":3,"username":"ravi","name":"Ravi Expert","role":"expert","is_active":true,"phone":"+919876500003"}]}""")
+        show()
+        waitFor("of 5 completed")
+        compose.onNodeWithText("Bike puncture", substring = true).assertDoesNotExist()      // the row shows only the chip
+        compose.onNodeWithText("Denied").performClick()
+        waitFor("Ravi Expert denied")
+        compose.onNodeWithText("40 min before the visit", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Bike puncture, can't reach in time.").assertIsDisplayed()
+        compose.onNodeWithText("Call Ravi").assertIsDisplayed()
+        compose.onAllNodesWithText("Assign").onLast().performClick()                       // the sheet's own Assign (the row has one too)
+        waitFor("Cancel")                                                                   // the Assign sheet
     }
 
     @Test fun backOnBookingsOrDashboardGoesToTodayFirst() {
@@ -384,6 +410,8 @@ class OpsFlowTest {
         show()
         waitFor("of 5 completed")
         compose.onNodeWithContentDescription("Experts: any").performClick()
+        // the sheet's rows come from the experts list, which loads on its own: wait for the row (exact words: not the list's)
+        compose.waitUntil(15_000) { compose.onAllNodes(hasText("Ravi Expert")).fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodes(hasText("Ravi Expert")).onLast().performClick()             // the row in the sheet, over the list
         tapWhenShown("Done · 1 chosen")
         compose.waitUntil(5_000) { compose.onAllNodes(hasText("Meera Expert")).fetchSemanticsNodes().isEmpty() }
@@ -613,7 +641,7 @@ class OpsFlowTest {
         waitFor("Manoj Pillai"); compose.onNodeWithText("Manoj Pillai").performClick()
         waitFor("Inspection Data"); compose.onNodeWithText("Inspection Data").performScrollTo().performClick()
         waitFor("Chassis number")
-        compose.onNodeWithText("page 2 of 4").assertExists()          // Vehicle: the second page of the whole inspection
+        waitFor("page 2 of 4")          // Vehicle: the second page of the whole inspection (once Check-in and Wrap-up have loaded)
         compose.onNodeWithText("Only problems · 1").assertExists()
         compose.onNodeWithContentDescription("Jump to a page").performClick()
         waitFor("Pages")
@@ -678,9 +706,15 @@ class OpsFlowTest {
         compose.onNodeWithText("Last changed by Asha · ", substring = true).assertIsDisplayed()
         compose.onNodeWithText("₹170").assertIsDisplayed()           // live: 50 (suggested T-shirt) + 120, not the stale ₹90 stored
         shot("ops_review_form")
-        // answered on the page, saved by itself
+        // answered on the page, saved when Ops tap Save (owner, 2026-12-11): never by itself
         compose.onNodeWithText("No").performClick()
         afterPause()
+        assertTrue(server.bodiesOf("PATCH bookings/$B14/review").isEmpty())
+        compose.onNodeWithText("1 change not saved").assertIsDisplayed()
+        // back with a change not saved asks; Keep editing stays
+        compose.onNodeWithContentDescription("Back").performClick()
+        waitFor("Discard 1 change?"); compose.onNodeWithText("Keep editing").performClick()
+        compose.onNode(hasText("Save") and isEnabled()).performClick()
         compose.waitUntil(5_000) { server.bodiesOf("PATCH bookings/$B14/review").isNotEmpty() }
         savedBar()
         val body = Json.parseToJsonElement(server.bodiesOf("PATCH bookings/$B14/review").single()).jsonObject
@@ -689,11 +723,91 @@ class OpsFlowTest {
         // a Calculation Ops may type over: its number goes in "calc", the suggestion still confirmed
         compose.onNodeWithText("Total fee").performClick()
         compose.onNodeWithContentDescription("Total fee").performTextInput("999")
-        compose.onNodeWithText("Save").performClick()
+        compose.onNode(hasText("Save") and isEnabled()).performClick()           // the sheet's (the page's has nothing to save)
         compose.waitUntil(5_000) { server.bodiesOf("PATCH bookings/$B14/review").size == 2 }
         val typed = Json.parseToJsonElement(server.bodiesOf("PATCH bookings/$B14/review").last()).jsonObject
         assertEquals(999, typed["calc"]!!.jsonObject["total"]!!.jsonPrimitive.int)
         assertEquals("true", typed["answers"]!!.jsonObject["tshirt"]!!.jsonPrimitive.content)
+    }
+
+    /** A Review with a typed fee and a shown photo, for the "never lost" tests (owner, 2026-12-11). */
+    private fun reviewWithAPhoto() {
+        val photo = "bbbbbbbb-0000-0000-0000-000000000001"
+        server.on("GET form-versions/31", """{"id":31,"checks":[],"pages":[{"id":1,"title":"Review","visible":true,"gate":false,"sections":[
+            {"id":1,"title":"Pay","visible":true,"fields":[
+              {"key":"conveyance","label":"Conveyance","type":"currency","helper_text":"","required":false,"visible":true,"level":"edit","config":{}},
+              {"key":"front_seen","label":"Front photo","type":"show_answer","helper_text":"","required":false,"visible":true,"level":"edit",
+               "config":{"source":"inspection.front"}}]}]}]}""")
+        server.on("GET bookings/$B14/review", """{"open":true,"version":31,"answers":{},"defaults":{},"overrides":{},"row_version":4,"last":null}""")
+        server.on("GET bookings/$B14/inspections", """[{"id":"aaaaaaaa-0000-0000-0000-000000000001","expert":4,"status":"submitted",
+            "submitted_at":"2026-11-24T10:40:00Z","created_at":"2026-11-24T09:00:00Z","row_version":2,"form_version":7,"start_version":null,
+            "end_version":null,"overrides":{},"scores":{},"answers":{"inspection":{"front":["$photo"]},"start":{},"end":{}}}]""")
+        server.on("GET bookings/$B14/media", """[{"id":"$photo","field_key":"front","kind":"photo","status":"verified"}]""")
+        server.on("GET form-versions/7", """{"id":7,"checks":[],"pages":[{"id":1,"title":"Photos","visible":true,"gate":false,"sections":[{"id":1,
+            "title":"Outside","visible":true,"fields":[{"key":"front","label":"Front","type":"photo","visible":true,"config":{"max_count":8}}]}]}]}""")
+        server.on("GET bookings/$B14", day[2].replace("\"stage\":\"submitted\"", "\"stage\":\"completed\""))
+    }
+
+    private fun typeAFeeOnTheReview() {
+        compose.onNodeWithText("Bookings").performClick()
+        waitFor("Manoj Pillai"); compose.onNodeWithText("Manoj Pillai").performClick()
+        waitFor("WhatsApp"); compose.onNodeWithText("Review", useUnmergedTree = true).performClick()
+        waitFor("Front photo")
+        compose.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("200")
+        waitFor("1 change not saved")
+    }
+
+    /** A photo opens over the Review: closing it, the change is still there, nothing asked or sent. */
+    @Test fun openingAPhotoOnTheReviewKeepsTheChange() {
+        reviewWithAPhoto()
+        show(user = me.copy(permissions = me.permissions + "review.fill"))
+        typeAFeeOnTheReview()
+        compose.waitUntil(5_000) { compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("photo front")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("photo front").performClick()
+        compose.waitForIdle()
+        androidx.test.espresso.Espresso.pressBack()            // closes the photo, not the Review
+        waitFor("1 change not saved")
+        compose.onNode(androidx.compose.ui.test.hasSetTextAction() and androidx.compose.ui.test.hasText("200", substring = true)).assertExists()
+        assertTrue(compose.onAllNodesWithText("Discard 1 change?").fetchSemanticsNodes().isEmpty())
+        assertTrue(server.bodiesOf("PATCH bookings/$B14/review").isEmpty())
+    }
+
+    /** The strip shows only while something is changed; its Discard asks, drops the change and stays. */
+    @Test fun theStripShowsOnlyWithChangesAndItsDiscardStaysOnTheReview() {
+        reviewWithAPhoto()
+        show(user = me.copy(permissions = me.permissions + "review.fill"))
+        compose.onNodeWithText("Bookings").performClick()
+        waitFor("Manoj Pillai"); compose.onNodeWithText("Manoj Pillai").performClick()
+        waitFor("WhatsApp"); compose.onNodeWithText("Review", useUnmergedTree = true).performClick()
+        waitFor("Front photo")
+        assertTrue(compose.onAllNodesWithText("not saved", substring = true).fetchSemanticsNodes().isEmpty())
+        compose.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("200")
+        waitFor("1 change not saved")
+        shot("ops_review_changed")
+        compose.onNodeWithText("Discard").performClick()
+        waitFor("Discard 1 change?")
+        compose.onAllNodesWithText("Discard").onLast().performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("1 change not saved").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithText("Front photo").assertExists()                 // still on the Review
+        assertTrue(server.bodiesOf("PATCH bookings/$B14/review").isEmpty())
+    }
+
+    /** A link (a push, a Slack link) opens a booking over everything: the Review's change waits for it. */
+    @Test fun aLinkAwayKeepsTheReviewChangeForWhenItOpensAgain() {
+        reviewWithAPhoto()
+        var link by androidx.compose.runtime.mutableStateOf<String?>(null)
+        compose.setContent {
+            VayuTheme(ThemeMode.LIGHT) {
+                OpsHome(me.copy(permissions = me.permissions + "review.fill"), data, { LocalDate.parse(TODAY) }, onProfile = {},
+                    opening = link, onOpened = { link = null })
+            }
+        }
+        typeAFeeOnTheReview()
+        link = B14                                              // the screen stack is replaced
+        waitFor("WhatsApp"); compose.onNodeWithText("Review", useUnmergedTree = true).performClick()
+        waitFor("1 change not saved")                           // back as it was
+        compose.onNode(androidx.compose.ui.test.hasSetTextAction() and androidx.compose.ui.test.hasText("200", substring = true)).assertExists()
+        assertTrue(server.bodiesOf("PATCH bookings/$B14/review").isEmpty())
     }
 
     /** Beta round 2, point 2: a shown answer set "Can be edited here" is changed on the Review and
@@ -713,7 +827,7 @@ class OpsFlowTest {
         waitFor("WhatsApp"); compose.onNodeWithText("Review", useUnmergedTree = true).performClick()
         waitFor("From Inspection · changing it changes the inspection answer")
         compose.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextReplacement("12500")
-        afterPause()
+        compose.onNode(hasText("Save") and isEnabled()).performClick()
         compose.waitUntil(5_000) { server.bodiesOf("PATCH bookings/$B14/review").isNotEmpty() }
         val body = Json.parseToJsonElement(server.bodiesOf("PATCH bookings/$B14/review").single()).jsonObject
         val sent = body["sources"]!!.jsonObject["inspection.odometer"]!!.toString()
@@ -721,8 +835,11 @@ class OpsFlowTest {
         // its own form wants more (a photo with UPI): held with the reason, Undo, never "Try again"
         server.on("PATCH bookings/$B14/review", """{"code":"SOURCE_NEEDS_MORE","detail":"Its own form also needs: Payment Screenshot. Fill it in on the Inspection tab.",
             "keys":["inspection.odometer"]}""", 400)
+        // the first save finishes before the next change (while one is sent, the strip says Saving…)
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Saving…").fetchSemanticsNodes().isEmpty() }
         compose.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextReplacement("12600")
-        afterPause()
+        waitFor("1 change not saved")
+        compose.onNode(hasText("Save") and isEnabled()).performClick()
         waitFor("Its own form also needs: Payment Screenshot")
         compose.onNodeWithText("Undo").assertExists()
         compose.onNodeWithText("Not saved · Odometer seen", substring = true).assertExists()    // named, never a raw key
@@ -802,6 +919,9 @@ class OpsFlowTest {
         compose.onNodeWithText("Bookings").performClick()
         waitFor("Farhan Ali"); compose.onNodeWithText("Farhan Ali").performClick()
         waitFor("Limit: take at least 45 min.")
+        compose.waitUntil(5_000) {       // the reviewed line follows the box on a slow machine
+            compose.onAllNodes(hasText("Arrived 40 min late · Reviewed by Priya Ops", substring = true)).fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNode(hasText("Arrived 40 min late · Reviewed by Priya Ops", substring = true)).assertIsDisplayed()
         compose.onNodeWithText("Took 25 min (min 45)").assertExists()                 // the box; the header says it in short
         compose.onNodeWithText("Too quick").assertExists()
@@ -945,6 +1065,38 @@ class OpsFlowTest {
         compose.onNodeWithText("Save").performClick()
         compose.waitUntil(15_000) { server.bodiesOf("POST bookings").isNotEmpty() }   // slow under a full run
         assertTrue(server.bodiesOf("POST bookings").single().contains("Ananya Gupta"))
+    }
+
+    @Test fun cloneOpensANewBookingFilledWithTheBookingsAnswers() {
+        server.on("GET forms", """[{"id":1,"type":"booking","is_active":true,"allow_clone":true,"published_version":{"id":2}}]""")
+        server.on("GET form-versions/2", """{"id":2,"checks":[],"pages":[{"id":1,"title":"Page 1","visible":true,"gate":false,"sections":[{"id":1,"title":"Customer","visible":true,"fields":[
+            {"key":"customer_name","label":"Customer name","type":"short_text","required":true,"visible":true,"config":{}},
+            {"key":"city","label":"City","type":"master_list","required":true,"visible":true,"config":{"list":"city"}}]}]}]}""")
+        server.on("POST bookings", """{"id":"$B4"}""")
+        server.on("GET bookings/$B4/inspections", "[]")
+        server.on("GET bookings/$B4/media", "[]")
+        server.on("GET bookings/$B4", day[0])
+        show()
+        compose.onNodeWithText("Bookings").performClick()
+        waitFor("Rohit Sharma"); compose.onNodeWithText("Rohit Sharma").performClick()
+        compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Clone").fetchSemanticsNodes().isNotEmpty() }   // an icon now
+        compose.onNodeWithContentDescription("Clone").performClick()
+        waitFor("New booking")
+        tapWhenShown("Save")                                                     // nothing typed: all of it came from the booking
+        compose.waitUntil(15_000) { server.bodiesOf("POST bookings").isNotEmpty() }
+        val sent = server.bodiesOf("POST bookings").single()
+        assertTrue(sent, "Rohit Sharma" in sent && "delhi" in sent)
+    }
+
+    @Test fun cloneIsNotOfferedWhenTheBookingFormHasItOff() {
+        server.on("GET forms", """[{"id":1,"type":"booking","is_active":true,"allow_clone":false,"published_version":{"id":2}}]""")
+        show()
+        compose.onNodeWithText("Bookings").performClick()
+        waitFor("Manoj Pillai"); compose.onNodeWithText("Manoj Pillai").performClick()
+        waitFor("Inspection Data")
+        compose.waitUntil(5_000) { server.requests.any { it.first == "GET forms" } }   // the booking form's setting is in
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Clone").assertDoesNotExist()
     }
 
     @Test fun bookingsFilterByAnAnswerSuchAsAPaymentNotYetVerified() {

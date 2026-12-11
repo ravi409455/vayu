@@ -13,8 +13,9 @@ from apps.accounts.permissions import scope_for
 from apps.bookings.filters import filtered
 from apps.bookings.models import Booking
 from apps.bookings.submissions import own_filter
+from apps.forms.labels import Names
 
-from .columns import Names, Values, catalog, cell, file_links
+from .columns import Values, catalog, cell, file_links
 from .models import ReportTemplate
 
 MAX_DAYS = 366                    # one download covers at most a year (owner, 2026-12-02)

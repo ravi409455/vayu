@@ -38,10 +38,11 @@ sealed interface Route : java.io.Serializable {
     data object Needs : Route
     data class Booking(val id: String) : Route
     data class Detail(val id: String, val part: Part, val group: String = "inspection") : Route
-    data class Form(val id: String?) : Route
+    /** a booking to edit, or a new one ([cloneOf]: filled with that booking's answers) */
+    data class Form(val id: String?, val cloneOf: String? = null) : Route
     /** a form filled on its own: its entries, filling one (null: a new one), one entry */
     data class EntryList(val form: EntryFormRow) : Route
-    data class EntryFill(val form: EntryFormRow, val entry: String?) : Route
+    data class EntryFill(val form: EntryFormRow, val entry: String?, val cloneOf: String? = null) : Route
     data class Entry(val id: String, val form: EntryFormRow) : Route
 }
 
@@ -124,7 +125,8 @@ fun OpsHome(me: Me, data: OpsData, today: () -> LocalDate, onProfile: () -> Unit
                     updates = bell.copy(notes = bell.notes.filter { it.kind != "problem" }), onRead = onRead, onUpdate = onUpdate)
             }
             is Route.Booking -> BookingScreen(env, r.id, onBack = { pop() }, onPart = { push(Route.Detail(r.id, it)) },
-                onAnswers = { push(Route.Detail(r.id, Part.ANSWERS, it)) }, onEdit = { push(Route.Form(r.id)) })
+                onAnswers = { push(Route.Detail(r.id, Part.ANSWERS, it)) }, onEdit = { push(Route.Form(r.id)) },
+                onClone = { push(Route.Form(null, r.id)) })
             is Route.Detail -> when (r.part) {
                 Part.ANSWERS -> AnswersScreen(env, r.id, r.group) { pop() }
                 Part.MEDIA -> MediaScreen(env, r.id) { pop() }
@@ -134,13 +136,14 @@ fun OpsHome(me: Me, data: OpsData, today: () -> LocalDate, onProfile: () -> Unit
             }
             is Route.EntryList -> EntryListScreen(env, r.form, onBack = { pop() }, onOpen = { push(Route.Entry(it, r.form)) },
                 onNew = { push(Route.EntryFill(r.form, null)) })
-            is Route.EntryFill -> EntryFillScreen(env, r.form, r.entry, onBack = { pop() }) { saved, editing ->
+            is Route.EntryFill -> EntryFillScreen(env, r.form, r.entry, r.cloneOf, onBack = { pop() }) { saved, editing ->
                 pop()
                 // a new entry saved as a draft stays open (as on the web); submitted, it opens to read
                 if (editing) push(Route.EntryFill(r.form, saved)) else if (r.entry == null) push(Route.Entry(saved, r.form))
             }
-            is Route.Entry -> EntryScreen(env, r.id, r.form, onBack = { pop() }, onEdit = { push(Route.EntryFill(r.form, it.id)) }, onGone = { pop() })
-            is Route.Form -> BookingFormScreen(env, r.id, onBack = { pop() }) { saved, assign ->
+            is Route.Entry -> EntryScreen(env, r.id, r.form, onBack = { pop() }, onEdit = { push(Route.EntryFill(r.form, it.id)) }, onGone = { pop() },
+                onClone = { push(Route.EntryFill(r.form, null, it.id)) })
+            is Route.Form -> BookingFormScreen(env, r.id, r.cloneOf, onBack = { pop() }) { saved, assign ->
                 pop()
                 if (r.id == null) push(Route.Booking(saved))
                 if (assign) scope.launch {

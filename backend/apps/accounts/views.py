@@ -20,7 +20,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenRefreshView
 
-from apps.core import log
+from apps.core import events, log
 from apps.core.errors import CodedError
 from apps.platform.schema import obj
 
@@ -261,6 +261,8 @@ def _travel_audit(request, user, before: dict) -> None:
     if any(getattr(user, k) != v for k, v in before.items()):
         audit.record(request.user, "user.travel_change", "user", user.id,
                      f"Changed the home or travel rate of {user.username}")
+        # the Reviews' conveyance reads the rate: open ones are worked out again
+        events.emit("user.travel_changed", user=user.id)
 
 
 class UserViewSet(viewsets.ModelViewSet):

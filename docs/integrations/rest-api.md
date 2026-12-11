@@ -17,24 +17,42 @@ signed-in web session does not.
 
 ## What a key may do
 
-Each key has three settings, chosen by the Admin:
+Each key holds **permissions**, chosen by the Admin: one per form, and one for the user list.
+Each permission is any of **Create**, **Read**, **Update** and **Delete**; Create, Update and
+Delete include Read. Within a form a key reads and writes every field. In the API:
+`{"forms": {"booking": ["read", "update"], "pdi": ["read"]}, "users": ["read"]}`.
 
-- **scope**: the forms and fields it may read and write, by form key.
-  `{"forms": {"booking": ["*"], "pdi": ["door", "odometer"]}}` gives every booking field and two
-  fields of the `pdi` inspection form. Reads leave out fields outside the scope; a write that names
-  one is refused with `403 OUT_OF_SCOPE` and `keys: [...]`. A form not in the scope at all:
-  `403 OUT_OF_SCOPE`. Any form may be in the scope, the Check-in (`start`) and Wrap-up (`end`)
-  forms too; those two are read-only here.
-- **users** (`"scope": {..., "users": true}`, off by default): the key may read the user list,
-  experts' home location and travel rate included.
-- **allow_delete** (off by default): without it `DELETE` answers `403 DELETE_NOT_ALLOWED`.
-- **allowed_actions** (none by default): any of `assign`, `cancel`, `reschedule`, `change_type`.
-  Without the flag the action answers `403 ACTION_NOT_ALLOWED`. Creating a booking with
-  `assigned_expert` needs `assign`; a PATCH that moves `inspection_date` / `inspection_time`
-  needs `reschedule`.
+- **Read**: list and open the form's records (`GET`).
+- **Create**: add new ones (`POST`), choosing the expert of a new booking too.
+- **Update**: change them (`PATCH`, bulk, a photo `PUT`, the report call), and on the booking
+  form the booking actions: `assign`, `cancel`, `reschedule`, `change-type`.
+- **Delete**: remove them (`DELETE`; audited).
+
+Each form offers only what it has an API for (an Admin cannot give more):
+
+| Form | Permissions |
+|---|---|
+| Booking | Create, Read, Update, Delete |
+| A form filled on its own (entries) | Create, Read, Update, Delete (`DELETE ext/entries/{ref}`: gone for good, files too; audited) |
+| An inspection form (PDI, Used Car, EV…), the Review | Read, Update |
+| Check-in (`start`), Wrap-up (`end`) | Read |
+| Users | Read (the user list, experts' home location and travel rate included) |
+
+Anything else answers `403 OUT_OF_SCOPE`: "This key may not update the Booking form; an Admin can
+give it Update on it." A form the key has no permission on at all is not named ("This key may not
+use that form."). A form switched off stays on a key that has it, but cannot be given anew.
 
 Writes made with a key follow the same rules as the web app (validation, stages, audit log) and fire
 the same webhooks.
+
+### Choice answers: the option's key or its word
+
+A choice question (single choice, multiple choice, list such as city or car) stores the option's
+**key** (`audi`, `ok`, `delhi`). A write may send the key or the option's **word** as people read
+it, in any letter case (`"Audi"`, `"AUDI"`): Vayu saves the key. A word that is no option is
+refused with `400` (`INVALID_OPTION`), unless the question allows typed answers, where it is kept
+as typed. A person question takes the user's `id` (`GET ext/users`). `GET ext/forms/<id>` lists
+each question's options (key and word).
 
 ## Finding a booking
 
@@ -59,7 +77,7 @@ Every `<ref>` below is the booking's internal id (a UUID, preferred) or its Book
             "inspection_time": "15:30", "customer_name": "Asha", "...": "..."}}]}
 ```
 
-`data` holds only the booking fields in the key's scope.
+`data` holds every booking field.
 
 ### Create a booking
 
@@ -83,11 +101,11 @@ Answers `201` with the booking (the same shape as a list row). Invalid answers:
   `row_version` you read to be told if someone changed it since (`409 STALE_BOOKING`, with
   `changed_by`, `changed_at`, `changed_keys` and the current `row_version`). Without
   `row_version` the last write wins.
-- `DELETE /api/v1/ext/bookings/<ref>`: `204`; needs **allow_delete**; audited.
+- `DELETE /api/v1/ext/bookings/<ref>`: `204`; needs Delete on Booking; audited.
 
 ### Actions
 
-`POST /api/v1/ext/bookings/<ref>/<action>`; each needs its flag (see above):
+`POST /api/v1/ext/bookings/<ref>/<action>`; each needs Update on Booking:
 
 | Action | Body |
 |---|---|
@@ -120,16 +138,55 @@ Each changed booking fires its own webhook.
 ### The inspection
 
 - `GET /api/v1/ext/bookings/<ref>/inspection`: the latest inspection,
-  `{"id", "status", "row_version", "data"}`, `data` limited to the inspection form's fields in
-  scope. No inspection yet: `404 NO_INSPECTION`.
+  `{"id", "status", "row_version", "data"}` (Read on the inspection form). No inspection yet: `404 NO_INSPECTION`.
 - `PATCH /api/v1/ext/bookings/<ref>/inspection` with `{"answers": {...}, "row_version"?}` changes
-  the submitted inspection (an Ops-style edit). Not submitted yet: `409 NOT_SUBMITTED`; a stale
+  the submitted inspection (an Ops-style edit; Update on the form). Not submitted yet: `409 NOT_SUBMITTED`; a stale
   `row_version`: `409 STALE_INSPECTION`.
+- `PUT /api/v1/ext/bookings/<ref>/inspection/files/<field key>` with the photo itself as the body
+  (`Content-Type: image/jpeg`, `image/png`, `image/webp` or `image/heic`, at most 25 MB) puts it
+  into a photo question of the submitted inspection, as Ops' upload does: checked and given
+  previews like any upload, the report goes out of date. A full question has its last photo
+  replaced (kept as history). The file is checked before it goes in:
+  `201 {"id", "field_key", "replaced", "status": "verified"}`; a file that is not a picture Vayu
+  can read: `400 INVALID_MEDIA`, and nothing changes. Not submitted yet:
+  `409 NOT_SUBMITTED`; not a photo question: `400 WRONG_KIND`; another type: `400 INVALID_CONTENT_TYPE`; too big:
+  `400 TOO_LARGE`.
+
+- `POST /api/v1/ext/bookings/<ref>/report` gives the report with today's answers and its link,
+  making it again first when it is out of date (as Ops' Regenerate does: one new PDF, one
+  `pdf.ready`). Needs Update on the booking's inspection form; the link opens the whole PDF, so
+  give a key this only when the receiver may read whole reports. The call waits for
+  the PDF up to 60 s:
+  - `200 {"status": "ready", "revision", "pdf_url"}`: the PDF is current. A current PDF is
+    returned as it is, and a render already asked for is waited for, never asked twice.
+  - `202 {"status": "making"}`: not ready yet (or two callers are already waiting); ask again a
+    little later (rockwell: every 20 s).
+  - `409 CANNOT_REGENERATE` with the booking's `stage`: not completed yet (a booking completes
+    when its last file arrives; ask again later), a conflict, or photos removed by retention.
+  - `502 REPORT_FAILED`: the PDF it asked for failed; Vayu tries again by itself (Ops get the
+    alert), so do not ask in a loop.
+
+### The Review
+
+Ops' Review of a booking (Read on the Review form; Update to write it).
+- `GET /api/v1/ext/bookings/<ref>/review`: `{"open", "row_version", "data"}`, `data` is every
+  Review answer (Approved? among them). `open` is false until the
+  expert checks in.
+- `PATCH /api/v1/ext/bookings/<ref>/review` with `{"answers": {...}, "row_version"?}` writes
+  those questions as the Review tab saves them: checked, Calculations worked out again, logged in
+  the booking's activity. Before the check-in:
+  `409 REVIEW_NOT_OPEN`; during a conflict: `409 CONFLICT_OPEN`; a stale `row_version`:
+  `409 STALE_REVIEW`; a wrong answer: `400 INVALID_ANSWERS`.
 
 ### Forms and their submissions (read only)
 
-- `GET /api/v1/ext/forms`: the forms in the key's scope, `[{"id", "key", "name", "type",
+- `GET /api/v1/ext/forms`: the forms the key may read, `[{"id", "key", "name", "type",
   "inspection_type", "is_active"}]`. Use it to find, say, the Check-in form's `id`.
+- `GET /api/v1/ext/forms/<id>`: that form's questions (Read on it), as its latest
+  published version has them: `{"id", "key", "name", "type", "version", "questions": [{"key",
+  "label", "type", "section", "required", "options"?}]}`. `options` (`[{"key", "label"}]`) is
+  there for choice questions: the question's own options, a list's live items, or the inspection
+  types for an inspection-type question.
 - `GET /api/v1/ext/forms/<id>/submissions?from=YYYY-MM-DD&to=YYYY-MM-DD[&expert=<user id>]`:
   the form's submissions on those days (India time, both days included, **at most 31 days**),
   oldest first, in pages. Bad or missing dates: `400 INVALID_RANGE`.
@@ -143,8 +200,8 @@ Each changed booking fires its own webhook.
   | `review` (Ops' Review, expert pay) | a booking's Review | the booking's inspection date |
 
   Each row has `booking` (`id`, `booking_id`, `stage`, `inspection_type`), `expert`
-  (`id`, `name`), `data` (the answers, only the fields in scope) and `files` (each photo, video,
-  file or signature field in scope: links that work for 7 days). Inspection rows add
+  (`id`, `name`), `data` (the answers) and `files` (each photo, video, file or signature
+  field: links that work for 7 days). Inspection rows add
   `inspection` (`id`, `status`), `submitted_at` and `unverified_time` (the phone's clock was not
   trusted). Review rows add `inspection_date`, `last_edited_at` and `form_version`; their
   `expert` is the booking's expert. Check-in rows add:
@@ -164,7 +221,7 @@ Each changed booking fires its own webhook.
     9 PM, even days later, and `last_of_day` moves to it. Read the whole period again just
     before you pay.
 
-### Users (read only, needs `users`)
+### Users (read only, needs Read on Users)
 
 `GET /api/v1/ext/users[?role=expert]`: every user, deactivated ones too (old check-ins still name
 them): `{"id", "name", "role", "phone", "is_active"}`; experts also `"home": {"lat", "lng"} | null`
@@ -181,7 +238,7 @@ Follow `next` until it is `null`. A page past the end answers `404 NOT_FOUND`.
 Every error has the same body:
 
 ```json
-{"code": "OUT_OF_SCOPE", "detail": "This key may not write these fields.", "keys": ["customer_phone"]}
+{"code": "OUT_OF_SCOPE", "detail": "This key may not update the Booking form."}
 ```
 
 Key your handling on `code`; `detail` is English for people. A field problem in the request shape

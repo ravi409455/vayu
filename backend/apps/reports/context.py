@@ -65,6 +65,8 @@ def display(f: Field | None, value: Any) -> tuple[str, str | None, bool]:
         return ("Yes" if value else "No"), None, False
     if t == "master_list":
         return _label(c.get("list", ""), value), None, False
+    if t == "lookup":                     # the picked entry, as its row in the list read
+        return (value.get("label") or "" if isinstance(value, dict) else ""), None, False
     if t == "user_picker":
         from apps.accounts.models import User
 

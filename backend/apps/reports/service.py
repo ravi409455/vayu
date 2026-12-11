@@ -59,7 +59,9 @@ def save_definition(actor, v: PdfTemplateVersion, definition,
     return v
 
 
+@transaction.atomic
 def create_draft(actor, t: PdfTemplate) -> PdfTemplateVersion:
+    t = PdfTemplate.objects.select_for_update().get(pk=t.pk)  # 2 at once: 2nd waits, gets 409
     if t.versions.filter(status="draft").exists():
         raise fail("DRAFT_EXISTS", "This template already has a draft.", 409)
     last = t.versions.order_by("-number").first()
@@ -94,7 +96,8 @@ def _known_keys(template: PdfTemplate) -> dict[str, set[str]]:
             "rating": {c["key"] for c in ((latest.rating_config or {}) if latest else {})
                        .get("categories", [])},
             "start": keys(system_version("start")) if use_start else set(),
-            "end": keys(system_version("end")) if use_end else set()}
+            "end": keys(system_version("end")) if use_end else set(),
+            "review": keys(system_version("review"))}         # Ops' Review: only where placed
 
 
 def _section_keys(template: PdfTemplate) -> set[str]:

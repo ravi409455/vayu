@@ -55,10 +55,10 @@ def test_the_access_log_drops_query_strings_and_token_paths():
     conf = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(conf)
     assert "%(q)s" not in conf.access_log_format and "%(r)s" not in conf.access_log_format
-    assert conf.TOKEN.sub(r"/\1/<token>", "/api/v1/verify/AbC-123/photos") == \
-        "/api/v1/verify/<token>/photos"
-    assert conf.TOKEN.sub(r"/\1/<token>", "/api/v1/zips/x.y:z") == "/api/v1/zips/<token>"
-    assert conf.TOKEN.sub(r"/\1/<token>", "/api/v1/bookings") == "/api/v1/bookings"
+    assert conf.mask("/api/v1/verify/AbC-123/photos") == "/api/v1/verify/<token>/photos"
+    assert conf.mask("/api/v1/zips/x.y:z") == "/api/v1/zips/<token>"
+    assert conf.mask("/api/v1/l/pdf/x.y:z") == "/api/v1/l/pdf/<token>"
+    assert conf.mask("/api/v1/bookings") == "/api/v1/bookings"
     # a template preview draws the whole PDF in the request: 2 minutes, not gunicorn's 30 s
     assert conf.timeout == 120
 

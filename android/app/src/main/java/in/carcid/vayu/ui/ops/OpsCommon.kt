@@ -107,6 +107,38 @@ fun fmtMinutes(m: Int?): String = when {
     else -> { val d = m / 1440; val h = m % 1440 / 60; "$d day${if (d == 1) "" else "s"}" + if (h != 0) " $h h" else "" }
 }
 
+/** How long Ops have waited for his answer: "just now", "25 min", "2 h 5 min". */
+fun waited(since: String?, now: java.time.Instant): String {
+    val m = instantOf(since)?.let { java.time.Duration.between(it, now).toMinutes().toInt() }?.coerceAtLeast(0) ?: return "—"
+    return if (m < 1) "just now" else fmtMinutes(m)
+}
+
+/** How long before the visit a deny came: "2 h 22 min before the visit", "after the visit time";
+ *  null without a slot. The slot is India time. */
+fun beforeVisit(at: String, date: String, time: String): String? {
+    val visit = runCatching { java.time.LocalDateTime.parse("${date}T$time").atZone(java.time.ZoneId.of("Asia/Kolkata")).toInstant() }.getOrNull() ?: return null
+    val m = instantOf(at)?.let { java.time.Duration.between(it, visit).toMinutes().toInt() } ?: return null
+    return if (m > 0) "${fmtMinutes(m)} before the visit" else "after the visit time"
+}
+
+/** The Assign list's note on an expert who denied: "Denied this at 10:42 am", or "on Mon 23 Nov, 9:15 am". */
+fun deniedAt(iso: String, today: LocalDate): String {
+    val stamp = `in`.carcid.vayu.ui.expert.whenStamp(iso, today)
+    return if (stamp.startsWith("Today, ")) "Denied this at ${stamp.removePrefix("Today, ")}" else "Denied this on $stamp"
+}
+
+/**
+ * The expert's answer on an assigned booking, beside its stage (web: lib/answer.ts, the same words):
+ * "Waiting for answer · 25 min" (amber) or "Accepted 10:05 am" (green); null when not asked.
+ */
+fun answerChip(b: Bk, now: java.time.Instant = java.time.Instant.now()): Pair<String, Tone>? = when {
+    b.stage != "assigned" -> null
+    b.t.answer?.state == "needed" -> "Waiting for answer · ${waited(b.t.answer.since, now)}" to Tone.WARN
+    b.t.answer?.state == "accepted" ->
+        ("Accepted " + instantOf(b.t.answer.at)?.atZone(ZoneId.systemDefault())?.let { `in`.carcid.vayu.ui.clockOf(it) }.orEmpty()).trim() to Tone.OK
+    else -> null
+}
+
 /** One set of short words for a booking's stage, the same as the web app's. */
 val STAGE_WORDS = linkedMapOf("draft" to "Unassigned", "assigned" to "Assigned", "checked_in" to "Checked in", "in_progress" to "In progress",
     "submitted" to "Uploading", "completed" to "Completed", "cancelled" to "Cancelled")
@@ -232,7 +264,9 @@ fun Section(text: String) = Text(text.uppercase(), fontSize = 12.sp, fontWeight 
 
 /** One booking row: time (or day), customer, a sub line, status or an action. */
 @Composable
-fun BookingRow(b: Bk, detail: String, today: LocalDate, onOpen: () -> Unit, trailing: (@Composable () -> Unit)? = null) {
+fun BookingRow(b: Bk, detail: String, today: LocalDate, onOpen: () -> Unit,
+               /** the "Denied" chip of a booking a deny sent back */ denied: (@Composable () -> Unit)? = null,
+               trailing: (@Composable () -> Unit)? = null) {
     val lead = if (b.date.isEmpty() || b.date == today.toString()) b.time else runCatching { LocalDate.parse(b.date).let { "${it.dayOfMonth} ${it.month.name.take(3).lowercase().replaceFirstChar(Char::uppercase)}" } }.getOrDefault("")
     Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpen)) {
         Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
@@ -247,6 +281,10 @@ fun BookingRow(b: Bk, detail: String, today: LocalDate, onOpen: () -> Unit, trai
             Column(Modifier.padding(start = 60.dp)) {
                 Text(b.code, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Vayu.colors.ink2)
                 if (detail.isNotBlank()) Text(detail, fontSize = 13.sp, color = Vayu.colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (denied != null && b.t.lastDeny != null && b.stage == "draft") Box(Modifier.padding(top = 4.dp)) { denied() }
+                answerChip(b)?.let { (text, tone) ->
+                    Text(text, fontSize = 13.sp, color = if (tone == Tone.OK) Vayu.colors.ok else Vayu.colors.warn, maxLines = 1)
+                }
             }
         }
         HorizontalDivider(color = Vayu.colors.line)

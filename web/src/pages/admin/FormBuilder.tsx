@@ -23,7 +23,8 @@ import { FieldEditor, type FieldDraft, type ValidationDraft } from "./builder/Fi
 import { useCrumb } from "../../ui/crumb";
 import { MoreMenu } from "../../ui/Menu";
 import { keys } from "../../api/keys";
-import { useUnsaved } from "./builder/useUnsaved";
+import { useUnsaved } from "../../ui/useUnsaved";
+import { SOURCE_TYPES } from "../../lib/lookup";
 
 type Issue = { path: string; code: string; message: string };
 
@@ -240,7 +241,7 @@ export function FormBuilder() {
                     { id: "ratings", label: "Ratings" },
                   ]
                 : []),
-              ...(f.type === "entry" ? [{ id: "entry", label: "Settings" }] : []),
+              ...(f.type === "entry" || f.type === "booking" ? [{ id: "entry", label: "Settings" }] : []),
             ]}
             value={tab}
             onChange={(t) => unsaved.guard(() => setTab(t as typeof tab))}
@@ -489,7 +490,11 @@ export function FormBuilder() {
               setSel({ kind: "field", id: r.id });
             });
           }}
-          skip={f.type === "entry" ? ["show_answer", "form_choice"] : []}
+          skip={[
+            ...(f.type === "entry" ? ["show_answer", "form_choice"] : []),
+            // a Lookup works only where the expert's phone builds its list (owner, 2026-12-09)
+            ...(SOURCE_TYPES.includes(f.type) ? [] : ["lookup"]),
+          ]}
           onLibrary={
             f.type === "entry"
               ? undefined
@@ -623,6 +628,7 @@ export function FormBuilder() {
           <p>Its key stays reserved, so old answers, PDFs and integrations never get confused.</p>
         </Confirm>
       )}
+      {unsaved.blocker}
       {unsaved.leaving && (
         <Confirm
           title="Leave without saving?"

@@ -85,6 +85,8 @@ import `in`.carcid.vayu.core.draft.LocalFile
 import `in`.carcid.vayu.core.forms.Field
 import `in`.carcid.vayu.core.forms.Shown
 import `in`.carcid.vayu.core.forms.Option
+import `in`.carcid.vayu.core.forms.LookupLines
+import `in`.carcid.vayu.core.forms.lookupLines
 import `in`.carcid.vayu.core.rules.FormRules
 import `in`.carcid.vayu.ui.components.ChoiceRow
 import `in`.carcid.vayu.ui.components.StackedOption
@@ -92,6 +94,7 @@ import `in`.carcid.vayu.ui.components.ToggleChip
 import `in`.carcid.vayu.ui.components.wholeAboveKeyboard
 import `in`.carcid.vayu.ui.theme.Vayu
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.LocalDate
@@ -127,10 +130,12 @@ class FieldEnv(
     val typedList: (String) -> Boolean = { false },
     /** Open a file only to look at it (a Show answer question's): no delete, no retake. */
     val onViewFile: (Field, LocalFile) -> Unit = { _, _ -> },
+    /** What a Lookup question may pick, built from the phone's own jobs (empty where nothing is filled in). */
+    val lookup: (Field) -> List<`in`.carcid.vayu.core.forms.LookupRow> = { emptyList() },
 ) {
     /** The same, but opening a file only shows it. */
     fun viewing() = FieldEnv(locked, list, types, files, now, onCamera, onGallery, onPickFile, onSign, onScan,
-        onViewFile, onLocate, asset, people, typedList, onViewFile)
+        onViewFile, onLocate, asset, people, typedList, onViewFile, lookup)
 }
 
 /** One question: label (with * when needed), its input, help or what is missing. */
@@ -192,6 +197,7 @@ private fun Input(f: Field, value: Any?, missing: Boolean, readOnly: Boolean, en
         Kind.USER -> if (env.people.isEmpty()) Text(if (value == null) "—" else "Set by Ops", color = Vayu.colors.muted)
             else SingleChoice(f.label, env.people.filter { it.third == (f.config["role"] as? String ?: "expert") }.map { Option(it.first, it.second, false, null) },
                 (value as? Number)?.toLong()?.toString(), readOnly, { onChange((it as? String)?.toDouble()) }, forceList = true)
+        Kind.LOOKUP -> LookupInput(f, value, readOnly, env, onChange)
         Kind.GPS -> Gps(f, value, readOnly, env, onChange)
         Kind.MEDIA -> MediaTiles(f, value, readOnly, env)
         Kind.SIGNATURE -> Signature(f, value as? String, readOnly, env)
@@ -369,6 +375,32 @@ fun SingleChoice(label: String, options: List<Option>, value: String?, readOnly:
         onPick = { k -> pick(k); open = false }, onClose = { open = false })
 }
 
+/** A Lookup question: the picked entry as its row read; a tap opens the list the phone built from its
+ *  own jobs (docs/plan-lookup-field.md). Nothing can be typed, so only a listed entry gets in. */
+@Composable
+private fun LookupInput(f: Field, value: Any?, readOnly: Boolean, env: FieldEnv, onChange: (Any?) -> Unit) {
+    var rows by remember { mutableStateOf<List<`in`.carcid.vayu.core.forms.LookupRow>?>(null) }
+    val label = ((value as? Map<*, *>)?.get("label") as? String)?.takeIf { it.isNotBlank() }
+    val chosen = (value as? Map<*, *>)?.get("id") as? String
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // the list reads every draft from storage: off the main thread
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(12.dp)).background(Vayu.colors.soft)
+        .clickable(enabled = !readOnly, role = Role.Button) {
+            scope.launch { rows = withContext(Dispatchers.IO) { env.lookup(f) } }
+        }.padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        if (label == null) Text(if (readOnly) "—" else "Choose…", color = Vayu.colors.muted, modifier = Modifier.weight(1f))
+        else LookupLinesText(lookupLines(label, todayLabel()), subLines = 1, modifier = Modifier.weight(1f).padding(vertical = 10.dp))
+        if (!readOnly) Icon(Icons.Outlined.ExpandMore, contentDescription = null, tint = Vayu.colors.muted)
+    }
+    rows?.let { list ->
+        if (list.isEmpty()) Text("Nothing to pick yet.", color = Vayu.colors.muted, modifier = Modifier.padding(top = 6.dp))
+        else PickSheet(f.label, list.map { Option(it.id, it.label.ifBlank { it.id }, false, null) }, listOfNotNull(chosen),
+            multi = false, typed = false, search = list.size > 8, cards = true,
+            onPick = { k -> list.firstOrNull { it.id == k }?.let { onChange(it.answer) }; rows = null }, onClose = { rows = null })
+    }
+}
+
 /** "+ Type your own" under a short list that takes typed answers: opens the pick sheet. */
 @Composable
 private fun TypeOwnChip(onClick: () -> Unit) {
@@ -385,7 +417,8 @@ private fun TypeOwnChip(onClick: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PickSheet(title: String, options: List<Option>, chosen: List<String>, multi: Boolean, typed: Boolean,
-                      search: Boolean, onPick: (String) -> Unit, onClose: () -> Unit) {
+                      search: Boolean, onPick: (String) -> Unit, onClose: () -> Unit, cards: Boolean = false) {
+    val today = remember { todayLabel() }
     var q by remember { mutableStateOf("") }
     val all = withTyped(options, chosen)
     val text = q.trim().replace(Regex("\\s+"), " ")
@@ -437,6 +470,10 @@ private fun PickSheet(title: String, options: List<Option>, chosen: List<String>
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp)) {
             items(shown, key = { it.key }) { o ->
                 val on = o.key in chosen
+                if (cards) {
+                    LookupCard(lookupLines(o.label, today), on) { onPick(o.key) }
+                    return@items
+                }
                 Row(Modifier.fillMaxWidth().heightIn(min = 52.dp)
                     .let { m -> if (multi) m.toggleable(on, role = Role.Checkbox) { onPick(o.key) } else m.clickable(role = Role.Button) { onPick(o.key) } }
                     .padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically,
@@ -449,6 +486,39 @@ private fun PickSheet(title: String, options: List<Option>, chosen: List<String>
             }
         }
         Spacer(Modifier.height(16.dp))
+    }
+}
+
+/** Today as a Lookup label writes dates, India time. */
+private fun todayLabel(): String = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Kolkata"))
+    .format(java.time.format.DateTimeFormatter.ofPattern("dd-MM-yyyy"))
+
+/** A Lookup row in the list (owner, 2026-12-11, prototype B): its own box, name bold on one line,
+ *  time on the right, ID and address grey on at most two lines; the chosen one has a blue edge. */
+@Composable
+private fun LookupCard(lines: LookupLines, on: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
+    Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().clip(shape)
+        .background(if (on) Vayu.colors.soft else Vayu.colors.bg)
+        .border(if (on) 1.5.dp else 1.dp, if (on) Vayu.colors.info else Vayu.colors.line2, shape)
+        .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        LookupLinesText(lines, subLines = 2, modifier = Modifier.weight(1f))
+        if (on) Icon(Icons.Outlined.Check, contentDescription = "Chosen", tint = Vayu.colors.info)
+    }
+}
+
+@Composable
+private fun LookupLinesText(lines: LookupLines, subLines: Int, modifier: Modifier = Modifier) {
+    val cut = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+    Column(modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(lines.title, color = Vayu.colors.ink, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = cut,
+                modifier = Modifier.weight(1f))
+            if (lines.time.isNotEmpty()) Text(lines.time, color = Vayu.colors.ink, fontSize = 14.sp, maxLines = 1)
+        }
+        if (lines.sub.isNotEmpty()) Text(lines.sub, color = Vayu.colors.muted, fontSize = 14.sp, maxLines = subLines,
+            overflow = cut, modifier = Modifier.padding(top = 2.dp))
     }
 }
 

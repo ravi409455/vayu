@@ -15,7 +15,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
 from apps.accounts.models import Role, User
-from apps.bookings import services, submissions, timing
+from apps.bookings import lead_answers, services, submissions, timing
 from apps.bookings.models import Booking
 from apps.forms import services as form_services
 from apps.forms.models import (
@@ -255,6 +255,7 @@ class Command(BaseCommand):
                   "2026-11-24")
         services.assign(ops, b3, expert.id)
         selfie = self._selfie(b3, expert)          # the check-in selfie: the job starts with it
+        lead_answers.accept_if_asked(expert, b3)
         submissions.start(expert, b3, uuid.uuid4(), None, "pdi", None, {"selfie": [selfie], **AT})
         b3.refresh_from_db()
         submissions.submit(expert, b3, uuid.uuid4(), {   # the sample report AV66022, in full
@@ -351,6 +352,7 @@ class Command(BaseCommand):
 
         def start(b, expert, itype="pdi"):
             selfie = self._selfie(b, expert)       # a job only starts once the check-in is done
+            lead_answers.accept_if_asked(expert, b)
             submissions.start(expert, b, uuid.uuid4(), None, itype, None,
                               {"selfie": [selfie], **AT})
             b.refresh_from_db()
@@ -433,6 +435,7 @@ class Command(BaseCommand):
         b = make("DEMO-15", "Neha Bhat", "pune", "maruti_victoris", "2026-11-23", at="17:00")
         services.assign(ops, b, e1.id)
         services.change_type(ops, b, "used_car")
+        lead_answers.accept_if_asked(e1, b)
         submissions.start(e1, b, uuid.uuid4(), None, "pdi", None,
                           {"selfie": [self._selfie(b, e1)], **AT})
 
@@ -500,6 +503,7 @@ class Command(BaseCommand):
             if state == "planned":
                 continue
             selfie = self._selfie(b, expert)
+            lead_answers.accept_if_asked(expert, b)
             submissions.start(expert, b, uuid.uuid4(), None, itype, None,
                               {"selfie": [selfie], **AT})
             b.refresh_from_db()
@@ -591,11 +595,11 @@ class Command(BaseCommand):
         shown, prefix, hashed = apikeys.generate()
         ApiKey.objects.create(
             name="ERP read access", prefix=prefix, key_hash=hashed, created_by=admin,
-            scope={"forms": {"booking": ["*"], "pdi": ["chassis_no", "odometer"]}},
+            scope={"forms": {"booking": ["read"], "pdi": ["read"]}},
             last_used_at=now - timedelta(hours=2))
         _, old_prefix, old_hash = apikeys.generate()
         ApiKey.objects.create(
             name="Old partner key (revoked)", prefix=old_prefix, key_hash=old_hash,
-            created_by=admin, scope={"forms": {"booking": ["booking_id", "stage"]}},
+            created_by=admin, scope={"forms": {"booking": ["read"]}},
             revoked_at=now - timedelta(days=9))
         self.stdout.write(f"A demo API key to try (shown only now): {shown}")

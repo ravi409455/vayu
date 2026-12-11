@@ -37,11 +37,20 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- a booking link (Slack's "Open in Vayu"): opens the booking here. Android checks the
+                 server's /.well-known/assetlinks.json (infra/Caddyfile) and then asks no "which app?" -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="${linkHost}" android:pathPrefix="/booking/" />
+            </intent-filter>
         </activity>
         <!-- Sentry starts by hand in VayuApp (only when a DSN is built in), not by itself -->
         <meta-data android:name="io.sentry.auto-init" android:value="false" />
         <!-- pushes from the server (Firebase) -->
         <receiver android:name=".ReminderReceiver" android:exported="false" />
+        <receiver android:name=".AnswerReceiver" android:exported="false" />
         <receiver android:name=".core.update.InstallReceiver" android:exported="false" />
         <service android:name=".VayuMessaging" android:exported="false">
             <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>

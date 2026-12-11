@@ -18,7 +18,7 @@ from apps.bookings.tests.test_submissions import GOOD, _publish_with, assign, su
 from apps.forms.models import Form
 from apps.media.tests.conftest import s3  # noqa: F401  (autouse: in-memory S3)
 
-from .test_apikeys import client, new_key
+from .test_apikeys import OPS, client, new_key
 
 pytestmark = pytest.mark.django_db
 IST = ZoneInfo("Asia/Kolkata")
@@ -32,7 +32,7 @@ def renv(ienv):
 
 
 def key_for(env, *forms, users=False):
-    scope = {"forms": {f: ["*"] for f in forms}, **({"users": True} if users else {})}
+    scope = {"forms": {f: ["read"] for f in forms}, **({"users": ["read"]} if users else {})}
     return client(new_key(env, scope))
 
 
@@ -65,10 +65,10 @@ def rows(c, form, day_from="2026-11-01", day_to="2026-11-30", **extra):
 # ---------------------------------------------------------------- the key's scope
 
 def test_a_key_may_hold_the_check_in_form_and_the_user_list(renv):
-    k = new_key(renv, {"forms": {renv.start.key: ["*"]}, "users": True})
-    assert k["scope"] == {"forms": {renv.start.key: ["*"]}, "users": True}
-    assert new_key(renv, {"forms": {}, "users": True})["scope"]["forms"] == {}      # users only
-    for bad in ({"forms": {}, "users": False}, {"forms": {"booking": ["*"]}, "users": "yes"}):
+    k = new_key(renv, {"forms": {renv.start.key: ["read"]}, "users": ["read"]})
+    assert k["scope"] == {"forms": {renv.start.key: ["read"]}, "users": ["read"]}
+    assert new_key(renv, {"forms": {}, "users": ["read"]})["scope"]["forms"] == {}      # users only
+    for bad in ({"forms": {}, "users": False}, {"forms": {"booking": OPS}, "users": "yes"}):
         r = renv.admin.post("/api/v1/api-keys", {"name": "x", "scope": bad}, format="json")
         assert r.status_code == 400 and r.json()["code"] == "INVALID_SCOPE", bad
 
@@ -120,12 +120,12 @@ def test_a_check_in_row(renv, booking, settings):
     assert row["unverified_time"] is False and row["client_time"] and row["server_time"]
 
 
-def test_the_key_reads_only_its_fields(renv, booking, settings):
+def test_read_gives_every_field(renv, booking, settings):
     insp, _ = checked_in(renv, booking, settings)
     at(insp, 20, 9)
-    c = client(new_key(renv, {"forms": {renv.start.key: ["checkin_gps"]}}))
+    c = client(new_key(renv, {"forms": {renv.start.key: ["read"]}}))
     [row] = rows(c, renv.start)
-    assert set(row["data"]) <= {"checkin_gps"} and row["files"] == {}
+    assert "checkin_gps" in row["data"]                            # every field: no field lists
 
 
 def test_the_date_filter_is_india_time(renv, booking, settings):
@@ -293,3 +293,50 @@ def test_an_entry_forms_submitted_entries_are_read_by_submit_day(renv):
     assert [r["entry"]["entry_id"] for r in got] == ["SH0001"]
     assert got[0]["entry"]["id"] == str(done.id) and got[0]["data"]["customer_name"] == "Karan"
     assert got[0]["filled_by"]["id"] == admin.id and got[0]["form_version"] == 1
+
+
+# ---------------------------------------------------------------- one form's questions
+
+def test_a_form_lists_its_questions_with_the_options(renv):
+    pdi = Form.objects.get(pk=renv.form_id)
+    c = client(new_key(renv, {"forms": {pdi.key: ["read", "update"], "booking": OPS}}))
+    got = c.get(f"/api/v1/ext/forms/{pdi.id}").json()
+    assert (got["key"], got["type"]) == (pdi.key, "custom") and got["version"] >= 1
+    qs = {q["key"]: q for q in got["questions"]}
+    assert {"door", "chassis_no"} <= set(qs)                      # every question
+    assert qs["door"]["type"] == "single_choice" and qs["door"]["required"] is True
+    assert [(o["key"], o["label"]) for o in qs["door"]["options"]][0] == ("ok", "Ok")
+    assert "options" not in qs["chassis_no"]
+    assert qs["door"]["writable"] is True
+    booking = Form.objects.get(key="booking")
+    city = next(q for q in c.get(f"/api/v1/ext/forms/{booking.id}").json()["questions"]
+                if q["key"] == "city")
+    assert {"key": "delhi", "label": "Delhi"} in city["options"]  # a list's live items
+
+
+def test_a_form_out_of_the_keys_scope_is_refused(renv):
+    c = key_for(renv, "booking")
+    assert c.get(f"/api/v1/ext/forms/{renv.start.id}").json()["code"] == "OUT_OF_SCOPE"
+    assert c.get("/api/v1/ext/forms/999999").json()["code"] == "OUT_OF_SCOPE"
+
+
+def test_a_write_may_send_an_options_word(renv, booking):
+    c = client(new_key(renv, {"forms": {"booking": ["read", "update"]}}))
+    r = c.patch(f"/api/v1/ext/bookings/{booking['booking_id']}",
+                {"answers": {"city": "DELHI"}}, format="json")
+    assert r.status_code == 200, r.json()
+    assert r.json()["data"]["city"] == "delhi"
+    r = c.patch(f"/api/v1/ext/bookings/{booking['booking_id']}",
+                {"answers": {"city": "Atlantis"}}, format="json")
+    assert r.status_code == 400
+
+
+def test_a_forms_questions_take_a_few_queries_and_say_what_a_write_may_send(
+        renv, django_assert_max_num_queries):
+    booking = Form.objects.get(key="booking")
+    c = key_for(renv, "booking")
+    with django_assert_max_num_queries(12):
+        got = c.get(f"/api/v1/ext/forms/{booking.id}").json()["questions"]
+    kinds = {q["type"]: q["writable"] for q in got}
+    assert kinds.get("master_list") is True
+    assert all(w is False for t, w in kinds.items() if t in ("calc", "derived", "image"))

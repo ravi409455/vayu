@@ -59,14 +59,18 @@ android {
     buildTypes {
         // the API the app talks to; override with -Pvayu.apiUrl=... (e.g. staging)
         val apiUrl = project.findProperty("vayu.apiUrl") as String?
+        // the server whose booking links (Slack's "Open in Vayu") open this app: the API's own
+        fun linkHost(url: String) = url.substringAfter("://").substringBefore("/").substringBefore(":")
         debug {
             manifestPlaceholders["cleartext"] = "true"     // the local API is plain http
             // an emulator reaches this Mac at 10.0.2.2
             buildConfigField("String", "API_URL", "\"${apiUrl ?: "http://10.0.2.2:8000/api/v1/"}\"")
+            manifestPlaceholders["linkHost"] = linkHost(apiUrl ?: "http://10.0.2.2:8000/api/v1/")
         }
         release {
             manifestPlaceholders["cleartext"] = "false"
             buildConfigField("String", "API_URL", "\"${apiUrl ?: "https://vayu.carcid.in/api/v1/"}\"")
+            manifestPlaceholders["linkHost"] = linkHost(apiUrl ?: "https://vayu.carcid.in/api/v1/")
             isMinifyEnabled = true
             if (signing != null) signingConfig = signingConfigs.getByName("release")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -80,6 +84,7 @@ android {
             matchingFallbacks += "release"
             manifestPlaceholders["appLabel"] = "Vayu Staging"
             buildConfigField("String", "API_URL", "\"${apiUrl ?: "https://vayu-staging.carcid.in/api/v1/"}\"")
+            manifestPlaceholders["linkHost"] = linkHost(apiUrl ?: "https://vayu-staging.carcid.in/api/v1/")
         }
     }
     compileOptions {

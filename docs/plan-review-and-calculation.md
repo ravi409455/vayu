@@ -46,6 +46,7 @@ stable references before saving, so renaming a question never breaks a formula; 
 | Numbers | `12`, `4.5` |
 | Text | `"Yes"` (double quotes; `""` inside means one quote) |
 | Answers | `{form.key}`; form is booking, start, inspection, end or review |
+| Facts (Review only) | `{timing.late_minutes}` and the other timing facts; `{expert.travel_rate}`, the assigned expert's ₹ per km (Admin › Users), empty while not set |
 | Arithmetic | `+ - * /`, unary `-`, brackets |
 | Compare | `= <> < > <= >=` (they give TRUE or FALSE) |
 | Functions | `IF(test, then, else)`, `AND(a, …)`, `OR(a, …)`, `NOT(a)`, `ROUND(n, places)`, `MIN(a, …)`, `MAX(a, …)`, `ABS(n)` |
@@ -72,6 +73,8 @@ What an answer becomes inside a formula:
   else is an error.
 - Arithmetic needs numbers. `IF`, `AND`, `OR` and `NOT` need TRUE/FALSE (Yes/No answers count).
 - `IF` works out only the branch it takes.
+- An empty answer a formula needs makes it wait (shown as "Waiting for …"); there is no "empty counts as 0".
+  A number a formula must always have gets a default (the Review's Adjustment ₹ starts at 0).
 
 ### Result
 

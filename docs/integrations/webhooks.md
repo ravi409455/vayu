@@ -64,7 +64,9 @@ picked from a searchable list in the editor (the list depends on the form and th
 `booking.<field>`, `start.<field>`, `inspection.<field>`, `end.<field>` (answers, from the latest
 published version), `job.*` (Booking ID, `job.previous_booking_id` after an ID edit, type, stage,
 city, expert, inspection form, times), `checkin.*` (`checkin.completed` only, see above), `result.*` (overall rating, ratings, Key Checks, final values after Ops
-changes), `link.pdf`, `link.image_zip`, `link.video_zip`, `link.photos.<photo field>` (signed, 7
+changes; `result.text`: the whole inspection as the report reads it, section by section, one
+"question: answer" line each, only what Ops may see and the rules show, no files, then the
+results: for an AI summary), `link.pdf`, `link.image_zip`, `link.video_zip`, `link.photos.<photo field>` (signed, 7
 days; a ZIP link opens a "Preparing… x%" page, cached 7 days), `event.*` (name, delivery id, time,
 changed fields, alert code). A body value that is exactly one `{{ref}}` keeps its type (number,
 yes/no, list, ISO date); mixed text is text (yes/no as `Yes`/`No`, lists joined with `, `). A value
@@ -76,7 +78,9 @@ that does not exist is `null`. Nothing of a **deleted** booking leaves except it
 list, nested as deep as you like), e.g.
 `{"ref": "{{job.booking_id}}", "customer": {"name": "{{booking.customer_name}}"}}`. Type `{{` inside
 a string and the values of this form and event are suggested. A string that is exactly one
-`{{value}}` keeps the value's type; `{{value | text}}` sends it as text; other JSON (numbers,
+`{{value}}` keeps the value's type; `{{value | text}}` sends it as text; `{{value | label}}` sends it
+as people read it (a choice's label, a list item's or person's name, a date as dd-mm-yyyy, the same
+words as the Excel reports; a list stays a list, e.g. `result.defects` as question labels); other JSON (numbers,
 true/false, null) is sent as written. Only strings are filled in, names are plain text.
 
 **Authentication.** There is no signature. Put the token your receiver expects in a header (for

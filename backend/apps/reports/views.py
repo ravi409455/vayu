@@ -305,7 +305,9 @@ def regenerate_blocked(b: Booking, r: Report | None) -> str | None:
     if MediaAsset.objects.filter(booking=b, kind="photo", status="purged").exists():
         # F-220: a new PDF would lose its photos; the last one is kept as it is
         return "Its photos were removed by the retention setting, so the last PDF is kept."
-    if r is not None and r.render_started_at is not None:
+    from .tasks import rendering
+
+    if rendering(r):
         return "The report is being made."
     return None
 

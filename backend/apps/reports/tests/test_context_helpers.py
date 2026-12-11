@@ -1,8 +1,9 @@
 """The small helpers behind the cover's checkpoint count and the photo captions (PR 28), covered
 here so the reports gate (100% branch coverage) sees every branch without a database."""
 from types import SimpleNamespace as NS
+from typing import Any
 
-from apps.reports.context import _as_list, _ops_only, _shown
+from apps.reports.context import _as_list, _ops_only, _shown, display
 
 
 def field(field_access=None, section_access=None, page_access=None):
@@ -36,3 +37,9 @@ def test_shown_drops_a_trailing_images_or_photos_word():
     assert _shown("Tyre photo") == "Tyre"
     assert _shown("Images") == "Images"                                 # nothing would be left
     assert _shown("Odometer") == "Odometer"
+
+
+def test_a_lookup_answer_prints_as_the_row_it_picked():
+    lookup: Any = NS(type="lookup", config={})
+    assert display(lookup, {"id": "x", "label": "AA30001 · Asha"})[0] == "AA30001 · Asha"
+    assert display(lookup, "x")[0] == ""                       # not a pick: nothing to show

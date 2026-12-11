@@ -41,7 +41,10 @@ def _with_pictures(admin, data: dict) -> dict:
     return json.loads(text)
 
 
+
 def start() -> dict:
+    """The check-in, with its Travel section (owner, 2026-12-10: every phone is on an app that
+    answers a Lookup, the required update 0.5.21)."""
     return load("start")[0]
 
 

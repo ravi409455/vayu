@@ -134,6 +134,9 @@ def test_a_single_value_keeps_its_type_and_mixed_text_is_text():
     assert values.render("/leads/{{a.t}}", get, encode=True) == "/leads/x%20y"
     with pytest.raises(values.MissingPathValue):
         values.render("/leads/{{a.x}}", get, encode=True)
+    labels = {"x.y|label": ["Front bumper", "Door"]}.get
+    assert values.render("{{x.y | label}}", labels) == ["Front bumper", "Door"]   # a list stays
+    assert values.render("Defects: {{x.y|label}}", labels) == "Defects: Front bumper, Door"
     assert values.check_syntax("a {{ x.y }} b") and not values.check_syntax("{{ x")
     assert not values.check_syntax("x }}")
     assert values.text_of({"a": 1}) == '{"a":1}' and values.text_of(None) == ""
@@ -143,6 +146,13 @@ def test_a_custom_body_is_built_from_the_job(ienv, http, booking):
     make(ienv, ienv.form_id, event="inspection.submitted", body_mode="custom", body={
         "ref": "{{job.booking_id}}", "odo": "{{inspection.odometer}}",
         "odo_text": "{{ inspection.odometer | text }}",
+        "door_label": "{{inspection.door | label}}", "city_label": "{{ booking.city | label }}",
+        "date_label": "{{booking.inspection_date | label}}", "odo_label": "{{inspection.odometer|label}}",
+        "id_label": "{{job.booking_id | label}}", "none_label": "{{job.previous_booking_id | label}}",
+        "line_label": "{{booking.city | label}}: {{inspection.door | label}}",
+        "late": "{{job.late}}", "quick": "{{job.too_quick}}", "mins": "{{job.duration_minutes}}",
+        "min_mins": "{{job.min_minutes}}", "link": "{{job.link}}",
+        "defects": "{{result.defects | label}}",
         "line": "{{booking.customer_name}} drove {{inspection.odometer}} km",
         "earlier": "{{job.previous_booking_id}}",
         "fixed_n": 7, "fixed_b": True, "fixed_t": "x", "fixed_null": None,
@@ -155,6 +165,15 @@ def test_a_custom_body_is_built_from_the_job(ienv, http, booking):
     body = json.loads(calls(http)[-1].request.body)
     assert body["ref"] == "SA37926" and body["odo"] == 45 and body["odo_text"] == "45"
     assert body["line"] == "Asha drove 45 km" and body["earlier"] is None
+    # | label: the words people read (choice label, list item name, dd-mm-yyyy), else text
+    assert body["door_label"] == "Ok" and body["city_label"] == "Delhi"
+    assert body["date_label"] == "14-10-2026" and body["odo_label"] == "45"
+    assert body["id_label"] == "SA37926" and body["none_label"] is None
+    assert body["line_label"] == "Delhi: Ok"
+    # timing facts as Ops see them, the booking page, defect questions by label (none here)
+    assert isinstance(body["late"], bool) and isinstance(body["min_mins"], int)
+    assert body["quick"] is (body["mins"] is not None and body["mins"] < body["min_mins"])
+    assert body["link"].endswith(f"/booking/{booking['id']}") and body["defects"] is None
     assert body["fixed_n"] == 7 and body["fixed_b"] is True and body["fixed_t"] == "x"
     assert body["fixed_null"] is None
     assert body["list"] == ["delhi", 3, {"deep": "inspection.submitted"}]
@@ -162,6 +181,47 @@ def test_a_custom_body_is_built_from_the_job(ienv, http, booking):
     assert body["overall"] and isinstance(body["ratings"], list) and body["checks"] == [{"name": "grade", "result": False}]
     assert body["event"] == "inspection.submitted" and body["id"]
     assert "data" not in body                                   # custom: only what is mapped
+
+
+def test_the_whole_inspection_goes_as_text_for_an_ai_summary(ienv, http, booking):
+    """P4: section, then question: answer as people read it; no photos, nothing unanswered;
+    the results last."""
+    make(ienv, ienv.form_id, event="inspection.submitted", body_mode="custom",
+         body={"text": "{{result.text}}"})
+    submitted(ienv, booking)
+    text = json.loads(calls(http)[-1].request.body)["text"]
+    lines = text.splitlines()
+    assert lines[0] == "Booking ID: SA37926"
+    assert lines[3] == "Section 1" and "door: Ok" in lines            # the choice's label
+    assert not any(x.startswith("door_photo") for x in lines)         # files are links
+    assert lines[lines.index("Results") + 1].startswith("Overall rating: ")
+    assert "Key Check: grade: No" in lines
+
+
+def test_the_text_leaves_out_what_ops_may_not_see_unanswered_questions_and_empty_results(
+        ienv, http, booking, monkeypatch):
+    from types import SimpleNamespace
+
+    from apps.bookings.models import Booking
+    from apps.forms import access
+
+    submitted(ienv, booking)
+    insp = Booking.objects.get(pk=booking["id"]).counted_inspection()
+    assert insp is not None
+    insp.answers["inspection"]["odometer"] = None
+    insp.scores = {}
+    insp.save()
+    monkeypatch.setattr(access, "levels_for", lambda v, role, stage: (
+        {"door": "view", "odometer": "view", "chassis_no": "hidden"} if role == "ops" else {}))
+    d = SimpleNamespace(booking_uuid=booking["id"], event="inspection.submitted", context={},
+                        integration=None, id="x", created_at=insp.created_at,
+                        booking_ref="SA37926")
+    lines = values.Resolver(d).get("result.text").splitlines()
+    assert "door: Ok" in lines                                        # Ops see it
+    assert not any(x.startswith(("chassis_no", "Chassis")) for x in lines)  # hidden from Ops
+    assert not any(x.startswith(("odometer", "Odometer")) for x in lines)   # unanswered
+    assert "grade" not in "\n".join(lines)                           # not listed for Ops
+    assert "Results" not in lines                                     # no scores, no results
 
 
 def test_results_use_the_final_ratings_after_ops_changes(ienv, http, booking):

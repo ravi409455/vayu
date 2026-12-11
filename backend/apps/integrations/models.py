@@ -66,12 +66,12 @@ class ApiKey(models.Model):
     name = models.CharField(max_length=100)
     prefix = models.CharField(max_length=12, unique=True)   # visible, finds the key
     key_hash = models.CharField(max_length=64)
-    # {"forms": {"<form key>": ["field", ...] | ["*"]}}: what the key may read and write
+    # what the key may do, per form and with the user list: {"forms": {"<form key>": ["create",
+    # "read", "update", "delete"]}, "users": [...]}; any write includes "read" (owner, 2026-12-10)
     scope = models.JSONField(default=dict)
-    allow_delete = models.BooleanField(default=False)
-    # booking actions the key may take, each off until an Admin allows it (F-228): assign
-    # (and reassign), cancel, reschedule, change_type
-    allowed_actions = models.JSONField(default=list, blank=True)
+    # the forms (and "users") the platform setup has ever given this key: setup adds a newly
+    # needed one once and never gives back what an Admin removed (rockwell's key)
+    setup_grants = models.JSONField(default=list, blank=True)
     revoked_at = models.DateTimeField(null=True, blank=True)
     last_used_at = models.DateTimeField(null=True, blank=True)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True,

@@ -73,7 +73,7 @@ import `in`.carcid.vayu.core.ops.rows
 import `in`.carcid.vayu.core.s
 import `in`.carcid.vayu.core.writeAtomically
 import `in`.carcid.vayu.ui.expert.newFile
-import `in`.carcid.vayu.ui.expert.sha256
+import `in`.carcid.vayu.core.sha256
 import `in`.carcid.vayu.ui.theme.Vayu
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch

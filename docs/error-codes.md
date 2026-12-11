@@ -21,15 +21,16 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 <!-- table -->
 | Code | HTTP | Meaning |
 |---|---|---|
-| `ACTION_NOT_ALLOWED` | 403 | This key may not …. Ask an Admin to allow it. |
 | `ADMIN_ONLY` | 403 | Only an Admin can manage Admin users. |
 | `ADMIN_ROLE_LOCKED` | 400 | The Admin role always has full access. |
 | `ADMIN_USE_WEB` | 403 | The app is for Ops and experts. Admins use the web. |
+| `ALREADY_ACCEPTED` | 409 | You accepted this lead. Call Ops if you can't go. |
 | `ALREADY_LINKED` | 409 | This item is already linked to the library. |
 | `ALREADY_STARTED` | 409 | The expert has started; force-release the booking first. |
 | `ALREADY_SUBMITTED` | 409 | Ops took this inspection over. |
 | `APP_TOO_OLD` | 426 | Update the app to start new leads. |
 | `ARCHIVED` | 409 | This library item is archived. |
+| `ASKED_AGAIN` | 409 | Ops gave you this lead again after your deny. Look at it and answer again. |
 | `AUTHENTICATION_FAILED` | 401 | The token or key is not valid. |
 | `BAD_FILTER` | 400 | Choose one of the question's answers. |
 | `BAD_ORIGIN` | 403 | Sign in from the Vayu page itself. |
@@ -40,6 +41,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `CONFIRM_REQUIRED` | 400 | Publishing cannot be undone: confirm it. |
 | `CONFLICT_OPEN` | 409 | Choose which inspection to keep before the Review. |
 | `DELETE_NOT_ALLOWED` | 403 | Only an Admin can delete a booking that has been assigned or worked on. Cancel it instead. |
+| `DENY_REASON_REQUIRED` | 400 | Type a reason or record a voice note. |
 | `DEVICE_HAS_UNSYNCED_DATA` | 409 | Your other phone still has work that hasn't been sent. Open the app there and let it sync, or ask an Admin to sign that phone out. |
 | `DEVICE_REVOKED` | 401 | This device was signed out. |
 | `DRAFT_EXISTS` | 409 | This form already has a draft; publish or discard it first. |
@@ -61,7 +63,6 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `INCOMPLETE_UPLOAD` | 400 | Some parts are missing or do not match. |
 | `INVALID` | 400 | A field is invalid; `fields` says which. |
 | `INVALID_ACCESS` | 400 | … |
-| `INVALID_ACTIONS` | 400 | allowed_actions is a list of: …. |
 | `INVALID_ANSWERS` | 400 | answers must be an object. |
 | `INVALID_BODY` | 400 | The body is JSON. |
 | `INVALID_BOOKING` | 400 | Pick a submitted booking inspected with this form. |
@@ -70,7 +71,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `INVALID_COLUMN` | 400 | '…' is not a column you can add, or is twice. |
 | `INVALID_COLUMNS` | 400 | Columns are up to … questions of this form, each once. |
 | `INVALID_CONFIG` | 400 | Unknown field type '…'. |
-| `INVALID_CONTENT_TYPE` | 400 | … is not allowed for a …. |
+| `INVALID_CONTENT_TYPE` | 400 | Send the photo as one of: …. |
 | `INVALID_COUNTS` | 400 | drafts and files must be whole numbers, 0 or more. |
 | `INVALID_CREDENTIALS` | 401 | Invalid username or password. |
 | `INVALID_DEFINITION` | 400 | A field definition needs key, label and type, and only these properties: …. |
@@ -88,7 +89,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `INVALID_INSPECTION` | 400 | Choose one of this booking's submitted inspections. |
 | `INVALID_KEY` | 400 | Field keys are 2-63 chars: a-z, 0-9, _, starting with a letter. |
 | `INVALID_KEY_CHECKS` | 400 | … |
-| `INVALID_MEDIA` | 400 | kind must be one of …. |
+| `INVALID_MEDIA` | 400 | The request body is the photo itself. |
 | `INVALID_METHOD` | 400 | Pick POST, PUT, PATCH, GET or DELETE. |
 | `INVALID_NAME` | 400 | Give the integration a name (up to 100 characters). |
 | `INVALID_OVERRIDES` | 400 | calc must be {key: number or null}. |
@@ -116,6 +117,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `INVALID_URL` | 400 | This URL cannot be used (bad_url). |
 | `INVALID_VALUE` | 400 | … must be text of up to … characters. |
 | `INVALID_VERSION` | 400 | That form version is not one this lead can use. |
+| `INVALID_VOICE` | 400 | Record the voice note again (up to 60 seconds). |
 | `IN_USE` | 409 | This item is used by a form; archive it instead. |
 | `KEY_IMMUTABLE` | 400 | A library field's key can never change. |
 | `KEY_RESERVED` | 400 | Key '…' was used before as a … field; pick another key. |
@@ -130,6 +132,8 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `METHOD_NOT_ALLOWED` | 405 | This endpoint does not take that method. |
 | `NAME_TAKEN` | 409 | Another report has this name. |
 | `NOTHING_TO_COPY` | 409 | This form has no published version yet. |
+| `NOT_ACCEPTED` | 409 | Accept the lead before you check in. |
+| `NOT_ANSWERABLE` | 409 | This lead was cancelled. |
 | `NOT_AN_ENTRY_FORM` | 400 | Only a form filled on its own has these settings. |
 | `NOT_ASSIGNED` | 409 | This lead is no longer assigned to you. |
 | `NOT_AUTHENTICATED` | 401 | Sign in first. |
@@ -164,7 +168,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `OPS_UPLOAD_BLOCKED` | 403 | Admin has blocked uploads by Ops on '…'. |
 | `OPS_UPLOAD_NOT_ALLOWED` | 403 | Ops can add only photos, videos and files. |
 | `OUT_OF_RANGE` | 400 | The start must be after the check-in and before the wrap-up was sent. |
-| `OUT_OF_SCOPE` | 403 | This key may not read the user list. |
+| `OUT_OF_SCOPE` | 403 | … |
 | `PARSE_ERROR` | 400 | The body is not valid JSON (or not a JSON object). |
 | `PASSWORD_CHANGE_REQUIRED` | 403 | You must change your password first. |
 | `PATH_VALUE_EMPTY` | 400 | … is empty for this booking, so the URL cannot be built. |
@@ -174,6 +178,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `PUBLISH_BLOCKED` | 400 | Fix these problems before publishing. |
 | `PUSH_BLOCKED` | 409 | Fix these problems first; nothing was changed. |
 | `REASON_REQUIRED` | 400 | Say why the start time is being corrected. |
+| `REPORT_FAILED` | 502 | The report could not be made; Vayu tries again by itself within 30 minutes. |
 | `REQUEST_FAILED` | 400 | The request cannot be built: …. |
 | `REVIEW_NOT_OPEN` | 409 | The Review opens once the expert has checked in. |
 | `REVISION_REQUIRED` | 400 | Send the revision you started from. |
@@ -195,7 +200,8 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `SYSTEM_LIST` | 409 | The app itself uses this list, so it cannot be deleted. |
 | `TEMPLATE_EXISTS` | 409 | This form already has a PDF template. |
 | `THROTTLED` | 429 | Too many requests; wait and try again. |
-| `TOO_LARGE` | 400 | A … may be at most … MB. |
+| `TIME_CHANGED` | 409 | The lead's time changed. Look at the new time and answer again. |
+| `TOO_LARGE` | 400 | A photo may be at most … MB. |
 | `TOO_MANY` | 409 | … entries match: narrow the filters to at most …. |
 | `TYPE_IMMUTABLE` | 400 | A library field's type can never change. |
 | `TYPE_LOCKED` | 409 | The inspection type is locked once the booking has started. |
@@ -209,5 +215,8 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `VALIDATION_ERROR` | 400 | Pick a reason from the list. |
 | `VERSION_PUBLISHED` | 409 | Published versions cannot be changed. |
 | `VIA_SECTION` | 400 | This field is part of a linked section; unlink the section. |
+| `VOICE_FAILED` | 410 | This voice note arrived damaged. Call the expert to hear why. |
+| `VOICE_NOT_READY` | 409 | The voice note is still arriving. Try again in a minute. |
+| `VOICE_REMOVED` | 410 | This voice note was deleted after 90 days. |
 | `WRONG_KIND` | 400 | Expected a … item. |
 | `WRONG_VERSION` | 400 | Section belongs to another form version. |

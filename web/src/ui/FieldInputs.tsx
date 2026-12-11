@@ -10,6 +10,7 @@ import { Field } from "./kit";
 import { keys } from "../api/keys";
 import type { RenderProps } from "./FormRenderer";
 import { MediaField } from "./MediaField";
+import { LookupPick } from "./LookupPick";
 import { sourcesOf } from "../lib/formSpec";
 import { CalcOutcome } from "./Calc";
 import { AnswerValue } from "./AnswerSheet";
@@ -292,6 +293,7 @@ export const INPUTS: Record<string, (a: InputArgs) => ReactNode> = {
   ),
   calc: ({ f, derived, p }) => <CalcOutcome f={f} outcome={derived as Outcome | null} names={questionNames(p)} />,
   show_answer: ({ f, p }) => <ShownAnswer f={f} p={p} />,
+  lookup: ({ f, value, readOnly, onChange, p }) => <LookupPick f={f} value={value} readOnly={readOnly} onChange={onChange} p={p} />,
 };
 
 export function FieldInput({

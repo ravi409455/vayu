@@ -28,7 +28,7 @@ from .models import (
     VersionStatus,
     lock_draft,
 )
-from .system_fields import PAGE_TITLE, STARTER_FIELDS, SYSTEM_FIELDS
+from .system_fields import PAGE_TITLE, STARTER_CHECKS, STARTER_FIELDS, SYSTEM_FIELDS
 
 
 def _build_first_version(form: Form) -> FormVersion:
@@ -51,6 +51,8 @@ def _build_first_version(form: Form) -> FormVersion:
             config["ast"] = parse(config["formula"])
         Field.objects.create(version=version, section=sections[title], order=order,
                              is_system=locked, config=config, **spec)
+    for order, check in enumerate(STARTER_CHECKS.get(form.type, [])):
+        VersionCheck.objects.create(version=version, order=order, **check)
     if not sections:                                          # no system fields: one empty section
         Section.objects.create(version=version, page=page, title="Section 1", order=0)
     return version
@@ -58,11 +60,12 @@ def _build_first_version(form: Form) -> FormVersion:
 
 @transaction.atomic
 def create_form(actor: Any, *, key: str, name: str, inspection_type: str = "",
-                kind: str = FormType.CUSTOM, entry_prefix: str = "") -> Form:
+                kind: str = FormType.CUSTOM, entry_prefix: str = "",
+                allow_clone: bool = False) -> Form:
     """Admins create inspection forms (custom) and forms filled on their own (entry); the
     booking, start and end forms exist from the start."""
     if kind == FormType.ENTRY:
-        form = Form.objects.create(key=key, type=kind, name=name,
+        form = Form.objects.create(key=key, type=kind, name=name, allow_clone=allow_clone,
                                    entry_prefix=_entry_prefix(entry_prefix))
     else:
         form = Form.objects.create(key=key, type=FormType.CUSTOM, name=name,
@@ -130,12 +133,14 @@ def ensure_system_forms() -> None:
         while Form.objects.filter(key=wanted).exists():
             wanted, n = f"{key}{n}", n + 1
         with transaction.atomic():
-            _build_first_version(Form.objects.create(key=wanted, type=ftype, name=name))
+            _build_first_version(Form.objects.create(key=wanted, type=ftype, name=name,
+                                                    allow_clone=ftype == FormType.BOOKING))
 
 
 @transaction.atomic
 def create_draft(actor: Any, form: Form) -> FormVersion:
     """New draft = deep copy of the latest published version (new ids, same keys)."""
+    form = Form.objects.select_for_update().get(pk=form.pk)  # 2 at once: 2nd waits, gets 409
     if form.versions.filter(status=VersionStatus.DRAFT).exists():
         raise CodedError("DRAFT_EXISTS", "This form already has a draft.", 409)
     source = form.versions.filter(status=VersionStatus.PUBLISHED).order_by("-number").first()

@@ -97,6 +97,8 @@ class Form(models.Model):
     entry_last = models.PositiveIntegerField(default=0)
     entry_access = models.JSONField(default=dict, blank=True)
     ops_see = models.CharField(max_length=4, choices=OpsSee.choices, default=OpsSee.ALL)
+    # booking and entry forms: a Clone button opens a new one filled with an existing one's answers
+    allow_clone = models.BooleanField(default=False)
     created_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
@@ -304,6 +306,7 @@ class FieldType(models.TextChoices):
     YES_NO = "yes_no"
     MASTER_LIST = "master_list"
     USER_PICKER = "user_picker"
+    LOOKUP = "lookup"                     # an entry of a form, picked (docs/plan-lookup-field.md)
     SHORT_TEXT = "short_text"
     LONG_TEXT = "long_text"
     NUMBER = "number"

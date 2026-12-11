@@ -7,18 +7,21 @@ from apps.forms.access import levels_for
 
 from .models import BookingActivity
 
+# not form answers: always visible ("missing": how many files a job was finished without; "slot":
+# the time an expert accepted; "asked_again": a new time asked him again)
+COLUMNS = {"alert", "stage", "conflict", "revision", "how", "missing", "began_at", "reason",
+           "voice", "slot", "asked_again"}
 # kept as they are (the screens read them); every other changed value is kept short by short() and,
 # like these, shown only to people who may see that field
-SAFE_KEYS = {"alert", "stage", "assigned_expert", "inspection_date", "inspection_time",
-             "inspection_type", "conflict", "media", "revision", "how", "missing", "began_at",
-             "reason"}
-# not form answers: always visible ("missing": how many files a job was finished without)
-COLUMNS = {"alert", "stage", "conflict", "revision", "how", "missing", "began_at", "reason"}
+SAFE_KEYS = COLUMNS | {"assigned_expert", "inspection_date", "inspection_time", "inspection_type",
+                       "media"}
 # Admin / Ops only, never Experts
 TIMING_KINDS = ("late_reviewed", "quick_reviewed", "start_corrected")
 REPORT_KINDS = ("report_downloaded", "report_shared")   # who passed the report on: not Experts
 # Ops' review of an inspection: experts never see or set ratings (REQUIREMENTS §5.4, F-237)
 REVIEW_KINDS = ("ratings_changed", "key_checks_changed", "alert_cleared", "review_edited")
+# an expert's Accept / Deny: Ops and Admin only (a deny's reason is his, never the next expert's)
+ANSWER_KINDS = ("accepted", "denied")
 
 
 MAX_TEXT = 200   # a long note keeps its first 200 characters in the timeline
@@ -70,7 +73,9 @@ def forget_values(b) -> None:
     schedule / stage / assignment values, which say nothing about the customer."""
     rows = list(BookingActivity.objects.filter(booking=b))
     for row in rows:
-        row.changes = {k: v for k, v in row.changes.items() if _plain(k)}
+        # a deny's reason is the expert's own words: it may name the customer
+        row.changes = {k: v for k, v in row.changes.items()
+                       if _plain(k) and not (row.kind == "denied" and k in ("reason", "voice"))}
     BookingActivity.objects.bulk_update(rows, ["changes"])
 
 
@@ -100,7 +105,7 @@ def _rows_seen_by(user, bookings):
     if scope_for(user, "bookings.review_timing") is None:
         rows = rows.exclude(kind__in=TIMING_KINDS)
     if user.role == "expert":
-        rows = rows.exclude(kind__in=REPORT_KINDS + REVIEW_KINDS)
+        rows = rows.exclude(kind__in=REPORT_KINDS + REVIEW_KINDS + ANSWER_KINDS)
     if scope_for(user, "review.fill") is None:       # the Review is only for who may fill it
         rows = rows.exclude(kind="review_edited")
     return rows

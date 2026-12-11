@@ -202,6 +202,29 @@ def test_an_entrys_zip_holds_only_its_saved_files_and_goes_with_a_purge(fenv, se
     assert MediaZip.objects.get(pk=z.pk).status == "expired"
 
 
+def test_a_file_change_drops_the_entrys_cached_zip_a_text_change_keeps_it(fenv, settings):
+    from apps.media import zips
+    from apps.media.models import MediaZip
+
+    d = _draft(fenv)
+    photo = _upload(fenv, d["id"], settings)
+    s = _submit(fenv, d, photo).json()
+    z = zips.request_entry_zip(Entry.objects.get(pk=d["id"]), "photo")
+
+    def save(answers, row_version):
+        r = fenv.client("ops").patch(f"/api/v1/entries/{d['id']}",
+                                     {"answers": answers, "row_version": row_version},
+                                     format="json")
+        assert r.status_code == 200, r.json()
+        return r.json()
+
+    s = save({"registration_no": "DL2"}, s["row_version"])            # text only: kept
+    assert MediaZip.objects.filter(pk=z.pk).exists()
+    save({"report_photo": []}, s["row_version"])                      # photo removed: dropped
+    assert not MediaZip.objects.filter(pk=z.pk).exists()
+    assert zips.request_entry_zip(Entry.objects.get(pk=d["id"]), "photo").pk != z.pk
+
+
 def test_an_entrys_file_is_saved_by_the_entry_never_attached_and_taken_back_only_unsaved(
         fenv, settings):
     d = _draft(fenv)

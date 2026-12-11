@@ -6,7 +6,8 @@ import { fetchAll, useList, useRefresh } from "../../api/hooks";
 import { shownStage, STAGE_LABEL, useLabels } from "../../api/labels";
 import type { Booking, User } from "../../api/types";
 import { useAuth } from "../../auth";
-import { fmtTime, ist, today } from "../../lib/format";
+import { answerChip } from "../../lib/answer";
+import { fmtStamp, fmtTime, ist, today } from "../../lib/format";
 import { useCount, viewQuery } from "../../lib/bookingViews";
 import { loadJSON, saveJSON } from "../../lib/store";
 import {
@@ -264,6 +265,7 @@ export function Today() {
   };
   const step = (dir: number) => goTo(Math.round(leftH) + dir);
   const [tip, setTip] = useState<{ b: Booking; sp: Span; who: string; x: number; y: number; up: boolean } | null>(null);
+  const tipChip = tip?.b.stage === "assigned" ? answerChip(tip.b.answer) : null;
   const showTip = (el: HTMLElement, b: Booking, sp: Span, who: string) => {
     // the card sits under the box, or over it near the bottom
     const r = el.getBoundingClientRect(),
@@ -508,7 +510,9 @@ export function Today() {
                             <Link
                               key={b.id}
                               to={`/booking/${b.id}`}
-                              className={`job-block ${KIND[b.stage]}${sp.late ? " late" : ""}${b.timing?.quick ? " quick" : ""}`}
+                              className={`job-block ${KIND[b.stage]}${sp.late ? " late" : ""}${b.timing?.quick ? " quick" : ""}${
+                                b.stage === "assigned" && b.answer?.state === "needed" ? " asking" : ""
+                              }${b.stage === "draft" && b.last_deny ? " denied" : ""}`}
                               onMouseEnter={(e) => showTip(e.currentTarget, b, sp, l.name)}
                               onMouseLeave={() => setTip(null)}
                               onFocus={(e) => showTip(e.currentTarget, b, sp, l.name)}
@@ -525,6 +529,10 @@ export function Today() {
                                 <b>{b.booking_id}</b>
                                 <span>{hm(sp.start)}</span>
                               </span>
+                              {b.stage === "assigned" && b.answer?.state === "needed" && (
+                                <span className="jb-sub jb-ask">Waiting for answer</span>
+                              )}
+                              {b.stage === "draft" && b.last_deny && <span className="jb-sub jb-ask">Denied by {b.last_deny.by.name}</span>}
                               <span className="jb-sub">{String(b.answers.customer_name ?? "")}</span>
                               <span className="sr-only">. {spanTitle(sp).replace("\n", ". ")}</span>
                               <span className="jb-sub">
@@ -555,6 +563,20 @@ export function Today() {
           <dl>
             <dt>Expert</dt>
             <dd>{tip.who === "Unassigned" ? "Not assigned yet" : tip.who}</dd>
+            {tipChip && (
+              <>
+                <dt>Answer</dt>
+                <dd className={tipChip.tone === "warn" ? "warn" : ""}>{tipChip.text}</dd>
+              </>
+            )}
+            {tip.b.stage === "draft" && tip.b.last_deny && (
+              <>
+                <dt>Denied by</dt>
+                <dd className="bad">
+                  {tip.b.last_deny.by.name} · {fmtStamp(tip.b.last_deny.at)}
+                </dd>
+              </>
+            )}
             {spanFacts(
               tip.sp,
               hoursOf(tip.b.answers.inspection_time),

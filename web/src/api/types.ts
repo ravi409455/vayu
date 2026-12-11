@@ -135,6 +135,8 @@ export type FormSummary = {
   entry_prefix?: string;
   entry_access?: { ops?: EntryAction[] };
   ops_see?: "all" | "own";
+  /** booking and entry forms: a Clone button opens a new one filled with an existing one's answers */
+  allow_clone?: boolean;
 };
 export type EntryAction = "fill" | "see" | "edit" | "archive" | "delete";
 export type MasterList = {
@@ -150,6 +152,13 @@ export type MasterList = {
   items?: MasterListItem[];
 };
 export type MasterListItem = { id: number; key: string; label: string; order: number; archived: boolean };
+export type LeadAnswer = { state: "needed"; since: string; why: "new" | "time_changed" } | { state: "accepted"; at: string };
+export type LastDeny = {
+  by: { id: number; name: string };
+  at: string;
+  reason: string;
+  voice: { id: string; seconds: number } | null;
+};
 export type Booking = {
   id: string;
   booking_id: string;
@@ -173,6 +182,13 @@ export type Booking = {
   alerts?: { code: string; detail: string; at: string }[];
   /** a time on it was stamped by a phone whose clock was not checked with the server that day (F-222) */
   unverified_time?: boolean;
+  /** The expert's Accept / Deny (docs/plan-booking-acknowledgement.md): null when nobody is
+   *  asked (no expert, or given before answers existed). */
+  answer?: LeadAnswer | null;
+  /** Ops / Admin: the deny that sent it back to Unassigned, until the next assign. */
+  last_deny?: LastDeny | null;
+  /** One booking only (detail): each expert who denied it, with their latest deny. */
+  denials?: { expert: number; at: string }[];
   /** Admin / Ops only: arrived late (check-in), finished too quickly (Start inspection -> wrap-up). */
   timing?: {
     late_minutes: number | null;
@@ -255,16 +271,14 @@ export type Integration = {
   is_active: boolean;
   broken_refs: string[];
 };
-/** Booking actions a key may take besides reading and editing (each off until the Admin turns it on). */
-export type KeyAction = "assign" | "cancel" | "reschedule" | "change_type";
+/** What a key may do with a form or with the user list. */
+export type KeyOp = "create" | "read" | "update" | "delete";
 export type ApiKeyRow = {
   id: string;
   name: string;
   prefix: string;
-  /** users: may read the user list (experts' home and travel rate too) */
-  scope: { forms: Record<string, string[]>; users?: boolean };
-  allow_delete: boolean;
-  allowed_actions: KeyAction[];
+  /** per form, and for the user list: what the key may do (any write includes read) */
+  scope: { forms: Record<string, KeyOp[]>; users?: KeyOp[] };
   revoked_at: string | null;
   last_used_at: string | null;
   key?: string;
@@ -286,6 +300,8 @@ export type EntryForm = {
   version: number | null;
   /** a published PDF layout exists: entries show Download PDF */
   has_pdf: boolean;
+  /** submitted entries show Clone to whoever may fill the form */
+  allow_clone: boolean;
 };
 /** One entry (GET entries/{id}). */
 export type Entry = {

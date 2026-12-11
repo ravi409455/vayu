@@ -12,6 +12,13 @@ class Stage(models.TextChoices):
     CANCELLED = "cancelled"
 
 
+class AskedWhy(models.TextChoices):
+    """Why the expert is asked to Accept or Deny a lead (lead_answers.py): the phone words its
+    card after it."""
+    NEW = "new"
+    TIME_CHANGED = "time_changed"
+
+
 class InspectionStatus(models.TextChoices):
     DRAFT = "draft"
     SUBMITTED = "submitted"
@@ -22,7 +29,8 @@ class InspectionStatus(models.TextChoices):
 STAGES = tuple(Stage.values)
 _LEGAL = {
     "draft": {"assigned", "cancelled"},
-    "assigned": {"assigned", "in_progress", "cancelled"},       # assigned->assigned = reassign
+    # assigned->assigned = reassign; ->draft = the expert denied (lead_answers.deny)
+    "assigned": {"assigned", "in_progress", "cancelled", "draft"},
     "in_progress": {"submitted", "assigned", "cancelled"},      # ->assigned = force-release
     "submitted": {"completed"},
     "completed": set(),

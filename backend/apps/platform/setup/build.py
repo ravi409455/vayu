@@ -19,7 +19,10 @@ from apps.forms.models import (
     VersionStatus,
 )
 
-FIELD_ATTRS = ("key", "label", "type", "config", "required", "show_if", "helper_text")
+# access too: a change of who may see or change a field is a change (2026-12-10: the Slack
+# thread field's Admin access changed and setup called the forms "unchanged")
+FIELD_ATTRS = ("key", "label", "type", "config", "required", "show_if", "helper_text", "access")
+EMPTY_IS_NONE = ("show_if", "helper_text", "access")
 
 
 def _spec_rows(spec: dict, extra: dict) -> list:
@@ -28,8 +31,9 @@ def _spec_rows(spec: dict, extra: dict) -> list:
         for s in p["sections"]:
             rows.append(("section", p["title"], s["title"], s.get("show_if")))
             for f in s["fields"]:
-                rows.append(("field",) + tuple(json.dumps(f.get(a), sort_keys=True)
-                                               for a in FIELD_ATTRS))
+                rows.append(("field",) + tuple(json.dumps(
+                    f.get(a) or None if a in EMPTY_IS_NONE else f.get(a), sort_keys=True)
+                    for a in FIELD_ATTRS))
     return rows + [("extra", json.dumps(extra, sort_keys=True))]
 
 
@@ -39,9 +43,9 @@ def _version_rows(v: FormVersion, extra_keys: tuple[str, ...]) -> list:
         for s in Section.objects.filter(page=p).order_by("order", "id"):
             rows.append(("section", p.title, s.title, s.show_if))
             for f in s.fields.order_by("order", "id"):
-                rows.append(("field",) + tuple(json.dumps(getattr(f, a) or None if a in (
-                    "show_if", "helper_text") else getattr(f, a), sort_keys=True)
-                    for a in FIELD_ATTRS))
+                rows.append(("field",) + tuple(json.dumps(
+                    getattr(f, a) or None if a in EMPTY_IS_NONE else getattr(f, a),
+                    sort_keys=True) for a in FIELD_ATTRS))
     extra = {k: getattr(v, k) for k in extra_keys}
     return rows + [("extra", json.dumps(extra, sort_keys=True))]
 
@@ -196,8 +200,8 @@ def _place(admin, v: FormVersion, sec: Section, order: int, f: dict, system: dic
         return
     Field.objects.create(version=v, section=sec, order=order, key=f["key"], label=f["label"],
                          type=f["type"], config=f["config"], required=f["required"],
-                         show_if=f.get("show_if"), helper_text=f.get("helper_text") or "",
-                         access=f.get("access") or {})
+                         show_if=f.get("show_if"), required_if=f.get("required_if"),
+                         helper_text=f.get("helper_text") or "", access=f.get("access") or {})
 
 
 def ensure_form(admin, *, key: str, name: str, itype: str) -> Form:

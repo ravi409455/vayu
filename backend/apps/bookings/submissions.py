@@ -1,12 +1,13 @@
 """Start, submit and Ops edits of inspections, including the offline conflict rules."""
 import logging
 from datetime import timedelta
-from typing import Any, NoReturn
+from typing import TYPE_CHECKING, Any, NoReturn
 
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from apps.accounts.models import Role, User
 from apps.core import events, log
 from apps.core import tasks as core_tasks
 from apps.core.concurrency import check_row_version
@@ -20,6 +21,9 @@ from apps.scoring import service as scoring
 from . import activity, checkin, timing
 from .changes import stamp
 from .models import Booking, Inspection
+
+if TYPE_CHECKING:
+    from apps.forms.lookup import Here
 from .services import (
     _changed,
     _lock,
@@ -125,6 +129,15 @@ def check_shape(answers) -> None:
 
 def _alert(b: Booking, code: str, detail: str) -> None:
     b.alerts = [*b.alerts, {"code": code, "detail": detail, "at": timezone.now().isoformat()}]
+
+
+def _released_draft_arrived(b: Booking) -> None:
+    """A draft Ops force-released was sent after all: a conflict Ops settle (REQUIREMENTS:
+    force-release). The booking keeps its expert and stage; no report until Ops choose."""
+    b.conflict = "RELEASED_DRAFT_ARRIVED"
+    _alert(b, "RELEASED_DRAFT_ARRIVED", "A force-released draft was submitted.")
+    events.emit("alert.conflict", booking=str(b.id), booking_id=b.booking_id,
+                code="RELEASED_DRAFT_ARRIVED")
 
 
 # a phone's clock may be a few minutes off the server's (it is corrected at each sync)
@@ -252,6 +265,10 @@ def _start(actor, b: Booking, client_uuid, client_started_at, inspection_type, a
         raise fail("APP_TOO_OLD", "Update the app to start new leads.", 426)
     if b.assigned_expert_id != actor.pk:
         raise fail("NOT_ASSIGNED", "This lead is no longer assigned to you.", 409)
+    from .lead_answers import must_accept
+
+    if must_accept(b, actor, at):   # the phone sends the Accept first; only a lost one hits this
+        raise fail("NOT_ACCEPTED", "Accept the lead before you check in.", 409)
     if b.stage == "in_progress":
         # the expert's phone lost its saved session (new device, cleared storage): hand back
         # their own open inspection so they can carry on instead of being locked out
@@ -362,15 +379,20 @@ def _has_calcs(pinned: dict) -> bool:
 
 def _clean_all(b: Booking, pinned: dict, answers: dict, kept: dict | None = None,
                calc_overrides: dict | None = None, allow_missing: bool = False,
-               late: int | None = None):
+               late: int | None = None, expert: int | None = None):
     """Validate each part against the version it was started on. A part with no version (its
     form is not used) holds no answers. [kept]: the answers stored before an Ops edit (see
     validate_answers). [calc_overrides]: Ops' Calculation overwrites by part. With
     Calculations, a second pass works them out again from every part's cleaned answers (a
     Calculation may read another part's). [late]: how late the phone saw the check-in
-    (timing.late_minutes; rules read it with settings.*, beta #13). Returns (cleaned by part,
-    errors)."""
+    (timing.late_minutes; rules read it with settings.*, beta #13). [expert]: whose inspection
+    (default the assigned expert), for Lookup questions. Returns (cleaned by part, errors)."""
+    from apps.forms import lookup
+
     raw = {part: answers.get(part) or {} for part in PARTS}
+    here = lookup.Here(expert if expert is not None else b.assigned_expert_id,
+                       lookup.when(raw["start"].get("checkin_time")) or timezone.now(),
+                       booking=str(b.id))
     facts = {"settings": settings_facts(), "timing": {"late_minutes": late}}
     unused = [part for part, v in pinned.items() if v is None and raw[part]]
     if unused:
@@ -379,7 +401,7 @@ def _clean_all(b: Booking, pinned: dict, answers: dict, kept: dict | None = None
     cleaned: dict[str, dict] = {}
     for _pass in range(2 if _has_calcs(pinned) else 1):
         cleaned, errors, messages = _clean_parts(b, pinned, raw, cleaned, kept,
-                                                 calc_overrides or {}, facts)
+                                                 calc_overrides or {}, facts, here)
     from apps.media.services import reference_errors
 
     errors = {**errors, **reference_errors(
@@ -393,7 +415,7 @@ def _clean_all(b: Booking, pinned: dict, answers: dict, kept: dict | None = None
 
 
 def _clean_parts(b: Booking, pinned: dict, raw: dict, before: dict, kept: dict | None,
-                 calc_overrides: dict, facts: dict) -> tuple[dict, dict, dict]:
+                 calc_overrides: dict, facts: dict, here: Any) -> tuple[dict, dict, dict]:
     """One pass of _clean_all. Other parts are read as cleaned in this pass, else as cleaned in
     the pass [before], else as sent."""
     cleaned: dict[str, dict] = {}
@@ -409,9 +431,71 @@ def _clean_parts(b: Booking, pinned: dict, raw: dict, before: dict, kept: dict |
         cleaned[part], e = validate_answers(version, {**context, part: raw[part]}, today(),
                                             kept=None if kept is None else kept.get(part) or {},
                                             messages=messages,
-                                            calc_overrides=calc_overrides.get(part))
+                                            calc_overrides=calc_overrides.get(part),
+                                            here=here)
         errors = {**errors, **e}
     return cleaned, errors, messages
+
+
+def _listed(version: FormVersion | None, key: str, here: "Here",
+            role: str | None = None) -> list[dict]:
+    """What the Lookup question [key] of [version] lists for [here] (docs/plan-lookup-field.md);
+    the current answer always listed. For someone filling it in ([role]): their own entries only,
+    and for an expert never an answer hidden from experts, even one hidden after the Lookup was
+    published."""
+    from apps.forms import lookup
+
+    f = Field.objects.filter(version=version, key=key, type="lookup").first() if version else None
+    if f is None:
+        raise fail("NOT_FOUND", "This form has no Lookup question with that key.", 404)
+    if role == Role.EXPERT:
+        hidden = set(lookup.hidden_refs(f.config, version, key))
+        f.config = {**f.config, **{k: [r for r in f.config.get(k) or [] if r not in hidden]
+                                   for k in ("show", "copy")}}     # this list only, never saved
+    held = here.answers.get(key)
+    return lookup.options(f, here, held.get("id") if isinstance(held, dict) else None,
+                          own=role is not None)
+
+
+def _checkin_time(insp: Inspection | None) -> Any:
+    """The check-in time an inspection's Lookups are built at (as the phone builds them)."""
+    return ((insp.answers or {}).get("start") or {}).get("checkin_time") if insp else None
+
+
+def lookup_options(insp: Inspection, part: str, key: str) -> list[dict]:
+    """What a Lookup question of this inspection's [part] lists, built for its expert and
+    check-in time as the phone built it, so Ops editing see the expert's list."""
+    from apps.forms import lookup
+
+    here = lookup.Here(insp.expert_id, lookup.when(_checkin_time(insp)) or timezone.now(),
+                       booking=str(insp.booking_id),
+                       answers=(insp.answers or {}).get(part) or {})
+    return _listed(insp.pinned().get(part), key, here)
+
+
+def lookup_for_filler(user: User, booking: Booking, ask: Any) -> list[dict]:
+    """What a Lookup question of [booking]'s check-in, inspection or wrap-up lists for the person
+    filling it in on the web ([ask]: {"part", "key", "answers": that part's answers so far}),
+    before the inspection may exist (Web High 2, 2026-12-11). Built for them at the check-in time
+    (the one given, else their inspection's, else now), from their own entries only, as the phone
+    builds it from its own jobs; a question hidden from them is not found."""
+    from apps.forms import lookup
+
+    if not isinstance(ask, dict) or ask.get("part") not in PARTS \
+            or not isinstance(ask.get("key"), str) or not isinstance(ask.get("answers"), dict):
+        raise fail("INVALID", "Send the part of the form, the question and the answers so far.")
+    part, key, answers = ask["part"], ask["key"], ask["answers"]
+    version = current_versions(booking).get(part)
+    if version is None or levels_for(version, user.role, "in_progress").get(key, "hidden") \
+            == "hidden":
+        raise fail("NOT_FOUND", "This form has no Lookup question with that key.", 404)
+    raw = answers.get("checkin_time")
+    at = lookup.when(raw) if raw is not None else lookup.when(_checkin_time(
+        booking.inspections.filter(expert_id=user.pk).order_by("-created_at").first()))
+    if raw is not None and at is None:
+        raise fail("INVALID", "The check-in time is not a date and time.")
+    here = lookup.Here(user.pk, at or timezone.now(), booking=str(booking.pk), answers=answers)
+    return _listed(version, key, here, role=user.role)
 
 
 def recalc(insp: Inspection) -> bool:
@@ -537,9 +621,10 @@ def _submit(actor, b: Booking, submission_uuid, answers: dict, form_version_id,
     if "start" not in answers:
         answers = {**answers, "start": (insp.answers or {}).get("start")}
     answers = {p: stamp_auto(pinned[p], answers.get(p) or {}) for p in PARTS}
-    insp.answers = _clean_all(b, pinned, answers,
+    # kept: what is already stored stays as it was (a Lookup's pick is never re-checked)
+    insp.answers = _clean_all(b, pinned, answers, kept=insp.answers,
                               calc_overrides=(insp.overrides or {}).get("calc"),
-                              late=insp.checkin_late_minutes)
+                              late=insp.checkin_late_minutes, expert=insp.expert_id)
     insp.client_submission_uuid = submission_uuid
     return _finish(actor, b, insp, client_submitted_at, unverified_time)
 
@@ -550,10 +635,17 @@ def _finish(actor, b: Booking, insp: Inspection, client_submitted_at=None,
     expert, whose work it is)."""
     insp.status, insp.submitted_at = "submitted", timezone.now()
     insp.progress_at = None
+    # inspection.submitted waits for the inspection's files, at most checkin.WAIT (owner,
+    # 2026-12-10): an offline phone sends them all at Submit, and the Slack card's car photo and
+    # rockwell's report cover need them checked
+    insp.submitted_due_at, insp.submitted_sent_at = insp.submitted_at + checkin.WAIT, None
     insp.save()
     scoring.recompute(insp)
     _advance(actor, b, insp, client_submitted_at, unverified_time)
-    events.emit("inspection.submitted", booking=str(b.id), inspection=str(insp.id))
+    from .tasks import submitted_check  # the worker decides, as for the check-in
+
+    insp_id = str(insp.id)
+    core_tasks.after_commit(lambda: submitted_check.delay(insp_id))
     from apps.media.services import check_completion
 
     check_completion(b.id)       # nothing left to wait for -> Completed right away
@@ -583,8 +675,10 @@ def save_progress(actor, b: Booking, answers: dict) -> Inspection | None:
         raise fail("FIELD_ACCESS", "You cannot change these fields.", 403, keys=locked)
     merged = {**(insp.answers or {}),
               "inspection": stamp_auto(pinned["inspection"], sent["inspection"])}
-    insp.answers = _clean_all(b, pinned, merged, calc_overrides=(insp.overrides or {}).get("calc"),
-                              allow_missing=True, late=insp.checkin_late_minutes)
+    insp.answers = _clean_all(b, pinned, merged, kept=insp.answers,
+                              calc_overrides=(insp.overrides or {}).get("calc"),
+                              allow_missing=True, late=insp.checkin_late_minutes,
+                              expert=insp.expert_id)
     insp.progress_at = timezone.now()
     insp.row_version += 1             # an Ops edit opened before this copy must reload
     insp.save(update_fields=["answers", "progress_at", "row_version"])
@@ -655,7 +749,7 @@ def complete_progress(actor, b: Booking) -> Booking:
     answers = {p: stamp_auto(pinned[p], (insp.answers or {}).get(p) or {}) for p in PARTS}
     insp.answers = _clean_all(b, pinned, answers, kept=insp.answers,
                               calc_overrides=(insp.overrides or {}).get("calc"),
-                              late=insp.checkin_late_minutes)
+                              late=insp.checkin_late_minutes, expert=insp.expert_id)
     activity.log(b, actor, "completed_by_ops", {})
     log.event("inspection.completed_by_ops", user=actor, booking=str(b.id), inspection=str(insp.id))
     # the expert's work, ended when their last copy arrived
@@ -678,18 +772,16 @@ def _advance(actor, b: Booking, insp: Inspection, client_submitted_at=None,
             _alert(b, "CONFLICT_TWO_EXPERTS", "Two experts inspected this booking.")
             events.emit("alert.conflict", booking=str(b.id), booking_id=b.booking_id,
                         code="CONFLICT_TWO_EXPERTS")
+        elif b.released_draft_expected:   # Ops threw this draft away: they decide, the job stays
+            _released_draft_arrived(b)
         else:                                         # the new expert never began: back to this one
             b.withdrawn_expert_id = other
-            b.assigned_expert = actor
-            b.answers = {**b.answers, "assigned_expert": actor.pk}
+            b.set_expert(actor)
             changes = {"stage": [b.stage, "submitted"], "assigned_expert": [other, actor.pk]}
             b.stage = "submitted"
     elif b.stage in ("in_progress", "assigned"):
         if b.stage == "assigned" and b.released_draft_expected:
-            b.conflict = "RELEASED_DRAFT_ARRIVED"
-            _alert(b, "RELEASED_DRAFT_ARRIVED", "A force-released draft was submitted.")
-            events.emit("alert.conflict", booking=str(b.id), booking_id=b.booking_id,
-                        code="RELEASED_DRAFT_ARRIVED")
+            _released_draft_arrived(b)
         b.released_draft_expected = False
         changes = {"stage": [b.stage, "submitted"]}
         b.stage = "submitted"
@@ -757,7 +849,7 @@ def edit_inspection(actor, insp: Inspection, answers: dict, row_version: int) ->
     new = _clean_all(b, pinned, merged, kept=insp.answers,
                      calc_overrides=(insp.overrides or {}).get("calc"),
                      allow_missing=insp.status == "draft",   # filling a half-done one (beta #19)
-                     late=insp.checkin_late_minutes)
+                     late=insp.checkin_late_minutes, expert=insp.expert_id)
     changed = [(part, k) for part in PARTS
                for k in sorted(set(new[part]) | set(insp.answers.get(part) or {}))
                if new[part].get(k) != (insp.answers.get(part) or {}).get(k)]
@@ -913,7 +1005,7 @@ def resolve_conflict(actor, b: Booking, inspection_id) -> Booking:
     if b.assigned_expert_id != keep.expert_id:
         changes["assigned_expert"] = [b.assigned_expert_id, keep.expert_id]
     b.conflict, b.withdrawn_expert = "", None
-    b.assigned_expert = keep.expert
+    b.set_expert(keep.expert)
     if b.stage in ("assigned", "in_progress"):
         changes["stage"] = [b.stage, "submitted"]
         b.stage = "submitted"

@@ -2,6 +2,8 @@ package `in`.carcid.vayu.ui.ops
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,16 +21,21 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import `in`.carcid.vayu.core.ARRIVED
 import `in`.carcid.vayu.core.api.ApiError
 import `in`.carcid.vayu.core.api.answerErrors
@@ -65,7 +72,9 @@ data class ReviewData(val open: Boolean, val version: Int?, val answers: Map<Str
                       /** the Calculations Ops typed over (their number is in [answers]) */
                       val typedOver: Set<String> = emptySet(),
                       /** Show answer questions this person may change here ("form.key"; beta round 2) */
-                      val editableSources: Set<String> = emptySet()) {
+                      val editableSources: Set<String> = emptySet(),
+                      /** the assigned expert's facts its formulas read ({expert.travel_rate}) */
+                      val expert: Map<String, Any?> = emptyMap()) {
     /** What a question shows: its answer, else its suggestion. */
     val values: Map<String, Any?> get() = defaults + answers
 
@@ -80,7 +89,8 @@ data class ReviewData(val open: Boolean, val version: Int?, val answers: Map<Str
             last = (o["last"] as? JsonObject)?.let { it.s("by") to it.s("at") },
             typedOver = o.o("overrides").o("calc").keys,
             editableSources = (o["editable_sources"] as? kotlinx.serialization.json.JsonArray).orEmpty()
-                .map { it.toString().trim('"') }.toSet())
+                .map { it.toString().trim('"') }.toSet(),
+            expert = (JsonLogic.fromJson(o["expert"]) as? Map<String, Any?>).orEmpty())
     }
 }
 
@@ -115,13 +125,31 @@ fun ReviewFormScreen(env: OpsEnv, id: String, onBack: () -> Unit) {
     val uploader = rememberOpsUploader(env, id, data, load.value?.offline == false)
     var editing by remember { mutableStateOf<Field?>(null) }
     var viewing by remember { mutableStateOf<Pair<MediaItem, String>?>(null) }
-    // kept up here: opening a photo replaces the list, and coming back must not jump to the top
     val scroll = rememberScrollState()
-    viewing?.let { (m, label) -> MediaViewer(env, m, fieldLabel = label, onClose = { viewing = null }); return }
-    // what leaving sends first (set once the Review is drawn); not state: it never redraws anything
-    val flush = remember { arrayOf<() -> Unit>({}) }
-    val leave = { flush[0](); onBack() }
+    val path = "bookings/$id/review"
+    // the Review's saver while it is drawn (not state: it never redraws anything). Back with changes not
+    // saved asks first (owner, 2026-12-11: a Save button, no autosave); any other way away (a link, the
+    // screen made again) keeps them, with what each was made over, for when the Review opens again
+    val saver = remember { arrayOf<SaveOnTap?>(null) }
+    var discarding by remember { mutableStateOf(0) }
+    // Discard from Back leaves the Review; from the strip it stays
+    var leaveAfterDiscard by remember { mutableStateOf(true) }
+    val waiting = { saver[0]?.unsent?.size ?: env.actions.waiting[path]?.changes?.size ?: 0 }
+    val leave = { waiting().let { if (it > 0) { leaveAfterDiscard = true; discarding = it } else onBack() } }
     BackHandler(onBack = leave)
+    if (discarding > 0) Confirm("Discard ${changesWord(discarding)}?", "They are not saved.", "Discard",
+        onClose = { discarding = 0 }, no = "Keep editing") {
+        discarding = 0
+        saver[0]?.discard() ?: env.actions.waiting.remove(path)
+        if (leaveAfterDiscard) onBack()
+    }
+    Box(Modifier.fillMaxSize()) {
+    // a photo opens over the Review, which stays as it is underneath (its changes, where it was scrolled)
+    viewing?.let { (m, label) ->
+        Box(Modifier.zIndex(1f).fillMaxSize().clickable(remember { MutableInteractionSource() }, indication = null) {}) {
+            MediaViewer(env, m, fieldLabel = label, onClose = { viewing = null })
+        }
+    }
     Column(Modifier.fillMaxSize().background(Vayu.colors.bg)) {
         SubHeader("Review", data?.b?.code, leave)
         val message = when {
@@ -135,26 +163,65 @@ fun ReviewFormScreen(env: OpsEnv, id: String, onBack: () -> Unit) {
         }
         OfflineNote(load.value)
         val booking = (JsonLogic.fromJson(data.b.answers) as? Map<String, Any?>).orEmpty()
-        // a shown answer's value as the server has it now: what a change to it was made over
+        // a shown answer's value as the server has it now
         val latest = remember { arrayOf<(String) -> Any?>({ null }) }
         latest[0] = { ref -> ref.substringAfter(".").let { k -> if (ref.startsWith("booking.")) booking[k] else data.answers[ref.substringBefore(".")]?.get(k) } }
-        // save as you go (owner, 2026-12-03); the suggestions shown are confirmed with the first save, as on the web.
+        // the shown answers whose question takes files: only their new files are taken back on Discard
+        val mediaRefs = remember { arrayOf<Set<String>>(emptySet()) }
+        // saved when Ops tap Save (owner, 2026-12-11); the suggestions shown are confirmed with the first save, as on the web.
         // A change to a shown answer ("src:form.key") goes to the original question (beta round 2).
+        // the Review as it is now (a save sends today's suggestions, never those of when the screen opened)
+        val now = remember { arrayOf(review) }
+        now[0] = review
         val auto = androidx.compose.runtime.remember(id) {
-            env.actions.autoSave(review.rowVersion, "bookings/$id/review", { changes, rv -> buildJsonObject {
+            val me = arrayOf<SaveOnTap?>(null)
+            env.actions.saveOnTap(review.rowVersion, path, { changes, rv -> buildJsonObject {
                 put("row_version", rv)
                 val (src, own) = changes.entries.partition { it.key.startsWith(SRC) }
-                put("answers", JsonLogic.toJson(review.defaults.filterKeys { it !in review.answers } + own.associate { it.key to it.value }))
+                val r = now[0]
+                put("answers", JsonLogic.toJson(r.defaults.filterKeys { it !in r.answers } + own.associate { it.key to it.value }))
                 if (src.isNotEmpty()) put("sources", buildJsonObject {
-                    src.forEach { (k, v) -> val ref = k.removePrefix(SRC); put(ref, JsonLogic.toJson(listOf(latest[0](ref), v))) }
+                    // each with the answer it was changed over: the server refuses it if that changed since
+                    src.forEach { (k, v) -> put(k.removePrefix(SRC), JsonLogic.toJson(listOf(me[0]?.overOf(k), v))) }
                 })
-            } }, kept = { r -> (r["answers"] as? JsonObject)?.keys?.let { it + ReviewData.parse(r).editableSources.map { s -> SRC + s } } }) { e, _ -> reviewRefusal(e, env) }
+            } }, kept = { r -> (r["answers"] as? JsonObject)?.keys?.let { it + ReviewData.parse(r).editableSources.map { s -> SRC + s } } },
+                // files added for a change Ops discard (or the server would not take): taken back
+                dropped = { gone -> gone.filterKeys { it.removePrefix(SRC) in mediaRefs[0] }.forEach { (k, v) ->
+                    env.actions.takeBack((v as? List<*>).orEmpty() - (latest[0](k.removePrefix(SRC)) as? List<*>).orEmpty().toSet()) } }
+            ) { e, _ -> reviewRefusal(e, env) }.also { me[0] = it }
+        }
+        // what each change is made over: the Review's own answer, or a shown answer as its form has it
+        // (a suggestion counts as the saved answer: any save confirms it)
+        auto.savedNow = { k -> if (k.startsWith(SRC)) latest[0](k.removePrefix(SRC)) else review.answers[k] ?: review.defaults[k] }
+        DisposableEffect(auto) {
+            saver[0] = auto
+            auto.restore(env.actions.waiting.remove(path))
+            // away without Discard: the changes wait for the Review; a save on its way says if it fails
+            onDispose {
+                saver[0] = null
+                auto.keep().takeIf { it.changes.isNotEmpty() }?.let { env.actions.waiting[path] = it }
+            }
         }
         auto.seen(review.rowVersion)
-        flush[0] = auto::leave
         val canFill = env.can("review.fill") && load.value?.offline == false
         // a shown answer's change is named by the Review question that shows it
         if (canFill) SaveBar(auto) { k -> tree.fields.firstOrNull { if (k.startsWith(SRC)) it.config["source"] == k.removePrefix(SRC) else it.key == k }?.label ?: k }
+        // only while something is changed (owner, 2026-12-11, option B): a slim strip at the top with
+        // Discard and Save; it stays while the questions scroll under it
+        val waitingNow = auto.unsent.size
+        val sending = auto.sending.isNotEmpty()
+        if (canFill && (waitingNow > 0 || sending)) Row(Modifier.fillMaxWidth().background(Vayu.colors.warnTint)
+            .padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (sending) "Saving…" else "${changesWord(waitingNow)} not saved", fontSize = 13.sp, color = Vayu.colors.ink,
+                modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
+            if (!sending) {
+                Text("Discard", fontSize = 14.sp, color = Vayu.colors.ink2, modifier = Modifier
+                    .clickable(role = Role.Button) { leaveAfterDiscard = false; discarding = waitingNow }
+                    .padding(horizontal = 12.dp, vertical = 14.dp))
+                Text("Save", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Vayu.colors.primary, modifier = Modifier
+                    .clickable(role = Role.Button) { auto.flush() }.padding(horizontal = 12.dp, vertical = 14.dp))
+            }
+        }
         review.last?.let { (by, at) ->
             Text("Last changed by $by · ${whenStamp(at, env.today())}", fontSize = 12.sp, color = Vayu.colors.muted,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
@@ -164,10 +231,11 @@ fun ReviewFormScreen(env: OpsEnv, id: String, onBack: () -> Unit) {
         val timing = mapOf("late" to tm?.lateMinutes?.let { tm.late }, "late_minutes" to tm?.lateMinutes,
             "quick" to tm?.durationMinutes?.let { tm.quick }, "duration_minutes" to tm?.durationMinutes)
         val shown = review.values + (review.values.keys + auto.unsent.keys + auto.sending.keys).filter { auto.has(it) }.associateWith { auto.value(it) }
-        val filled = Filled(data.trees + ("review" to tree), data.answers + mapOf("review" to shown, "timing" to timing),
+        val filled = Filled(data.trees + ("review" to tree), data.answers + mapOf("review" to shown, "timing" to timing, "expert" to review.expert),
             booking, env.today().toString())
         // the Review may show its own questions too
         val sources = questionsOf(data.trees + ("booking" to bookingTree) + ("review" to tree))
+        mediaRefs[0] = sources.filterValues { it.isMedia }.keys
         val parts = data.answers + ("review" to shown)
         val today = env.today()
         Column(Modifier.weight(1f).verticalScroll(scroll)) {
@@ -211,7 +279,7 @@ fun ReviewFormScreen(env: OpsEnv, id: String, onBack: () -> Unit) {
                             }
                             return@forEach
                         }
-                        // answered right here, saved as you go; a Calculation set to "Ops can type over" opens a box, as on the web
+                        // answered right here, saved with Save; a Calculation set to "Ops can type over" opens a box, as on the web
                         if (canFill && f.editable && !calc && f.fieldType.kind != Kind.SHOW) {
                             Column(Modifier.padding(horizontal = 20.dp)) {
                                 Question(f, shown[f.key], filled.required("review", f.key), false,
@@ -281,6 +349,7 @@ fun ReviewFormScreen(env: OpsEnv, id: String, onBack: () -> Unit) {
             }
         }
     }
+    }
 }
 
 /** Another form's answer, read-only: photos and videos as tiles, anything else as text. */
@@ -312,7 +381,9 @@ private fun ShownAnswer(env: OpsEnv, f: Field, sources: Map<String, Field>, part
 
 /** Why the server refused a Review save: in words, and per question when it says which. */
 internal fun reviewRefusal(e: ApiError, env: OpsEnv): Refusal = when (e.code) {
-    "STALE_REVIEW" -> Refusal("Someone else saved this Review meanwhile; their version is loaded. Check and change again.").also { env.refresh() }
+    // the reload brings theirs: changes over a question they changed give way, the rest wait (SaveOnTap)
+    "STALE_REVIEW" -> Refusal("Someone else saved this Review meanwhile; theirs is loaded. Tap Try again to save yours.")
+        .also { env.refresh() }
     "INVALID_ANSWERS" -> Refusal(e.message, e.answerErrors().mapValues { (_, v) -> v.ifBlank { null }?.let { refusalText(it) } ?: e.message })
     "FIELD_ACCESS" -> Refusal("You can't change this.", e.lockedKeys().associate { k -> (if ("." in k) SRC + k else k) to "You can't change this." })
     // a shown answer its own form won't take as it is (beta round 2): held with the reason, never retried
@@ -320,3 +391,6 @@ internal fun reviewRefusal(e: ApiError, env: OpsEnv): Refusal = when (e.code) {
         Refusal(e.message, e.lockedKeys().associate { SRC + it to e.message }).also { if (e.code == "STALE_ANSWER") env.refresh() }
     else -> Refusal(e.message)
 }
+
+/** "1 change" / "3 changes": how many changes are not saved, said as on the web. */
+fun changesWord(n: Int) = "$n change${if (n == 1) "" else "s"}"

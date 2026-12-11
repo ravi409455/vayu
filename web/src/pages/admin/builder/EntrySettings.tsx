@@ -11,8 +11,8 @@ const ACTIONS: [EntryAction, string][] = [
   ["delete", "Delete"],
 ];
 
-/** The Settings tab of a form filled on its own: entry IDs, On/Off, and what Ops may do (each person
- *  picks their own list columns on the entries page). */
+/** The Settings tab of a form filled on its own: entry IDs, On/Off, Clone, and what Ops may do (each
+ *  person picks their own list columns on the entries page). The booking form's has only Clone. */
 export function EntrySettings({ form, edit, onSaved }: { form: FormSummary; edit: boolean; onSaved: () => void }) {
   const { say, fail } = useToast();
   const [prefix, setPrefix] = useState(form.entry_prefix ?? "");
@@ -32,6 +32,41 @@ export function EntrySettings({ form, edit, onSaved }: { form: FormSummary; edit
   };
   const settings = (body: Record<string, unknown>) => send(`forms/${form.id}/entry-settings`, body, "Saved.");
   const flip = <T,>(list: T[], x: T) => (list.includes(x) ? list.filter((y) => y !== x) : [...list, x]);
+  const clone = (
+    <Field
+      label="Allow Clone"
+      help={
+        form.type === "booking"
+          ? "People who can make new bookings see Clone on a booking: a new booking with the same answers, saved only when they create it."
+          : "People who can fill this form see Clone on a submitted entry: a new entry with the same answers (no photos or files), saved only when they submit."
+      }
+    >
+      <div className="seg" role="group" aria-label="Allow Clone">
+        {(
+          [
+            [true, "On"],
+            [false, "Off"],
+          ] as const
+        ).map(([on, l]) => (
+          <button
+            key={l}
+            type="button"
+            disabled={!edit || busy}
+            aria-pressed={form.allow_clone === on}
+            onClick={() => void send(`forms/${form.id}`, { allow_clone: on }, on ? "Clone on." : "Clone off.")}
+          >
+            {l}
+          </button>
+        ))}
+      </div>
+    </Field>
+  );
+  if (form.type === "booking")
+    return (
+      <section className="card" aria-label="Booking settings" style={{ maxWidth: 640 }}>
+        {clone}
+      </section>
+    );
   return (
     <div className="grid2" aria-label="Entry settings">
       <section className="card">
@@ -74,6 +109,7 @@ export function EntrySettings({ form, edit, onSaved }: { form: FormSummary; edit
             ))}
           </div>
         </Field>
+        {clone}
       </section>
       <section className="card">
         <h2>Who can do what</h2>

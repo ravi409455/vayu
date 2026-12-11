@@ -1,9 +1,12 @@
 """Gunicorn in production (F-074 / F-211): the access log never holds search terms (no query
 string) or the report / ZIP tokens in a path (they are links that open customer files)."""
 import os
-import re
+import sys
 
 from gunicorn.glogging import Logger
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # loaded before the app
+from vayu.tokens import mask  # noqa: E402
 
 bind = "0.0.0.0:8000"
 workers = int(os.environ.get("WEB_CONCURRENCY", "2"))   # a 4 GB box; on 8 GB: 4
@@ -16,14 +19,13 @@ threads = int(os.environ.get("WEB_THREADS", "4"))
 timeout = int(os.environ.get("GUNICORN_TIMEOUT", "120"))
 accesslog = "-"
 access_log_format = '%(h)s %(t)s "%(m)s %(U)s" %(s)s %(B)s %(L)s'
-TOKEN = re.compile(r"/(verify|zips|zip)/[^/]+")
 
 
 class SafeLogger(Logger):
     def atoms(self, resp, req, environ, request_time):
         atoms = super().atoms(resp, req, environ, request_time)
         # "U" can be None (a request cut off before its path was read): never crash the log line
-        atoms["U"] = TOKEN.sub(r"/\1/<token>", atoms.get("U") or "")
+        atoms["U"] = mask(atoms.get("U") or "")
         return atoms
 
 

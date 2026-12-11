@@ -110,7 +110,9 @@ fun TodayScreen(env: OpsEnv, needs: Int, onBell: () -> Unit, onProfile: () -> Un
                 item { Section("Unassigned · ${unassigned.size}") }
                 items(unassigned, key = { it.id }) { b ->
                     BookingRow(b, listOf(env.labels.type(b.type), env.labels.city(b.a("city"))).filter { it.isNotBlank() }.joinToString(" · "), t,
-                        onOpen = { onOpen(b.id) }) { PillButton("Assign", online && env.can("bookings.assign")) { onAssign(b) } }
+                        onOpen = { onOpen(b.id) }, denied = { DeniedChip(env, b, online && env.can("bookings.assign")) { onAssign(b) } }) {
+                        PillButton("Assign", online && env.can("bookings.assign")) { onAssign(b) }
+                    }
                 }
             }
             val experts = shown.mapNotNull { it.expert }.distinct()
@@ -249,7 +251,8 @@ fun BookingsScreen(env: OpsEnv, needs: Int, onBell: () -> Unit, onProfile: () ->
             if (need.isNotEmpty()) {
                 item { Section("Unassigned · ${need.size}") }
                 items(need, key = { "n" + it.id }) { b ->
-                    BookingRow(b, listOf(env.labels.type(b.type), env.labels.city(b.a("city"))).filter { it.isNotBlank() }.joinToString(" · "), t, onOpen = { onOpen(b.id) }) {
+                    BookingRow(b, listOf(env.labels.type(b.type), env.labels.city(b.a("city"))).filter { it.isNotBlank() }.joinToString(" · "), t, onOpen = { onOpen(b.id) },
+                        denied = { DeniedChip(env, b, online && env.can("bookings.assign")) { onAssign(b) } }) {
                         PillButton("Assign", online && env.can("bookings.assign")) { onAssign(b) }
                     }
                 }

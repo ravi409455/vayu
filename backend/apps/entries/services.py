@@ -201,8 +201,14 @@ def _retire_files(entry: Entry, old: dict[str, Any], fields: dict[str, Field]) -
 
     kept = {i for k, v in entry.answers.items() if fields.get(k) and fields[k].type in KINDS
             for i in file_ids(v)}
-    gone = {i for k, v in old.items() if k in fields and fields[k].type in KINDS
-            for i in file_ids(v) if isinstance(v, (list, str))} - kept
+    before = {i for k, v in old.items() if k in fields and fields[k].type in KINDS
+              for i in file_ids(v) if isinstance(v, (list, str))}
+    if before != kept:                              # its cached ZIPs no longer match
+        from apps.media.models import MediaZip
+        from apps.media.services.cleanup import drop_zips
+
+        drop_zips(MediaZip.objects.filter(entry=entry))
+    gone = before - kept
     if gone:
         MediaAsset.objects.filter(entry=entry, pk__in=[g for g in gone if _is_uuid(g)],
                                   replaced_at__isnull=True).update(replaced_at=timezone.now())

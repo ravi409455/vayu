@@ -207,9 +207,10 @@ class Command(BaseCommand):
         key, prefix, hashed = apikeys.generate()
         ApiKey.objects.create(name="load test", prefix=prefix, key_hash=hashed,
                               # the inspection form in use (pdi, or the test form): reading an
-                              # inspection through the API needs it in the key's scope
-                              scope={"forms": {"booking": ["*"], self.form: ["*"]}},
-                              allowed_actions=["assign", "cancel", "reschedule", "change_type"])
+                              # inspection through the API needs Read on it; the booking actions
+                              # are Update on Booking
+                              scope={"forms": {"booking": ["create", "read", "update"],
+                                               self.form: ["read"]}})
         return key
 
     def integrations(self, receiver: str) -> None:
@@ -303,12 +304,14 @@ class Command(BaseCommand):
         for i in range(n):
             b = bl.booking(day, f"{9 + i % 11:02d}:00", self.form,
                            booking_id=f"{PREFIX}T{uuid.uuid4().hex[:10].upper()}")  # never twice
+            # the slot the phone shows: its Accept names it
+            when = {"date": day.isoformat(), "time": b.answers.get("inspection_time", "")}
             if unassigned:
-                out.append({"id": str(b.id), "ref": b.booking_id, "expert": None})
+                out.append({"id": str(b.id), "ref": b.booking_id, "expert": None, **when})
                 continue
             expert = experts[i % len(experts)]
             services.assign(ops, b, expert.id)
-            out.append({"id": str(b.id), "ref": b.booking_id, "expert": expert.username})
+            out.append({"id": str(b.id), "ref": b.booking_id, "expert": expert.username, **when})
         return out
 
     def pdi_template(self, others: dict) -> tuple[dict, dict]:
