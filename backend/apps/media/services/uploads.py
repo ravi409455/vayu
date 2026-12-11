@@ -203,8 +203,8 @@ def _initiate_voice(user: Any, booking: Booking, kind: str, ctype: str, size: in
         raise fail("NOT_ASSIGNED", "This lead is no longer assigned to you.", 409)
     with transaction.atomic():
         Booking.objects.select_for_update().get(pk=booking.pk)
-        if MediaAsset.objects.filter(booking=booking, field_key=VOICE_FIELD,
-                                     uploaded_by=user).count() >= VOICE_LOOSE:
+        if MediaAsset.objects.filter(booking=booking, field_key=VOICE_FIELD, uploaded_by=user) \
+                .exclude(status="failed").count() >= VOICE_LOOSE:
             raise fail("TOO_MANY", "Too many voice notes on this lead. Type the reason instead.",
                        409)
         asset = _start(MediaAsset(client_uuid=client_uuid, booking=booking, uploaded_by=user,

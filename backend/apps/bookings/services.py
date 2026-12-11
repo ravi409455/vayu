@@ -18,7 +18,7 @@ from apps.forms.fieldtypes import AnswerError, clean_answer
 from apps.forms.models import Field, Form, FormType, FormVersion, MasterListItem, VersionStatus
 from apps.forms.rules import validate_answers
 
-from . import activity, lead_answers
+from . import activity, lead_answers, timing
 from .changes import stamp
 from .models import Booking, Inspection, RescheduleLog
 from .stages import can_transition
@@ -27,7 +27,6 @@ COLUMNS = {"customer_name": "customer_name", "customer_phone": "customer_phone",
            "car_make_model": "car_make_model", "inspection_type": "inspection_type",
            "booking_id": "booking_id"}
 ACTION_ONLY = ("assigned_expert", "inspection_type")  # changed through their own actions
-WHEN = {"inspection_date", "inspection_time"}         # a new one asks the expert again
 
 
 
@@ -144,14 +143,16 @@ def edit(actor: Any, b: Booking, new_answers: dict[str, Any], row_version: int) 
         return b
     b.answers = cleaned
     sync_columns(b)
-    if b.stage == "assigned" and changes.keys() & WHEN:
+    asked = b.stage == "assigned" and bool(changes.keys() & set(timing.WHEN))
+    if asked:
         lead_answers.ask(b, lead_answers.Why.TIME_CHANGED)
     _touch(b, actor, sorted(changes))
     _save(b)
     from .submissions import recalc_booking  # a Calculation of its inspection may use them
 
     recalc_booking(b)
-    activity.log(b, actor, "edited", changes)
+    # the timeline says he was asked again; never sent with the event
+    activity.log(b, actor, "edited", {**changes, **({"asked_again": True} if asked else {})})
     events.emit("booking.updated", booking=str(b.id), booking_id=b.booking_id, changes=changes,
                 by=actor.pk)
     return b
@@ -215,9 +216,10 @@ def reschedule(actor: Any, b: Booking, date_: Any, time_: Any, reason: Any) -> B
                "inspection_time": [b.answers["inspection_time"], t]}
     b.answers = {**b.answers, "inspection_date": d, "inspection_time": t}
     sync_columns(b)
-    if b.stage == "assigned":
+    asked = b.stage == "assigned"
+    if asked:
         lead_answers.ask(b, lead_answers.Why.TIME_CHANGED)
-    _changed(actor, b, changes)
+    _changed(actor, b, changes, noted={"asked_again": True} if asked else None)
     return b
 
 

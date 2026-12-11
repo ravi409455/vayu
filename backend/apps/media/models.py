@@ -5,7 +5,8 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
-# audio: an expert's voice note on a Deny only (bookings.answers), never in a form, report or ZIP
+# audio: an expert's voice note on a Deny only (bookings.lead_answers), never in a form, report
+# or ZIP
 KINDS = ("photo", "video", "file", "signature", "audio")
 
 

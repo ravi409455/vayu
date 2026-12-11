@@ -65,7 +65,7 @@ def test_a_new_time_asks_the_expert_again_with_old_and_new_time(env, booking):
     assert r.status_code == 200, r.json()
     n = Notification.objects.get(user=env.expert_user, kind="ask_again")
     assert (n.title, n.body) == ("Lead time changed · accept or deny",
-                                 "SA37926 · Wed 14 Oct, 3:30 pm → Fri 16 Oct, 10:00 am")
+                                 "SA37926 · Wed 14 Oct, 3:30 pm → Fri 16 Oct, 10:00 am\nPDI · Maruti Victoris")
 
 
 def test_ops_hear_progress_and_can_mute_all_but_problems(ienv, booking):

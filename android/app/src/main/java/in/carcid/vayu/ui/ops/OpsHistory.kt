@@ -86,6 +86,12 @@ fun activityText(r: JsonObject, env: OpsEnv, kcLabel: (String) -> String = { it 
         r.s("kind") == "late_reviewed" -> "Late arrival reviewed by $by"
         r.s("kind") == "start_corrected" -> "Start time corrected by $by" + (c.s("reason").takeIf { it.isNotBlank() }?.let { " · \"$it\"" } ?: "")
         r.s("kind") == "quick_reviewed" -> "Quick finish reviewed by $by"
+        r.s("kind") == "accepted" -> "$by accepted the lead"
+        r.s("kind") == "denied" -> {
+            val secs = c.o("voice").s("seconds").toIntOrNull() ?: 0
+            "$by denied the lead" + (c.s("reason").takeIf { it.isNotBlank() }?.let { " · “$it”" } ?: "") +
+                (if (secs > 0) " · Voice note ${secs / 60}:${(secs % 60).toString().padStart(2, '0')}" else "")
+        }
         new("stage") == "completed" -> "Completed: every file uploaded"
         new("stage") == "submitted" -> "Submitted by $by"
         new("stage") == "in_progress" -> "Checked in by $by"
@@ -94,7 +100,8 @@ fun activityText(r: JsonObject, env: OpsEnv, kcLabel: (String) -> String = { it 
             ?.let { " · " + it.replace('_', ' ').replaceFirstChar { c -> c.uppercase() } } ?: "")
         new("stage") == "assigned" && old("stage") == "in_progress" -> "Force-released by $by"
         c["assigned_expert"] != null -> "${if (old("assigned_expert") != null && old("assigned_expert") != "null") "Reassigned" else "Assigned"} to ${env.labels.person(new("assigned_expert")?.toIntOrNull())} by $by"
-        c["inspection_date"] != null || c["inspection_time"] != null -> "Rescheduled by $by"
+        c["inspection_date"] != null || c["inspection_time"] != null ->
+            "Rescheduled by $by" + (if (c.s("asked_again") == "true") " · expert asked to answer again" else "")
         c["inspection_type"] != null -> "Type changed to ${env.labels.type(new("inspection_type").orEmpty())} by $by"
         c["conflict"] != null -> "Conflict resolved by $by"
         else -> "$by changed ${r.a("keys").joinToString(", ") { (it as JsonPrimitive).content.replace('_', ' ') }.ifBlank { "the booking" }}"

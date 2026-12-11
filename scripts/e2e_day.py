@@ -308,6 +308,12 @@ class Phone(Api):
         if job is None or not job.get("assigned_to_me"):
             raise Stop(f"{self.p.name}'s phone does not have {ref}")
         b = job["id"]
+        if (job.get("answer") or {}).get("state") == "needed":     # the app accepts first
+            self.post(f"bookings/{b}/answer", {
+                "client_uuid": str(uuid.uuid4()), "answer": "accept",
+                "slot_date": job["answers"]["inspection_date"],
+                "slot_time": job["answers"]["inspection_time"]},
+                headers={"X-App-Version": APP_VERSION})
         facts = self.facts(job, at)
         picked = None
         if prev:     # the list the phone builds from its own leads: today's, earlier, its own

@@ -201,16 +201,22 @@ def _purge_voice(batch: int) -> int:
     timeline keeps the line, and its link says the file was removed."""
     from apps.bookings.lead_answers import VOICE_KEEP_DAYS
 
-    from .services import asset_keys
-
     old = list(MediaAsset.objects.filter(
         kind="audio", created_at__lt=timezone.now() - timedelta(days=VOICE_KEEP_DAYS))
         .exclude(status="purged").order_by("created_at")[:batch])
     for a in old:
-        for key in asset_keys(a):
-            storage.delete(key)
-    MediaAsset.objects.filter(pk__in=[a.pk for a in old]).update(status="purged")
+        _purge(a)
     return len(old)
+
+
+def _purge(asset: MediaAsset) -> None:
+    """The file and its copies go for good; the row stays, marked purged."""
+    from .services import asset_keys
+
+    for key in asset_keys(asset):
+        storage.delete(key)
+    asset.status = "purged"
+    asset.save(update_fields=["status"])
 
 
 @shared_task
@@ -229,7 +235,6 @@ def purge_expired(batch: int = 500) -> int:
     from apps.core import app_settings
 
     from .models import MediaZip
-    from .services import asset_keys
 
     days = app_settings.get("media")
     done, bookings, entries = 0, set(), set()
@@ -245,10 +250,7 @@ def purge_expired(batch: int = 500) -> int:
             | Q(entry__submitted_at__lt=cutoff)) \
             .exclude(status="purged").order_by("created_at")[:batch]
         for a in old:
-            for key in asset_keys(a):
-                storage.delete(key)
-            a.status = "purged"
-            a.save(update_fields=["status"])
+            _purge(a)
             if a.booking_id:
                 bookings.add(a.booking_id)
             if a.entry_id:

@@ -7,7 +7,7 @@ from django.db.models.fields.json import KeyTransform
 from django.db.models.functions import Lower
 from django.utils import timezone
 
-from .stages import STAGES, InspectionStatus
+from .stages import STAGES, AskedWhy, InspectionStatus
 
 
 class Booking(models.Model):
@@ -58,11 +58,11 @@ class Booking(models.Model):
     alerts = models.JSONField(default=list)        # [{"code": ..., "at": ..., "detail": ...}]
     # an inspection on it was done while the phone's clock was not checked (F-222)
     unverified_time = models.BooleanField(default=False)
-    # the expert's Accept / Deny (answers.py, docs/plan-booking-acknowledgement.md). asked_at: when
-    # the current expert was asked (null: no expert, or assigned before asking existed: counts as
-    # accepted); accepted_at: his Accept for that ask reached us; asked_why: new | time_changed
+    # the expert's Accept / Deny (lead_answers.py, docs/plan-booking-acknowledgement.md).
+    # asked_at: when the current expert was asked (null: no expert, or assigned before asking
+    # existed: counts as accepted); accepted_at: his Accept for that ask reached us
     asked_at = models.DateTimeField(null=True, blank=True)
-    asked_why = models.CharField(max_length=12, blank=True)
+    asked_why = models.CharField(max_length=12, blank=True, choices=AskedWhy.choices)
     accepted_at = models.DateTimeField(null=True, blank=True)
     reminded_at = models.DateTimeField(null=True, blank=True)     # the 1 h reminder went
     # the deny Ops see on Unassigned, until the next assign
@@ -82,12 +82,7 @@ class Booking(models.Model):
                    models.Index(fields=["assigned_expert", "inspection_date"],
                                 name="booking_expert_date"),
                    # "Mine": the Lead owner answer (dashboards, Bookings list; beta #9)
-                   models.Index(KeyTransform("lead_owner", "answers"), name="booking_lead_owner"),
-                   # the 1 h reminder's scan: only leads still waiting for an answer
-                   models.Index(fields=["inspection_date"], name="booking_waiting_answer",
-                                condition=models.Q(stage="assigned", asked_at__isnull=False,
-                                                   accepted_at__isnull=True,
-                                                   reminded_at__isnull=True))]
+                   models.Index(KeyTransform("lead_owner", "answers"), name="booking_lead_owner")]
 
     def counted_inspection(self) -> "Inspection | None":
         """The inspection that counts: what the report, its ZIPs, webhooks and the external API
@@ -101,14 +96,16 @@ class Booking(models.Model):
 
 
 class LeadAnswer(models.Model):
-    """An expert's Accept or Deny of a lead, kept for good (who, when, for which slot). A deny
-    has a typed reason or a voice note (or both)."""
+    """An expert's Accept or Deny of a lead, kept for good (who, when asked, when answered, for
+    which slot, whether he was reminded). A deny has a typed reason or a voice note (or both)."""
 
     class Answer(models.TextChoices):
         ACCEPTED = "accepted"
         DENIED = "denied"
 
-    booking = models.ForeignKey(Booking, on_delete=models.CASCADE, related_name="lead_answers")
+    # the (booking, -received_at) index below serves lookups by booking
+    booking = models.ForeignKey(Booking, on_delete=models.CASCADE, related_name="lead_answers",
+                                db_index=False)
     expert = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
                                related_name="+")
     answer = models.CharField(max_length=8, choices=Answer.choices)
@@ -116,6 +113,8 @@ class LeadAnswer(models.Model):
     voice = models.ForeignKey("media.MediaAsset", null=True, blank=True,
                               on_delete=models.SET_NULL, related_name="+")
     voice_seconds = models.PositiveSmallIntegerField(null=True, blank=True)
+    asked_at = models.DateTimeField(null=True, blank=True)    # null: asked before asking existed
+    reminded = models.BooleanField(default=False)             # the 1 h reminder went first
     slot_date = models.CharField(max_length=10, blank=True)     # the slot the phone showed
     slot_time = models.CharField(max_length=5, blank=True)
     answered_at = models.DateTimeField()                        # the phone's time
@@ -126,8 +125,9 @@ class LeadAnswer(models.Model):
         ordering = ["-received_at", "-id"]
         indexes = [models.Index(fields=["booking", "-received_at"], name="lead_answer_booking")]
         constraints = [models.CheckConstraint(
+            # voice_seconds, not voice: the file may go before the row (a booking's delete)
             condition=models.Q(answer="accepted") | ~models.Q(reason="")
-            | models.Q(voice__isnull=False), name="deny_has_reason")]
+            | models.Q(voice_seconds__isnull=False), name="deny_has_reason")]
 
 
 class RescheduleLog(models.Model):

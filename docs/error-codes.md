@@ -40,6 +40,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `CONFIRM_REQUIRED` | 400 | Publishing cannot be undone: confirm it. |
 | `CONFLICT_OPEN` | 409 | Choose which inspection to keep before the Review. |
 | `DELETE_NOT_ALLOWED` | 403 | Only an Admin can delete a booking that has been assigned or worked on. Cancel it instead. |
+| `DENY_REASON_REQUIRED` | 400 | Type a reason or record a voice note. |
 | `DEVICE_HAS_UNSYNCED_DATA` | 409 | Your other phone still has work that hasn't been sent. Open the app there and let it sync, or ask an Admin to sign that phone out. |
 | `DEVICE_REVOKED` | 401 | This device was signed out. |
 | `DRAFT_EXISTS` | 409 | This form already has a draft; publish or discard it first. |
@@ -106,7 +107,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `INVALID_SHARED` | 400 | A shared item needs a kind and a key (a-z, 0-9, _). |
 | `INVALID_SORT` | 400 | Sort by up to two of the report's columns. |
 | `INVALID_SOURCES` | 400 | sources must be {ref: [seen, new]}. |
-| `INVALID_STAGE` | 409 | A … lead can't be answered. |
+| `INVALID_STAGE` | 409 | A … booking cannot be assigned. |
 | `INVALID_TEMPLATE` | 400 | Send the template as an object. |
 | `INVALID_TEMPLATE_FILE` | 400 | This is not a Vayu report template file. |
 | `INVALID_TOGGLE` | 400 | … must be true or false. |
@@ -115,7 +116,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `INVALID_URL` | 400 | This URL cannot be used (bad_url). |
 | `INVALID_VALUE` | 400 | … must be text of up to … characters. |
 | `INVALID_VERSION` | 400 | That form version is not one this lead can use. |
-| `INVALID_VOICE` | 400 | Record the voice note again (up to 60 seconds) and send it first. |
+| `INVALID_VOICE` | 400 | Record the voice note again (up to 60 seconds). |
 | `IN_USE` | 409 | This item is used by a form; archive it instead. |
 | `KEY_IMMUTABLE` | 400 | A library field's key can never change. |
 | `KEY_RESERVED` | 400 | Key '…' was used before as a … field; pick another key. |
@@ -131,6 +132,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `NAME_TAKEN` | 409 | Another report has this name. |
 | `NOTHING_TO_COPY` | 409 | This form has no published version yet. |
 | `NOT_ACCEPTED` | 409 | Accept the lead before you check in. |
+| `NOT_ANSWERABLE` | 409 | This lead was cancelled. |
 | `NOT_AN_ENTRY_FORM` | 400 | Only a form filled on its own has these settings. |
 | `NOT_ASSIGNED` | 409 | This lead is no longer assigned to you. |
 | `NOT_AUTHENTICATED` | 401 | Sign in first. |
@@ -174,7 +176,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `PREFIX_LOCKED` | 409 | The prefix can't change once there are entries. |
 | `PUBLISH_BLOCKED` | 400 | Fix these problems before publishing. |
 | `PUSH_BLOCKED` | 409 | Fix these problems first; nothing was changed. |
-| `REASON_REQUIRED` | 400 | Type a reason or record a voice note. |
+| `REASON_REQUIRED` | 400 | Say why the start time is being corrected. |
 | `REPORT_FAILED` | 502 | The report could not be made; Vayu tries again by itself within 30 minutes. |
 | `REQUEST_FAILED` | 400 | The request cannot be built: …. |
 | `REVIEW_NOT_OPEN` | 409 | The Review opens once the expert has checked in. |
@@ -212,5 +214,6 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `VALIDATION_ERROR` | 400 | Pick a reason from the list. |
 | `VERSION_PUBLISHED` | 409 | Published versions cannot be changed. |
 | `VIA_SECTION` | 400 | This field is part of a linked section; unlink the section. |
+| `VOICE_REMOVED` | 410 | This voice note was deleted after 90 days. |
 | `WRONG_KIND` | 400 | Expected a … item. |
 | `WRONG_VERSION` | 400 | Section belongs to another form version. |

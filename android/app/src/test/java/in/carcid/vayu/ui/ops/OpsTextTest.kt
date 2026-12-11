@@ -141,6 +141,12 @@ class OpsTextTest {
             Labels(), { LocalDate.of(2026, 11, 24) }, 0, {}, {})
         fun row(kind: String, changes: String) = Json.parseToJsonElement("""{"kind":"$kind","by":{"name":"Priya Ops"},"changes":$changes}""").jsonObject
         assertEquals("Priya Ops downloaded the report", activityText(row("report_downloaded", """{"revision":2}"""), env))
+        assertEquals("Priya Ops accepted the lead", activityText(row("accepted", """{"slot":"2026-10-14 15:30"}"""), env))
+        assertEquals("Priya Ops denied the lead · “too far”", activityText(row("denied", """{"reason":"too far"}"""), env))
+        assertEquals("Priya Ops denied the lead · Voice note 1:14",
+            activityText(row("denied", """{"reason":"","voice":{"id":"v","seconds":74}}"""), env))
+        assertEquals("Rescheduled by Priya Ops · expert asked to answer again",
+            activityText(row("changed", """{"inspection_time":["10:00","11:00"],"asked_again":true}"""), env))
         assertEquals("Priya Ops shared the report PDF", activityText(row("report_shared", """{"revision":2,"how":"pdf"}"""), env))
         assertEquals("Priya Ops copied the report's check link", activityText(row("report_shared", """{"revision":2,"how":"check_link"}"""), env))
         val done = Json.parseToJsonElement("""{"kind":"finished_without_files","by":{"name":"Priya Ops"},

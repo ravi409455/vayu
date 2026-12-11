@@ -1304,7 +1304,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Booking'
+                $ref: '#/components/schemas/BookingDetail'
           description: ''
         '400':
           description: Invalid request
@@ -1526,13 +1526,13 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/Booking'
+              $ref: '#/components/schemas/LeadAnswerBody'
           application/x-www-form-urlencoded:
             schema:
-              $ref: '#/components/schemas/Booking'
+              $ref: '#/components/schemas/LeadAnswerBody'
           multipart/form-data:
             schema:
-              $ref: '#/components/schemas/Booking'
+              $ref: '#/components/schemas/LeadAnswerBody'
         required: true
       security:
       - deviceToken: []
@@ -1544,6 +1544,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/Booking'
           description: ''
+        '204':
+          description: No response body
         '400':
           description: Invalid request
           content:
@@ -13748,6 +13750,14 @@ paths:
                 $ref: '#/components/schemas/Error'
 components:
   schemas:
+    AnswerEnum:
+      enum:
+      - accept
+      - deny
+      type: string
+      description: |-
+        * `accept` - accept
+        * `deny` - deny
     AppLatest:
       type: object
       properties:
@@ -13893,6 +13903,104 @@ components:
       required:
       - answer
       - booking_id
+      - finished_at
+      - id
+      - last_deny
+      - reschedules
+    BookingDetail:
+      type: object
+      description: 'One booking: also each expert who denied it, latest deny first
+        (Ops and Admin only).'
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        booking_id:
+          type: string
+          maxLength: 64
+        stage:
+          $ref: '#/components/schemas/StageEnum'
+        ops_status:
+          type: string
+          maxLength: 64
+        inspection_type:
+          type: string
+          maxLength: 64
+        assigned_expert:
+          type: integer
+          nullable: true
+        answers: {}
+        row_version:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        started_at:
+          type: string
+          format: date-time
+          nullable: true
+        arrived_at:
+          type: string
+          format: date-time
+          nullable: true
+        began_at:
+          type: string
+          format: date-time
+          nullable: true
+        finished_at:
+          type: string
+          format: date-time
+          readOnly: true
+        cancel_reason:
+          type: string
+          maxLength: 64
+        released_by:
+          type: string
+        released_draft_expected:
+          type: boolean
+        last_edited_by:
+          type: string
+        last_edited_at:
+          type: string
+          format: date-time
+          nullable: true
+        reschedules:
+          type: array
+          items:
+            $ref: '#/components/schemas/Reschedule'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+        conflict:
+          type: string
+          maxLength: 40
+        alerts: {}
+        withdrawn_expert:
+          type: integer
+          nullable: true
+        unverified_time:
+          type: boolean
+        answer:
+          type: object
+          additionalProperties: {}
+          nullable: true
+          readOnly: true
+        last_deny:
+          type: object
+          additionalProperties: {}
+          nullable: true
+          readOnly: true
+        denials:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+          readOnly: true
+      required:
+      - answer
+      - booking_id
+      - denials
       - finished_at
       - id
       - last_deny
@@ -14203,6 +14311,35 @@ components:
       description: |-
         * `field` - Field
         * `section` - Section
+    LeadAnswerBody:
+      type: object
+      properties:
+        client_uuid:
+          type: string
+          format: uuid
+        answer:
+          $ref: '#/components/schemas/AnswerEnum'
+        slot_date:
+          type: string
+        slot_time:
+          type: string
+        answered_at:
+          type: string
+          format: date-time
+        reason:
+          type: string
+        voice:
+          type: string
+          format: uuid
+        voice_seconds:
+          type: integer
+          maximum: 60
+          minimum: 1
+      required:
+      - answer
+      - client_uuid
+      - slot_date
+      - slot_time
     LibraryItem:
       type: object
       properties:

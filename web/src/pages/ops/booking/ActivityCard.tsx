@@ -57,6 +57,16 @@ export function activityText(
     return `Start time corrected ${fmtClock(c?.began_at?.[0])} → ${fmtClock(c?.began_at?.[1])} by ${by}${why ? ` · Reason: ${why}` : ""}`;
   }
   if (r.kind === "quick_reviewed") return `Quick finish reviewed by ${by}`;
+  if (r.kind === "accepted") {
+    const [day, time] = String((c?.slot as unknown as string | undefined) ?? "").split(" ");
+    return `${by} accepted the lead${day ? ` for ${fmtSlot(day, time)}` : ""}`;
+  }
+  if (r.kind === "denied") {
+    const why = c?.reason as unknown as string | undefined;
+    const voice = c?.voice as unknown as { seconds?: number } | undefined;
+    const secs = Number(voice?.seconds ?? 0);
+    return `${by} denied the lead${why ? ` · “${why}”` : ""}${secs ? ` · Voice note ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}` : ""}`;
+  }
   const stage = c.stage?.[1];
   if (stage === "completed") return "Completed: every file uploaded";
   if (stage === "submitted") return `Submitted by ${by}`;
@@ -65,15 +75,31 @@ export function activityText(
   if (stage === "cancelled") return `Cancelled by ${by}${cancelReason ? ` · Reason: ${cancelReason}` : ""}`;
   if (stage === "assigned" && c.stage?.[0] === "in_progress") return `Force-released by ${by}`;
   if (c.assigned_expert) return `${c.assigned_expert[0] ? "Reassigned" : "Assigned"} to ${expertName(c.assigned_expert[1])} by ${by}`;
-  if (c.inspection_date || c.inspection_time) return `Rescheduled to ${fmtSlot(c.inspection_date?.[1], c.inspection_time?.[1])} by ${by}`;
+  if (c.inspection_date || c.inspection_time)
+    return `Rescheduled to ${fmtSlot(c.inspection_date?.[1], c.inspection_time?.[1])} by ${by}${c.asked_again ? " · expert asked to answer again" : ""}`;
   if (c.inspection_type) return `Type changed to ${typeLabel(c.inspection_type[1])} by ${by}`;
   if (c.conflict) return `Conflict resolved by ${by}`;
   return `${by} changed ${r.keys.map(label).join(", ") || "the booking"}`;
 }
 
 // already said by the line itself, or bookkeeping rather than an answer
-const NOT_DETAIL = new Set(["stage", "conflict", "alert", "revision", "how", "missing", "media", "began_at", "reason"]);
+const NOT_DETAIL = new Set([
+  "stage",
+  "conflict",
+  "alert",
+  "revision",
+  "how",
+  "missing",
+  "media",
+  "began_at",
+  "reason",
+  "voice",
+  "slot",
+  "asked_again",
+]);
 const NO_DETAIL_KINDS = new Set([
+  "accepted",
+  "denied",
   "key_checks_changed",
   "report_downloaded",
   "report_shared",

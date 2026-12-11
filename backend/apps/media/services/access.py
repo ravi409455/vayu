@@ -6,6 +6,7 @@ from typing import Any
 from rest_framework.request import Request
 
 from apps.accounts.permissions import scope_for
+from apps.bookings.lead_answers import VOICE_FIELD
 from apps.bookings.models import Booking
 from apps.bookings.submissions import current_versions, deliver_filter, own_filter
 from apps.core.errors import CodedError, fail
@@ -58,12 +59,15 @@ def hidden_fields(user: Any, booking: Booking) -> set[str]:
     form too: Ops-only photo fields stay Ops-only)."""
     if user.role == "admin":
         return set()
+    # a deny's voice note is for Ops and Admin only, never another expert (nor a link back to
+    # the one who recorded it: his phone keeps its own copy)
+    voice = {VOICE_FIELD} if user.role == "expert" else set()
     try:
         pinned = current_versions(booking)
     except CodedError:       # no form says what this user may see: fail closed, hide every file
         return set(MediaAsset.objects.filter(booking=booking).values_list("field_key", flat=True))
     main, versions = pinned["inspection"], list(pinned.values())
-    out: set[str] = set()
+    out: set[str] = set(voice)
     if main.form_id in hidden_inspection_forms(user):          # the whole submission is off limits
         out |= set(Field.objects.filter(version=main, type__in=KINDS).values_list("key", flat=True))
     for v in versions:

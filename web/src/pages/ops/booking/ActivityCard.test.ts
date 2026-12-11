@@ -18,6 +18,12 @@ describe("activity lines", () => {
     expect(line({ changes: { stage: ["in_progress", "assigned"] } })).toBe("Force-released by Priya");
     expect(line({ changes: { stage: ["assigned", "cancelled"] } })).toBe("Cancelled by Priya");
     expect(line({ kind: "taken_over" })).toBe("Priya took the inspection over from the expert");
+    expect(line({ kind: "accepted", changes: { slot: "2026-10-14 15:30" as never } })).toMatch(/^Priya accepted the lead for .+3:30/);
+    expect(line({ kind: "denied", changes: { reason: "too far" as never } })).toBe("Priya denied the lead · “too far”");
+    expect(line({ kind: "denied", changes: { reason: "" as never, voice: { id: "v", seconds: 74 } as never } })).toBe(
+      "Priya denied the lead · Voice note 1:14",
+    );
+    expect(line({ changes: { inspection_time: ["10:00", "11:00"], asked_again: true as never } })).toMatch(/expert asked to answer again$/);
     expect(line({ kind: "given_back" })).toBe("Priya gave the inspection back to the expert");
     expect(
       activityText(

@@ -73,20 +73,22 @@ def late_starts() -> int:
 @shared_task(soft_time_limit=60, time_limit=120)
 def answer_reminders(batch: int = 200) -> int:
     """Every 5 min: a lead still waiting for the expert's Accept / Deny 1 h before its slot →
-    one reminder to him (never to Ops: owner, 2026-12-11). Safe to run twice: the row lock and
-    reminded_at decide."""
+    one reminder to him (never to Ops: owner, 2026-12-11). Not when he was asked inside that last
+    hour: the ask's own push just told him. Safe to run twice: the row lock and reminded_at
+    decide."""
     from django.db import transaction
 
     from apps.bookings import timing
     from apps.bookings.lead_answers import REMIND_BEFORE, waiting
     from apps.bookings.models import Booking
 
-    from .handlers import _when, to_user
+    from .handlers import _expert_view, _join, _when, to_user, what
 
     now = timezone.now()
     today = timezone.localdate(now)
     sent = 0
-    # ponytail: the partial index keeps this scan to waiting leads of today and tomorrow
+    # ponytail: the first [batch] waiting leads of today and tomorrow by date, not by time; past
+    # 200 waiting in two days a due one can wait a run or more (then order by slot time in SQL)
     ids = list(Booking.objects.filter(
         stage="assigned", asked_at__isnull=False, accepted_at__isnull=True,
         reminded_at__isnull=True, inspection_date__range=(today, today + timedelta(days=1)),
@@ -96,14 +98,17 @@ def answer_reminders(batch: int = 200) -> int:
             b = Booking.objects.select_for_update().get(pk=pk)
             booked = timing.slot(b)
             if not waiting(b) or b.reminded_at or booked is None \
-                    or not booked - REMIND_BEFORE <= now < booked:
+                    or not booked - REMIND_BEFORE <= now < booked \
+                    or (b.asked_at or now) >= booked - REMIND_BEFORE:
                 continue
             b.reminded_at = now
             b.save(update_fields=["reminded_at"])
             to_user(b.assigned_expert_id, b, "answer_remind",
                     f"Lead needs your answer · {_when(None, b.answers.get('inspection_time'))}",
-                    f"{b.booking_id} · Accept or deny to check in.")
+                    f"{_join(b.booking_id, what(b, _expert_view(b)[1]))}\n"
+                    "Accept or deny to check in.")
             sent += 1
+    logging.getLogger(__name__).info("answer reminders sent", extra={"sent": sent})
     return sent
 
 

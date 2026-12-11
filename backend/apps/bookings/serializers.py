@@ -58,7 +58,6 @@ class BookingSerializer(serializers.ModelSerializer):
             role = request.user.role
             if role == "expert":           # why Ops cancelled: Ops and Admin only (beta #11)
                 data.pop("cancel_reason", None)
-                data.pop("last_deny", None)
             if "version" not in cache:
                 from .services import booking_form_version
 
@@ -73,6 +72,20 @@ class BookingSerializer(serializers.ModelSerializer):
             if cache["timing"] is not None:
                 data["timing"] = timing.flags(instance, cache["timing"])
         return data
+
+
+class BookingDetailSerializer(BookingSerializer):
+    """One booking: also each expert who denied it, latest deny first (Ops and Admin only)."""
+    denials = serializers.SerializerMethodField()
+
+    class Meta(BookingSerializer.Meta):
+        fields = [*BookingSerializer.Meta.fields, "denials"]
+
+    def get_denials(self, obj) -> list[dict]:
+        request = self.context.get("request")
+        if request is None or request.user.role == "expert":
+            return []
+        return lead_answers.denials(obj)
 
 
 class InspectionSerializer(serializers.ModelSerializer):

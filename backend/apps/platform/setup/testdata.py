@@ -20,7 +20,7 @@ from django.core.management import call_command
 from django.utils import timezone
 
 from apps.accounts.models import User
-from apps.bookings import activity, services, submissions, timing
+from apps.bookings import activity, lead_answers, services, submissions, timing
 from apps.bookings.models import Booking, Inspection
 from apps.forms.models import Field, Form, MasterListItem, VersionStatus
 from apps.forms.rules import truthy
@@ -368,6 +368,7 @@ class Builder:
     def start(self, b: Booking, expert: User, at=None) -> dict:
         services.assign(self.ops, b, expert.id) if b.assigned_expert_id != expert.id else None
         start = self._start_answers(b, expert, at)
+        lead_answers.accept_if_asked(expert, b)
         submissions.start(expert, b, uuid.uuid4(), None, b.inspection_type, None, start)
         b.refresh_from_db()
         return start

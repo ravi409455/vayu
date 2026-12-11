@@ -21,7 +21,7 @@ from apps.platform.schema import obj
 from . import lead_answers, services, submissions, sync
 from .filters import filtered
 from .models import Booking, Inspection
-from .serializers import BookingSerializer, InspectionSerializer
+from .serializers import BookingDetailSerializer, BookingSerializer, InspectionSerializer
 
 ACTION_PERMISSIONS = {
     "list": "bookings.view", "retrieve": "bookings.view", "create": "bookings.create",
@@ -106,12 +106,9 @@ class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
     def _filtered(self, qs):
         return filtered(qs, self.request.user, self.request.query_params, self.request)
 
-    def retrieve(self, request, *args, **kwargs):
-        b = self.get_object()
-        data = self.get_serializer(b).data
-        if request.user.role != "expert":       # the Assign picker's "Denied this at …"
-            data["denials"] = lead_answers.denials(b)
-        return Response(data)
+    def get_serializer_class(self):
+        # one booking also says who denied it (the Assign picker's "Denied this at …")
+        return BookingDetailSerializer if self.action == "retrieve" else BookingSerializer
 
     def create(self, request, *args, **kwargs):
         b = services.create(request.user, request.data.get("answers") or {})
@@ -229,6 +226,15 @@ class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
             **self._forms(insp.pinned(), request.user.role),
             "server_time": timezone.now().isoformat()})
 
+    @extend_schema(
+        request=obj("LeadAnswerBody", client_uuid=s_.UUIDField(),
+                    answer=s_.ChoiceField(choices=["accept", "deny"]),
+                    slot_date=s_.CharField(), slot_time=s_.CharField(),
+                    answered_at=s_.DateTimeField(required=False),
+                    reason=s_.CharField(required=False, allow_blank=True),
+                    voice=s_.UUIDField(required=False),
+                    voice_seconds=s_.IntegerField(required=False, min_value=1, max_value=60)),
+        responses={200: BookingSerializer, 204: None})
     @action(detail=True, methods=["post"])
     def answer(self, request, pk=None):
         """The expert's Accept or Deny ({"client_uuid", "answer": "accept"|"deny", "slot_date",
@@ -238,13 +244,14 @@ class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
         d = request.data
         if d.get("answer") not in ("accept", "deny"):
             raise fail("INVALID", "answer must be accept or deny.")
-        args = (request.user, self.get_object(), self._uuid("client_uuid"),
-                (str(d.get("slot_date") or ""), str(d.get("slot_time") or "")),
-                _when(d.get("answered_at"), "answered_at"))
+        reply = lead_answers.Reply(self._uuid("client_uuid"),
+                                   (str(d.get("slot_date") or ""), str(d.get("slot_time") or "")),
+                                   _when(d.get("answered_at"), "answered_at"))
         if d["answer"] == "deny":
-            lead_answers.deny(*args, d.get("reason"), d.get("voice"), d.get("voice_seconds"))
+            lead_answers.deny(request.user, self.get_object(), reply, lead_answers.DenyReason(
+                d.get("reason"), d.get("voice"), d.get("voice_seconds")))
             return Response(status=status.HTTP_204_NO_CONTENT)
-        return self._out(lead_answers.accept(*args))
+        return self._out(lead_answers.accept(request.user, self.get_object(), reply))
 
     @action(detail=True, methods=["post"])
     def begin(self, request, pk=None):
