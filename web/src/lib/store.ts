@@ -58,10 +58,14 @@ function open(): Promise<IDBDatabase> {
 }
 async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   const db = await open();
+  // done only when the transaction is: a write can still be undone after its request succeeded
+  // (a full disk aborts it), and the file was then said to be kept when it was not (web review SE-A-2)
   return new Promise((resolve, reject) => {
-    const req = fn(db.transaction("jobs", mode).objectStore("jobs"));
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    const t = db.transaction("jobs", mode);
+    const req = fn(t.objectStore("jobs"));
+    t.oncomplete = () => resolve(req.result);
+    t.onerror = () => reject(t.error ?? req.error);
+    t.onabort = () => reject(t.error ?? new Error("The browser did not keep it."));
   });
 }
 export const putJob = (j: PendingUpload) => tx("readwrite", (s) => s.put(j));

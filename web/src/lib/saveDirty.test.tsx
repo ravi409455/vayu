@@ -40,6 +40,7 @@ describe("409 'changed by someone': retry only my own fields", () => {
         mine={["odometer"]}
         onRetry={onRetry}
         onReload={() => {}}
+        onKeep={() => {}}
       />,
     );
     expect(screen.getByRole("dialog", { name: /priya changed this/ })).toBeInTheDocument();
@@ -54,6 +55,7 @@ describe("409 'changed by someone': retry only my own fields", () => {
         mine={["odometer", "city"]}
         onRetry={() => {}}
         onReload={() => {}}
+        onKeep={() => {}}
       />,
     );
     expect(screen.queryByRole("alert")).toBeNull();

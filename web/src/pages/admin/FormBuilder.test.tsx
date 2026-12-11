@@ -113,6 +113,57 @@ describe("the form builder's publish button", () => {
   });
 });
 
+describe("unsaved Ratings / Key Checks edits (web review SE-C-2)", () => {
+  it("a tab switch asks first instead of dropping them", async () => {
+    const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      const permissions = { "forms.edit": "all", "forms.publish": "all", "forms.view": "all" };
+      if (url.includes("auth/me")) return ok({ id: 1, username: "a", name: "A", role: "admin", permissions });
+      if (url.includes("validate")) return ok({ issues: [] });
+      if (url.includes("form-versions/7"))
+        return ok({
+          id: 7,
+          form: 1,
+          number: 2,
+          status: "draft",
+          published_at: null,
+          row_version: 0,
+          pages: [],
+          checks: [],
+          key_checks: [],
+        });
+      if (url.endsWith("forms/1"))
+        return ok({ id: 1, key: "pdi", type: "custom", name: "PDI", is_active: true, draft_version: { id: 7, number: 2 } });
+      return ok([]);
+    });
+    const u = userEvent.setup();
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={["/forms/1"]}>
+          <AuthProvider>
+            <Routes>
+              <Route path="/forms/:id" element={<FormBuilder />} />
+            </Routes>
+          </AuthProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await u.click(await screen.findByRole("tab", { name: "Ratings" }));
+    const minor = await screen.findByLabelText("Minor");
+    await u.clear(minor);
+    await u.type(minor, "0.5");
+    await u.click(screen.getByRole("tab", { name: "Questions" }));
+    expect(screen.getByText("Leave without saving?")).toBeInTheDocument();
+    await u.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(screen.getByLabelText("Minor")).toHaveValue(0.5);
+    await u.click(screen.getByRole("tab", { name: "Questions" }));
+    await u.click(screen.getByRole("button", { name: "Discard changes" }));
+    await u.click(screen.getByRole("tab", { name: "Ratings" }));
+    expect(await screen.findByLabelText("Minor")).toHaveValue(0.25); // what is saved
+  });
+});
+
 describe("unsaved changes in the form builder", () => {
   it("are kept until the person chooses, whichever way they leave the question", async () => {
     const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
