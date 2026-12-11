@@ -44,7 +44,7 @@ class OutboxTest {
     private fun ready(): LocalFile {
         val photo = File(drafts.filesDir, "p.jpg").apply { writeBytes(ByteArray(10) { it.toByte() }) }
         val f = LocalFile("11111111-1111-1111-1111-111111111111", "inspection", "door_photos", "photo", photo.path,
-            "image/jpeg", "camera", 10, "ab".repeat(32), "Door photos 1")
+            "image/jpeg", "camera", 10, `in`.carcid.vayu.core.sha256(photo), "Door photos 1")
         drafts.save(Draft(BOOKING, "DEMO-2", "Arjun", mapOf("start" to 1, "inspection" to 7, "end" to 9), "pdi",
             answers = mapOf("start" to mapOf("travel" to "car"),
                 "inspection" to mapOf("chassis_no" to "MA3", "odometer" to 12450.0, "bonnet" to "ok", "door" to "minor", "door_photos" to listOf(f.id)),
@@ -436,6 +436,23 @@ class OutboxTest {
         assertTrue(f.sent && f.verified)
         assertFalse(drafts.get(BOOKING)!!.unsent)
         assertEquals(10L, drafts.clearSentCopies())
+    }
+
+    @Test fun aPhotoDamagedOnThePhoneIsGivenUpForARetakeNotSentForever() = runBlocking {
+        // F-3 (sanity test 2026-12-11): a crash lost the photo's bytes after its hash was taken
+        val f = ready()
+        server.on("GET media/0000bbbb-0000-0000-0000-000000000001", """{"status":"uploaded","uploaded_parts":[]}""")
+        outbox.run()
+        File(f.path).writeBytes(ByteArray(10))                                  // what the disk kept
+        server.on("GET media/0000bbbb-0000-0000-0000-000000000001", """{"status":"failed","uploaded_parts":[]}""")
+        outbox.run()
+        val sends = server.bodiesOf("PUT /s3/p1").size
+        outbox.run()
+        assertEquals(sends, server.bodiesOf("PUT /s3/p1").size)                // not sent again
+        val g = drafts.get(BOOKING)!!.files.single()
+        assertTrue(g.refused)
+        assertEquals("This photo got damaged on the phone. Remove it and take it again.", g.error)
+        assertFalse(drafts.get(BOOKING)!!.unsent)                               // no longer holds "Files arriving"
     }
 
     @Test fun oneBadDraftDoesNotStopTheOthers() = runBlocking {

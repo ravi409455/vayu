@@ -2,6 +2,7 @@ package `in`.carcid.vayu.core.draft
 
 import `in`.carcid.vayu.core.ARRIVED
 import `in`.carcid.vayu.core.s
+import `in`.carcid.vayu.core.sha256
 
 import `in`.carcid.vayu.core.api.Api
 import `in`.carcid.vayu.core.api.ApiError
@@ -53,6 +54,13 @@ fun transient(e: ApiError) = e.code == ApiError.NETWORK || e.status >= 500 || e.
  */
 /** A file storage keeps refusing is tried again for at most this long, then given up (owner, 2026-12-11). */
 const val GIVE_UP_AFTER_HOURS = 4L
+
+/** The server's check may fail this often with the same bytes (a bad network part) before the file is given up. */
+const val MAX_CHECK_FAILS = 3
+
+/** What the expert reads on a file the phone can't send intact (owner, 2026-12-11). */
+internal fun damagedText(kind: String) =
+    "This ${if (kind in setOf("photo", "video", "signature")) kind else "file"} got damaged on the phone. Remove it and take it again."
 
 internal fun tryLater(e: ApiError) = e.status == 408 || e.status == 429 ||
     (e.code == "UPLOAD_FAILED" && (e.status == 403 || e.status >= 500))
@@ -177,8 +185,14 @@ class Outbox(
             }
             when {
                 status == "verified" -> mark(id, f.id) { it.copy(verified = true, error = null) }
-                status == "failed" && File(f.path).exists() ->
-                    mark(id, f.id) { it.copy(sent = false, progress = 0f, error = "Arrived damaged; sending again.") }
+                status == "failed" && File(f.path).exists() -> {
+                    // the phone's copy no longer is what it announced (a crash lost bytes not yet on disk), or the
+                    // same bytes keep failing: sending again can't help, so the expert takes it again (owner, F-3)
+                    val file = File(f.path)
+                    if (f.checkFails + 1 >= MAX_CHECK_FAILS || file.length() != f.size || sha256(file) != f.sha256)
+                        mark(id, f.id) { it.copy(sent = false, refused = true, progress = 0f, error = damagedText(f.kind)) }
+                    else mark(id, f.id) { it.copy(sent = false, progress = 0f, checkFails = it.checkFails + 1, error = "Arrived damaged; sending again.") }
+                }
                 status == "failed" -> mark(id, f.id) { it.copy(sent = false, refused = true, error = "This file arrived damaged and the phone has no copy. Remove it.") }
                 else -> waiting = true
             }
