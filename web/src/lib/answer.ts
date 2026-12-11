@@ -28,3 +28,12 @@ export function deniedAt(iso: string, now = new Date()): string {
 
 /** "0:14", "1:02" */
 export const voiceLength = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+/** How long before the visit a deny came: "2 h 22 min before the visit", "after the visit time";
+ *  none without a slot. The slot is India time. */
+export function beforeVisit(at: string, day: unknown, time: unknown): string | null {
+  if (typeof day !== "string" || typeof time !== "string" || !day || !time) return null;
+  const m = Math.floor((new Date(`${day}T${time.slice(0, 5)}:00+05:30`).getTime() - new Date(at).getTime()) / 60_000);
+  if (Number.isNaN(m)) return null;
+  return m > 0 ? `${fmtMinutes(m)} before the visit` : "after the visit time";
+}

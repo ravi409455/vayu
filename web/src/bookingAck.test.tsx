@@ -6,10 +6,12 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Booking, LastDeny, User } from "./api/types";
 import { Actions } from "./pages/ops/booking/Actions";
-import { AnswerPill, DenyNote } from "./pages/ops/booking/DenyNote";
+import { AnswerPill, DeniedChip } from "./pages/ops/booking/DenyNote";
 import { ToastProvider } from "./ui/kit";
 
 afterEach(() => vi.restoreAllMocks());
+// jsdom has no media playback: the player is stopped when its pop-up closes
+HTMLMediaElement.prototype.pause = () => {};
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 function serve(routes: Record<string, unknown>) {
@@ -47,46 +49,77 @@ const EXPERTS = [
 ] as User[];
 
 describe("a deny Ops read", () => {
-  it("names who and when, the reason, and calls him", () => {
-    shell(<DenyNote deny={TEXT} phone="+919876500000" />);
-    expect(screen.getByText(/^Denied by Vikrant Singh · .*10:42 am$/)).toBeInTheDocument(); // with the day
-    expect(screen.getByText("Too far for 11 am.")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Call Vikrant" })).toHaveAttribute("href", "tel:+919876500000");
+  const open = async (b: Booking, onAssign?: () => void) => {
+    shell(<DeniedChip booking={b} onAssign={onAssign} />);
+    await userEvent.click(screen.getByRole("button", { name: "Denied" }));
+    return screen.getByRole("dialog", { name: "Why it was denied" });
+  };
+
+  it("is a chip only on a booking a deny sent back", () => {
+    shell(
+      <>
+        <DeniedChip booking={booking()} />
+        <DeniedChip booking={booking({ stage: "assigned", last_deny: TEXT })} />
+      </>,
+    );
+    expect(screen.queryByRole("button", { name: "Denied" })).toBeNull();
+  });
+
+  it("opens a pop-up with who, when, how long before the visit and the reason; Assign from there", async () => {
+    const assign = vi.fn();
+    const pop = await open(booking({ last_deny: TEXT }), assign);
+    expect(pop).toHaveTextContent("Vikrant Singh denied");
+    expect(pop).toHaveTextContent(/10:42 am · 18 min before the visit/);
+    expect(pop).toHaveTextContent("Too far for 11 am.");
+    expect(screen.queryByRole("link", { name: /Call/ })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Assign someone else" }));
+    expect(assign).toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("closes on Escape and on its ×", async () => {
+    await open(booking({ last_deny: TEXT }));
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Denied" }));
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("plays a voice note only when asked, and says when it is gone", async () => {
+    const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
     serve({ "media/v1/url": { url: "https://r2/v1.m4a", preview_url: null } });
-    shell(<DenyNote deny={VOICE} />);
-    await userEvent.click(screen.getByRole("button", { name: "Voice note 0:14" }));
-    await waitFor(() => expect(document.querySelector("audio")).toHaveAttribute("src", "https://r2/v1.m4a"));
+    await open(booking({ last_deny: VOICE }));
+    expect(screen.getByText("0:00 / 0:14")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Play voice note 0:14" }));
+    await waitFor(() => expect(play).toHaveBeenCalled());
     vi.restoreAllMocks();
     serve({ "media/v1/url": json({ code: "VOICE_REMOVED", detail: "This voice note was deleted after 90 days." }, 410) });
-    shell(<DenyNote deny={VOICE} />);
-    await userEvent.click(screen.getAllByRole("button", { name: "Voice note 0:14" })[0]!);
+    shell(<DeniedChip booking={booking({ last_deny: VOICE })} />);
+    await userEvent.click(screen.getAllByRole("button", { name: "Denied" })[1]!);
+    await userEvent.click(screen.getAllByRole("button", { name: "Play voice note 0:14" }).at(-1)!);
     expect(await screen.findByText("This voice note was deleted after 90 days.")).toBeInTheDocument();
   });
 
   it("says when a voice note is not there yet, and can be tried again", async () => {
     serve({ "media/v1/url": json({ code: "VOICE_NOT_READY", detail: "The voice note is still arriving. Try again in a minute." }, 409) });
-    shell(<DenyNote deny={VOICE} />);
-    await userEvent.click(screen.getByRole("button", { name: "Voice note 0:14" }));
+    await open(booking({ last_deny: VOICE }));
+    await userEvent.click(screen.getByRole("button", { name: "Play voice note 0:14" }));
     expect(await screen.findByText("The voice note is still arriving. Try again in a minute.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Voice note 0:14" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Play voice note 0:14" })).toBeEnabled();
   });
 
-  it("never opens the booking when Ops use the player in a row", async () => {
-    serve({ "media/v1/url": { url: "https://r2/v1.m4a", preview_url: null } });
-    const open = vi.fn();
+  it("never opens the booking when Ops use the chip in a row", async () => {
+    const row = vi.fn();
     shell(
       // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
-      <div onClick={open}>
-        <DenyNote deny={VOICE} />
+      <div onClick={row}>
+        <DeniedChip booking={booking({ last_deny: VOICE })} />
       </div>,
     );
-    await userEvent.click(screen.getByRole("button", { name: "Voice note 0:14" }));
-    await waitFor(() => expect(document.querySelector("audio")).not.toBeNull());
-    await userEvent.click(document.querySelector("audio")!);
-    expect(open).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Denied" }));
+    await userEvent.click(screen.getByRole("dialog"));
+    expect(row).not.toHaveBeenCalled();
   });
 });
 

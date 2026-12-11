@@ -1,94 +1,116 @@
-import { Phone, Play } from "lucide-react";
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { ChevronDown, Pause, Play, X } from "lucide-react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { api, ApiError } from "../../../api/client";
-import type { Booking, LastDeny } from "../../../api/types";
-import { answerChip, voiceLength } from "../../../lib/answer";
+import type { Booking } from "../../../api/types";
+import { answerChip, beforeVisit, voiceLength } from "../../../lib/answer";
 import { fmtStamp } from "../../../lib/format";
 import type { MediaLinks } from "../../../ui/MediaThumb";
 import { Pill } from "../../../ui/kit";
+import { usePopover } from "../../../ui/MultiPick";
 
-/** A deny's voice note: fetched and played only when Ops press Play (signed link, Ops / Admin). A note
- *  not there (still arriving, damaged, deleted after its days) says the server's words. */
+/** A deny's voice note: our own small player (play / pause, a bar, "0:05 / 0:14"). The signed link is
+ *  fetched only at the first Play (Ops / Admin); a note not there (still arriving, damaged, deleted
+ *  after its days) says the server's words and can be tried again. */
 export function VoiceNote({ id, seconds }: { id: string; seconds: number }) {
-  const [src, setSrc] = useState<string | null>(null);
+  const audio = useRef<HTMLAudioElement | null>(null);
   const [busy, setBusy] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const [at, setAt] = useState(0);
   const [note, setNote] = useState<string | null>(null);
-  // inside a clickable row: no click on the player opens the booking
-  const stop = (e: React.MouseEvent) => e.stopPropagation();
-  if (src)
-    return (
-      // focus moves to the player that replaced the button
-      <audio
-        className="voice-player"
-        controls
-        autoPlay
-        autoFocus
-        src={src}
-        aria-label={`Voice note ${voiceLength(seconds)}`}
-        onClick={stop}
-      />
-    );
+  useEffect(() => () => audio.current?.pause(), []);
+  const start = (a: HTMLAudioElement) => a.play().catch(() => setNote("Couldn't play it. Try again."));
+  const toggle = () => {
+    if (audio.current) return playing ? audio.current.pause() : void start(audio.current);
+    setBusy(true);
+    setNote(null);
+    api<MediaLinks>(`media/${id}/url`)
+      .then((l) => {
+        const a = new Audio(l.url);
+        a.ontimeupdate = () => setAt(a.currentTime);
+        a.onplay = () => setPlaying(true);
+        a.onpause = () => setPlaying(false);
+        a.onended = () => {
+          setPlaying(false);
+          setAt(0);
+        };
+        audio.current = a;
+        return start(a);
+      })
+      .catch((e) => setNote(e instanceof ApiError ? e.message : "Couldn't load the voice note. Try again."))
+      .finally(() => setBusy(false));
+  };
   return (
-    <span>
-      <button
-        type="button"
-        className="sm voice-btn"
-        disabled={busy}
-        onClick={(e) => {
-          stop(e);
-          setBusy(true);
-          setNote(null);
-          api<MediaLinks>(`media/${id}/url`)
-            .then((l) => setSrc(l.url))
-            .catch((e) => setNote(e instanceof ApiError ? e.message : "Couldn't load the voice note. Try again."))
-            .finally(() => setBusy(false));
-        }}
-      >
-        <Play size={13} aria-hidden /> {busy ? "Loading…" : `Voice note ${voiceLength(seconds)}`}
-      </button>
-      <span className="muted small" role="status">
-        {note ? ` ${note}` : ""}
-      </span>
-    </span>
+    <div className="voice">
+      <div className="voice-row">
+        <button
+          type="button"
+          className="voice-play"
+          disabled={busy}
+          aria-label={playing ? "Pause voice note" : `Play voice note ${voiceLength(seconds)}`}
+          onClick={toggle}
+        >
+          {playing ? <Pause size={13} aria-hidden /> : <Play size={13} aria-hidden />}
+        </button>
+        <span className="voice-track" aria-hidden>
+          <i style={{ width: `${Math.min(100, (at / Math.max(seconds, 1)) * 100)}%` }} />
+        </span>
+        <span className="voice-clock">{busy ? "Loading…" : `${voiceLength(at)} / ${voiceLength(seconds)}`}</span>
+      </div>
+      {note && (
+        <span className="muted small" role="status">
+          {note}
+        </span>
+      )}
+    </div>
   );
 }
 
-/** Why the last expert sent this booking back: shown on Unassigned until the next assign. */
-export function DenyNote({
-  deny,
-  phone,
-  wide,
-  children,
-}: {
-  deny: LastDeny;
-  phone?: string;
-  /** the booking page: the whole reason, not one line */
-  wide?: boolean;
-  children?: ReactNode;
-}) {
-  const first = deny.by.name.split(" ")[0];
+/** A booking a deny sent back to Unassigned: a red "Denied" chip beside the stage (Bookings rows and
+ *  board, booking header). Its pop-up says who, when, how long before the visit, the reason or the
+ *  voice note, and offers Assign. */
+export function DeniedChip({ booking, onAssign, left }: { booking: Booking; onAssign?: () => void; left?: boolean }) {
+  const [open, setOpen, box] = usePopover();
+  const deny = booking.last_deny;
+  if (booking.stage !== "draft" || !deny) return null;
+  const ahead = beforeVisit(deny.at, booking.answers.inspection_date, booking.answers.inspection_time);
   return (
-    <div className={`deny-note${wide ? " page-deny" : ""}`}>
-      <span className="deny-who">
-        Denied by {deny.by.name} · {fmtStamp(deny.at)}
-      </span>
-      {deny.reason && (
-        <q className="deny-reason" title={deny.reason}>
-          {deny.reason}
-        </q>
-      )}
-      {deny.voice && <VoiceNote id={deny.voice.id} seconds={deny.voice.seconds} />}
-      {(children || phone) && (
-        <div className="bar" style={{ margin: 0 }}>
-          {children}
-          {phone && (
-            <a className="btn sm" href={`tel:${phone}`}>
-              <Phone size={13} aria-hidden /> Call {first}
-            </a>
+    // inside a clickable row: nothing in here opens the booking
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+    <span className="deny-chip" ref={box} onClick={(e) => e.stopPropagation()}>
+      <button type="button" className="pill bad pill-btn" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>
+        Denied <ChevronDown size={12} aria-hidden />
+      </button>
+      {open && (
+        <div className={`filter-pop deny-pop${left ? " left" : ""}`} role="dialog" aria-label="Why it was denied">
+          <div className="deny-head">
+            <b>{deny.by.name} denied</b>
+            <button type="button" className="icon-btn" aria-label="Close" onClick={() => setOpen(false)}>
+              <X size={16} aria-hidden />
+            </button>
+          </div>
+          <span className="muted small">
+            {fmtStamp(deny.at)}
+            {ahead ? ` · ${ahead}` : ""}
+          </span>
+          {deny.reason && <q className="deny-reason">{deny.reason}</q>}
+          {deny.voice && <VoiceNote id={deny.voice.id} seconds={deny.voice.seconds} />}
+          {onAssign && (
+            <div className="deny-actions">
+              <button
+                type="button"
+                className="sm primary"
+                onClick={() => {
+                  setOpen(false);
+                  onAssign();
+                }}
+              >
+                Assign someone else
+              </button>
+            </div>
           )}
         </div>
       )}
-    </div>
+    </span>
   );
 }
 
