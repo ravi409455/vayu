@@ -625,6 +625,15 @@ fun ScanScreen(field: Field, current: String?, onUse: (String) -> Unit, onClose:
 @Composable
 fun FileReview(field: Field, file: LocalFile, index: Int, count: Int, locked: Boolean, onDelete: () -> Unit, onRetake: () -> Unit, onClose: () -> Unit) {
     BackHandler(onBack = onClose)
+    // Delete asks first: it sits next to Retake, and the car may already be gone (Android review UX-5)
+    var asking by remember { mutableStateOf(false) }
+    if (asking) {
+        val what = when (file.kind) { "video" -> "video"; "photo" -> "photo"; else -> "file" }
+        androidx.compose.material3.AlertDialog(onDismissRequest = { asking = false },
+            title = { Text("Delete this $what?") }, text = { Text("It can't be brought back.") },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { asking = false; onDelete() }) { Text("Delete", color = Vayu.colors.bad) } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { asking = false }) { Text("Keep") } })
+    }
     val status = when { file.sent -> "Sent"; file.error != null -> file.error; file.progress > 0f -> "Uploading ${(file.progress * 100).toInt()}%"; else -> "Waiting to send" }
     Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -641,7 +650,7 @@ fun FileReview(field: Field, file: LocalFile, index: Int, count: Int, locked: Bo
             else Icon(if (file.kind == "video") Icons.Outlined.Videocam else Icons.Outlined.PhotoCamera, null, tint = Color.White, modifier = Modifier.size(64.dp))
         }
         if (!locked) Row(Modifier.fillMaxWidth().padding(20.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-            Column(Modifier.clickable(role = Role.Button, onClick = onDelete).padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.clickable(role = Role.Button) { asking = true }.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(Icons.Outlined.Delete, null, tint = Color.White); Text("Delete", color = Color.White)
             }
             if (field.type != "file") Column(Modifier.clickable(role = Role.Button, onClick = onRetake).padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
