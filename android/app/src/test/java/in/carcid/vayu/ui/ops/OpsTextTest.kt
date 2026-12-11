@@ -220,7 +220,9 @@ class OpsTextTest {
                 "voice":{"id":"v","seconds":74}}}""")
             assertEquals("Unassigned", opsStatus(denied).first)
             assertEquals(null, answerChip(denied, now))
-            assertEquals("Denied by Vikrant Singh · voice note 1:14", denyLine(denied.t.lastDeny!!))
+            assertEquals("18 min before the visit", beforeVisit("2026-12-11T05:12:00Z", "2026-12-11", "11:00"))   // 10:42 → 11:00
+            assertEquals("after the visit time", beforeVisit("2026-12-11T05:42:00Z", "2026-12-11", "11:00"))
+            assertEquals(null, beforeVisit("2026-12-11T05:12:00Z", "", "11:00"))
             val t = `in`.carcid.vayu.ui.expert.time12("10:42")
             assertEquals("Denied this at $t", deniedAt("2026-12-11T05:12:00Z", LocalDate.of(2026, 12, 11)))
             assertEquals("Denied this on Wed 9 Dec, $t", deniedAt("2026-12-09T05:12:00Z", LocalDate.of(2026, 12, 11)))

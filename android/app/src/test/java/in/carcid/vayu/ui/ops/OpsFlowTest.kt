@@ -11,6 +11,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
@@ -182,6 +183,27 @@ class OpsFlowTest {
         compose.onNodeWithText("Arjun Mehta").assertIsDisplayed()
         compose.onNodeWithText("3:30\u00A0pm").assertIsDisplayed()                       // the same 12-hour times as "Next at"
         shot("ops_today")
+    }
+
+    @Test fun aDeniedBookingShowsAChipWhoseSheetSaysWhyAndOffersCallAndAssign() {
+        // Ravi denied DEMO-4 at 12:20 (40 min before 13:00), with a reason
+        val denied = day[0].replaceFirst("\"conflict\"", "\"last_deny\":{\"by\":{\"id\":3,\"name\":\"Ravi Expert\"},\"at\":\"${TODAY}T12:20:00+05:30\"," +
+            "\"reason\":\"Bike puncture, can't reach in time.\",\"voice\":null},\"conflict\"")
+        server.on("GET bookings", """{"count":${day.size},"results":[${(listOf(denied) + day.drop(1)).joinToString(",")}]}""")
+        server.on("GET bookings/$B4", denied)
+        server.on("GET bookings/$B4/inspections", "[]")
+        server.on("GET bookings/$B4/media", "[]")
+        server.on("GET users", """{"count":1,"results":[{"id":3,"username":"ravi","name":"Ravi Expert","role":"expert","is_active":true,"phone":"+919876500003"}]}""")
+        show()
+        waitFor("of 5 completed")
+        compose.onNodeWithText("Bike puncture", substring = true).assertDoesNotExist()      // the row shows only the chip
+        compose.onNodeWithText("Denied").performClick()
+        waitFor("Ravi Expert denied")
+        compose.onNodeWithText("40 min before the visit", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Bike puncture, can't reach in time.").assertIsDisplayed()
+        compose.onNodeWithText("Call Ravi").assertIsDisplayed()
+        compose.onAllNodesWithText("Assign").onLast().performClick()                       // the sheet's own Assign (the row has one too)
+        waitFor("Cancel")                                                                   // the Assign sheet
     }
 
     @Test fun backOnBookingsOrDashboardGoesToTodayFirst() {
@@ -1051,7 +1073,8 @@ class OpsFlowTest {
         show()
         compose.onNodeWithText("Bookings").performClick()
         waitFor("Rohit Sharma"); compose.onNodeWithText("Rohit Sharma").performClick()
-        tapWhenShown("Clone")
+        compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Clone").fetchSemanticsNodes().isNotEmpty() }   // an icon now
+        compose.onNodeWithContentDescription("Clone").performClick()
         waitFor("New booking")
         tapWhenShown("Save")                                                     // nothing typed: all of it came from the booking
         compose.waitUntil(15_000) { server.bodiesOf("POST bookings").isNotEmpty() }
@@ -1067,7 +1090,7 @@ class OpsFlowTest {
         waitFor("Inspection Data")
         compose.waitUntil(5_000) { server.requests.any { it.first == "GET forms" } }   // the booking form's setting is in
         compose.waitForIdle()
-        compose.onNodeWithText("Clone").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Clone").assertDoesNotExist()
     }
 
     @Test fun bookingsFilterByAnAnswerSuchAsAPaymentNotYetVerified() {

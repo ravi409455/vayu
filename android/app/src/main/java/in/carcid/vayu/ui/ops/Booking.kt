@@ -42,6 +42,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Directions
 import androidx.compose.material.icons.automirrored.outlined.FactCheck
 import androidx.compose.material.icons.outlined.MoreVert
@@ -159,7 +160,8 @@ fun BookingScreen(env: OpsEnv, id: String, onBack: () -> Unit, onPart: (Part) ->
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = Vayu.colors.ink) }
             Text(b.code, fontWeight = FontWeight.SemiBold, color = Vayu.colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             // like the entry screen: Clone only with signal (it opens a form that needs the server)
-            if (cloneOn && online && env.can("bookings.create")) TextButton(onClone) { Text("Clone", color = Vayu.colors.ink) }
+            if (cloneOn && online && env.can("bookings.create"))
+                IconButton(onClick = onClone) { Icon(Icons.Outlined.ContentCopy, contentDescription = "Clone", tint = Vayu.colors.ink) }
             if (actions.isNotEmpty()) Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "More actions", tint = Vayu.colors.ink) }
                 DropdownMenu(menu, { menu = false }) {
@@ -179,6 +181,7 @@ fun BookingScreen(env: OpsEnv, id: String, onBack: () -> Unit, onPart: (Part) ->
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 val (st, tone) = opsStatus(b)
                 Chip(listOf(st, why).filter { it.isNotBlank() }.joinToString(" · "), tone)
+                DeniedChip(env, b, online && env.can("bookings.assign")) { action = "assign" }
                 answerChip(b)?.let { (text, tn) -> Chip(text, tn) }
                 if (insp?.status == "draft" && insp.takenOverAt != null && b.stage == "in_progress") Chip("Taken over", Tone.WARN)   // beta #19
                 env.labels.type(b.type).takeIf { it.isNotBlank() }?.let { Chip(it) }
@@ -197,9 +200,6 @@ fun BookingScreen(env: OpsEnv, id: String, onBack: () -> Unit, onPart: (Part) ->
                 }
             }
             OfflineNote(load.value)
-            b.t.lastDeny?.takeIf { b.stage == "draft" }?.let { d ->
-                DenyBox(env, d, canAssign = online && env.can("bookings.assign")) { action = "assign" }
-            }
             if (b.conflict.isNotEmpty()) {
                 val subs = insps.filter { it.status == "submitted" }
                 Attention("Two experts inspected this car", subs.joinToString(". ") { "${env.labels.person(it.expert)} submitted ${whenStamp(it.submittedAt, env.today()).replaceFirstChar { c -> c.lowercase() }}" } +
