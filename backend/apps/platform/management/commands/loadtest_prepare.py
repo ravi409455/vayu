@@ -304,12 +304,14 @@ class Command(BaseCommand):
         for i in range(n):
             b = bl.booking(day, f"{9 + i % 11:02d}:00", self.form,
                            booking_id=f"{PREFIX}T{uuid.uuid4().hex[:10].upper()}")  # never twice
+            # the slot the phone shows: its Accept names it
+            when = {"date": day.isoformat(), "time": b.answers.get("inspection_time", "")}
             if unassigned:
-                out.append({"id": str(b.id), "ref": b.booking_id, "expert": None})
+                out.append({"id": str(b.id), "ref": b.booking_id, "expert": None, **when})
                 continue
             expert = experts[i % len(experts)]
             services.assign(ops, b, expert.id)
-            out.append({"id": str(b.id), "ref": b.booking_id, "expert": expert.username})
+            out.append({"id": str(b.id), "ref": b.booking_id, "expert": expert.username, **when})
         return out
 
     def pdi_template(self, others: dict) -> tuple[dict, dict]:

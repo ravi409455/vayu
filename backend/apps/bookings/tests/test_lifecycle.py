@@ -11,7 +11,8 @@ from .conftest import create
 pytestmark = pytest.mark.django_db
 
 LEGAL = {("draft", "assigned"), ("draft", "cancelled"), ("assigned", "assigned"),
-         ("assigned", "in_progress"), ("assigned", "cancelled"), ("in_progress", "submitted"),
+         ("assigned", "in_progress"), ("assigned", "cancelled"), ("assigned", "draft"),
+         ("in_progress", "submitted"),
          ("in_progress", "assigned"), ("in_progress", "cancelled"), ("submitted", "completed")}
 
 

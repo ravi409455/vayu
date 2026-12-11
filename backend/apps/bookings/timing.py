@@ -12,6 +12,9 @@ from django.utils import timezone
 
 from apps.core import app_settings
 
+# the booked date and time, as the booking's answers hold them: a new one asks the expert again
+WHEN = ("inspection_date", "inspection_time")
+
 
 def slot(b) -> datetime | None:
     """The booked start as an aware datetime (local time), or None when it is not set."""

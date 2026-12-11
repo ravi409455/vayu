@@ -54,6 +54,8 @@ class Outbox(
     private val now: () -> java.time.Instant = java.time.Instant::now,
     /** The check-in reached the server at [startedAt]: wake the outbox when each progress copy is due. */
     private val progressTimers: (bookingId: String, startedAt: String) -> Unit = { _, _ -> },
+    /** The expert's Accepts and Denies waiting for signal (null: none, e.g. Ops). */
+    private val answers: AnswerStore? = null,
     /** The forms and booking answers of a draft (null when the phone no longer has its forms). */
     private val filledOf: (Draft) -> Filled?,
 ) {
@@ -70,7 +72,18 @@ class Outbox(
     suspend fun run(): Boolean {
         waited = false
         var done = true
-        for (d in drafts.all().filter { it.unsent }) {
+        // a lead's Accept goes before its check-in: the server refuses the check-in without it; an
+        // answer held for later holds only its own lead's draft
+        val held = try {
+            answers?.let { sendAnswers(api, it, appVersion) }.orEmpty()
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            throw e
+        } catch (e: ApiError) {
+            if (e.code == "DEVICE_REVOKED") throw e
+            return false
+        }
+        if (held.isNotEmpty()) done = false
+        for (d in drafts.all().filter { it.unsent && it.bookingId !in held }) {
             try {
                 if (!push(d.bookingId)) done = false
             } catch (e: kotlin.coroutines.cancellation.CancellationException) {

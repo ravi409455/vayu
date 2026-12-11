@@ -57,6 +57,19 @@ class AppViewModel(val graph: Graph, private val deviceName: String,
     }
     /** A booking to open, from a tapped notice; the home screen takes it and sets it back to null. */
     val opening = MutableStateFlow<String?>(null)
+    /** A notice's Deny button: this lead opens with the Deny sheet up. */
+    val denying = MutableStateFlow<String?>(null)
+
+    /** Keep his Accept or Deny (sent with signal); the lead's notice, now answered, goes away. */
+    fun answer(ctx: android.content.Context, a: `in`.carcid.vayu.core.draft.LeadAnswer) {
+        `in`.carcid.vayu.Notices.answered(ctx, a.bookingId)
+        val user = graph.signedInId() ?: return
+        val app = ctx.applicationContext
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            graph.answers(user).put(a); graph.kick()
+            `in`.carcid.vayu.Reminders.schedule(app, graph, user)        // an accepted lead gets its "In 1 hour"
+        }
+    }
     /** The bell (notifications from the server), read on sign-in, on coming back and on each push. */
     val bell = BellModel(api, viewModelScope) { graph.signedInId()?.let(graph::localNotes) }
     private var lastPassword = ""
@@ -197,7 +210,7 @@ class AppViewModel(val graph: Graph, private val deviceName: String,
             pushTheme()                                  // a look chosen without signal
             val (drafts, files) = graph.drafts(userId).unsentCounts()
             try {
-                minAppVersion = api.heartbeat(drafts = drafts, files = files)
+                minAppVersion = api.heartbeat(drafts = drafts + graph.answers(userId).unsent().size, files = files)
             } catch (e: ApiError) {
                 if (e.code == "DEVICE_REVOKED") revoked()
             }
@@ -210,7 +223,7 @@ class AppViewModel(val graph: Graph, private val deviceName: String,
     private fun revoked() {
         signedIn()?.let { graph.forgetCopies(it); graph.forgetDrafts(it, all = false) }
         graph.clearNotices()                         // even when nobody could be told apart
-        tokens.clear(); jobs.forget(); bell.clear(); opening.value = null; _screen.value = Screen.SignIn()
+        tokens.clear(); jobs.forget(); bell.clear(); opening.value = null; denying.value = null; _screen.value = Screen.SignIn()
     }
 
     private var firstFront = true
@@ -301,10 +314,11 @@ class AppViewModel(val graph: Graph, private val deviceName: String,
             var told = false
             try {
                 val me = signedIn()
-                val (drafts, files) = me?.let { graph.drafts(it).unsentCounts() } ?: (0 to 0)
+                // an Accept or Deny not sent yet counts as unsent work (a deny lost would never reach Ops)
+                val (drafts, files) = me?.let { graph.drafts(it).unsentCounts().let { (d, f) -> d + graph.answers(it).unsent().size to f } } ?: (0 to 0)
                 told = `in`.carcid.vayu.core.attempt { api.logout(drafts, files) }.isSuccess
                 // unsent work stays for this person's next sign-in here; with none, nothing of theirs stays
-                me?.let { graph.forgetCopies(it); graph.forgetDrafts(it, all = graph.drafts(it).all().none { d -> d.unsent }) }
+                me?.let { graph.forgetCopies(it); graph.forgetDrafts(it, all = graph.drafts(it).all().none { d -> d.unsent } && graph.answers(it).unsent().isEmpty()) }
                 graph.clearNotices()
             } finally {
                 // whatever failed above, the sign-in itself always ends; a server that didn't hear
@@ -314,6 +328,7 @@ class AppViewModel(val graph: Graph, private val deviceName: String,
                 jobs.forget()
                 bell.clear()
                 opening.value = null                 // a link tapped for them never opens for the next person
+                denying.value = null
                 signingOut = false
                 _screen.value = Screen.SignIn()
             }

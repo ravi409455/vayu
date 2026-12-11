@@ -17,7 +17,7 @@ import `in`.carcid.vayu.ui.expert.FieldEnv
 import `in`.carcid.vayu.ui.expert.FileReview
 import `in`.carcid.vayu.ui.expert.SignatureScreen
 import `in`.carcid.vayu.ui.expert.newFile
-import `in`.carcid.vayu.ui.expert.sha256
+import `in`.carcid.vayu.core.sha256
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File

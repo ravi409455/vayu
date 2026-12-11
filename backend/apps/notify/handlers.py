@@ -3,6 +3,7 @@ the assigned expert for changes to their job, every Ops person for problems and 
 Ops can mute everything but problems (Profile → Notifications)."""
 from datetime import timedelta
 
+from apps.bookings.timing import WHEN
 from apps.core import tasks as core_tasks
 
 # Ops switch that covers each kind; problems have none, so they can't be muted
@@ -19,7 +20,6 @@ PROBLEMS = {"alert.conflict": "Two experts inspected · {bid}",
 PROGRESS = {"inspection.started": ("started", "Inspection started · {bid}"),
             "inspection.submitted": ("submitted", "Inspection submitted · {bid}"),
             "inspection.completed": ("completed", "Inspection completed · {bid}")}
-WHEN = ("inspection_date", "inspection_time")
 # told about in their own way, or internal (which inspection counts, a conflict mark)
 QUIET = {"stage", "assigned_expert", "inspection", "conflict", *WHEN}
 # the same problem on the same job is told again only after a while: a day for those that fire
@@ -95,19 +95,21 @@ def _changed(changes: dict, fields: dict) -> str:
 
 def on_event(name: str, payload: dict) -> None:
     if name not in PROBLEMS and name not in PROGRESS and name not in (
-            "booking.created", "booking.updated", "booking.assigned"):
+            "booking.created", "booking.updated", "booking.assigned", "lead.denied"):
         return
     from apps.bookings.models import Booking
 
     if not payload.get("booking"):
         return
     b = (Booking.objects.filter(pk=payload["booking"])
-         .select_related("created_by", "assigned_expert").first())
+         .select_related("created_by", "assigned_expert", "last_deny__expert").first())
     if b is None:
         return
     bid, who = b.booking_id, b.answers.get("customer_name") or ""
     when = _when(*(b.answers.get(k) for k in WHEN))
-    if name in PROBLEMS:
+    if name == "lead.denied":
+        _denied(b)
+    elif name in PROBLEMS:
         to_ops(b, "problem", PROBLEMS[name].format(bid=bid), _join(who, _type(b)),
                quiet=QUIET_FOR.get(name, QUIET_DEFAULT))
     elif name in PROGRESS:
@@ -119,11 +121,11 @@ def on_event(name: str, payload: dict) -> None:
         if b.created_by and b.created_by.username == SERVICE_USERNAME:   # API / ERP only
             to_ops(b, "new_booking", _join("New booking", when or bid, sep=" · "), _lines(b, set()))
         if b.assigned_expert_id:                       # created with an expert already chosen
-            _new_lead(b.assigned_expert_id, b, when)
+            new_lead(b.assigned_expert_id, b)
     elif name == "booking.assigned":
         if payload.get("expert") is None:
             return
-        _new_lead(payload["expert"], b, when)
+        new_lead(payload["expert"], b)
     else:
         _updated(b, payload.get("changes") or {}, bid, _for_expert(b, who), payload.get("by"))
 
@@ -140,25 +142,57 @@ def _type(b) -> str:
             .values_list("name", flat=True).first() or b.inspection_type)
 
 
-def _lines(b, hidden: set) -> str:
-    """"PDI · Maruti Swift VXi · TST-1017" over "Radhika Iyer · Sector 45": what, then who and
-    where, leaving out what [hidden] keeps from this person."""
+def _fields() -> dict:
     from apps.bookings.services import booking_form_version
     from apps.forms.models import Field
 
-    fields = {f.key: f for f in Field.objects.filter(version=booking_form_version())}
+    return {f.key: f for f in Field.objects.filter(version=booking_form_version())}
+
+
+def _value(b, fields: dict, hidden: set, key: str) -> str:
+    """One booking answer in the reader's words, or "" when [hidden] keeps it from them."""
+    v = b.answers.get(key)
+    return "" if key in hidden or v in (None, "") else _shown(fields.get(key), v)
+
+
+def what(b, hidden: set) -> str:
+    """"PDI · Maruti Swift VXi": the type and the car, as this person may see them."""
+    return _join(_type(b), _value(b, _fields(), hidden, "car_make_model"))
+
+
+def _lines(b, hidden: set) -> str:
+    """"PDI · Maruti Swift VXi · TST-1017" over "Radhika Iyer · Sector 45": what, then who and
+    where, leaving out what [hidden] keeps from this person."""
+    fields = _fields()
 
     def value(key):
-        v = b.answers.get(key)
-        return "" if key in hidden or v in (None, "") else _shown(fields.get(key), v)
+        return _value(b, fields, hidden, key)
 
     return _join(_join(_type(b), value("car_make_model"), b.booking_id),
                  _join(value("customer_name"), value("address") or value("city")), sep="\n")
 
 
-def _new_lead(expert, b, when: str) -> None:
+def new_lead(expert, b) -> None:
+    when = _when(*(b.answers.get(k) for k in WHEN))
     to_user(expert, b, "assigned", _join("New lead", when or b.booking_id),
             _lines(b, _expert_view(b)[1]))
+
+
+def _clock(seconds: int) -> str:
+    return f"{seconds // 60}:{seconds % 60:02d}"
+
+
+def _denied(b) -> None:
+    """Ops hear "<expert> denied · <booking>" with the reason: a problem, so never muted, and
+    told every time (each deny is the expert's own act after a fresh assign: no flood). The lock
+    screen shows only the title (no customer)."""
+    d = b.last_deny
+    if d is None:
+        return
+    said = f"“{d.reason[:120]}{'…' if len(d.reason) > 120 else ''}”" if d.reason else ""
+    voice = f"Voice note · {_clock(d.voice_seconds)}" if d.voice_id else ""
+    to_ops(b, "problem", f"{d.expert.shown_name} denied · {b.booking_id}",
+           _join(_join(said, voice), what(b, set()), sep="\n"))
 
 
 def _for_expert(b, who: str) -> str:
@@ -185,8 +219,11 @@ def _updated(b, changes: dict, bid: str, who: str, by) -> None:
         return
     elif any(k in changes for k in WHEN):
         was = [changes.get(k, [b.answers.get(k)])[0] for k in WHEN]
-        to_user(expert, b, "rescheduled", f"Lead time changed · {bid}",
-                f"{_when(*was)} → {_when(*(b.answers.get(k) for k in WHEN))}")
+        # only a lead not checked in can be moved: he must Accept or Deny it again (owner,
+        # 2026-12-11)
+        to_user(expert, b, "ask_again", "Lead time changed · accept or deny",
+                _join(_join(bid, f"{_when(*was)} → {_when(*(b.answers.get(k) for k in WHEN))}"),
+                      what(b, _expert_view(b)[1]), sep="\n"))
     elif "assigned_expert" not in changes and set(changes) - QUIET:
         # never what the expert may not see: not its value, not even its name (F-068)
         fields, hidden = _expert_view(b)

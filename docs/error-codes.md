@@ -24,11 +24,13 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `ADMIN_ONLY` | 403 | Only an Admin can manage Admin users. |
 | `ADMIN_ROLE_LOCKED` | 400 | The Admin role always has full access. |
 | `ADMIN_USE_WEB` | 403 | The app is for Ops and experts. Admins use the web. |
+| `ALREADY_ACCEPTED` | 409 | You accepted this lead. Call Ops if you can't go. |
 | `ALREADY_LINKED` | 409 | This item is already linked to the library. |
 | `ALREADY_STARTED` | 409 | The expert has started; force-release the booking first. |
 | `ALREADY_SUBMITTED` | 409 | Ops took this inspection over. |
 | `APP_TOO_OLD` | 426 | Update the app to start new leads. |
 | `ARCHIVED` | 409 | This library item is archived. |
+| `ASKED_AGAIN` | 409 | Ops gave you this lead again after your deny. Look at it and answer again. |
 | `AUTHENTICATION_FAILED` | 401 | The token or key is not valid. |
 | `BAD_FILTER` | 400 | Choose one of the question's answers. |
 | `BAD_ORIGIN` | 403 | Sign in from the Vayu page itself. |
@@ -39,6 +41,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `CONFIRM_REQUIRED` | 400 | Publishing cannot be undone: confirm it. |
 | `CONFLICT_OPEN` | 409 | Choose which inspection to keep before the Review. |
 | `DELETE_NOT_ALLOWED` | 403 | Only an Admin can delete a booking that has been assigned or worked on. Cancel it instead. |
+| `DENY_REASON_REQUIRED` | 400 | Type a reason or record a voice note. |
 | `DEVICE_HAS_UNSYNCED_DATA` | 409 | Your other phone still has work that hasn't been sent. Open the app there and let it sync, or ask an Admin to sign that phone out. |
 | `DEVICE_REVOKED` | 401 | This device was signed out. |
 | `DRAFT_EXISTS` | 409 | This form already has a draft; publish or discard it first. |
@@ -114,6 +117,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `INVALID_URL` | 400 | This URL cannot be used (bad_url). |
 | `INVALID_VALUE` | 400 | … must be text of up to … characters. |
 | `INVALID_VERSION` | 400 | That form version is not one this lead can use. |
+| `INVALID_VOICE` | 400 | Record the voice note again (up to 60 seconds). |
 | `IN_USE` | 409 | This item is used by a form; archive it instead. |
 | `KEY_IMMUTABLE` | 400 | A library field's key can never change. |
 | `KEY_RESERVED` | 400 | Key '…' was used before as a … field; pick another key. |
@@ -128,6 +132,8 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `METHOD_NOT_ALLOWED` | 405 | This endpoint does not take that method. |
 | `NAME_TAKEN` | 409 | Another report has this name. |
 | `NOTHING_TO_COPY` | 409 | This form has no published version yet. |
+| `NOT_ACCEPTED` | 409 | Accept the lead before you check in. |
+| `NOT_ANSWERABLE` | 409 | This lead was cancelled. |
 | `NOT_AN_ENTRY_FORM` | 400 | Only a form filled on its own has these settings. |
 | `NOT_ASSIGNED` | 409 | This lead is no longer assigned to you. |
 | `NOT_AUTHENTICATED` | 401 | Sign in first. |
@@ -194,6 +200,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `SYSTEM_LIST` | 409 | The app itself uses this list, so it cannot be deleted. |
 | `TEMPLATE_EXISTS` | 409 | This form already has a PDF template. |
 | `THROTTLED` | 429 | Too many requests; wait and try again. |
+| `TIME_CHANGED` | 409 | The lead's time changed. Look at the new time and answer again. |
 | `TOO_LARGE` | 400 | A photo may be at most … MB. |
 | `TOO_MANY` | 409 | … entries match: narrow the filters to at most …. |
 | `TYPE_IMMUTABLE` | 400 | A library field's type can never change. |
@@ -208,5 +215,8 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `VALIDATION_ERROR` | 400 | Pick a reason from the list. |
 | `VERSION_PUBLISHED` | 409 | Published versions cannot be changed. |
 | `VIA_SECTION` | 400 | This field is part of a linked section; unlink the section. |
+| `VOICE_FAILED` | 410 | This voice note arrived damaged. Call the expert to hear why. |
+| `VOICE_NOT_READY` | 409 | The voice note is still arriving. Try again in a minute. |
+| `VOICE_REMOVED` | 410 | This voice note was deleted after 90 days. |
 | `WRONG_KIND` | 400 | Expected a … item. |
 | `WRONG_VERSION` | 400 | Section belongs to another form version. |

@@ -3,13 +3,16 @@ import { FileText, ImageOff, PlayCircle, VideoOff } from "lucide-react";
 import { useState } from "react";
 import { api, ApiError } from "../api/client";
 import { keys } from "../api/keys";
+import { voiceLength } from "../lib/answer";
 
 /** `removed`: deleted after the storage time Admin set (Settings); no links then. */
 export type MediaLinks = { url: string; preview_url: string | null; content_type?: string; removed?: boolean };
 export const REMOVED_NOTE = "Deleted after the storage time set in Settings";
 export const mediaUrl = (id: string) =>
   api<MediaLinks>(`media/${id}/url`).catch((e) =>
-    e instanceof ApiError && e.code === "MEDIA_REMOVED" ? { url: "", preview_url: null, removed: true } : null,
+    e instanceof ApiError && (e.code === "MEDIA_REMOVED" || e.code === "VOICE_REMOVED")
+      ? { url: "", preview_url: null, removed: true }
+      : null,
   );
 /** A document (a PDF) has no picture to show: it gets a document tile instead. */
 export const isPdf = (l: MediaLinks) => l.content_type === "application/pdf";
@@ -54,8 +57,6 @@ export function Thumb({ id, video, size }: { id: string; video?: boolean; size?:
   );
 }
 
-const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
-
 /** A video's tile: a frame from 1 s in (the first is often dark while the camera starts), a play mark
  *  and its length, so it reads as a video even before the frame arrives; one that can't play says so. */
 function VideoThumb({ url, style, small }: { url: string; style?: React.CSSProperties; small: boolean }) {
@@ -80,7 +81,7 @@ function VideoThumb({ url, style, small }: { url: string; style?: React.CSSPrope
         onError={() => setBad(true)}
       />
       <PlayCircle className="thumb-play" size={small ? 16 : 28} aria-hidden />
-      {!small && secs !== null && Number.isFinite(secs) && <span className="thumb-len">{clock(secs)}</span>}
+      {!small && secs !== null && Number.isFinite(secs) && <span className="thumb-len">{voiceLength(secs)}</span>}
     </span>
   );
 }
