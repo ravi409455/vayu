@@ -387,7 +387,9 @@ fun EntryFillScreen(env: OpsEnv, form: EntryFormRow, entryId: String?,
         words?.let { Text(it, fontSize = 13.sp, color = Vayu.colors.bad, modifier = Modifier.padding(horizontal = 20.dp)) }
         if (offline) Text("No signal. What you typed stays on this phone; tap again when you're back online.", fontSize = 13.sp,
             color = Vayu.colors.muted, modifier = Modifier.padding(horizontal = 20.dp))
+        var busy by remember { mutableStateOf(false) }
         fun save(submit: Boolean) {
+            if (busy) return
             if (files.values.any { it.id.startsWith(LOCAL) && it.error == null && it.id in shown.values.flatMap(::fileIds) }) {
                 words = "Wait until the files finish sending."; return
             }
@@ -397,6 +399,8 @@ fun EntryFillScreen(env: OpsEnv, form: EntryFormRow, entryId: String?,
                 if (entry != null) put("row_version", base ?: entry.rowVersion)
             }
             val (method, path) = if (entry == null) "POST" to "entry-forms/${form.id}/entries" else "PATCH" to "entries/${entry.id}"
+            // one save at a time: a Submit tapped while "Save draft" is on its way was dropped (Android review SE-C-19)
+            busy = true
             env.actions.send(method, path, body, if (submit) "Submitted." else if (draft) "Draft saved. Only you can see it." else "Saved.",
                 refused = { e ->
                     errors = e.answerErrors().mapValues { (_, v) -> v.ifBlank { null }?.let { refusalText(it) } ?: e.message }
@@ -416,11 +420,11 @@ fun EntryFillScreen(env: OpsEnv, form: EntryFormRow, entryId: String?,
                 // a clone kept no copy: the one there is another new entry's unsent typing
                 if (cloneOf == null) kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch { env.data.forgetTyped(form.id, entryId) }
                 o?.s("id")?.let { onSaved(it, stay) }
-            }
+            }.invokeOnCompletion { busy = false }
         }
         Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (draft) SoftButton("Save draft", { save(false) }, Modifier.weight(1f))
-            PrimaryButton(if (draft) "Submit" else "Save", { save(draft) }, Modifier.weight(1f), enabled = !offline)
+            if (draft) SoftButton(if (busy) "Saving…" else "Save draft", { save(false) }, Modifier.weight(1f))
+            PrimaryButton(if (draft) "Submit" else "Save", { save(draft) }, Modifier.weight(1f), enabled = !offline && !busy)
         }
     }
 }
