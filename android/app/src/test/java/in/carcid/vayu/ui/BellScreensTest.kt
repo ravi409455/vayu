@@ -1,5 +1,7 @@
 package `in`.carcid.vayu.ui
 
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.isRoot
@@ -38,6 +40,14 @@ class BellScreensTest {
         {"id":2,"kind":"rescheduled","title":"DEMO-7 moved","body":"2026-12-02 10:30 → 2026-12-04 16:30","booking":"b7","created_at":"2026-11-24T09:12:00+05:30","read":false},
         {"id":1,"kind":"cancelled","title":"DEMO-13 cancelled","body":"Lata Joshi · customer cancelled","booking":null,"created_at":"2026-11-23T18:05:00+05:30","read":true}
     ]}""").jsonObject)
+
+    /** Android review SE-D-10: a small phone with large text still reaches Sign out (the screen scrolls). */
+    @Test @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 1.6f, sdk = [34])
+    fun signOutIsReachableWithLargeTextOnASmallPhone() {
+        val me = Me(5, "priya", "Priya Ops", "ops", false, "light")
+        compose.setContent { VayuTheme(ThemeMode.LIGHT) { ProfileScreen(Screen.Profile(me), {}, {}, {}, version = "0.1.0") } }
+        compose.onNode(androidx.compose.ui.test.hasText("Sign out")).performScrollTo().assertIsDisplayed()
+    }
 
     @Test fun expertBellListsByDayAndOpensAJob() {
         var opened: Note? = null

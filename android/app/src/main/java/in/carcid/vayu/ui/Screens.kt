@@ -176,7 +176,8 @@ fun ProfileScreen(state: Screen.Profile, onBack: () -> Unit, onTheme: (String) -
     }
     val me = state.me
     val themes = listOf("light", "dark", "system")
-    Column(Modifier.fillMaxSize().background(Vayu.colors.bg).safeDrawingPadding()) {
+    // scrolls: with large text on a small phone, Sign out and Update were out of reach (Android review SE-D-10)
+    Column(Modifier.fillMaxSize().background(Vayu.colors.bg).safeDrawingPadding().verticalScroll(rememberScrollState())) {
         IconButton(onClick = onBack, modifier = Modifier.padding(6.dp)) {
             Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = Vayu.colors.ink)
         }
