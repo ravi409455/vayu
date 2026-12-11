@@ -47,7 +47,53 @@ def _team() -> list[tuple[str, dict]]:
 
 
 TEAM = _team()
-STREETS = ["MG Road", "Station Road", "Link Road", "Park Street", "Ring Road", "Lake View Road"]
+# real places in each city (the check-in's GPS is the booking's place): rockwell's km from the
+# expert's real home come out as a real day's (owner, 2026-12-11: Pune GPS gave 1,461 km)
+PLACES: dict[str, list[tuple[str, float, float]]] = {
+    "delhi": [("Connaught Place, New Delhi", 28.6315, 77.2167),
+              ("Lajpat Nagar II, New Delhi", 28.5677, 77.2433),
+              ("Rajouri Garden, New Delhi", 28.6492, 77.1220),
+              ("Preet Vihar, Delhi", 28.6417, 77.2950)],
+    "faridabad": [("Sector 15, Faridabad", 28.3958, 77.3158),
+                  ("NIT 5, Faridabad", 28.3845, 77.2960)],
+    "ghaziabad": [("Indirapuram, Ghaziabad", 28.6415, 77.3712),
+                  ("Raj Nagar Extension, Ghaziabad", 28.6950, 77.4320)],
+    "greater_noida": [("Pari Chowk, Greater Noida", 28.4664, 77.5110),
+                      ("Gaur City 1, Greater Noida West", 28.6060, 77.4280)],
+    "gurgaon": [("DLF Phase 3, Gurugram", 28.4949, 77.0935),
+                ("Sector 56, Gurugram", 28.4230, 77.1030),
+                ("Sohna Road, Gurugram", 28.4120, 77.0430)],
+    "manesar": [("Sector 8, IMT Manesar", 28.3580, 76.9370)],
+    "meerut": [("Shastri Nagar, Meerut", 28.9690, 77.7220),
+               ("Begum Bridge, Meerut", 28.9870, 77.7060)],
+    "noida": [("Sector 18, Noida", 28.5700, 77.3260), ("Sector 62, Noida", 28.6270, 77.3720),
+              ("Sector 137, Noida", 28.5100, 77.4050)],
+    "hyderabad": [("Banjara Hills, Hyderabad", 17.4120, 78.4370),
+                  ("Kukatpally, Hyderabad", 17.4940, 78.3990),
+                  ("Madhapur, Hyderabad", 17.4480, 78.3910)],
+    "pune": [("Koregaon Park, Pune", 18.5362, 73.8930), ("Baner, Pune", 18.5590, 73.7868)],
+    "gandhinagar": [("Sector 21, Gandhinagar", 23.2290, 72.6560)],
+    "ahmedabad": [("Navrangpura, Ahmedabad", 23.0365, 72.5610),
+                  ("Satellite, Ahmedabad", 23.0300, 72.5170)],
+    "bangalore": [("Indiranagar, Bengaluru", 12.9784, 77.6408),
+                  ("Koramangala 5th Block, Bengaluru", 12.9352, 77.6245),
+                  ("Whitefield, Bengaluru", 12.9698, 77.7500)],
+}
+
+
+def _place(city: str | None, n: int) -> tuple[str, float, float]:
+    some = PLACES.get(city or "") or PLACES["delhi"]
+    return some[n % len(some)]
+
+
+def _gps_of(booking: Booking | None, rng: random.Random) -> dict:
+    """Where the expert stands at the check-in: the booking's own place, a few metres off."""
+    # loadtest_prepare passes a stand-in object, not a Booking: it gets the default place
+    a = booking.answers if isinstance(booking, Booking) else {}
+    lat, lng = next(((la, ln) for name, la, ln in PLACES.get(a.get("city") or "", [])
+                     if str(a.get("address", "")).endswith(name)), _place(None, 0)[1:])
+    return {"lat": round(lat + rng.uniform(-0.001, 0.001), 6),
+            "lng": round(lng + rng.uniform(-0.001, 0.001), 6), "accuracy": 8}
 CUSTOMERS = ["Aarav Kapoor", "Bhavna Rao", "Chetan Pawar", "Disha Malik", "Eshan Arora",
              "Fatima Syed", "Girish Nair", "Hema Pillai", "Irfan Mirza", "Jaya Kamat",
              "Kabir Sethi", "Leena Dsouza", "Mohan Rathi", "Nisha Gill", "Omkar Jadhav",
@@ -294,7 +340,7 @@ def fill(version, ns: str, booking: Booking | None, who: User | None, rng: rando
         elif t == "datetime":
             answers[f.key] = timezone.localtime().isoformat(timespec="minutes")
         elif t == "gps":
-            answers[f.key] = {"lat": 18.5204 + rng.random() / 100, "lng": 73.8567, "accuracy": 8}
+            answers[f.key] = _gps_of(booking, rng)
         elif t == "yes_no":
             answers[f.key] = False
         elif t == "master_list":
@@ -341,10 +387,10 @@ class Builder:
         phone = (("98201", "99675", "90041", "98860")[self.n % 4]
                  + f"{(41237 + self.n * 7919) % 100000:05d}")
         ref = f"{name[:2].upper()}{phone[-5:]}"            # as Ops type real ones: AA30001
-        city = self.cities[self.n % len(self.cities)]
+        city = extra.pop("city", None) or self.cities[self.n % len(self.cities)]
         answers = fill(live("booking"), "booking", None, None, self.rng, None, overrides={
             "booking_id": ref, "customer_name": name, "customer_phone": phone,
-            "address": f"{12 + self.n * 3}, {STREETS[self.n % len(STREETS)]}",
+            "address": f"{12 + self.n * 3}, {_place(city, self.n)[0]}",
             "city": city, "car_make_model": self.cars[self.n % len(self.cars)],
             "inspection_type": itype, "inspection_date": day.isoformat(),
             "inspection_time": at,

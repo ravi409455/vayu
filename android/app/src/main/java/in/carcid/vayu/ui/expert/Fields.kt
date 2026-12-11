@@ -85,6 +85,8 @@ import `in`.carcid.vayu.core.draft.LocalFile
 import `in`.carcid.vayu.core.forms.Field
 import `in`.carcid.vayu.core.forms.Shown
 import `in`.carcid.vayu.core.forms.Option
+import `in`.carcid.vayu.core.forms.LookupLines
+import `in`.carcid.vayu.core.forms.lookupLines
 import `in`.carcid.vayu.core.rules.FormRules
 import `in`.carcid.vayu.ui.components.ChoiceRow
 import `in`.carcid.vayu.ui.components.StackedOption
@@ -387,14 +389,14 @@ private fun LookupInput(f: Field, value: Any?, readOnly: Boolean, env: FieldEnv,
             scope.launch { rows = withContext(Dispatchers.IO) { env.lookup(f) } }
         }.padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Text(label ?: if (readOnly) "—" else "Choose…", color = if (label == null) Vayu.colors.muted else Vayu.colors.ink,
-            modifier = Modifier.weight(1f))
+        if (label == null) Text(if (readOnly) "—" else "Choose…", color = Vayu.colors.muted, modifier = Modifier.weight(1f))
+        else LookupLinesText(lookupLines(label, todayLabel()), subLines = 1, modifier = Modifier.weight(1f).padding(vertical = 10.dp))
         if (!readOnly) Icon(Icons.Outlined.ExpandMore, contentDescription = null, tint = Vayu.colors.muted)
     }
     rows?.let { list ->
         if (list.isEmpty()) Text("Nothing to pick yet.", color = Vayu.colors.muted, modifier = Modifier.padding(top = 6.dp))
         else PickSheet(f.label, list.map { Option(it.id, it.label.ifBlank { it.id }, false, null) }, listOfNotNull(chosen),
-            multi = false, typed = false, search = list.size > 8,
+            multi = false, typed = false, search = list.size > 8, cards = true,
             onPick = { k -> list.firstOrNull { it.id == k }?.let { onChange(it.answer) }; rows = null }, onClose = { rows = null })
     }
 }
@@ -415,7 +417,8 @@ private fun TypeOwnChip(onClick: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PickSheet(title: String, options: List<Option>, chosen: List<String>, multi: Boolean, typed: Boolean,
-                      search: Boolean, onPick: (String) -> Unit, onClose: () -> Unit) {
+                      search: Boolean, onPick: (String) -> Unit, onClose: () -> Unit, cards: Boolean = false) {
+    val today = remember { todayLabel() }
     var q by remember { mutableStateOf("") }
     val all = withTyped(options, chosen)
     val text = q.trim().replace(Regex("\\s+"), " ")
@@ -467,6 +470,10 @@ private fun PickSheet(title: String, options: List<Option>, chosen: List<String>
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp)) {
             items(shown, key = { it.key }) { o ->
                 val on = o.key in chosen
+                if (cards) {
+                    LookupCard(lookupLines(o.label, today), on) { onPick(o.key) }
+                    return@items
+                }
                 Row(Modifier.fillMaxWidth().heightIn(min = 52.dp)
                     .let { m -> if (multi) m.toggleable(on, role = Role.Checkbox) { onPick(o.key) } else m.clickable(role = Role.Button) { onPick(o.key) } }
                     .padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically,
@@ -479,6 +486,39 @@ private fun PickSheet(title: String, options: List<Option>, chosen: List<String>
             }
         }
         Spacer(Modifier.height(16.dp))
+    }
+}
+
+/** Today as a Lookup label writes dates, India time. */
+private fun todayLabel(): String = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Kolkata"))
+    .format(java.time.format.DateTimeFormatter.ofPattern("dd-MM-yyyy"))
+
+/** A Lookup row in the list (owner, 2026-12-11, prototype B): its own box, name bold on one line,
+ *  time on the right, ID and address grey on at most two lines; the chosen one has a blue edge. */
+@Composable
+private fun LookupCard(lines: LookupLines, on: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
+    Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().clip(shape)
+        .background(if (on) Vayu.colors.soft else Vayu.colors.bg)
+        .border(if (on) 1.5.dp else 1.dp, if (on) Vayu.colors.info else Vayu.colors.line2, shape)
+        .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        LookupLinesText(lines, subLines = 2, modifier = Modifier.weight(1f))
+        if (on) Icon(Icons.Outlined.Check, contentDescription = "Chosen", tint = Vayu.colors.info)
+    }
+}
+
+@Composable
+private fun LookupLinesText(lines: LookupLines, subLines: Int, modifier: Modifier = Modifier) {
+    val cut = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+    Column(modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(lines.title, color = Vayu.colors.ink, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = cut,
+                modifier = Modifier.weight(1f))
+            if (lines.time.isNotEmpty()) Text(lines.time, color = Vayu.colors.ink, fontSize = 14.sp, maxLines = 1)
+        }
+        if (lines.sub.isNotEmpty()) Text(lines.sub, color = Vayu.colors.muted, fontSize = 14.sp, maxLines = subLines,
+            overflow = cut, modifier = Modifier.padding(top = 2.dp))
     }
 }
 

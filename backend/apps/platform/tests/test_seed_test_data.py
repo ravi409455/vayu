@@ -61,6 +61,14 @@ def test_it_fills_every_flow(settings, s3):  # noqa: F811
     assert {"home", "previous_booking"} <= set(came), came
     assert all(i.answers["start"]["previous_booking"]["label"] for i in sent
                if i.answers["start"].get("coming_from") == "previous_booking")
+    # a real place in the booking's city, and the check-in's GPS there (rockwell's km are real)
+    from apps.platform.setup.testdata import PLACES
+
+    for i in sent:
+        a, gps = i.booking.answers, i.answers["start"]["checkin_gps"]
+        lat, lng = next((la, ln) for name, la, ln in PLACES[a["city"]]
+                        if a["address"].endswith(name))
+        assert abs(gps["lat"] - lat) < 0.01 and abs(gps["lng"] - lng) < 0.01, a["booking_id"]
     assert any(i.answers["end"].get("taking_payment") for i in sent)
     assert any(i.answers["end"].get("payment_mode") == "upi"
                and i.answers["end"].get("payment_screenshot") for i in sent)
