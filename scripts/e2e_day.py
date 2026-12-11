@@ -257,6 +257,7 @@ class Phone(Api):
         self.jobs: dict[str, dict] = {}
         self.lists: dict = {}
         self.settings: dict = {}
+        self.hold_files = False     # True: files are announced but never sent (a lost phone)
 
     def sign_in(self) -> None:
         j = self.login(self.p.username, self.p.password, mobile=True)
@@ -280,6 +281,8 @@ class Phone(Api):
             "booking": booking, "client_uuid": str(uuid.uuid4()), "field_key": key, "kind": kind,
             "content_type": "image/jpeg" if kind == "photo" else "video/mp4", "size": len(data),
             "sha256": hashlib.sha256(data).hexdigest(), "source": "camera"})
+        if self.hold_files:
+            return init["id"]
         parts = []
         for p in init["parts"]:                       # straight to the file store, as the app does
             n, size = p["part_number"], init["part_size"]
@@ -634,6 +637,10 @@ def main() -> int:
     ap.add_argument("--only", choices=["e1", "e2", "e3", "e4", "e5"],
                     help="one expert's day only (e1 = the clean day: home, the last one, home "
                          "again); the steps that need other experts are left out")
+    ap.add_argument("--edges", action="store_true",
+                    help="after the day, the edge cases (docs/sanity-test.md): deny, reschedule, "
+                         "clone, take over / give back, missing files, a notice, the app floor, "
+                         "an API key")
     ap.add_argument("--clean-up", action="store_true",
                     help="at the end, delete the bot's Slack posts about this run (staging: they "
                          "are in Vayu's real channels)")
@@ -1095,9 +1102,188 @@ def run(a) -> None:  # noqa: C901 - one day, in order, as the flow document read
             and f"E2E{tag}" in json.dumps(n)]
     R.say(f"- {len(late)} 'late start' notices for test bookings (expected: the bookings were "
           f"made for yesterday before their check-ins were sent)")
+    if a.edges:
+        edges(a, tag, day, admin, o1, people, visits, slack)
     for p in people.values():
         admin.patch(f"users/{p.id}", {"is_active": False})
     R.say("- the test's people were made inactive")
+
+
+# ------------------------------------------------------------------ the edge cases (--edges)
+
+BOOKING_KEYS = ("customer_name", "customer_phone", "address", "inspection_type", "obd_scanning",
+                "car_make_model", "final_amount", "advance_amount", "city", "lead_owner",
+                "service_history_taken")
+
+
+def edges(a, tag: str, day: date, admin: Api, o1: Api, people: dict, visits: list, slack: Slack) -> None:
+    """The cases the day leaves out, on a sixth expert of the run's own (so no beta tester's day
+    and no real 9 PM changes): IDs as in docs/sanity-test.md. Bookings for tomorrow are cancelled
+    at the end; the two checked in yesterday stay with the inactive test expert."""
+    R.step("14. Edge cases (sanity test)")
+    e6 = Person("e6", f"E2E Expert Six {tag}", "expert", "home1", rate=4,
+                username=f"e2e{tag.lower()}e6", password=secrets.token_urlsafe(12) + "aA1!")
+    e6.id = admin.post("users", {"username": e6.username, "name": e6.name, "role": "expert",
+                                 "password": e6.password, "cities": [e6.city],
+                                 "phone": f"98{random.randint(10_000_000, 99_999_999)}",
+                                 "home_lat": P["home1"][0], "home_lng": P["home1"][1],
+                                 "travel_rate": e6.rate})["id"]
+    people["e6"] = e6                       # made inactive with the others at the end
+    ph = Phone(a.vayu, e6)
+    ph.sign_in()
+    src = o1.get(f"bookings/{visits[0].id}")["answers"]
+    tomorrow = day + timedelta(days=2)
+
+    def book(n: int, when: date, hhmm: str) -> dict:
+        """A booking cloned from the day's first one (the web's Clone: the same answers)."""
+        b = o1.post("bookings", {"answers": {k: src[k] for k in BOOKING_KEYS if k in src} | {
+            "booking_id": f"E2E{tag}{n}", "inspection_date": when.isoformat(),
+            "inspection_time": hhmm}})
+        o1.post(f"bookings/{b['id']}/assign", {"expert": e6.id})
+        return b
+
+    def job(ref: str) -> dict:
+        ph.sync()
+        return ph.jobs.get(ref) or {}
+
+    # BK-CLONE, BK-DENY: a clone, denied on the phone, back to Unassigned, given again
+    b1 = book(21, tomorrow, "11:00")
+    got = o1.get(f"bookings/{b1['id']}")["answers"]
+    R.check("BK-CLONE booking made from another's answers keeps them",
+            all(got.get(k) == src.get(k) for k in BOOKING_KEYS if k in src))
+    j = job(b1["booking_id"])
+    if R.check("BK-ACK new lead asks the expert to Accept or Deny",
+               (j.get("answer") or {}).get("state") == "needed", str(j.get("answer"))):
+        ph.post(f"bookings/{b1['id']}/answer", {
+            "client_uuid": str(uuid.uuid4()), "answer": "deny", "reason": "E2E: not free then",
+            "slot_date": tomorrow.isoformat(), "slot_time": "11:00",
+            "asked_at": j["answer"].get("since")}, headers={"X-App-Version": APP_VERSION})
+        b = o1.get(f"bookings/{b1['id']}")
+        R.check("BK-DENY deny → Unassigned; Ops see who and why",
+                b["stage"] == "draft" and (b.get("last_deny") or {}).get("by", {}).get("id") == e6.id,
+                f"{b['stage']} {b.get('last_deny')}")
+        o1.post(f"bookings/{b1['id']}/assign", {"expert": e6.id})
+        R.check("BK-REASSIGN given again: the phone asks again",
+                (job(b1["booking_id"]).get("answer") or {}).get("state") == "needed")
+
+    # BK-RESCHEDULE
+    b2 = book(22, tomorrow, "12:00")
+    reason = next((i["key"] for i in admin.get("master-lists/reschedule_reason/items") or []
+                   if i.get("active", True)), None)
+    later = tomorrow + timedelta(days=1)
+    o1.post(f"bookings/{b2['id']}/reschedule", {"date": later.isoformat(), "time": "15:30",
+                                                "reason": reason})
+    j = job(b2["booking_id"]).get("answers") or {}
+    R.check("BK-RESCHEDULE new date and time on the phone",
+            j.get("inspection_date") == later.isoformat() and str(j.get("inspection_time"))[:5] == "15:30",
+            f"{j.get('inspection_date')} {j.get('inspection_time')}")
+
+    # UPD-FLOOR: a build under the floor may not start a lead
+    floor = (ph.get("app/latest") or {}).get("min_version") or 0
+    if floor > 1:
+        jb = job(b2["booking_id"])
+        r = ph.call("POST", f"bookings/{b2['id']}/start", {
+            "client_uuid": str(uuid.uuid4()), "inspection_type": jb.get("inspection_type"),
+            "client_started_at": datetime.now(IST).isoformat(), "start_answers": {}},
+            ok=False, headers={"X-App-Version": str(floor - 1)})
+        R.check(f"UPD-FLOOR build {floor - 1} (< floor {floor}) can't start a lead",
+                r.status_code == 426 and "APP_TOO_OLD" in r.text, str(r.status_code))
+    else:
+        R.say("- UPD-FLOOR skipped: this server has no app floor yet (no required update)")
+
+    # BK-TAKEOVER and MF-FINISH: two leads yesterday, checked in (backdated like the day's)
+    b3, b4 = book(23, day, "15:00"), book(24, day, "17:00")
+    out = subprocess.run([*shlex.split(a.backdate), b3["booking_id"], b4["booking_id"],
+                          "--at", at(day, "07:00").isoformat()], capture_output=True, text=True)
+    if not R.check("edge bookings made yesterday 7 AM", out.returncode == 0,
+                   (out.stdout + out.stderr).strip()[-200:]):
+        raise Stop("e2e_backdate failed")
+    ph.check_in(b3["booking_id"], "sec29", at(day, "15:00"), "home", None, None)
+    ph.post(f"bookings/{b3['id']}/begin", {"client_began_at": at(day, "15:05").isoformat(),
+                                           "unverified_time": False})
+    ph.post(f"bookings/{b3['id']}/progress", {"answers": {"inspection": {"variant": "half done"}}})
+    o1.post(f"bookings/{b3['id']}/take-over")
+    r = ph.call("POST", f"bookings/{b3['id']}/progress",
+                {"answers": {"inspection": {"variant": "from the phone"}}}, ok=False)
+    R.check("BK-TAKEOVER after Ops take over, the phone's copy is refused",
+            not r.ok or r.json().get("kept") is False, r.text[:120])
+    o1.post(f"bookings/{b3['id']}/give-back")
+    r = ph.call("POST", f"bookings/{b3['id']}/progress",
+                {"answers": {"inspection": {"variant": "from the phone"}}}, ok=False)
+    R.check("BK-GIVEBACK after Give back, the phone's copy is kept", r.ok and r.json().get("kept") is True,
+            r.text[:120])
+
+    s4, _ = ph.check_in(b4["booking_id"], "saket", at(day, "17:00"), "previous_booking",
+                        b3["booking_id"], None)
+    ph.hold_files = True                    # the phone is lost before its files go
+    ph.inspect(b4["booking_id"], s4, at(day, "17:05"), 50, "tata",
+               {"taking_payment": True, "payment_amount": 2499, "payment_mode": "cash",
+                "taking_google_review": True, "are_you_giving_car_perfume": "no"}, offline=True)
+    ph.hold_files = False
+    miss = o1.get(f"bookings/{b4['id']}/missing-files") or {}
+    R.check("MF-LIST Ops see the missing files and may finish",
+            o1.get(f"bookings/{b4['id']}")["stage"] == "submitted" and bool(miss.get("missing"))
+            and miss.get("can_finish") is True, f"{len(miss.get('missing') or [])} rows")
+    done = o1.post(f"bookings/{b4['id']}/finish", {"reason": "phone_lost", "note": "E2E"})
+    R.check("MF-FINISH finished without them → Completed", (done or {}).get("stage") == "completed")
+
+    # NOT-*: a notice to this one expert only (every other expert left out: beta phones too)
+    n = notice_to(admin, e6.id, e6.city, f"E2E{tag} test notice")
+    R.check("NOT-SEND urgent notice reaches only the test expert, pushed",
+            n["people"] == 1 and n["push"] is True, f"people {n['people']}")
+    mine = [x for x in (ph.get("notices") or {}).get("results", []) if x["id"] == n["id"]]
+    R.check("NOT-PHONE the expert's app gets it", bool(mine))
+    ph.call("POST", f"notices/{n['id']}/seen")
+    ph.call("POST", f"notices/{n['id']}/done")
+    rep = admin.get(f"admin/notices/{n['id']}")
+    R.check("NOT-COUNTS read counts: seen 1, done 1, nobody waiting",
+            rep["seen"] == 1 and rep["done"] == 1 and not rep["waiting"],
+            f"seen {rep['seen']} done {rep['done']} waiting {rep['waiting']}")
+    admin.post(f"admin/notices/{n['id']}/end")
+
+    # KEY-*: a read-only key for booking forms (its secret is never printed)
+    k = admin.post("api-keys", {"name": f"E2E{tag}", "scope": {"forms": {"booking": ["read"]}}})
+    ext = requests.Session()
+    ext.headers["Authorization"] = f"Api-Key {k['key']}"
+    base = admin.base
+    r = ext.get(base + f"ext/bookings/{b2['booking_id']}", timeout=30)
+    R.check("KEY-READ read-only key reads a booking", r.ok, str(r.status_code))
+    r = ext.post(base + "ext/bookings", json={"answers": {"customer_name": "x"}}, timeout=30)
+    R.check("KEY-SCOPE read-only key can't create one (OUT_OF_SCOPE)", r.status_code == 403, str(r.status_code))
+    admin.post(f"api-keys/{k['id']}/revoke")
+    r = ext.get(base + f"ext/bookings/{b2['booking_id']}", timeout=30)
+    R.check("KEY-REVOKE revoked key refused at once", r.status_code == 401, str(r.status_code))
+
+    # MF-SLACK: the inspection card still posts for the finished booking. Finishing doesn't
+    # hurry it: Vayu still waits up to 5 minutes after Submit for the files, then rockwell takes
+    # about a minute (staging, 2026-12-11: 6 min 6 s), so give it 10
+    hit = slack.wait_for("card", lambda t: b4["booking_id"] in t and "inspection completed" in t, 600)
+    R.check("MF-SLACK card in #inspection_completed for the booking finished without files",
+            hit is not None)
+    for b in (b1, b2):          # Admin may delete any booking: staging's lists stay clean
+        admin.call("DELETE", f"bookings/{b['id']}")
+    R.say("- edge bookings for tomorrow deleted")
+
+
+def users(api: Api, role: str) -> list[dict]:
+    out, page = [], 1
+    while True:
+        j = api.get("users", params={"role": role, "page_size": 200, "page": page})
+        out += j.get("results", []) if isinstance(j, dict) else j
+        if not (isinstance(j, dict) and j.get("next")):
+            return out
+        page += 1
+
+
+def notice_to(admin: Api, user_id: int, city: str, title: str) -> dict:
+    """An urgent notice (pushed) that reaches one expert only: every other expert is left out,
+    so no beta tester's phone gets it."""
+    now = datetime.now(IST)
+    others = [u["id"] for u in users(admin, "expert") if u["id"] != user_id]
+    return admin.post("admin/notices", {
+        "level": "urgent", "title": title[:60], "body": "Sanity test: tap Got it.",
+        "audience": "expert", "cities": [city], "excluded": others[:500],
+        "starts_at": now.isoformat(), "ends_at": (now + timedelta(hours=3)).isoformat()})
 
 
 if __name__ == "__main__":

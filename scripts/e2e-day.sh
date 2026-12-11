@@ -3,6 +3,8 @@
 #
 #   scripts/e2e-day.sh            local Vayu (scripts/local.sh up) + local rockwell
 #   scripts/e2e-day.sh --only e1  one expert's day only (e1: the clean day; e2..e5 their own)
+#   scripts/e2e-day.sh --edges    then the edge cases of docs/sanity-test.md (deny, reschedule,
+#                                 take over, missing files, a notice, the app floor, an API key)
 #   scripts/e2e-day.sh staging --only e1
 #                                 staging + the live rockwell, Vayu's REAL Slack channels (the run's
 #                                 posts are deleted at the end); one expert only
