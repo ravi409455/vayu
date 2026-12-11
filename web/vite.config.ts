@@ -29,6 +29,6 @@ export default defineConfig({
     environment: "jsdom",
     env: { TZ: "Asia/Kolkata" }, // tests that build local dates mean India time, as the app does
     setupFiles: ["./src/test-setup.ts"],
-    exclude: ["e2e/**", "e2e-local/**", "node_modules/**"],
+    exclude: ["e2e/**", "e2e-local/**", "e2e-look/**", "node_modules/**"],
   },
 });
