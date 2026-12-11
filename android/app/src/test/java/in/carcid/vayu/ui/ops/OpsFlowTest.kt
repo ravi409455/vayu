@@ -813,7 +813,10 @@ class OpsFlowTest {
         // its own form wants more (a photo with UPI): held with the reason, Undo, never "Try again"
         server.on("PATCH bookings/$B14/review", """{"code":"SOURCE_NEEDS_MORE","detail":"Its own form also needs: Payment Screenshot. Fill it in on the Inspection tab.",
             "keys":["inspection.odometer"]}""", 400)
+        // the first save finishes before the next change (while one is sent, the strip says Saving…)
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Saving…").fetchSemanticsNodes().isEmpty() }
         compose.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextReplacement("12600")
+        waitFor("1 change not saved")
         compose.onNode(hasText("Save") and isEnabled()).performClick()
         waitFor("Its own form also needs: Payment Screenshot")
         compose.onNodeWithText("Undo").assertExists()
@@ -894,6 +897,9 @@ class OpsFlowTest {
         compose.onNodeWithText("Bookings").performClick()
         waitFor("Farhan Ali"); compose.onNodeWithText("Farhan Ali").performClick()
         waitFor("Limit: take at least 45 min.")
+        compose.waitUntil(5_000) {       // the reviewed line follows the box on a slow machine
+            compose.onAllNodes(hasText("Arrived 40 min late · Reviewed by Priya Ops", substring = true)).fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNode(hasText("Arrived 40 min late · Reviewed by Priya Ops", substring = true)).assertIsDisplayed()
         compose.onNodeWithText("Took 25 min (min 45)").assertExists()                 // the box; the header says it in short
         compose.onNodeWithText("Too quick").assertExists()
