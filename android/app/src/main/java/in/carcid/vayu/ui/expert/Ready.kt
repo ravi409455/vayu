@@ -53,7 +53,8 @@ import java.time.ZoneId
 
 /** "55 min early", "20 min late" or "on time": the check-in against the booked date and time; null when either is unknown. */
 fun arrivalWords(arrivedIso: String?, date: String, time: String): String? = runCatching {
-    val booked = LocalDate.parse(date).atTime(LocalTime.parse(time)).atZone(ZoneId.systemDefault()).toInstant()
+    // the booked time is India time, whatever zone the phone is set to
+    val booked = LocalDate.parse(date).atTime(LocalTime.parse(time)).atZone(`in`.carcid.vayu.core.sync.IST).toInstant()
     // rounded to the nearest minute, as the server counts it (25 min 48 s = 26 min late)
     val m = Math.round(java.time.Duration.between(booked, OffsetDateTime.parse(arrivedIso).toInstant()).seconds / 60.0).toInt()
     when { m < 0 -> "${fmtMinutes(-m)} early"; m > 0 -> "${fmtMinutes(m)} late"; else -> "on time" }

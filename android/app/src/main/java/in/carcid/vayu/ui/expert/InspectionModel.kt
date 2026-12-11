@@ -70,8 +70,10 @@ class InspectionModel(
             reconcile = job.stage != "assigned"))
     }
 
+    // before the check-in is stamped, "how late" is counted from the corrected time, as the send box will:
+    // the phone's own clock hid the late-reason question and the server then refused the check-in (SE-B-7)
     fun filled(d: Draft = draft): Filled? = jobs.filled(bookingId, d.versions, d.answers, now().atZone(ZoneId.systemDefault()).toLocalDate().toString(),
-        d.bookingAnswers, d.startedAt)
+        d.bookingAnswers, d.startedAt ?: now().toString())
 
     fun steps(f: Filled): List<Step> = PARTS.flatMap { part ->
         f.visiblePages(part).map { Step("${part[0]}${it.id}", it.title, part, it) }

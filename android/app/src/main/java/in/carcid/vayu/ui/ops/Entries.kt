@@ -218,8 +218,9 @@ fun EntryFillScreen(env: OpsEnv, form: EntryFormRow, entryId: String?,
     // kept across a turn of the phone and a trip to the background, and in a file until the server takes it
     var values by rememberSaveable(entryId) { mutableStateOf<Map<String, Any?>?>(null) }
     var base by rememberSaveable(entryId) { mutableStateOf<Int?>(null) }        // the row version the typing began on
-    var origin by remember(entryId) { mutableStateOf<Map<String, Any?>?>(null) }  // the saved answers at [base]
-    var stale by remember { mutableStateOf(false) }                              // refused: someone else saved first
+    // the saved answers at [base]: kept across a turn of the phone like the typing itself
+    var origin by rememberSaveable(entryId) { mutableStateOf<Map<String, Any?>?>(null) }
+    var stale by rememberSaveable(entryId) { mutableStateOf(false) }             // refused: someone else saved first
     var restored by rememberSaveable(entryId) { mutableStateOf(false) }
     var errors by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var words by remember { mutableStateOf<String?>(null) }
@@ -251,12 +252,29 @@ fun EntryFillScreen(env: OpsEnv, form: EntryFormRow, entryId: String?,
         val e = entry ?: return@LaunchedEffect
         val v = values ?: return@LaunchedEffect
         if (!stale || e.rowVersion == base) return@LaunchedEffect
-        val from = origin ?: e.answers                // a copy kept before origins were kept: every change counts as mine
-        val mine = (v.keys + from.keys).filter { v[it] != from[it] }.toSet()
-        val clash = mine.filter { e.answers[it] != from[it] && e.answers[it] != v[it] }.toSet()
-        values = e.answers + v.filterKeys { it in mine && it !in clash }
+        // compared as they are sent (a number typed here and one read from the server are the same 5)
+        fun same(a: Any?, b: Any?) = JsonLogic.toJson(a) == JsonLogic.toJson(b)
+        val theirs = e.answers
+        // a copy kept before origins were kept: unknown what was mine, so theirs wins wherever we differ
+        val from = origin ?: theirs
+        val keys = v.keys + from.keys + theirs.keys
+        val mine = keys.filter { it !in media && !same(v[it], from[it]) }.toSet()
+        val clash = keys.filter { it !in media && !same(v[it], theirs[it]) && (origin == null || (it in mine && !same(theirs[it], from[it]))) }.toSet()
+        // files: whoever changed the question wins; both changed a list of files: both people's files stay
+        val fileClash = mutableSetOf<String>()
+        val files = media.keys.filter { it in v || it in theirs }.associateWith { k ->
+            val minesChanged = origin != null && !same(v[k], from[k])
+            when {
+                !minesChanged -> theirs[k]
+                same(theirs[k], from[k]) -> v[k]
+                v[k] is List<*> || theirs[k] is List<*> ->
+                    (fileIds(theirs[k]) + fileIds(v[k]).filterNot { it in fileIds(from[k]) }).distinct()
+                else -> theirs[k].also { fileClash += k }
+            }
+        }
+        values = theirs + v.filterKeys { it in mine && it !in clash } + files
         origin = e.answers; base = e.rowVersion; stale = false; errors = emptyMap()
-        val names = tree?.fields.orEmpty().filter { it.key in clash }.map { it.label }
+        val names = tree?.fields.orEmpty().filter { it.key in clash || it.key in fileClash }.map { it.label }
         words = if (names.isEmpty()) "Someone else saved this entry meanwhile. Your changes are kept on their version; save again."
             else "Someone else changed ${names.joinToString(", ")} meanwhile; their answer is shown. Check and save again."
     }

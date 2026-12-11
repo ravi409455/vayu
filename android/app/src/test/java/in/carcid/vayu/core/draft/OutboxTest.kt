@@ -557,6 +557,15 @@ class OutboxTest {
         assertFalse(gone.exists())
     }
 
+    /** Android review SE-B-7: before the check-in is stamped, "how late" comes from the corrected time (the
+     *  phone's own clock may be off), the same the send box will use. */
+    @Test fun howLateBeforeTheCheckInUsesTheCorrectedTime() {
+        drafts.save(Draft(BOOKING, "DEMO-2", "Arjun", mapOf("start" to 1, "inspection" to 7, "end" to 9), "pdi"))   // not checked in yet
+        val corrected = java.time.Instant.parse("2026-11-24T10:20:00Z")      // 15:50 in India: 20 min after the 15:30 booking
+        val model = `in`.carcid.vayu.ui.expert.InspectionModel(drafts, jobs, BOOKING, { corrected }, {})
+        assertEquals(20.0, model.filled()!!.answers["timing"]!!["late_minutes"])
+    }
+
     /** A file storage can never take (too large, a bad request) is still refused for good. */
     @Test fun aPartStorageRefusesForGoodStaysRefused() = runBlocking {
         ready()
