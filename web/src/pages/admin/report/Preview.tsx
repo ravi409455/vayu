@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { PDFDocumentProxy } from "pdfjs-dist";
 
 export type LayoutPart = { id: string; x: number; y: number; w: number; h: number };
 /** section: which page of the template the sheet belongs to (its place in the definition). */
@@ -84,12 +85,14 @@ export function Preview({
     let cancelled = false;
     // the page being drawn: a newer run stops it, as one canvas takes one drawing at a time
     let drawing: { cancel: () => void } | undefined;
+    // the PDFs this run opened: closed when it ends (drawn, stopped by a newer run, or failed),
+    // or each redraw keeps a whole PDF in memory until the tab is closed
+    const docs = new Map<string, PDFDocumentProxy>();
     (async () => {
       try {
         const pdfjs = await import("pdfjs-dist");
         const worker = await import("pdfjs-dist/build/pdf.worker.min.mjs?url");
         pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
-        const docs = new Map<string, Awaited<ReturnType<typeof pdfjs.getDocument>["promise"]>>();
         for (const s of sheets) {
           if (cancelled) return;
           const canvas = canvases.current.get(s.key);
@@ -114,6 +117,8 @@ export function Preview({
         setFailed(false);
       } catch {
         if (!cancelled) setFailed(true);
+      } finally {
+        docs.forEach((d) => void d.destroy());
       }
     })();
     return () => {

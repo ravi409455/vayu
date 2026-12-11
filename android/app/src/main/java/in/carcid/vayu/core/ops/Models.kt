@@ -70,6 +70,22 @@ data class Timing(
     @SerialName("quick_reviewed_at") val quickReviewedAt: String? = null,
 )
 
+/** "needed" (since, why: new | time_changed) or "accepted" (at). */
+@Serializable
+data class LeadAnswerState(val state: String = "", val since: String? = null, val why: String = "", val at: String? = null)
+
+@Serializable
+data class DenyBy(val id: Int? = null, val name: String = "")
+
+@Serializable
+data class DenyVoice(val id: String = "", val seconds: Int = 0)
+
+@Serializable
+data class LastDeny(val by: DenyBy = DenyBy(), val at: String = "", val reason: String = "", val voice: DenyVoice? = null)
+
+@Serializable
+data class Denial(val expert: Int? = null, val at: String = "")
+
 /** A booking (GET bookings, GET bookings/{id}); [answers] is the booking form, whose fields the Admin defines. */
 @Serializable
 data class Booking(
@@ -88,6 +104,12 @@ data class Booking(
     @SerialName("began_at") val beganAt: String? = null,
     val alerts: List<Alert> = emptyList(),
     val timing: Timing? = null,
+    /** The expert's Accept / Deny (docs/plan-booking-acknowledgement.md); null: nobody asked. */
+    val answer: LeadAnswerState? = null,
+    /** The deny that sent it back to Unassigned, until the next assign. */
+    @SerialName("last_deny") val lastDeny: LastDeny? = null,
+    /** One booking only: each expert who denied it, latest deny (the Assign sheet's note). */
+    val denials: List<Denial> = emptyList(),
 ) {
     /** Ops' Review is open from the check-in on, also after a cancel (server review.is_open; a
      *  conflict still waits, which the server's reply says). */

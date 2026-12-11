@@ -2,7 +2,7 @@ import { AlertTriangle, ChevronsLeft, ChevronsRight, Settings2 } from "lucide-re
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PdfProgress } from "../../ui/PdfProgress";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { api, ApiError } from "../../api/client";
+import { api, ApiError, explain } from "../../api/client";
 import { useList, useRefresh } from "../../api/hooks";
 import type { Entry, FormSummary } from "../../api/types";
 import { ENTRY_SYS, SYS, SysValues } from "./report/RichText";
@@ -120,7 +120,7 @@ export function PdfDesigner() {
   );
 }
 
-function Designer({
+export function Designer({
   template,
   form,
   editable,
@@ -219,8 +219,10 @@ function Designer({
 
   // autosave: the draft follows every change, a moment after it
   const saved = useDebounced(def, 700);
-  const saveChain = useRef<Promise<unknown>>(Promise.resolve());
-  const save = (d: Definition) => {
+  // null once the server has it, else why it was refused: the change stays unsaved (closing the
+  // browser tab asks)
+  const saveChain = useRef<Promise<string | null>>(Promise.resolve(null));
+  const save = (d: Definition): Promise<string | null> => {
     saveChain.current = saveChain.current.then(async () => {
       setSaving("saving");
       try {
@@ -230,11 +232,14 @@ function Designer({
         });
         rowVersion.current = r.row_version;
         setSaving("saved");
+        return null;
       } catch (e) {
         setSaving("error");
-        if (e instanceof ApiError && e.code === "STALE_DRAFT")
-          say("Someone else changed this draft. Reload the page to see their version.");
+        setDirty(true);
+        const stale = e instanceof ApiError && e.code === "STALE_DRAFT";
+        if (stale) say("Someone else changed this draft. Reload the page to see their version.");
         else fail(e);
+        return stale ? "Someone else changed this draft. Reload the page to see their version." : explain(e);
       }
     });
     return saveChain.current;
@@ -290,7 +295,9 @@ function Designer({
 
   async function publish() {
     if (!def || !v) return;
-    await save(def);
+    // nothing goes live unless what is on screen is saved: the live layout stays as it is (owner, 2026-12-11)
+    const refused = await save(def);
+    if (refused) return say(`Not published: ${refused} The live layout is unchanged.`, true);
     try {
       await api(`pdf-template-versions/${v.id}/publish`, { body: { row_version: rowVersion.current } });
       say("Published. New and re-made reports use this layout.");
@@ -316,7 +323,8 @@ function Designer({
   async function exportFile() {
     if (!v) return;
     try {
-      if (ok && def) await save(def);
+      const refused = ok && def ? await save(def) : null;
+      if (refused) return say(`Not exported: ${refused}`, true);
       const file = await api<unknown>(`pdf-template-versions/${v.id}/export`);
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([JSON.stringify(file, null, 1)], { type: "application/json" }));

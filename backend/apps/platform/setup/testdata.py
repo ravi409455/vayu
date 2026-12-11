@@ -20,7 +20,7 @@ from django.core.management import call_command
 from django.utils import timezone
 
 from apps.accounts.models import User
-from apps.bookings import activity, services, submissions, timing
+from apps.bookings import activity, lead_answers, services, submissions, timing
 from apps.bookings.models import Booking, Inspection
 from apps.forms.models import Field, Form, MasterListItem, VersionStatus
 from apps.forms.rules import truthy
@@ -47,7 +47,53 @@ def _team() -> list[tuple[str, dict]]:
 
 
 TEAM = _team()
-STREETS = ["MG Road", "Station Road", "Link Road", "Park Street", "Ring Road", "Lake View Road"]
+# real places in each city (the check-in's GPS is the booking's place): rockwell's km from the
+# expert's real home come out as a real day's (owner, 2026-12-11: Pune GPS gave 1,461 km)
+PLACES: dict[str, list[tuple[str, float, float]]] = {
+    "delhi": [("Connaught Place, New Delhi", 28.6315, 77.2167),
+              ("Lajpat Nagar II, New Delhi", 28.5677, 77.2433),
+              ("Rajouri Garden, New Delhi", 28.6492, 77.1220),
+              ("Preet Vihar, Delhi", 28.6417, 77.2950)],
+    "faridabad": [("Sector 15, Faridabad", 28.3958, 77.3158),
+                  ("NIT 5, Faridabad", 28.3845, 77.2960)],
+    "ghaziabad": [("Indirapuram, Ghaziabad", 28.6415, 77.3712),
+                  ("Raj Nagar Extension, Ghaziabad", 28.6950, 77.4320)],
+    "greater_noida": [("Pari Chowk, Greater Noida", 28.4664, 77.5110),
+                      ("Gaur City 1, Greater Noida West", 28.6060, 77.4280)],
+    "gurgaon": [("DLF Phase 3, Gurugram", 28.4949, 77.0935),
+                ("Sector 56, Gurugram", 28.4230, 77.1030),
+                ("Sohna Road, Gurugram", 28.4120, 77.0430)],
+    "manesar": [("Sector 8, IMT Manesar", 28.3580, 76.9370)],
+    "meerut": [("Shastri Nagar, Meerut", 28.9690, 77.7220),
+               ("Begum Bridge, Meerut", 28.9870, 77.7060)],
+    "noida": [("Sector 18, Noida", 28.5700, 77.3260), ("Sector 62, Noida", 28.6270, 77.3720),
+              ("Sector 137, Noida", 28.5100, 77.4050)],
+    "hyderabad": [("Banjara Hills, Hyderabad", 17.4120, 78.4370),
+                  ("Kukatpally, Hyderabad", 17.4940, 78.3990),
+                  ("Madhapur, Hyderabad", 17.4480, 78.3910)],
+    "pune": [("Koregaon Park, Pune", 18.5362, 73.8930), ("Baner, Pune", 18.5590, 73.7868)],
+    "gandhinagar": [("Sector 21, Gandhinagar", 23.2290, 72.6560)],
+    "ahmedabad": [("Navrangpura, Ahmedabad", 23.0365, 72.5610),
+                  ("Satellite, Ahmedabad", 23.0300, 72.5170)],
+    "bangalore": [("Indiranagar, Bengaluru", 12.9784, 77.6408),
+                  ("Koramangala 5th Block, Bengaluru", 12.9352, 77.6245),
+                  ("Whitefield, Bengaluru", 12.9698, 77.7500)],
+}
+
+
+def _place(city: str | None, n: int) -> tuple[str, float, float]:
+    some = PLACES.get(city or "") or PLACES["delhi"]
+    return some[n % len(some)]
+
+
+def _gps_of(booking: Booking | None, rng: random.Random) -> dict:
+    """Where the expert stands at the check-in: the booking's own place, a few metres off."""
+    # loadtest_prepare passes a stand-in object, not a Booking: it gets the default place
+    a = booking.answers if isinstance(booking, Booking) else {}
+    lat, lng = next(((la, ln) for name, la, ln in PLACES.get(a.get("city") or "", [])
+                     if str(a.get("address", "")).endswith(name)), _place(None, 0)[1:])
+    return {"lat": round(lat + rng.uniform(-0.001, 0.001), 6),
+            "lng": round(lng + rng.uniform(-0.001, 0.001), 6), "accuracy": 8}
 CUSTOMERS = ["Aarav Kapoor", "Bhavna Rao", "Chetan Pawar", "Disha Malik", "Eshan Arora",
              "Fatima Syed", "Girish Nair", "Hema Pillai", "Irfan Mirza", "Jaya Kamat",
              "Kabir Sethi", "Leena Dsouza", "Mohan Rathi", "Nisha Gill", "Omkar Jadhav",
@@ -294,7 +340,7 @@ def fill(version, ns: str, booking: Booking | None, who: User | None, rng: rando
         elif t == "datetime":
             answers[f.key] = timezone.localtime().isoformat(timespec="minutes")
         elif t == "gps":
-            answers[f.key] = {"lat": 18.5204 + rng.random() / 100, "lng": 73.8567, "accuracy": 8}
+            answers[f.key] = _gps_of(booking, rng)
         elif t == "yes_no":
             answers[f.key] = False
         elif t == "master_list":
@@ -327,6 +373,8 @@ class Builder:
         self.rng = random.Random(seed)  # noqa: S311 - seeded test data, not security
         self.pics = Pictures()
         self.n = 0
+        # each expert's check-ins of a day (arrival, booking): one comes from the one before it
+        self.visits: dict[tuple, list[tuple]] = {}
         self.cities = list(MasterListItem.objects.filter(list__key="city", archived=False)
                            .values_list("key", flat=True)[:6])
         self.cars = list(MasterListItem.objects.filter(list__key="car_make_model",
@@ -339,22 +387,34 @@ class Builder:
         phone = (("98201", "99675", "90041", "98860")[self.n % 4]
                  + f"{(41237 + self.n * 7919) % 100000:05d}")
         ref = f"{name[:2].upper()}{phone[-5:]}"            # as Ops type real ones: AA30001
-        city = self.cities[self.n % len(self.cities)]
+        city = extra.pop("city", None) or self.cities[self.n % len(self.cities)]
         answers = fill(live("booking"), "booking", None, None, self.rng, None, overrides={
             "booking_id": ref, "customer_name": name, "customer_phone": phone,
-            "address": f"{12 + self.n * 3}, {STREETS[self.n % len(STREETS)]}",
+            "address": f"{12 + self.n * 3}, {_place(city, self.n)[0]}",
             "city": city, "car_make_model": self.cars[self.n % len(self.cars)],
             "inspection_type": itype, "inspection_date": day.isoformat(),
             "inspection_time": at,
             "lead_owner": self.owners[self.n % len(self.owners)].id, **extra})
         return services.create(self.ops, answers)
 
-    def _start_answers(self, b, expert):
-        return fill(live("start"), "start", b, expert, self.rng, self.pics)
+    def _start_answers(self, b, expert, at=None):
+        """The check-in, as experts fill it: from home for the day's first, from the booking
+        before for the rest (the Travel section rockwell works the km out from)."""
+        at = at or timezone.now()
+        day = self.visits.setdefault((expert.id, b.answers.get("inspection_date")), [])
+        # the scenarios are not made in time order: the latest one arrived at before this
+        prev = max((v for v in day if v[0] < at), key=lambda v: v[0], default=None)
+        travel: dict[str, Any] = {"coming_from": "home"} if prev is None else {
+            "coming_from": "previous_booking",
+            "previous_booking": {"id": str(prev[1].id), "label": prev[1].booking_id, "copied": {}}}
+        day.append((at, b))
+        travel["checkin_time"] = timezone.localtime(at).isoformat(timespec="minutes")
+        return fill(live("start"), "start", b, expert, self.rng, self.pics, overrides=travel)
 
-    def start(self, b: Booking, expert: User) -> dict:
+    def start(self, b: Booking, expert: User, at=None) -> dict:
         services.assign(self.ops, b, expert.id) if b.assigned_expert_id != expert.id else None
-        start = self._start_answers(b, expert)
+        start = self._start_answers(b, expert, at)
+        lead_answers.accept_if_asked(expert, b)
         submissions.start(expert, b, uuid.uuid4(), None, b.inspection_type, None, start)
         b.refresh_from_db()
         return start
@@ -367,7 +427,12 @@ class Builder:
         version = live(b.inspection_type)
         insp = fill(version, "inspection", b, expert, self.rng, self.pics,
                     defects=defects, others=others, overrides=overrides)
-        end = fill(live("end"), "end", b, expert, self.rng, self.pics)
+        # two in three take the customer's balance at the wrap-up (UPI with its screenshot, cash)
+        paid = self.n % 3 != 0
+        end = fill(live("end"), "end", b, expert, self.rng, self.pics, overrides={
+            "taking_payment": paid, **({"payment_amount": 2499,
+                                        "payment_mode": "upi" if self.n % 2 else "cash"}
+                                       if paid else {})})
         for want in hold:
             f = next((f for f in Field.objects.filter(version=version, type="photo")
                       .order_by("order") if insp.get(f.key)
@@ -386,7 +451,7 @@ class Builder:
 
     def done(self, b: Booking, expert: User, began, minutes: int, **kw) -> Booking:
         """A finished inspection: checked in at `began`, the work took `minutes`."""
-        start = self.start(b, expert)
+        start = self.start(b, expert, began)
         self.submit(b, expert, start, **kw)
         return self.stamp(b, began, minutes)
 
@@ -547,6 +612,30 @@ def build_days(bl: Builder) -> dict[str, list[str]]:
     return out
 
 
+def conveyance(bl: Builder) -> None:
+    """The km rockwell writes into each Review at check-in (seeded, no rockwell here): from home
+    or the booking before, and the trip home on the day's last one; the expert's ₹ per km then
+    gives the conveyance."""
+    from apps.bookings import review
+    from apps.bookings.models import BookingReview
+
+    version = live("review")
+    if version is None:
+        return
+    for visits in bl.visits.values():
+        day = [b for _, b in sorted(visits, key=lambda v: v[0])]
+        for i, b in enumerate(day):
+            km = {"from_where": day[i - 1].booking_id if i else "HOME",
+                  "km_to_here": bl.rng.randint(4, 22),
+                  "km_back_home": bl.rng.randint(5, 25) if i == len(day) - 1 else 0}
+            r = BookingReview.objects.filter(booking=b).first() or BookingReview(
+                booking=b, version=version)
+            # the adjustment starts at 0 (the form's default, as Ops' first save sets it)
+            r.answers = {"adjustment": 0, **(r.answers or {}), **km}
+            r.save()
+            review.recalc(b)
+
+
 def ops_review(bl: Builder, refs: list[str]) -> None:
     """Ops' work on finished inspections: a Key Check typed over, a rating overridden, a photo
     replaced (the old one kept as history) and reports downloaded and shared."""
@@ -585,27 +674,11 @@ def ops_review(bl: Builder, refs: list[str]) -> None:
 
 
 def admin_bits(admin: User) -> list[str]:
-    """Things for the Admin tester to look at: a draft form version and a webhook with
-    deliveries."""
+    """Things for the Admin tester to look at: a draft form version."""
     from apps.forms import services as form_services
-    from apps.integrations.models import Delivery, Integration
 
-    made = []
     form_services.create_draft(admin, Form.objects.get(key="ev"))
-    made.append("EV form: a draft version to edit and publish")
-    pdi = Form.objects.get(key="pdi")
-    hook = Integration.objects.create(form=pdi, name="Partner: PDF ready", event="pdf.ready",
-                                      url="https://example.invalid/hook", include_data=True,
-                                      include_pdf=True, created_by=admin)
-    now = timezone.now()
-    for n, b in enumerate(Booking.objects.filter(stage="completed")[:3]):
-        Delivery.objects.create(integration=hook, event=hook.event, booking=b,
-                                booking_uuid=str(b.id), booking_ref=b.booking_id,
-                                status=("success", "failed", "retrying")[n], attempts=n + 1,
-                                response_status=(200, 404, 503)[n],
-                                last_attempt_at=now - timedelta(minutes=20 * (n + 1)))
-    made.append("Integration 'Partner: PDF ready' with 3 deliveries")
-    return made
+    return ["EV form: a draft version to edit and publish"]
 
 
 SERVICE_ORDERS = [  # (who, answers, then): submitted unless "draft"; "archived" is archived after

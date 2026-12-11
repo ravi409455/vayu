@@ -116,6 +116,14 @@ def _refusal(user, asset: MediaAsset, hidden: set[str]):
     if asset.field_key in hidden or (
             asset.replaced_at is not None and user.role != "admin"):  # history: Admin
         return fail("NOT_FOUND", "Media not found.", 404)      # same answer as a missing file
+    if asset.status == "purged" and asset.kind == "audio":   # a deny's voice note: 90 days
+        return fail("VOICE_REMOVED", "This voice note was deleted after 90 days.", 410)
+    if asset.kind == "audio" and asset.status == "failed":   # the phone never sends a deny's again
+        return fail("VOICE_FAILED", "This voice note arrived damaged. Call the expert to hear why.",
+                    410)
+    if asset.kind == "audio" and asset.status != "verified":
+        return fail("VOICE_NOT_READY", "The voice note is still arriving. Try again in a minute.",
+                    409)
     if asset.status == "purged":                 # Admin's storage time (Settings)
         return fail("MEDIA_REMOVED", "This file was deleted after the storage time set in "
                     "Settings (Photo and video storage).", 410)

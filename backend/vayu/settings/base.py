@@ -165,6 +165,7 @@ CELERY_BEAT_SCHEDULE = {
     "stuck-uploads": {"task": "apps.media.tasks.flag_stuck_uploads", "schedule": 3600.0},
     "recheck-uploads": {"task": "apps.media.tasks.recheck_uploads", "schedule": 900.0},
     "late-starts": {"task": "apps.notify.tasks.late_starts", "schedule": 300.0},
+    "answer-reminders": {"task": "apps.notify.tasks.answer_reminders", "schedule": 300.0},
     "notice-pushes": {"task": "apps.notify.tasks.notice_pushes", "schedule": 60.0},
     "heartbeat": {"task": "apps.platform.tasks.heartbeat", "schedule": 300.0},
 }
@@ -181,9 +182,6 @@ FCM_CREDENTIALS = env("FIREBASE_CREDENTIALS_FILE", "")
 
 # Android: apps older than this cannot start new jobs (they can still finish one in progress)
 MIN_APP_VERSION = int(env("MIN_APP_VERSION", "0"))
-# the first app build that answers a Lookup question: setup adds the check-in's Travel section
-# only once a forced release at least this new is out (0: not yet; a local server always has it)
-LOOKUP_APP_BUILD = int(env("LOOKUP_APP_BUILD", "0"))
 
 # Auth policy (REQUIREMENTS §2)
 LOCKOUT_MAX_FAILURES = 5

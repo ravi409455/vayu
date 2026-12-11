@@ -75,12 +75,12 @@
           "cancelled": "hidden"
          },
          "admin": {
-          "draft": "view",
-          "assigned": "view",
-          "in_progress": "view",
-          "submitted": "view",
-          "completed": "view",
-          "cancelled": "view"
+          "draft": "edit",
+          "assigned": "edit",
+          "in_progress": "edit",
+          "submitted": "edit",
+          "completed": "edit",
+          "cancelled": "edit"
          }
         }
        }

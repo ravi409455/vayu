@@ -4268,6 +4268,9 @@ input.switch:focus-visible {
 .job-tip dd.bad {
   color: var(--bad);
 }
+.job-tip dd.warn {
+  color: var(--warn);
+}
 .job-block.late {
   box-shadow: inset 4px 0 0 var(--warn);
 } /* one rule: a timing flag is a warning, orange everywhere */
@@ -6530,6 +6533,25 @@ textarea.formula {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+/* changes not saved on the Review (owner, 2026-12-11, option B): shown only while something is
+   changed, at the top of the form and kept in view under the top bar while scrolling */
+.changes-bar {
+  position: sticky;
+  top: 60px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  background: var(--warn-tint);
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  color: var(--ink);
+}
+.changes-bar.bad {
+  background: var(--bad-tint);
+}
 /* who changed the Review last: one quiet line, right-aligned over the cards */
 .review-last {
   display: flex;
@@ -6826,4 +6848,55 @@ dialog .preview-media {
     grid-column: 1 / -1;
     order: 3;
   }
+}
+
+/* a deny that sent a booking back to Unassigned (docs/plan-booking-acknowledgement.md) */
+.deny-note {
+  display: grid;
+  gap: 4px;
+  background: var(--bad-tint);
+  border-radius: 8px;
+  padding: 6px 10px;
+  max-width: 440px;
+  justify-items: start;
+}
+.deny-who {
+  color: var(--bad);
+  font-weight: 600;
+  font-size: 13px;
+}
+.deny-reason {
+  font-size: 13px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.page-deny .deny-reason {
+  white-space: normal;
+}
+.page-deny {
+  max-width: none;
+  margin-bottom: 12px;
+}
+.voice-btn {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+.voice-player {
+  height: 32px;
+  max-width: 260px;
+}
+/* Today board: a lead its expert hasn't answered, or one sent back by a deny */
+.job-block.asking,
+.job-block.denied {
+  outline: 2px dashed var(--warn);
+  outline-offset: -2px;
+}
+.job-block.denied {
+  outline-color: var(--bad);
+}
+.jb-ask {
+  font-weight: 600;
 }

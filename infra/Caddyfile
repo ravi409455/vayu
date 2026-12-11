@@ -27,6 +27,13 @@
 		reverse_proxy api:8000
 	}
 
+	# Android's proof that the Vayu app may open this server's booking links (Slack's "Open in
+	# Vayu"): this server's app (in.carcid.vayu, or .staging) and the release key's SHA-256.
+	handle /.well-known/assetlinks.json {
+		header Content-Type application/json
+		respond `[{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"{$ANDROID_PACKAGE}","sha256_cert_fingerprints":["{$ANDROID_CERT_SHA256}"]}}]`
+	}
+
 	# The public welcome pages (/welcome/ops, /welcome/engineers): static, no data, no sign-in.
 	# Each is one self-contained file with its own inline style and script and Google fonts, so it
 	# gets its own content rules; the web app keeps the strict ones above.

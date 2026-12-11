@@ -70,6 +70,49 @@ def late_starts() -> int:
     return count
 
 
+@shared_task(soft_time_limit=60, time_limit=120)
+def answer_reminders(batch: int = 200) -> int:
+    """Every 5 min: a lead still waiting for the expert's Accept / Deny 1 h before its slot →
+    one reminder to him (never to Ops: owner, 2026-12-11). Not when he was asked inside that last
+    hour: the ask's own push just told him. Safe to run twice: the row lock and reminded_at
+    decide."""
+    from django.db import transaction
+
+    from apps.bookings import timing
+    from apps.bookings.lead_answers import REMIND_BEFORE, waiting
+    from apps.bookings.models import Booking
+    from apps.core import log
+
+    from .handlers import _expert_view, _join, _when, to_user, what
+
+    now = timezone.now()
+    today = timezone.localdate(now)
+    sent = 0
+    # ponytail: the first [batch] waiting leads of today and tomorrow by date, not by time; past
+    # 200 waiting in two days a due one can wait a run or more (then order by slot time in SQL)
+    ids = list(Booking.objects.filter(
+        stage="assigned", asked_at__isnull=False, accepted_at__isnull=True,
+        reminded_at__isnull=True, inspection_date__range=(today, today + timedelta(days=1)),
+    ).order_by("inspection_date").values_list("pk", flat=True)[:batch])
+    for pk in ids:
+        with transaction.atomic():
+            b = Booking.objects.select_for_update().get(pk=pk)
+            booked = timing.slot(b)
+            if not waiting(b) or b.reminded_at or booked is None \
+                    or not booked - REMIND_BEFORE <= now < booked \
+                    or (b.asked_at and b.asked_at >= booked - REMIND_BEFORE):
+                continue
+            b.reminded_at = now
+            b.save(update_fields=["reminded_at"])
+            to_user(b.assigned_expert_id, b, "answer_remind",
+                    f"Lead needs your answer · {_when(None, b.answers.get('inspection_time'))}",
+                    f"{_join(b.booking_id, what(b, _expert_view(b)[1]))}\n"
+                    "Accept or deny to check in.")
+            log.event("lead.reminded", booking=str(b.pk))
+            sent += 1
+    return sent
+
+
 @shared_task
 def notice_pushes() -> int:
     """Every minute: the push of a notice set to start later goes out when it starts."""

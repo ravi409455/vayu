@@ -308,6 +308,12 @@ class Phone(Api):
         if job is None or not job.get("assigned_to_me"):
             raise Stop(f"{self.p.name}'s phone does not have {ref}")
         b = job["id"]
+        if (job.get("answer") or {}).get("state") == "needed":     # the app accepts first
+            self.post(f"bookings/{b}/answer", {
+                "client_uuid": str(uuid.uuid4()), "answer": "accept",
+                "slot_date": job["answers"]["inspection_date"],
+                "slot_time": job["answers"]["inspection_time"]},
+                headers={"X-App-Version": APP_VERSION})
         facts = self.facts(job, at)
         picked = None
         if prev:     # the list the phone builds from its own leads: today's, earlier, its own
@@ -403,19 +409,30 @@ class Visit:
     after_9pm: bool = False
     offline: bool = False          # the phone sends every file at Submit (no signal before)
     approve: bool = True           # Ops approve it before 9 PM
+    customer: str = ""
+    stopped: bool = False          # inspection begun, then stopped there: Ops cancel, still pay
+    cancel_before: bool = False    # the customer cancels in the morning: no visit, no pay
     id: str = ""
     late: int | None = None
 
 
 def plan(tag: str) -> list[Visit]:
-    """13 bookings, 5 experts: a clean day, problems, Ops corrections, missing setup."""
+    """15 bookings, 5 experts: a real day, problems, Ops corrections, missing setup."""
     v = lambda n, *a, **k: Visit(f"E2E{tag}{n:02d}", *a, **k)  # noqa: E731
     return [
-        # e1: from home, from the last one (late, parking), home at midday, home again for the EV
-        v(1, "e1", "pdi", "10:00", "cyberhub", "10:05", "home", car="tata"),
-        v(2, "e1", "used_car", "12:30", "sec29", "12:50", "previous_booking", "01",
-          late_reason="traffic", car="honda", adjustment=50, reason="Parking", paid=False),
-        v(3, "e1", "ev", "17:30", "saket", "17:20", "home", car="mahindra", minutes=45),
+        # e1, a real day (owner, 2026-12-10): on time; an hour late (parking); cancelled on
+        # arrival; begun but stopped there (paid as "Cancelled after waiting"); one the customer
+        # cancelled in the morning
+        v(1, "e1", "pdi", "10:00", "cyberhub", "10:05", "home", car="tata", customer="Rahul Khanna"),
+        v(2, "e1", "used_car", "12:00", "sec29", "13:00", "previous_booking", "01",
+          late_reason="traffic", car="honda", adjustment=50, reason="Parking", paid=False,
+          customer="Neha Gupta"),
+        v(3, "e1", "pdi", "14:30", "saket", "14:35", "previous_booking", "02", minutes=None,
+          cancel=True, car="hyundai", customer="Vikas Sethi"),
+        v(14, "e1", "used_car", "16:30", "dwarka", "16:30", "previous_booking", "03",
+          minutes=None, stopped=True, car="kia", customer="Anjali Mehta"),
+        v(15, "e1", "ev", "18:30", "janakpuri", "18:30", "home", cancel_before=True,
+          car="mahindra", customer="Deepak Arora"),
         # e2: too quick; home again under 3 hours; picks the wrong previous booking (held at 9 PM)
         v(4, "e2", "pdi", "10:30", "janakpuri", "10:30", "home", minutes=10, car="hyundai"),
         v(5, "e2", "pdi", "12:30", "dwarka", "12:30", "home", car="kia", google=False, offline=True),
@@ -438,8 +455,9 @@ def plan(tag: str) -> list[Visit]:
 
 
 def team(tag: str) -> list[Person]:
-    return [Person("o1", f"E2E Ops One {tag}", "ops"), Person("o2", f"E2E Ops Two {tag}", "ops"),
-            Person("e1", f"E2E Expert One {tag}", "expert", "home1", rate=4),
+    # real-looking names (owner, 2026-12-10); the booking IDs (E2E<tag>..) mark the test
+    return [Person("o1", "Pooja Arora", "ops"), Person("o2", "Sahil Bansal", "ops"),
+            Person("e1", "Karan Malhotra", "expert", "home1", rate=4),
             Person("e2", f"E2E Expert Two {tag}", "expert", "home2", "delhi", rate=4),
             Person("e3", f"E2E Expert Three {tag}", "expert", "home3", "noida", rate=4),
             Person("e4", f"E2E Expert Four {tag}", "expert", "home4", "bangalore", rate=6),
@@ -499,15 +517,20 @@ def money(v) -> Decimal | None:
 # ------------------------------------------------------------------ Slack, read back
 
 class Slack:
-    def __init__(self, token: str, channel: str):
+    """rockwell's posts, read with its bot. [channels]: one test channel (local), or comma
+    separated, Vayu's real channels (staging: owner, 2026-12-10, always the real ones); the
+    first is where @hisabvayu is asked."""
+
+    def __init__(self, token: str, channels: str):
         self.h = {"Authorization": f"Bearer {token}"}
-        self.channel = channel
+        self.channels = [c.strip() for c in channels.split(",") if c.strip()]
+        self.channel = self.channels[0]
         self.since = f"{time.time():.6f}"
 
-    def _get(self, method: str, **params) -> dict:
+    def _get(self, method: str, channel: str | None = None, **params) -> dict:
         for _ in range(5):
             r = requests.get(f"https://slack.com/api/{method}", headers=self.h, timeout=30,
-                             params={"channel": self.channel, "limit": 200, **params})
+                             params={"channel": channel or self.channel, "limit": 200, **params})
             if r.status_code == 429:
                 time.sleep(int(r.headers.get("Retry-After", 2)))
                 continue
@@ -520,16 +543,36 @@ class Slack:
         raise Stop(f"Slack {method}: rate limited")
 
     def messages(self) -> list[dict]:
-        out, cursor = [], None
-        while True:
-            j = self._get("conversations.history", oldest=self.since, **({"cursor": cursor} if cursor else {}))
-            out += j["messages"]
-            cursor = (j.get("response_metadata") or {}).get("next_cursor")
-            if not cursor:
-                return out
+        """Every channel's posts since the run began (each tagged with its channel)."""
+        out = []
+        for ch in self.channels:
+            cursor = None
+            while True:
+                j = self._get("conversations.history", ch, oldest=self.since,
+                              **({"cursor": cursor} if cursor else {}))
+                out += [{**m, "channel": ch} for m in j["messages"]]
+                cursor = (j.get("response_metadata") or {}).get("next_cursor")
+                if not cursor:
+                    break
+        return out
 
-    def thread(self, ts: str) -> list[dict]:
-        return self._get("conversations.replies", ts=ts)["messages"][1:]
+    def thread(self, ts: str, channel: str | None = None) -> list[dict]:
+        return self._get("conversations.replies", channel, ts=ts)["messages"][1:]
+
+    def clean_up(self, tag: str) -> int:
+        """Deletes the bot's posts about this run (its E2E<tag> bookings or test people), thread
+        replies too; Slack refuses to delete anyone else's. Returns how many went."""
+        gone = 0
+        for m in self.messages():
+            if f"E2E{tag}" not in json.dumps(m) and tag not in self.text(m):
+                continue
+            replies = self.thread(m["ts"], m["channel"]) if m.get("reply_count") else []
+            for x in [*replies, m]:
+                r = requests.post("https://slack.com/api/chat.delete", headers=self.h, timeout=30,
+                                  json={"channel": m["channel"], "ts": x["ts"]}).json()
+                gone += bool(r.get("ok"))
+                time.sleep(1.2)                  # Slack allows about 50 deletes a minute
+        return gone
 
     def post(self, text: str) -> str:
         r = requests.post("https://slack.com/api/chat.postMessage", headers=self.h, timeout=30,
@@ -542,7 +585,8 @@ class Slack:
     def text(m: dict) -> str:
         """A message's words: its text and its blocks' (cards put them there)."""
         parts = [m.get("text") or ""]
-        for b in m.get("blocks") or []:
+        for b in (m.get("blocks") or []) + [b for a in m.get("attachments") or []
+                                            for b in a.get("blocks") or []]:
             parts.append(((b.get("text") or {}).get("text")) or "")
             parts += [(f.get("text") or "") for f in b.get("fields") or []]
             for el in b.get("elements") or []:
@@ -577,6 +621,9 @@ def at(day: date, hhmm: str) -> datetime:
     return datetime(day.year, day.month, day.day, h, m, tzinfo=IST)
 
 
+RUN: dict = {}   # the run's tag and Slack reader, for the clean-up
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--vayu", default=os.getenv("E2E_VAYU", "http://127.0.0.1:8000"))
@@ -584,6 +631,12 @@ def main() -> int:
     ap.add_argument("--backdate", required=True, help="command that runs manage.py e2e_backdate")
     ap.add_argument("--eod", required=True, help="command that runs rockwell's 9 PM job")
     ap.add_argument("--out", default=str(ROOT / "e2e-report.md"))
+    ap.add_argument("--only", choices=["e1", "e2", "e3", "e4", "e5"],
+                    help="one expert's day only (e1 = the clean day: home, the last one, home "
+                         "again); the steps that need other experts are left out")
+    ap.add_argument("--clean-up", action="store_true",
+                    help="at the end, delete the bot's Slack posts about this run (staging: they "
+                         "are in Vayu's real channels)")
     a = ap.parse_args()
     for k in ("E2E_ADMIN_USER", "E2E_ADMIN_PASSWORD", "E2E_SLACK_TOKEN", "E2E_SLACK_CHANNEL"):
         if not os.getenv(k):
@@ -596,6 +649,12 @@ def main() -> int:
         R.check("the run went to the end", False, f"{type(e).__name__}: {e}")
         import traceback
         traceback.print_exc()
+    finally:
+        if a.clean_up and RUN:      # even after a failed run: the real channels stay clean
+            try:
+                R.say(f"- Slack clean-up: {RUN['slack'].clean_up(RUN['tag'])} test posts deleted")
+            except Exception as e:  # noqa: BLE001 - say it, keep the report
+                R.check("Slack clean-up", False, f"{type(e).__name__}: {e}")
     R.write(Path(a.out))
     print(f"\n{'PASSED' if not R.failed else f'FAILED: {len(R.failed)}'} — report: {a.out}")
     return 1 if R.failed else 0
@@ -605,9 +664,13 @@ def run(a) -> None:  # noqa: C901 - one day, in order, as the flow document read
     tag = secrets.token_hex(2).upper()
     day = datetime.now(IST).date() - timedelta(days=1)
     visits = plan(tag)
-    V = {x.ref[-2:]: x for x in visits}
     people = {p.key: p for p in team(tag)}
+    if a.only:   # that expert's own bookings; one first given to someone else stays out
+        visits = [x for x in visits if x.expert == a.only and x.first_expert in (None, a.only)]
+        people = {k: p for k, p in people.items() if p.role == "ops" or k == a.only}
+    V = {x.ref[-2:]: x for x in visits}
     slack = Slack(os.environ["E2E_SLACK_TOKEN"], os.environ["E2E_SLACK_CHANNEL"])
+    RUN.update(slack=slack, tag=tag)
     R.say(f"Run {tag}: the day is {day:%d %b %Y} (yesterday); {len(visits)} bookings, "
           f"{sum(p.role == 'expert' for p in people.values())} experts, 2 Ops")
 
@@ -624,7 +687,7 @@ def run(a) -> None:  # noqa: C901 - one day, in order, as the flow document read
             body |= {"home_lat": P[p.home][0], "home_lng": P[p.home][1], "travel_rate": p.rate}
         p.id = admin.post("users", body)["id"]
     shown = {p.key: admin.get(f"users/{p.id}") for p in people.values()}
-    R.check("7 people added; experts' homes and ₹/km saved",
+    R.check(f"{len(people)} people added; experts' homes and ₹/km saved",
             all(money(shown[p.key].get("travel_rate")) == money(p.rate) and
                 shown[p.key].get("home_lat") is not None for p in people.values() if p.home)
             and all(shown[p.key].get("home_lat") is None for p in people.values() if not p.home))
@@ -653,7 +716,7 @@ def run(a) -> None:  # noqa: C901 - one day, in order, as the flow document read
         car = next((k for k in sorted(cars) if k.startswith(want)),
                    next((k for k in sorted(cars) if k.startswith(x.car)), sorted(cars)[0] if cars else ""))
         b = who.post("bookings", {"answers": {
-            "booking_id": x.ref, "customer_name": f"Day Test Customer {x.ref[-2:]}",
+            "booking_id": x.ref, "customer_name": x.customer or f"Day Test Customer {x.ref[-2:]}",
             "customer_phone": f"97{random.randint(10_000_000, 99_999_999)}",
             "address": f"Near {x.place}", "inspection_date": day.isoformat(),
             "inspection_time": x.booked, "inspection_type": x.itype, "obd_scanning": "no",
@@ -665,6 +728,9 @@ def run(a) -> None:  # noqa: C901 - one day, in order, as the flow document read
     moved = [x for x in visits if x.first_expert]
     for x in moved:      # the first expert can't make it: Ops give it to another
         o2.post(f"bookings/{x.id}/assign", {"expert": people[x.expert].id})
+    for x in visits:
+        if x.cancel_before:      # the customer called in the morning
+            o1.post(f"bookings/{x.id}/cancel", {"reason": "customer_cancelled"})
     out = subprocess.run([*shlex.split(a.backdate), *(x.ref for x in visits),
                           "--at", at(day, "07:00").isoformat()], capture_output=True, text=True)
     R.check("bookings made yesterday 7 AM (e2e_backdate: the test's one shortcut)",
@@ -689,7 +755,14 @@ def run(a) -> None:  # noqa: C901 - one day, in order, as the flow document read
     R.step("3–5. The day: check-in, conveyance, inspection, wrap-up")
     starts: dict[str, dict] = {}
     homes = {k: p.home for k, p in people.items() if p.role == "expert"}
-    dayplan = sorted((x for x in visits if not x.after_9pm), key=lambda x: x.arrive)
+    dayplan = sorted((x for x in visits if not x.after_9pm and not x.cancel_before),
+                     key=lambda x: x.arrive)
+    for x in visits:
+        if x.cancel_before:
+            # it stays on the phone, marked Cancelled with a one-time pop-up (beta #11)
+            R.check(f"{x.ref[-2:]} cancelled in the morning: {people[x.expert].name}'s phone shows "
+                    f"it Cancelled", (phones[x.expert].jobs.get(x.ref) or {}).get("stage") == "cancelled",
+                    str((phones[x.expert].jobs.get(x.ref) or {}).get("stage")))
 
     def review(x: Visit) -> dict:
         return o1.get(f"bookings/{x.id}/review")
@@ -717,6 +790,14 @@ def run(a) -> None:  # noqa: C901 - one day, in order, as the flow document read
                    "payment_mode": "upi" if x.paid else None, "taking_google_review": x.google,
                    "are_you_giving_car_perfume": "yes"}
             phones[x.expert].inspect(x.ref, starts[x.ref], began, x.minutes, x.car, end, x.offline)
+        if x.stopped:   # Start tapped, a few minutes in, the customer stops it: Ops cancel
+            ph = phones[x.expert]
+            ph.post(f"bookings/{ph.jobs[x.ref]['id']}/begin", {
+                "client_began_at": (at(day, x.arrive) + timedelta(minutes=5)).isoformat(),
+                "unverified_time": False})
+            o2.post(f"bookings/{x.id}/cancel", {"reason": "other"})
+            R.check(f"{x.ref[-2:]} inspection begun, stopped there; Ops cancelled it",
+                    o1.get(f"bookings/{x.id}")["stage"] == "cancelled")
 
     # the km, against the rules and the map ---------------------------------------
     R.step("3. Conveyance after the day (before 9 PM)")
@@ -784,7 +865,7 @@ def run(a) -> None:  # noqa: C901 - one day, in order, as the flow document read
         last_seen: list[dict] = []
 
         def thread_done():  # rockwell's last post: the PDF (PDI, EV) or the expert comments
-            got = slack.thread(ts) if channel == slack.channel else []
+            got = slack.thread(ts, channel) if channel in slack.channels else []
             last_seen[:] = got
             if posts_pdf:
                 return got if any(m.get("files") for m in got) else None
@@ -824,7 +905,9 @@ def run(a) -> None:  # noqa: C901 - one day, in order, as the flow document read
 
     # 9. Ops fix an inspection, regenerate ---------------------------------------
     R.step("9. Ops fix an inspection and regenerate the PDF")
-    x = V["08"]
+    x = V.get("08") or next((v for v in visits if v.minutes is not None), None)
+    if x is None:
+        raise Stop("no inspected booking to fix")
     insp = next(i for i in o1.get(f"bookings/{x.id}/inspections") if i["status"] not in ("superseded", "released"))
     before = o1.get(f"bookings/{x.id}/report")["revision"]
     o1.patch(f"inspections/{insp['id']}", {"answers": {"inspection": {"variant": "Fixed by Ops"}},
@@ -843,9 +926,10 @@ def run(a) -> None:  # noqa: C901 - one day, in order, as the flow document read
 
     def ops_answers(x: Visit) -> dict:
         late = bool(x.late and x.late > GRACE)
-        return {"outcome": "cancelled_on_arrival" if x.cancel else "completed",
+        return {"outcome": "cancelled_on_arrival" if x.cancel else
+                "cancelled_after_wait" if x.stopped else "completed",
                 "waited_hour": x.waited, "tshirt": True, "on_time": not late,
-                "google_review": x.google and not x.cancel, "payment_ok": True,
+                "google_review": x.google and not x.cancel and not x.stopped, "payment_ok": True,
                 "adjustment": x.adjustment, **({"adjustment_reason": x.reason} if x.reason else {})}
 
     def save(x: Visit, answers: dict, who=o1, ok=True):
@@ -855,20 +939,21 @@ def run(a) -> None:  # noqa: C901 - one day, in order, as the flow document read
 
     for x in dayplan:
         save(x, ops_answers(x))
-    x = V["02"]
-    bad = save(x, {"adjustment_reason": "", "approved": True}, ok=False)
-    R.check("02 approve with an adjustment but no reason is refused", not bad.ok, str(bad.status_code))
-    r = review(V["01"])
-    sent = save(V["01"], {"km_to_here": 1}, ok=False)
-    R.check("Ops cannot change the system's km", not sent.ok or review(V["01"])["answers"].get("km_to_here")
-            == r["answers"].get("km_to_here"), str(sent.status_code))
-    # Admin raises e3's rate before Ops approve e3's day: open Reviews follow it
-    admin.patch(f"users/{people['e3'].id}", {"travel_rate": 5})
-    people["e3"].rate = 5
-    x8 = V["08"]
-    got = wait("recalc", lambda: (lambda a_: a_ if money(a_.get("travel_rate")) == money(5) else None)(
-        review(x8)["answers"]), 120, 3)
-    R.check("e3's ₹/km 4 → 5: open Reviews worked out again", got is not None)
+    if "02" in V:
+        bad = save(V["02"], {"adjustment_reason": "", "approved": True}, ok=False)
+        R.check("02 approve with an adjustment but no reason is refused", not bad.ok, str(bad.status_code))
+    if "01" in V:
+        r = review(V["01"])
+        sent = save(V["01"], {"km_to_here": 1}, ok=False)
+        R.check("Ops cannot change the system's km", not sent.ok or review(V["01"])["answers"].get("km_to_here")
+                == r["answers"].get("km_to_here"), str(sent.status_code))
+    if "08" in V:   # Admin raises e3's rate before Ops approve e3's day: open Reviews follow it
+        admin.patch(f"users/{people['e3'].id}", {"travel_rate": 5})
+        people["e3"].rate = 5
+        x8 = V["08"]
+        got = wait("recalc", lambda: (lambda a_: a_ if money(a_.get("travel_rate")) == money(5) else None)(
+            review(x8)["answers"]), 120, 3)
+        R.check("e3's ₹/km 4 → 5: open Reviews worked out again", got is not None)
     for x in dayplan:
         if x.approve:
             save(x, {**ops_answers(x), "approved": True}, who=o2)
@@ -891,7 +976,9 @@ def run(a) -> None:  # noqa: C901 - one day, in order, as the flow document read
 
     # 12. 9 PM --------------------------------------------------------------------
     R.step("12. 9 PM: the run, a check-in after it, @hisabvayu")
-    eod = subprocess.run([*shlex.split(a.eod), "--date", day.isoformat()], capture_output=True, text=True)
+    only = ["--only", str(people[a.only].id)] if a.only else []   # never the others' days
+    eod = subprocess.run([*shlex.split(a.eod), "--date", day.isoformat(), *only],
+                         capture_output=True, text=True)
     R.check("9 PM job ran", eod.returncode == 0, eod.stderr.strip()[-200:])
 
     def summary(k: str) -> dict | None:
@@ -914,36 +1001,48 @@ def run(a) -> None:  # noqa: C901 - one day, in order, as the flow document read
                 final.group(0) if final else "missing")
 
     for k in ("e1", "e4", "e3"):
-        summary_ok(k, [x.ref for x in dayplan if x.expert == k], summary(k))
-    # the held day's bookings are asked of their lead owner, grouped by expert
-    held = slack.wait_for("held", lambda t: "to approve" in t and people["e2"].name in t, 60)
-    held_text = Slack.text(held) if held is not None else ""
-    R.check(f"{people['e2'].name}: held, {V['06'].ref} asked of its lead owner "
-            f"{people['o1'].name}",
-            V["06"].ref in held_text and people["o1"].name in held_text
-            and "No lead owner" not in held_text and "Lead owner not read" not in held_text)
-    alert = slack.wait_for("e5", lambda t: people["e5"].name in t and "no home location" in t, 30)
-    R.check(f"{people['e5'].name}: no home → alert at 9 PM too", alert is not None)
+        if k in people:
+            msg = summary(k)
+            summary_ok(k, [x.ref for x in dayplan if x.expert == k], msg)
+            for x in visits:
+                if x.expert == k and x.cancel_before and msg is not None:
+                    R.check(f"  {x.ref[-2:]} (cancelled in the morning) not in the day",
+                            x.ref not in Slack.text(msg))
+    if "e2" in people:   # the held day's bookings are asked of their lead owner, grouped by expert
+        held = slack.wait_for("held", lambda t: "to approve" in t and people["e2"].name in t, 60)
+        held_text = Slack.text(held) if held is not None else ""
+        R.check(f"{people['e2'].name}: held, {V['06'].ref} asked of its lead owner "
+                f"{people['o1'].name}",
+                V["06"].ref in held_text and people["o1"].name in held_text
+                and "No lead owner" not in held_text and "Lead owner not read" not in held_text)
+    if "e5" in people:
+        alert = slack.wait_for("e5", lambda t: people["e5"].name in t and "no home location" in t, 30)
+        R.check(f"{people['e5'].name}: no home → alert at 9 PM too", alert is not None)
 
     # a check-in after 9 PM becomes the day's last: the trip home moves to it
-    x10, x9 = V["10"], V["09"]
-    checked_in(x10)
-    phones["e3"].inspect(x10.ref, starts[x10.ref], at(day, x10.arrive) + timedelta(minutes=5), 50, x10.car,
-                         {"taking_payment": True, "payment_amount": 2499, "payment_mode": "cash",
-                          "taking_google_review": True, "are_you_giving_car_perfume": "no"})
-    moved_home = wait("moved", lambda: review(x9)["answers"].get("km_back_home") == 0, 90)
-    r10 = review(x10)["answers"]
-    R.check("after 9 PM: 09's trip home moved to 10", moved_home is not None and bool(r10.get("km_back_home")),
-            f"09 back {review(x9)['answers'].get('km_back_home')}, 10 back {r10.get('km_back_home')}")
-    ok, why = km_ok(r10.get("km_to_here"), x9.place, x10.place)
-    R.check("10 km from 09", ok, why)
-    fees_ok(x9, "approved, trip home gone")
+    x10 = V.get("10")
+    if x10 is not None:
+        x9 = V["09"]
+        checked_in(x10)
+        phones["e3"].inspect(x10.ref, starts[x10.ref], at(day, x10.arrive) + timedelta(minutes=5), 50, x10.car,
+                             {"taking_payment": True, "payment_amount": 2499, "payment_mode": "cash",
+                              "taking_google_review": True, "are_you_giving_car_perfume": "no"})
+        moved_home = wait("moved", lambda: review(x9)["answers"].get("km_back_home") == 0, 90)
+        r10 = review(x10)["answers"]
+        R.check("after 9 PM: 09's trip home moved to 10", moved_home is not None and bool(r10.get("km_back_home")),
+                f"09 back {review(x9)['answers'].get('km_back_home')}, 10 back {r10.get('km_back_home')}")
+        ok, why = km_ok(r10.get("km_to_here"), x9.place, x10.place)
+        R.check("10 km from 09", ok, why)
+        fees_ok(x9, "approved, trip home gone")
 
     # Ops approve the rest, then ask for the held days
-    for x in (V["06"], x10):
+    later = [V[r] for r in ("06", "10") if r in V]
+    for x in later:
         save(x, ops_answers(x))
         save(x, {"approved": True}, who=o2)
     for k, refs in (("e2", ["04", "05", "06"]), ("e3", ["07", "08", "09", "10"])):
+        if k not in people:
+            continue
         ts = slack.post(f"@hisabvayu {people[k].name} {day:%d-%m-%Y}")
         requests.post(a.rockwell.rstrip("/") + "/slack/message/events", timeout=30, json={
             "type": "event_callback", "event": {"type": "message", "channel": slack.channel,
@@ -953,7 +1052,7 @@ def run(a) -> None:  # noqa: C901 - one day, in order, as the flow document read
                    or next((m for m in slack.messages() if "Final Payout" in Slack.text(m)
                             and people[k].name in Slack.text(m) and float(m["ts"]) > float(ts)), None), 120, 4)
         summary_ok(k, [V[r].ref for r in refs], got)
-    for x in (V["06"], x10):
+    for x in later:
         fees_ok(x, "fee")
 
     # 13. pay: the Excel report ------------------------------------------------------
@@ -970,6 +1069,11 @@ def run(a) -> None:  # noqa: C901 - one day, in order, as the flow document read
         head = [str(h) for h in rows[0]]
         mine = {r[head.index("Booking ID")]: r for r in rows[1:] if str(r[head.index("Booking ID")]).startswith(f"E2E{tag}")}
         for x in visits:
+            if x.cancel_before:     # never visited: no Review, no pay
+                row = mine.get(x.ref)
+                R.check(f"{x.ref[-2:]} cancelled in the morning: no pay", row is None or
+                        row[head.index("Total Inspection Fee")] in (None, "", 0))
+                continue
             r = review(x)["answers"]
             row = mine.get(x.ref)
             blank = homes[x.expert] is None       # no home: blank on purpose
@@ -981,7 +1085,7 @@ def run(a) -> None:  # noqa: C901 - one day, in order, as the flow document read
             R.check(f"{x.ref[-2:]} payout row: ₹{money(r.get('total_fee'))}", ok,
                     "missing" if row is None else f"{row[head.index('Total Inspection Fee')]}")
         total = sum((money(review(x)["answers"].get("total_fee")) or 0) for x in visits
-                    if review(x)["answers"].get("total_fee") is not None)
+                    if not x.cancel_before and review(x)["answers"].get("total_fee") is not None)
         R.say(f"- day's pay for the test experts: ₹{total}")
 
     # what Ops were told along the way ----------------------------------------------

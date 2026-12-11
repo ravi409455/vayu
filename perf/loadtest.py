@@ -275,6 +275,11 @@ class Phone:
         b = job["id"]
         log("inspections", f"{time.time():.3f}", b, "begin")
         start = self.files_for(b, "start")
+        # the app accepts the lead before its check-in (docs/plan-booking-acknowledgement.md)
+        self.post(f"bookings/{b}/answer", {"client_uuid": str(uuid.uuid4()), "answer": "accept",
+                                           "slot_date": job.get("date", ""),
+                                           "slot_time": job.get("time", "")},
+                  "bookings/[id]/answer")
         r = self.post(f"bookings/{b}/start", {"client_uuid": str(uuid.uuid4()),
                                               "inspection_type": DATA.get("inspection_type", "pdi"),
                                               "start_answers": start},

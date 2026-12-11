@@ -53,6 +53,12 @@ data class Job(
     /** The booking form's questions this lead has an answer to and the expert may see, in form order:
      *  key, question, answer in words. Empty until a sync brought the questions. */
     val details: List<Triple<String, String, String>> = emptyList(),
+    /** The server's word on his answer: "needed", "accepted", or null (not asked: an old lead, or not assigned). */
+    val answer: String? = null,
+    /** Why he is asked: "new" or "time_changed" (Ops moved it). */
+    val askedWhy: String = "",
+    /** When Ops asked (each new ask needs a new answer). */
+    val askedSince: String = "",
 ) {
     val open: Boolean get() = stage in OPEN
     companion object { val OPEN = setOf("assigned", "in_progress", "submitted") }
@@ -192,6 +198,9 @@ class JobStore(private val file: File) {
                 cancelReason = j.s("cancel_reason").let { if (it.isEmpty()) "" else label("cancel_reason", it) },
                 arrivedAt = j["arrived_at"]?.jsonPrimitive?.contentOrNull,
                 beganAt = j["began_at"]?.jsonPrimitive?.contentOrNull,
+                answer = (j["answer"] as? JsonObject)?.s("state")?.ifEmpty { null },
+                askedWhy = (j["answer"] as? JsonObject)?.s("why").orEmpty(),
+                askedSince = (j["answer"] as? JsonObject)?.s("since").orEmpty(),
                 details = questions.mapNotNull { f ->
                     val v = a[f.key]?.let { JsonLogic.fromJson(it) }
                     words(f, v).takeIf { it.isNotBlank() }?.let { Triple(f.key, f.label, it) } },

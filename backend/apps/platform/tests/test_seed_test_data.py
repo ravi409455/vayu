@@ -53,6 +53,28 @@ def test_it_fills_every_flow(settings, s3):  # noqa: F811
     for b in Booking.objects.exclude(assigned_expert=None):
         assert b.assigned_expert and b.answers["city"] in b.assigned_expert.cities, b.booking_id
     assert not Booking.objects.filter(inspection_type="tour").exists()    # the form, no bookings
+    # owner, 2026-12-10: the check-in's Travel, the km rockwell writes, the wrap-up payment
+    from apps.bookings.models import BookingReview, Inspection
+
+    sent = Inspection.objects.filter(status="submitted")
+    came = [i.answers["start"].get("coming_from") for i in sent]
+    assert {"home", "previous_booking"} <= set(came), came
+    assert all(i.answers["start"]["previous_booking"]["label"] for i in sent
+               if i.answers["start"].get("coming_from") == "previous_booking")
+    # a real place in the booking's city, and the check-in's GPS there (rockwell's km are real)
+    from apps.platform.setup.testdata import PLACES
+
+    for i in sent:
+        a, gps = i.booking.answers, i.answers["start"]["checkin_gps"]
+        lat, lng = next((la, ln) for name, la, ln in PLACES[a["city"]]
+                        if a["address"].endswith(name))
+        assert abs(gps["lat"] - lat) < 0.01 and abs(gps["lng"] - lng) < 0.01, a["booking_id"]
+    assert any(i.answers["end"].get("taking_payment") for i in sent)
+    assert any(i.answers["end"].get("payment_mode") == "upi"
+               and i.answers["end"].get("payment_screenshot") for i in sent)
+    km = [r.answers for r in BookingReview.objects.filter(booking__stage="completed")]
+    assert km and all(a.get("km_to_here") and a.get("from_where") for a in km)
+    assert any(a.get("km_back_home") for a in km) and any(a.get("conveyance") for a in km)
     quick = Booking.objects.filter(inspection_type="quick_pdi")
     assert sorted(quick.values_list("stage", flat=True)) == \
         ["assigned"] * 3 + ["completed"] * 2 + ["draft"]

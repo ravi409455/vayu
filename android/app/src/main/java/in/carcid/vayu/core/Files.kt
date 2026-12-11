@@ -11,3 +11,13 @@ fun writeAtomically(file: File, bytes: ByteArray) {
     FileOutputStream(tmp).use { it.write(bytes); it.fd.sync() }
     check(tmp.renameTo(file)) { "Could not save ${file.name}." }
 }
+
+/** The file's SHA-256, hex (the server checks every upload against it). Reads the whole file: never on the screen's thread. */
+fun sha256(file: File): String {
+    val md = java.security.MessageDigest.getInstance("SHA-256")
+    file.inputStream().use { input ->
+        val buf = ByteArray(1 shl 16)
+        while (true) { val n = input.read(buf); if (n < 0) break; md.update(buf, 0, n) }
+    }
+    return md.digest().joinToString("") { "%02x".format(it) }
+}

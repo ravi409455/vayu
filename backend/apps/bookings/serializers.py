@@ -6,7 +6,7 @@ from apps.accounts.permissions import scope_for
 from apps.forms.access import hidden_inspection_forms, levels_by_stage, visible_answers
 from apps.forms.rules import settings_facts
 
-from . import timing
+from . import lead_answers, timing
 from .models import Booking, Inspection, RescheduleLog
 
 
@@ -24,6 +24,10 @@ class BookingSerializer(serializers.ModelSerializer):
     reschedules = RescheduleSerializer(many=True, read_only=True)
     # when the expert pressed Submit; only the booking list fills it (see BookingViewSet)
     finished_at = serializers.DateTimeField(read_only=True, required=False)
+    # the expert's Accept / Deny (lead_answers.py): {state, since, why} | {state, at} | null
+    answer = serializers.SerializerMethodField()
+    # who denied it last and why, until the next assign: Ops and Admin only
+    last_deny = serializers.SerializerMethodField()
 
     class Meta:
         model = Booking
@@ -33,7 +37,18 @@ class BookingSerializer(serializers.ModelSerializer):
                   "finished_at", "cancel_reason",
                   "released_by", "released_draft_expected", "last_edited_by", "last_edited_at",
                   "reschedules", "created_at", "conflict", "alerts", "withdrawn_expert",
-                  "unverified_time"]
+                  "unverified_time", "answer", "last_deny"]
+
+    def get_answer(self, obj) -> dict | None:
+        return lead_answers.state(obj)
+
+    def _ops(self) -> bool:
+        """Ops and Admin only: an expert never sees who denied, or why."""
+        request = self.context.get("request")
+        return request is not None and request.user.role != "expert"
+
+    def get_last_deny(self, obj) -> dict | None:
+        return lead_answers.deny_shown(obj) if self._ops() else None
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
@@ -59,6 +74,17 @@ class BookingSerializer(serializers.ModelSerializer):
             if cache["timing"] is not None:
                 data["timing"] = timing.flags(instance, cache["timing"])
         return data
+
+
+class BookingDetailSerializer(BookingSerializer):
+    """One booking: also each expert who denied it, with his latest deny (Ops and Admin only)."""
+    denials = serializers.SerializerMethodField()
+
+    class Meta(BookingSerializer.Meta):
+        fields = [*BookingSerializer.Meta.fields, "denials"]
+
+    def get_denials(self, obj) -> list[dict]:
+        return lead_answers.denials(obj) if self._ops() else []
 
 
 class InspectionSerializer(serializers.ModelSerializer):

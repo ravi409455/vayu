@@ -57,6 +57,9 @@ data class Sent(val rowVersion: Int, val lost: Set<String> = emptySet())
  */
 data class Refusal(val words: String, val byKey: Map<String, String> = emptyMap())
 
+/** Changes not saved, kept while their screen is away, with the saved answer each was made [over]. */
+data class Kept(val changes: Map<String, Any?>, val over: Map<String, Any?>)
+
 /**
  * Save as you go (owner, 2026-12-03), as on the web: each change is sent a moment after the last
  * one, one save at a time, each with the row version the one before got back. [state] says per
@@ -67,11 +70,11 @@ data class Refusal(val words: String, val byKey: Map<String, String> = emptyMap(
  * it makes needed are only right together); if that is refused, the ones at fault are [held] and the
  * rest are saved. Held answers go along with every later save, until they fit or are undone.
  */
-class AutoSave(private val scope: CoroutineScope, private var rowVersion: Int,
+open class AutoSave(private val scope: CoroutineScope, private var rowVersion: Int,
                private val send: suspend (changes: Map<String, Any?>, rowVersion: Int) -> Sent,
                private val refusal: (ApiError, changed: Set<String>) -> Refusal = { e, _ -> Refusal(e.message) },
-               private val say: (String) -> Unit = {},
-               /** changes given up (undone, or left with and not taken): a photo sent for one is taken back */
+               protected val say: (String) -> Unit = {},
+               /** changes given up (undone, discarded, or left with and not taken): a photo sent for one is taken back */
                private val dropped: (Map<String, Any?>) -> Unit = {},
                private val afterMs: Long = SAVE_AFTER_MS,
                private val typedMs: Long = TYPED_AFTER_MS, private val shownMs: Long = 2500) {
@@ -109,12 +112,12 @@ class AutoSave(private val scope: CoroutineScope, private var rowVersion: Int,
     /** The row version the screen shows now: a newer one (someone else saved) is used by the next save,
      *  and once it holds this screen's saves their answers come from the reload. */
     fun seen(version: Int) {
-        if (running?.isActive != true && version > rowVersion) rowVersion = version
+        if (running?.isActive != true && version > rowVersion) { rowVersion = version; newer() }
         if (saved.isNotEmpty() && version >= savedAt) saved = emptyMap()
     }
 
     /** [typed]: letters still coming, so wait longer before sending. */
-    fun change(key: String, value: Any?, typed: Boolean = false) {
+    open fun change(key: String, value: Any?, typed: Boolean = false) {
         unsent = unsent + (key to value)
         state = state + (key to Saving.Waiting)
         wait = if (typed) typedMs else afterMs
@@ -123,6 +126,18 @@ class AutoSave(private val scope: CoroutineScope, private var rowVersion: Int,
 
     /** Send what is waiting now ("Try again"). */
     fun flush() { timer?.cancel(); go() }
+
+    /** The person chose Discard: what is not sent is dropped. A list's items already on their way
+     *  (a photo sent with Save) stay with that save. */
+    open fun discard() {
+        timer?.cancel()
+        val gone = unsent
+        unsent = emptyMap(); held = emptyMap(); state = state - gone.keys
+        dropped(gone.mapValues { (k, v) ->
+            val going = sending[k] ?: saved[k]
+            if (v is List<*> && going is List<*>) v - going.toSet() else v
+        })
+    }
 
     /** The screen is left: send what is left, and say if the server does not take it. */
     fun leave() { left = true; flush() }
@@ -139,10 +154,32 @@ class AutoSave(private val scope: CoroutineScope, private var rowVersion: Int,
         dropped(gone)
     }
 
-    /** Saved, waiting or sending: nothing for the person to worry about. */
-    val busy get() = unsent.isNotEmpty() || sending.isNotEmpty()
+    /** Saved, waiting or sending: nothing for the person to worry about (the bar fills). */
+    open val busy get() = unsent.isNotEmpty() || sending.isNotEmpty()
 
-    private fun later() { timer?.cancel(); timer = scope.launch { delay(wait); go() } }
+    /** A reload brought a newer row version (someone else saved, or a recalculation): taken, then this. */
+    protected open fun newer() {}
+
+    /** [done] was saved (the server has these answers now). */
+    protected open fun stored(done: Map<String, Any?>) {}
+
+    /** Drop the changes to [keys]: their saved answers show again (a file sent for one is taken back). */
+    protected fun giveWay(keys: Set<String>) {
+        val gone = unsent.filterKeys { it in keys }
+        unsent = unsent - keys; state = state - keys; held = held - keys
+        dropped(gone)
+    }
+
+    /** The screen goes without Discard: the changes not sent leave with it (to come back); a save on
+     *  its way still says if the server does not take it. */
+    fun handOver(): Map<String, Any?> {
+        val waiting = unsent
+        unsent = emptyMap(); state = state - waiting.keys; held = emptyMap(); left = true
+        return waiting
+    }
+
+    /** A change waits a moment, then goes. */
+    protected open fun later() { timer?.cancel(); timer = scope.launch { delay(wait); go() } }
 
     private fun go() {
         if (running?.isActive == true || unsent.isEmpty()) return
@@ -171,7 +208,7 @@ class AutoSave(private val scope: CoroutineScope, private var rowVersion: Int,
             send(batch, rowVersion)
         } catch (e: ApiError) {
             val why = refusal(e, batch.keys)
-            if (why.byKey.isEmpty()) return keep(batch) { Saving.Failed(why.words) }    // no connection, someone else saved…
+            if (why.byKey.isEmpty()) return keep(batch) { Saving.Failed(why.words) }    // no connection…
             val before = held.keys.filter { it in batch }
             val atFault = why.byKey.keys.filter { it in batch }
                 .ifEmpty { before.takeIf { it.size < batch.size } ?: emptyList() }
@@ -198,6 +235,7 @@ class AutoSave(private val scope: CoroutineScope, private var rowVersion: Int,
         saved = saved - done.keys + done.filterKeys { it !in sent.lost }; savedAt = rowVersion
         sending = sending - done.keys
         saves += 1
+        stored(done)
         // a newer change to the same question is still waiting: its state stays
         state = state + done.keys.filter { it !in unsent }.associateWith { Saving.Saved }
         scope.launch { delay(shownMs); state = state.filterNot { (k, s) -> k in done && s == Saving.Saved } }
@@ -212,6 +250,57 @@ class AutoSave(private val scope: CoroutineScope, private var rowVersion: Int,
     }
 
     companion object { const val SAVE_AFTER_MS = 800L; const val TYPED_AFTER_MS = 1500L }
+}
+
+/**
+ * Saved when the person taps Save (the Review, owner 2026-12-11): changes wait until [flush]. Each
+ * change remembers the saved answer it was made over ([savedNow] when first changed). When a newer
+ * row version arrives (someone else saved, or a recalculation), a waiting change whose question
+ * someone else changed meanwhile gives way, said by name: theirs shows, never overwritten; the others
+ * stay and go with the newer version.
+ */
+class SaveOnTap(scope: CoroutineScope, rowVersion: Int,
+                send: suspend (changes: Map<String, Any?>, rowVersion: Int) -> Sent,
+                refusal: (ApiError, changed: Set<String>) -> Refusal = { e, _ -> Refusal(e.message) },
+                say: (String) -> Unit = {}, dropped: (Map<String, Any?>) -> Unit = {}) :
+    AutoSave(scope, rowVersion, send, refusal, say, dropped) {
+    private val over = mutableMapOf<String, Any?>()
+    /** A key's saved answer as the screen has it now (set each time the screen draws). */
+    var savedNow: (String) -> Any? = { null }
+
+    override fun later() {}
+    /** Only a save on its way: changes waiting for Save are said under it, not by the bar. */
+    override val busy get() = sending.isNotEmpty()
+
+    override fun change(key: String, value: Any?, typed: Boolean) {
+        if (key !in over) over[key] = savedNow(key)
+        super.change(key, value, typed)
+    }
+    /** The saved answer [key]'s change was made over (a shown answer's "as seen"). */
+    fun overOf(key: String): Any? = if (key in over) over[key] else savedNow(key)
+
+    override fun newer() {
+        val theirs = unsent.keys.filter { it in over && savedNow(it) != over[it] }.toSet()
+        if (theirs.isEmpty()) return
+        giveWay(theirs); over -= theirs
+        say("Someone else changed ${theirs.joinToString { labelOf(it) }} meanwhile; their answer is shown.")
+    }
+    // saved: a change made again meanwhile is now made over what was saved
+    override fun stored(done: Map<String, Any?>) = done.forEach { (k, v) -> if (k in unsent) over[k] = v else over.remove(k) }
+    override fun discard() { super.discard(); over.clear() }
+
+    /** The screen goes: what waits for Save, with what each was made over, to come back later. */
+    fun keep(): Kept = handOver().let { w ->
+        // one also on its way with Save is made over what that save sends
+        Kept(w, over.filterKeys(w::containsKey) + sending.filterKeys(w::containsKey))
+    }
+    /** Changes kept while the screen was away: back as they were, then checked against what is saved now. */
+    fun restore(kept: Kept?) {
+        kept ?: return
+        over.putAll(kept.over)
+        kept.changes.forEach { (k, v) -> change(k, v) }
+        newer()
+    }
 }
 
 /**

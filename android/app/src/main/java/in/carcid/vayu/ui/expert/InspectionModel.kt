@@ -8,8 +8,8 @@ import `in`.carcid.vayu.core.forms.Page
 import `in`.carcid.vayu.core.forms.PARTS
 import `in`.carcid.vayu.core.sync.Job
 import `in`.carcid.vayu.core.sync.JobStore
+import `in`.carcid.vayu.core.sha256
 import java.io.File
-import java.security.MessageDigest
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneId
@@ -201,15 +201,6 @@ fun completedByOps(stage: String?, d: Draft?, takenOver: Boolean = false): Boole
 /** What the expert reads on such a lead: taken over, or finished by Ops. */
 fun byOpsText(stage: String?): String =
     if (stage in setOf("submitted", "completed")) "Ops finished this. No need to send." else "Ops took this over. No need to send."
-
-fun sha256(file: File): String {
-    val md = MessageDigest.getInstance("SHA-256")
-    file.inputStream().use { input ->
-        val buf = ByteArray(1 shl 16)
-        while (true) { val n = input.read(buf); if (n < 0) break; md.update(buf, 0, n) }
-    }
-    return md.digest().joinToString("") { "%02x".format(it) }
-}
 
 /** The time a draft-stamped value shows: "3:28 pm" for today's datetimes. */
 fun shortTime(iso: String): String = runCatching {

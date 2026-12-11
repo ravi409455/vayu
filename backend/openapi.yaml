@@ -1304,7 +1304,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Booking'
+                $ref: '#/components/schemas/BookingDetail'
           description: ''
         '400':
           description: Invalid request
@@ -1474,6 +1474,79 @@ paths:
               schema:
                 $ref: '#/components/schemas/Booking'
           description: ''
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict with the current state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/bookings/{id}/answer:
+    post:
+      operationId: bookings_answer_create
+      description: |-
+        The expert's Accept or Deny ({"client_uuid", "answer": "accept"|"deny", "slot_date",
+        "slot_time": the time the phone showed, "answered_at", "asked_at": the ask it answers (the
+        lead's answer.since), deny: "reason" and / or "voice" (a _deny_voice audio upload) with
+        "voice_seconds"}). Accept answers the lead; deny 204.
+        Repeating a client_uuid changes nothing.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this booking.
+        required: true
+      tags:
+      - bookings
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LeadAnswerBody'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LeadAnswerBody'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LeadAnswerBody'
+        required: true
+      security:
+      - deviceToken: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+          description: ''
+        '204':
+          description: No response body
         '400':
           description: Invalid request
           content:
@@ -2181,6 +2254,78 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Booking'
+          description: ''
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict with the current state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/bookings/{id}/lookup:
+    post:
+      operationId: bookings_lookup_create
+      description: |-
+        What a Lookup question lists for the person filling in this booking's forms on the
+        web ({"part": "start", "key": ..., "answers": the part's answers so far}); a read, sent
+        as POST so the answers never go in a URL. Their own entries only, as on the phone.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this booking.
+        required: true
+      tags:
+      - bookings
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LookupAsk'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LookupAsk'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LookupAsk'
+        required: true
+      security:
+      - deviceToken: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: {}
           description: ''
         '400':
           description: Invalid request
@@ -5494,8 +5639,9 @@ paths:
     get:
       operationId: ext_entries_retrieve
       description: |-
-        GET / PATCH ext/entries/<entry ID or id> {answers, row_version?}: an API write is
-        last-write-wins unless it sends the row_version it read.
+        GET / PATCH / DELETE ext/entries/<entry ID or id> {answers, row_version?}: an API write
+        is last-write-wins unless it sends the row_version it read. DELETE removes the entry and
+        its files for good, as the web's Delete does.
       parameters:
       - in: path
         name: ref
@@ -5547,8 +5693,9 @@ paths:
     patch:
       operationId: ext_entries_partial_update
       description: |-
-        GET / PATCH ext/entries/<entry ID or id> {answers, row_version?}: an API write is
-        last-write-wins unless it sends the row_version it read.
+        GET / PATCH / DELETE ext/entries/<entry ID or id> {answers, row_version?}: an API write
+        is last-write-wins unless it sends the row_version it read. DELETE removes the entry and
+        its files for good, as the web's Delete does.
       parameters:
       - in: path
         name: ref
@@ -5581,6 +5728,55 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict with the current state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      operationId: ext_entries_destroy
+      description: |-
+        GET / PATCH / DELETE ext/entries/<entry ID or id> {answers, row_version?}: an API write
+        is last-write-wins unless it sends the row_version it read. DELETE removes the entry and
+        its files for good, as the web's Delete does.
+      parameters:
+      - in: path
+        name: ref
+        schema:
+          type: string
+        required: true
+      tags:
+      - ext
+      security:
+      - apiKey: []
+      responses:
+        '204':
+          description: No response body
         '400':
           description: Invalid request
           content:
@@ -13627,6 +13823,14 @@ paths:
                 $ref: '#/components/schemas/Error'
 components:
   schemas:
+    AnswerEnum:
+      enum:
+      - accept
+      - deny
+      type: string
+      description: |-
+        * `accept` - accept
+        * `deny` - deny
     AppLatest:
       type: object
       properties:
@@ -13759,10 +13963,120 @@ components:
           nullable: true
         unverified_time:
           type: boolean
+        answer:
+          type: object
+          additionalProperties: {}
+          nullable: true
+          readOnly: true
+        last_deny:
+          type: object
+          additionalProperties: {}
+          nullable: true
+          readOnly: true
       required:
+      - answer
       - booking_id
       - finished_at
       - id
+      - last_deny
+      - reschedules
+    BookingDetail:
+      type: object
+      description: 'One booking: also each expert who denied it, with his latest deny
+        (Ops and Admin only).'
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        booking_id:
+          type: string
+          maxLength: 64
+        stage:
+          $ref: '#/components/schemas/StageEnum'
+        ops_status:
+          type: string
+          maxLength: 64
+        inspection_type:
+          type: string
+          maxLength: 64
+        assigned_expert:
+          type: integer
+          nullable: true
+        answers: {}
+        row_version:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        started_at:
+          type: string
+          format: date-time
+          nullable: true
+        arrived_at:
+          type: string
+          format: date-time
+          nullable: true
+        began_at:
+          type: string
+          format: date-time
+          nullable: true
+        finished_at:
+          type: string
+          format: date-time
+          readOnly: true
+        cancel_reason:
+          type: string
+          maxLength: 64
+        released_by:
+          type: string
+        released_draft_expected:
+          type: boolean
+        last_edited_by:
+          type: string
+        last_edited_at:
+          type: string
+          format: date-time
+          nullable: true
+        reschedules:
+          type: array
+          items:
+            $ref: '#/components/schemas/Reschedule'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+        conflict:
+          type: string
+          maxLength: 40
+        alerts: {}
+        withdrawn_expert:
+          type: integer
+          nullable: true
+        unverified_time:
+          type: boolean
+        answer:
+          type: object
+          additionalProperties: {}
+          nullable: true
+          readOnly: true
+        last_deny:
+          type: object
+          additionalProperties: {}
+          nullable: true
+          readOnly: true
+        denials:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+          readOnly: true
+      required:
+      - answer
+      - booking_id
+      - denials
+      - finished_at
+      - id
+      - last_deny
       - reschedules
     Check:
       type: object
@@ -14070,6 +14384,38 @@ components:
       description: |-
         * `field` - Field
         * `section` - Section
+    LeadAnswerBody:
+      type: object
+      properties:
+        client_uuid:
+          type: string
+          format: uuid
+        answer:
+          $ref: '#/components/schemas/AnswerEnum'
+        slot_date:
+          type: string
+        slot_time:
+          type: string
+        answered_at:
+          type: string
+          format: date-time
+        asked_at:
+          type: string
+          format: date-time
+        reason:
+          type: string
+        voice:
+          type: string
+          format: uuid
+        voice_seconds:
+          type: integer
+          maximum: 60
+          minimum: 1
+      required:
+      - answer
+      - client_uuid
+      - slot_date
+      - slot_time
     LibraryItem:
       type: object
       properties:
@@ -14188,6 +14534,20 @@ components:
         files:
           type: integer
           minimum: 0
+    LookupAsk:
+      type: object
+      properties:
+        part:
+          type: string
+        key:
+          type: string
+        answers:
+          type: object
+          additionalProperties: {}
+      required:
+      - answers
+      - key
+      - part
     MasterList:
       type: object
       properties:
@@ -14541,6 +14901,16 @@ components:
           nullable: true
         unverified_time:
           type: boolean
+        answer:
+          type: object
+          additionalProperties: {}
+          nullable: true
+          readOnly: true
+        last_deny:
+          type: object
+          additionalProperties: {}
+          nullable: true
+          readOnly: true
     PatchedCheck:
       type: object
       properties:
