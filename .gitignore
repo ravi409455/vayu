@@ -49,3 +49,4 @@ rockwell-api-key.txt
 
 # the day test's result (scripts/e2e-day.sh)
 e2e-report.md
+.sanity-phone
