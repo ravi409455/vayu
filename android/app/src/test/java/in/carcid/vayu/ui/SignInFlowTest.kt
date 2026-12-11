@@ -325,6 +325,28 @@ class SignInFlowTest {
         until { org.robolectric.shadows.ShadowToast.getTextOfLatestToast() == "You have the newest Vayu." }
         org.junit.Assert.assertFalse(vm.showUpdate.value)
     }
+
+    /** Profile's "Check for updates": asks afresh even with an update known, so the newest build wins. */
+    @Test fun checkForUpdatesAlwaysAsksAfreshAndOpensTheNewest() {
+        signedIn("expert")
+        server.on("GET app/latest", """{"version_code":null,"min_version":0}""")
+        launch(); signIn(); waitFor("My leads")
+        server.on("GET app/latest", """{"version_code":99999,"version_name":"9.9.9","url":"u","sha256":"x","size":1,"notes":[],"min_version":99999}""")
+        compose.runOnIdle { vm.checkNow() }
+        until { vm.showUpdate.value }
+        org.junit.Assert.assertEquals("9.9.9", vm.update.value?.name)
+        org.junit.Assert.assertTrue(vm.update.value!!.required)
+    }
+
+    @Test fun aFailedCheckSaysSoAndNeverClaimsUpToDate() {
+        signedIn("expert")
+        server.on("GET app/latest", """{"detail":"down"}""", 500)
+        launch(); signIn(); waitFor("My leads")
+        compose.runOnIdle { vm.checkNow() }
+        until { org.robolectric.shadows.ShadowToast.getTextOfLatestToast() == "Couldn't check. Check the internet and try again." }
+        org.junit.Assert.assertFalse(vm.checked.value)
+        org.junit.Assert.assertFalse(vm.checking.value)
+    }
 }
 
 private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.onRoot() = onNode(androidx.compose.ui.test.isRoot())
