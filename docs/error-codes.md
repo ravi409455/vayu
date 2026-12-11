@@ -152,6 +152,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `NOT_STARTED` | 409 | Only a started booking can be force-released. |
 | `NOT_SUBMITTED` | 409 | Ratings and Key Checks can be set once the expert submits. |
 | `NOT_TAKEN_OVER` | 409 | Take the inspection over from the expert first. |
+| `TAKEN_OVER` | 409 | Ops took this inspection over; the phone keeps the submit and sends it again if they give it back. |
 | `NOT_UPLOADING` | 409 | Start the upload again. |
 | `NO_ALERT` | 409 | This booking has no such alert. |
 | `NO_APP` | 404 | No app build has been published yet. |

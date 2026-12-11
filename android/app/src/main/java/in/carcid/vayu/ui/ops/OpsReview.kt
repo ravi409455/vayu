@@ -78,6 +78,12 @@ fun ReviewScreen(env: OpsEnv, id: String, onBack: () -> Unit) {
                     .also { env.refresh() } else e.message)
             }
         }
+        // what is saved for each key now (a colleague's save gives way to theirs): the value and whether Ops set it
+        auto.savedNow = { k -> when {
+            k == "overall" -> s.o("overall").let { listOf(it.s("word"), it.s("overridden")) }
+            k.startsWith("r:") -> s.o("ratings").o(k.drop(2)).let { listOf(it.s("value"), it.s("overridden")) }
+            else -> s.o("key_checks").o(k.drop(2)).let { listOf(it.s("value"), it.s("edited")) }
+        } }
         auto.seen(insp.rowVersion)
         flush[0] = auto::leave
         val pending = auto.changes

@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -53,6 +54,26 @@ class NoticesTest {
         val p = all.first { it.extras.getCharSequence(Notification.EXTRA_TITLE)!!.startsWith("Report") }
         assertEquals(app.getColor(R.color.notice_problem), p.color)
         assertEquals(listOf("Open booking"), p.actions.map { it.title.toString() })
+    }
+
+    /** Android review High 8 (2026-12-11): a notice's buttons work only on an unlocked phone (Android 12+);
+     *  before that Accept is left off (it would act from the lock screen): the notice opens the app. */
+    @Test fun aNoticesButtonsNeedTheUnlockedPhone() {
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val lead = `in`.carcid.vayu.core.sync.Job("b1", "DEMO-8", "assigned", "Farhan Ali", "+91 98765 00111", "12 MG Road", "Pune",
+            "Swift VXi", "PDI", "2026-11-24", "11:00", assignedToMe = true, myDraft = null, versions = emptyMap())
+        Notices.show(app, "push-2", "New lead · Tue 24 Nov, 11:00 am", "PDI · Swift VXi · DEMO-8\nFarhan Ali · 12 MG Road", "b1", lead = lead)
+        val n = shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications.single()
+        assertTrue(n.actions.isNotEmpty())
+        n.actions.forEach { assertTrue(it.title.toString(), it.isAuthenticationRequired) }
+    }
+
+    @Test fun beforeAndroid12AcceptIsNotOnTheNotice() {
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val lead = `in`.carcid.vayu.core.sync.Job("b1", "DEMO-8", "assigned", "Farhan Ali", "+91 98765 00111", "12 MG Road", "Pune",
+            "Swift VXi", "PDI", "2026-11-24", "11:00", assignedToMe = true, myDraft = null, versions = emptyMap())
+        assertFalse("Accept" in Notices.answerButtons(app, "push-2", lead, sdk = 30).map { it.first })
+        assertTrue("Accept" in Notices.answerButtons(app, "push-2", lead, sdk = 31).map { it.first })
     }
 
     /** F-077: after sign-out no reminders (customer and address) or stuck-photo marks stay behind. */

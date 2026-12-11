@@ -23,6 +23,12 @@ const val JOB_CLOSED = "JOB_CLOSED"
 
 /** The server already had this expert's submission for the lead; this phone's copy is kept 7 days (or until sign-out). */
 const val ALREADY_SUBMITTED = "ALREADY_SUBMITTED"
+/**
+ * Ops took this inspection over: its submit waits on the phone, untried, and goes once they give it
+ * back (if Ops finish it instead, the server answers ALREADY_SUBMITTED). Android review, 2026-12-11.
+ */
+const val TAKEN_OVER = "TAKEN_OVER"
+private const val TAKEN_OVER_TEXT = "Ops took this lead over. Your answers stay here and are sent if they give it back."
 /** This check-in waits for the lead its Lookup picked to reach the server first (said on the draft). */
 const val WAITS_FOR_PICKED = "WAITS_FOR_PICKED"
 const val CLOSED_TEXT = "This lead is closed on the server, so this work can't be sent. Discard the draft."
@@ -38,6 +44,15 @@ fun progressDue(startedAt: String?, at: java.time.Instant): Int {
 
 /** Try again later: no signal, the server is down, the sign-in has to be renewed, or this phone was signed out. */
 fun transient(e: ApiError) = e.code == ApiError.NETWORK || e.status >= 500 || e.status == 401 || e.code == "DEVICE_REVOKED"
+
+/**
+ * Worth sending again later, not refused for good: storage refusing a part for now (its upload link
+ * ran out on a slow upload: 403; a timeout: 408; too busy: 429; its own error: 5xx), or our server
+ * timing out or too busy. A file storage can never take (400, 413…) stays refused (Android review,
+ * 2026-12-11). One rule for files and for the Accept/Deny voice notes.
+ */
+internal fun tryLater(e: ApiError) = e.status == 408 || e.status == 429 ||
+    (e.code == "UPLOAD_FAILED" && (e.status == 403 || e.status >= 500))
 
 /**
  * Sends what the phone holds, in an order that never waits on big files: register every file
@@ -56,6 +71,8 @@ class Outbox(
     private val progressTimers: (bookingId: String, startedAt: String) -> Unit = { _, _ -> },
     /** The expert's Accepts and Denies waiting for signal (null: none, e.g. Ops). */
     private val answers: AnswerStore? = null,
+    /** Ops have taken this lead over (from the last sync): its submit waits, untried. */
+    private val takenOver: (bookingId: String) -> Boolean = { false },
     /** The forms and booking answers of a draft (null when the phone no longer has its forms). */
     private val filledOf: (Draft) -> Filled?,
 ) {
@@ -90,7 +107,10 @@ class Outbox(
                 throw e
             } catch (e: ApiError) {
                 if (e.code == "DEVICE_REVOKED") throw e
-                if (transient(e)) return false
+                // no signal or signed out: nothing else can go either. A server error is this lead's
+                // alone: it waits for the next run and the others still go (Android review, 2026-12-11)
+                if (e.code == ApiError.NETWORK || e.status == 401) return false
+                if (transient(e)) { done = false; continue }
                 // refused for good (e.g. "files from before" for a lead deleted or moved away): said on the
                 // draft, a closed lead offers Discard; never dropped without a word (N-5)
                 note(d.bookingId, e)
@@ -131,8 +151,8 @@ class Outbox(
         if (draft(id).problemCode == JOB_CLOSED) return true
         sendProgress(id)
         sendSubmit(id)
-        upload(id)
-        return checked(id)
+        val uploaded = upload(id)
+        return checked(id) && uploaded
     }
 
     /**
@@ -340,6 +360,7 @@ class Outbox(
         val alone = d.problemCode in TAKEN_AWAY
         if (!d.startSent && !alone) return
         if (d.beganAt != null && !d.beginSent && !alone) return
+        if (takenOver(id)) { waitForGiveBack(id); return }
         val filled = filledOf(d) ?: return
         val parts = PARTS.associateWith { outgoing(d, filled, it) ?: return }
         try {
@@ -355,6 +376,7 @@ class Outbox(
                     problemCode = ALREADY_SUBMITTED, fieldErrors = emptyMap(), problemAt = java.time.Instant.now().toString()) }
                 return
             }
+            if (e.code == TAKEN_OVER) { waitForGiveBack(id); return }    // taken over since the last sync
             val errors = e.answerErrors()
             if (e.code == "INVALID_ANSWERS" || e.code == "FIELD_ACCESS") drafts.update(id) {
                 // back to the expert: the answers open again with the refused ones marked
@@ -364,17 +386,24 @@ class Outbox(
         }
     }
 
-    private suspend fun upload(id: String) {
+    /** True when no file waits to be tried again later. */
+    private fun waitForGiveBack(id: String) = drafts.update(id) { it.copy(problem = TAKEN_OVER_TEXT, problemCode = TAKEN_OVER) }
+
+    private suspend fun upload(id: String): Boolean {
+        var all = true
         for (f in draft(id).files.filter { it.serverId != null && !it.sent && !it.refused }) {
             try {
                 send(id, f)
             } catch (e: ApiError) {
                 if (transient(e)) throw e
+                // storage refused this part for now: kept, sent again next run with fresh links
+                if (tryLater(e)) { mark(id, f.id) { it.copy(progress = 0f, error = "Not sent yet; trying again.") }; all = false; continue }
                 // refused for good, e.g. the booking was cancelled (or a new file after Ops finished):
                 // retrying can't help, so it stops blocking sign-out and the expert can remove it (N-1)
                 mark(id, f.id) { it.copy(error = e.message, refused = true) }
             }
         }
+        return all
     }
 
     private suspend fun send(id: String, f: LocalFile) {

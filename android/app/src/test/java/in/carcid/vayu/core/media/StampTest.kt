@@ -26,6 +26,23 @@ class StampTest {
     /** How dark the stamp's corner (bottom left) is: 0 white … 255 black. */
     private fun corner(f: File) = BitmapFactory.decodeFile(f.path).let { 255 - Color.red(it.getPixel(4, it.height - 4)) }
 
+    /** Android review High 4 (2026-12-11): a full phone or a picture that can't be read never crashes
+     *  a gallery pick; the person is told, and no half-written file is left. */
+    @Test fun aPickThatCantBeCopiedOrReadSaysSoInsteadOfCrashing() {
+        val ctx = org.robolectric.RuntimeEnvironment.getApplication()
+        val uri = android.net.Uri.parse("content://gallery/1")
+        org.robolectric.Shadows.shadowOf(ctx.contentResolver).registerInputStream(uri, java.io.ByteArrayInputStream(ByteArray(10)))
+        val full = File(File(dir, "no-such-folder"), "pick")                  // writing fails, like a full phone
+        assertEquals(null, copyIn(ctx, uri, full))
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertTrue(org.robolectric.shadows.ShadowToast.getTextOfLatestToast().contains("storage may be full"))
+        assertTrue(!full.exists())
+        val junk = File(dir, "junk.jpg").apply { writeBytes(ByteArray(10)) }
+        val out = File(dir, "junk-out.jpg")
+        assertTrue(!shrinkPhoto(junk, out))
+        assertTrue(!out.exists())
+    }
+
     @Test fun aCameraPhotoIsStamped() {
         val out = File(dir, "cam.jpg"); stampPhoto(white(), out, listOf("DEMO-8 · Ravi · 24 Nov 2026 15:41", "Pune"))
         assertTrue(corner(out) > 60)

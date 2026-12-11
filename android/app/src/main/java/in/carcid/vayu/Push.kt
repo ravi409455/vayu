@@ -74,8 +74,8 @@ object Notices {
             .apply { if (body.isNotBlank()) setStyle(NotificationCompat.BigTextStyle().bigText(body)) }
             .setCategory(if (problem) NotificationCompat.CATEGORY_ERROR else NotificationCompat.CATEGORY_EVENT)
             .setAutoCancel(true)
-            // the lock screen shows the title, never the body: titles say what and when, never a
-            // customer's name or address (the server words them so)
+            // the body (customer name, address) is hidden on the lock screen only when the phone is set to
+            // hide sensitive notification content: experts and Ops are asked to turn that on (owner, 2026-12-11)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(NotificationCompat.Builder(ctx, channel).setSmallIcon(icon).setColor(color)
                 .setContentTitle(lockTitle(title)).setContentText("Unlock to see the details.").build())
@@ -83,9 +83,12 @@ object Notices {
         val user = (ctx.applicationContext as? VayuApp)?.graph?.signedInId()
         val asks = lead != null && user != null && `in`.carcid.vayu.ui.expert.needsAnswer(lead,
             (ctx.applicationContext as VayuApp).graph.answers(user).of(lead.id))
-        if (asks) answerButtons(ctx, tag, lead).forEach { (label, intent) -> n.addAction(0, label, intent) }
-        else if (lead != null) leadButtons(ctx, tag, lead).forEach { (label, intent) -> n.addAction(0, label, intent) }
-        if (lead != null || (problem && !booking.isNullOrBlank())) n.addAction(0, if (problem) "Open booking" else "Open", open)
+        // a button works only on the unlocked phone: nobody accepts or calls from the lock screen (Android review, 2026-12-11)
+        fun button(label: String, intent: PendingIntent) =
+            n.addAction(NotificationCompat.Action.Builder(0, label, intent).setAuthenticationRequired(true).build())
+        if (asks) answerButtons(ctx, tag, lead).forEach { (label, intent) -> button(label, intent) }
+        else if (lead != null) leadButtons(ctx, tag, lead).forEach { (label, intent) -> button(label, intent) }
+        if (lead != null || (problem && !booking.isNullOrBlank())) button(if (problem) "Open booking" else "Open", open)
         runCatching { NotificationManagerCompat.from(ctx).notify(tag, 0, n.build()) }
     }
 
@@ -107,9 +110,13 @@ object Notices {
     }
 
     /** Accept from the notice (no app opens); Deny opens the lead on the Deny sheet (a reason is needed). */
-    internal fun answerButtons(ctx: Context, tag: String, j: `in`.carcid.vayu.core.sync.Job): List<Pair<String, PendingIntent>> = listOf(
-        "Accept" to PendingIntent.getBroadcast(ctx, "$tag-accept".hashCode(), Intent(ctx, AnswerReceiver::class.java)
-            .putExtra("booking", j.id).putExtra("tag", tag).putExtra("date", j.date).putExtra("time", j.time), FLAGS),
+    internal fun answerButtons(ctx: Context, tag: String, j: `in`.carcid.vayu.core.sync.Job,
+                               sdk: Int = android.os.Build.VERSION.SDK_INT): List<Pair<String, PendingIntent>> = listOfNotNull(
+        // before Android 12 a button can't ask for the unlock, and Accept acts without opening the app:
+        // left off there (the notice opens the lead, where Accept is)
+        ("Accept" to PendingIntent.getBroadcast(ctx, "$tag-accept".hashCode(), Intent(ctx, AnswerReceiver::class.java)
+            .putExtra("booking", j.id).putExtra("tag", tag).putExtra("date", j.date).putExtra("time", j.time), FLAGS))
+            .takeIf { sdk >= 31 },
         "Deny" to PendingIntent.getActivity(ctx, "$tag-deny".hashCode(), Intent(ctx, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra(EXTRA_DENY, j.id), FLAGS),
     )

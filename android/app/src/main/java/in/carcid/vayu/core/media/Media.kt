@@ -99,7 +99,11 @@ fun stampPhoto(src: File, dest: File, lines: List<String>, strip: Boolean = fals
 }
 
 /** A gallery photo: resized and turned upright like a camera shot, but never stamped (it isn't proof of this visit). */
-fun shrinkPhoto(src: File, dest: File) = stampPhoto(src, dest, emptyList())
+/** False (and nothing written) when it can't be read: a damaged picture, or no room to write it. */
+fun shrinkPhoto(src: File, dest: File): Boolean = runCatching { stampPhoto(src, dest, emptyList()) }
+    .onFailure { dest.delete() }.isSuccess
+
+const val UNREADABLE_PICTURE = "Couldn't open this picture. Pick another one."
 
 private fun drawStamp(img: Bitmap, lines: List<String>) {
     val c = Canvas(img)
@@ -114,10 +118,19 @@ private fun drawStamp(img: Bitmap, lines: List<String>) {
 }
 
 /** Copy something the person picked (gallery, files) into the app's own folder. */
-fun copyIn(ctx: Context, uri: Uri, dest: File): String? {
+fun copyIn(ctx: Context, uri: Uri, dest: File): String? = try {
     val type = ctx.contentResolver.getType(uri)
-    ctx.contentResolver.openInputStream(uri)?.use { input -> FileOutputStream(dest).use { input.copyTo(it) } } ?: return null
-    return type
+    ctx.contentResolver.openInputStream(uri)?.use { input -> FileOutputStream(dest).use { input.copyTo(it) } }?.let { type }
+} catch (e: Exception) {
+    // a full phone (or a file the gallery no longer lets us read): said, never a crash (Android review, 2026-12-11)
+    dest.delete()
+    say(ctx, "Couldn't add this file. Your phone's storage may be full; free some space and try again.")
+    null
+}
+
+/** A short message on screen, from any thread. */
+fun say(ctx: Context, text: String) = android.os.Handler(android.os.Looper.getMainLooper()).post {
+    android.widget.Toast.makeText(ctx, text, android.widget.Toast.LENGTH_LONG).show()
 }
 
 /** A small picture of the image at [path], decoded at about [size] px (whole-power-of-two sampling); for a

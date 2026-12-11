@@ -586,7 +586,9 @@ def _submit(actor, b: Booking, submission_uuid, answers: dict, form_version_id,
     # app, or a released draft after a restart that counted) is never a second inspection (H-05)
     insp = b.inspections.filter(expert=actor, status="draft").first()
     if insp is not None and insp.taken_over_at is not None:      # the phone shows it done by Ops
-        raise fail("ALREADY_SUBMITTED", "Ops took this inspection over.", 409)
+        # not ALREADY_SUBMITTED: the phone keeps this submit and sends it again after a Give back
+        raise fail("TAKEN_OVER",
+                   "Ops took this inspection over; it is sent again if they give it back.", 409)
     if insp is None and b.inspections.filter(expert=actor,
                                              status__in=("submitted", "superseded")).exists():
         raise fail("ALREADY_SUBMITTED", "Already submitted; Ops can edit it.", 409)
