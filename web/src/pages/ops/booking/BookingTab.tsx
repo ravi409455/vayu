@@ -97,6 +97,7 @@ export function BookingTab({ booking, tree, onSaved }: { booking: Booking; tree:
           info={stale}
           mine={Object.keys(dirty)}
           onRetry={() => save(stale.rowVersion)}
+          onKeep={() => setStale(null)}
           onReload={() => {
             setDirty({});
             setStale(null);

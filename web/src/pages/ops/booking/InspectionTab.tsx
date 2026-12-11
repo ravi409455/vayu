@@ -166,7 +166,8 @@ export function InspectionTab({
   useEffect(() => {
     if (!editing) return;
     const esc = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector('[role="dialog"], [role="alertdialog"]'))
+      // the kit's Modal is a native <dialog> (no role): an open one takes the Esc, not the section editor
+      if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector('[role="dialog"], [role="alertdialog"], dialog[open]'))
         tryCancelRef.current();
     };
     document.addEventListener("keydown", esc);
@@ -599,6 +600,7 @@ export function InspectionTab({
           info={stale}
           mine={mineKeys}
           onRetry={() => save(stale.rowVersion)}
+          onKeep={() => setStale(null)}
           onReload={() => {
             setDirty(NO_ANSWERS);
             setStale(null);
