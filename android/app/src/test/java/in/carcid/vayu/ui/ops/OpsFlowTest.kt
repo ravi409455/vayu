@@ -13,6 +13,7 @@ import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -214,6 +215,21 @@ class OpsFlowTest {
         androidx.test.espresso.Espresso.pressBack()
         waitFor("of 5 completed")
         compose.onNodeWithText("UNASSIGNED · 1").assertIsDisplayed()
+    }
+
+    /** Android review High 5 (2026-12-11): a booking on both pages (the list moved between loads) is
+     *  shown once; it used to crash the list (two rows with one key). */
+    @Test fun showMoreShowsABookingOnBothPagesOnce() {
+        // every page answers the same rows: all of page 2 repeats page 1
+        server.on("GET bookings", """{"count":${day.size + 5},"results":[${day.joinToString(",")}]}""")
+        show()
+        waitFor("of 5 completed")
+        compose.onNodeWithText("Bookings").performClick()
+        waitFor("Manoj Pillai")
+        compose.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(hasText("Show more", substring = true))
+        compose.onNode(hasText("Show more", substring = true)).performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithText("Manoj Pillai").assertCountEquals(1)
     }
 
     @Test fun theOpenBookingComesBackAfterAndroidClosedTheApp() {
@@ -1029,6 +1045,32 @@ class OpsFlowTest {
         androidx.test.espresso.Espresso.pressBack()
         compose.waitForIdle()
         compose.onNode(search).assertIsNotFocused()
+    }
+
+    /** Android review High 6 (2026-12-11): a photo opens over the answers; an answer the server refused
+     *  is still there, unsaved and said, after the photo is closed. */
+    @Test fun aRefusedAnswerSurvivesOpeningAPhoto() {
+        val photo = "bbbbbbbb-0000-0000-0000-000000000001"
+        val path = "PATCH inspections/aaaaaaaa-0000-0000-0000-000000000001"
+        server.on("GET bookings/$B14/inspections", """[{"id":"aaaaaaaa-0000-0000-0000-000000000001","expert":4,"status":"submitted",
+            "submitted_at":"2026-11-24T10:40:00Z","created_at":"2026-11-24T09:00:00Z","row_version":2,"form_version":7,"start_version":null,"end_version":null,
+            "overrides":{},"scores":{},"answers":{"start":{},"inspection":{"chassis_no":"MA3","odometer":12400,"bonnet":"ok","door":"minor","door_photos":["$photo"]},"end":{}}}]""")
+        server.on("GET bookings/$B14/media", """[{"id":"$photo","field_key":"door_photos","kind":"photo","status":"verified"}]""")
+        server.on(path, """{"code":"INVALID_ANSWERS","detail":"Some answers are invalid.","errors":{"bonnet":"Not allowed."}}""", code = 400)
+        show()
+        compose.onNodeWithText("Bookings").performClick()
+        waitFor("Manoj Pillai"); compose.onNodeWithText("Manoj Pillai").performClick()
+        waitFor("Inspection Data"); compose.onNodeWithText("Inspection Data").performScrollTo().performClick()
+        waitFor("Front left door")
+        compose.onAllNodes(hasText("Minor") and !hasText("Repainted", substring = true))[0].performClick()   // the bonnet
+        afterPause()
+        waitFor("Not saved")
+        compose.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(androidx.compose.ui.test.hasContentDescription("photo door_photos"))
+        compose.onNode(androidx.compose.ui.test.hasContentDescription("photo door_photos")).performClick()
+        compose.waitForIdle()
+        androidx.test.espresso.Espresso.pressBack()                           // closes the photo, not the answers
+        compose.waitForIdle()
+        assertTrue(compose.onAllNodes(hasText("Not saved", substring = true)).fetchSemanticsNodes().isNotEmpty())
     }
 
     @Test fun aSubmittedPhotoCanBeReplacedOrAddedToButNotDeleted() {

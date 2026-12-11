@@ -27,7 +27,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `ALREADY_ACCEPTED` | 409 | You accepted this lead. Call Ops if you can't go. |
 | `ALREADY_LINKED` | 409 | This item is already linked to the library. |
 | `ALREADY_STARTED` | 409 | The expert has started; force-release the booking first. |
-| `ALREADY_SUBMITTED` | 409 | Ops took this inspection over. |
+| `ALREADY_SUBMITTED` | 409 | Already submitted; Ops can edit it. |
 | `APP_TOO_OLD` | 426 | Update the app to start new leads. |
 | `ARCHIVED` | 409 | This library item is archived. |
 | `ASKED_AGAIN` | 409 | Ops gave you this lead again after your deny. Look at it and answer again. |
@@ -198,6 +198,7 @@ Regenerate: `uv run python -c "from apps.platform.error_codes import table; prin
 | `SYSTEM_FIELD` | 400 | System fields cannot go to the library. |
 | `SYSTEM_FORM` | 400 | The booking, start and end forms cannot be switched off. |
 | `SYSTEM_LIST` | 409 | The app itself uses this list, so it cannot be deleted. |
+| `TAKEN_OVER` | 409 | Ops took this inspection over; it is sent again if they give it back. |
 | `TEMPLATE_EXISTS` | 409 | This form already has a PDF template. |
 | `THROTTLED` | 429 | Too many requests; wait and try again. |
 | `TIME_CHANGED` | 409 | The lead's time changed. Look at the new time and answer again. |

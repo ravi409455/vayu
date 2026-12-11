@@ -452,6 +452,108 @@ class OutboxTest {
         assertNotNull(drafts.get(other)!!.problem)                              // the bad one says so
     }
 
+    /** Android review High 1 (2026-12-11): a server error on one lead holds only that lead; the others
+     *  still go this run, whichever order the phone tries them in. */
+    @Test fun aServerErrorOnOneLeadDoesNotHoldTheOthers() = runBlocking {
+        ready()
+        val failing = listOf("00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000009")
+        failing.forEachIndexed { i, id ->
+            drafts.save(Draft(id, "DEMO-${i + 7}", "Meera", mapOf("start" to 1, "inspection" to 7, "end" to 9), "pdi",
+                startedAt = "2026-11-24T15:28:00+05:30", startSent = true, submittedAt = "2026-11-24T16:10:00+05:30"))
+            server.on("POST bookings/$id/submit", """{"detail":"Server error."}""", code = 500)
+        }
+        val any = Outbox(Api(server.url, MemoryTokenStore().apply { save("A", "R") }), drafts, 5) { d ->
+            jobs.filled(BOOKING, d.versions, d.answers, "2026-11-24")     // the same forms for every lead
+        }
+        assertFalse(any.run())                                                  // the failing ones are tried again later
+        assertTrue(drafts.get(BOOKING)!!.submitSent)                           // the good one went anyway
+        assertTrue(drafts.get(BOOKING)!!.files.single().sent)
+        failing.forEach { id ->
+            assertTrue(server.requests.any { it.first == "POST bookings/$id/submit" })   // each was tried
+            assertFalse(drafts.get(id)!!.submitSent)                           // and kept for the next run
+        }
+    }
+
+    /** Android review High 2 (2026-12-11): storage refusing a part with 403 (its 1-hour link ran out on a
+     *  slow upload), 408 or 429 is not final: the file is kept and sent again next run with fresh links. */
+    @Test fun aPartStorageRefusesForNowIsSentAgainNextRun() = runBlocking {
+        for (status in listOf(403, 408, 429)) {
+            drafts.discard(BOOKING)
+            val f = ready()
+            server.on("PUT /s3/p2", "", code = status)
+            assertFalse(outbox.run())                                          // tried again later
+            val held = drafts.get(BOOKING)!!.files.single()
+            assertFalse("$status is not final", held.refused)
+            assertFalse(held.sent)
+            server.on("PUT /s3/p2", "", headers = mapOf("ETag" to "e2"))      // storage takes it now
+            outbox.run()
+            assertTrue("$status: sent on the next run", drafts.get(BOOKING)!!.files.single { it.id == f.id }.sent)
+        }
+    }
+
+    /** Owner, 2026-12-11 (security follow-up to High 2): a file storage keeps refusing is tried for at most
+     *  4 hours from its first failure; then it is given up, said, and no longer holds sign-out. */
+    @Test fun aFileStorageKeepsRefusingIsGivenUpAfterFourHours() = runBlocking {
+        ready()
+        server.on("PUT /s3/p2", "", code = 403)
+        var clock = java.time.Instant.parse("2026-11-24T10:00:00Z")
+        val box = Outbox(Api(server.url, MemoryTokenStore().apply { save("A", "R") }), drafts, 5, now = { clock }) { d ->
+            jobs.filled(d.bookingId, d.versions, d.answers, "2026-11-24")
+        }
+        box.run()
+        clock = clock.plusSeconds(4 * 3600 - 60)                               // 3 h 59 min: still tried
+        box.run()
+        assertFalse(drafts.get(BOOKING)!!.files.single().refused)
+        clock = clock.plusSeconds(60)                                         // 4 hours: given up
+        box.run()
+        val f = drafts.get(BOOKING)!!.files.single()
+        assertTrue(f.refused)
+        assertNotNull(f.error)
+        assertFalse(drafts.get(BOOKING)!!.unsent)                              // sign-out no longer held
+    }
+
+    /** A file that goes in the end starts its 4 hours afresh if it fails again later. */
+    @Test fun aFileThatWentForgetsItsFailures() = runBlocking {
+        ready()
+        server.on("PUT /s3/p2", "", code = 503)
+        outbox.run()
+        assertNotNull(drafts.get(BOOKING)!!.files.single().failingSince)
+        server.on("PUT /s3/p2", "", headers = mapOf("ETag" to "e2"))
+        outbox.run()
+        assertEquals(null, drafts.get(BOOKING)!!.files.single().failingSince)
+    }
+
+    /** A file storage can never take (too large, a bad request) is still refused for good. */
+    @Test fun aPartStorageRefusesForGoodStaysRefused() = runBlocking {
+        ready()
+        server.on("PUT /s3/p2", "", code = 413)
+        outbox.run()
+        assertTrue(drafts.get(BOOKING)!!.files.single().refused)
+    }
+
+    /** Android review High 3 (2026-12-11): a submit waits, untried, while Ops have the lead; a refusal
+     *  because Ops took it over since the last sync keeps it too; after Give back it goes. */
+    @Test fun aSubmitWaitsWhileOpsHaveTheLeadAndGoesOnceGivenBack() = runBlocking {
+        ready()
+        var taken = true
+        val box = Outbox(Api(server.url, MemoryTokenStore().apply { save("A", "R") }), drafts, 5, takenOver = { taken }) { d ->
+            jobs.filled(d.bookingId, d.versions, d.answers, "2026-11-24")
+        }
+        assertTrue(box.run())                                                  // nothing to retry meanwhile
+        assertTrue(server.requests.none { it.first == "POST bookings/$BOOKING/submit" })
+        assertEquals(TAKEN_OVER, drafts.get(BOOKING)!!.problemCode)
+        assertFalse(drafts.get(BOOKING)!!.submitSent)
+        taken = false                                                          // the sync was older than the take-over
+        server.on("POST bookings/$BOOKING/submit", """{"code":"TAKEN_OVER","detail":"Ops took this inspection over."}""", code = 409)
+        box.run()
+        assertFalse(drafts.get(BOOKING)!!.submitSent)
+        assertEquals(TAKEN_OVER, drafts.get(BOOKING)!!.problemCode)
+        server.on("POST bookings/$BOOKING/submit", """{}""")                  // given back
+        box.run()
+        assertTrue(drafts.get(BOOKING)!!.submitSent)
+        assertEquals(null, drafts.get(BOOKING)!!.problemCode)
+    }
+
     /** F-222: a check-in made on a phone whose clock wasn't checked that day says so to the server. */
     @Test fun theStartAndSubmitSayWhetherThePhoneTimeWasChecked() = runBlocking {
         ready()

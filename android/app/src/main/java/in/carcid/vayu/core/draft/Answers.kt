@@ -102,7 +102,6 @@ class AnswerStore(private val file: File) {
 }
 
 /** Worth another try: the file store's hiccup, a timeout, too many at once. */
-private fun later(e: ApiError) = e.code == "UPLOAD_FAILED" || e.status == 408 || e.status == 429
 
 /**
  * Send every waiting answer, oldest first, before any check-in (the server refuses a check-in until
@@ -134,7 +133,7 @@ suspend fun sendAnswers(api: Api, store: AnswerStore, appVersion: Int): Set<Stri
             throw e
         } catch (e: ApiError) {
             if (e.code == ApiError.NETWORK || e.status == 401 || e.code == "DEVICE_REVOKED") throw e
-            if (e.status >= 500 || later(e)) { held += a.bookingId; continue }
+            if (e.status >= 500 || tryLater(e)) { held += a.bookingId; continue }
             // refused for good (no longer his, time changed, already accepted…): said once on the lead
             // an app slip (a bad request) reads plainly: he only has to answer again
             val words = if (e.code in setOf("INVALID", "UUID_CONFLICT")) "Something went wrong. Answer again." else e.message

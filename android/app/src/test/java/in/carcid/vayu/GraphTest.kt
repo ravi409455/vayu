@@ -32,6 +32,19 @@ class GraphTest {
         assertEquals(1, graph.drafts(5).all().size)
     }
 
+    /** Android review High 3: a sync showing the lead given back wakes the send box, not before. */
+    @Test fun aSubmitHeldForATakeOverIsSentOnceASyncShowsItGivenBack() {
+        var kicks = 0
+        val graph = `in`.carcid.vayu.Graph(graph.api, graph.tokens, java.nio.file.Files.createTempDirectory("vayu").toFile(), { kicks++ })
+        graph.drafts(3).save(Draft(BOOKING, "DEMO-2", "Arjun", mapOf("inspection" to 7), "pdi", problemCode = `in`.carcid.vayu.core.draft.TAKEN_OVER))
+        graph.jobs(3).apply(`in`.carcid.vayu.core.sync.payload(`in`.carcid.vayu.core.sync.job(BOOKING, takenOver = true)), 0)
+        graph.givenBack(3)
+        assertEquals(0, kicks)                                                  // still with Ops
+        graph.jobs(3).apply(`in`.carcid.vayu.core.sync.payload(`in`.carcid.vayu.core.sync.job(BOOKING)), 0)
+        graph.givenBack(3)
+        assertEquals(1, kicks)
+    }
+
     @Test fun afterSendingTheServerHearsWhatIsLeft() = runBlocking {
         server.on("POST devices/heartbeat", """{"min_app_version":1}""")
         graph.drafts(3).save(Draft(BOOKING, "DEMO-2", "Arjun", mapOf("inspection" to 7), "pdi"))   // not submitted yet

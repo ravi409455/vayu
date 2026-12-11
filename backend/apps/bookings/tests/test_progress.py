@@ -68,7 +68,7 @@ def test_ops_take_it_over_fill_the_gaps_then_complete_it_for_the_expert(started)
     # the phone is cut off: its copies are no longer kept and its submit is refused
     assert progress(ienv.expert, booking, {"odometer": 99}).json() == {"kept": False}
     r = submit(ienv.expert, booking)
-    assert r.status_code == 409 and r.json()["code"] == "ALREADY_SUBMITTED"
+    assert r.status_code == 409 and r.json()["code"] == "TAKEN_OVER"
     sync = ienv.expert.get("/api/v1/sync/jobs").json()
     assert next(j for j in sync["jobs"] if j["id"] == booking["id"])["taken_over"] is True
     r = ienv.ops.post(done)                                     # the door is still missing
@@ -115,6 +115,22 @@ def test_a_take_over_by_mistake_is_given_back_or_ends_with_a_force_release(start
     insp = Inspection.objects.get(status="released")
     assert insp.taken_over_at is None and insp.taken_over_by is None
     assert ienv.ops.post(back).status_code == 409                 # nothing in progress
+
+
+def test_a_submit_refused_while_taken_over_goes_through_once_given_back(started):
+    """Android review High 3 (2026-12-11): a submit sent while Ops have taken over is refused as
+    TAKEN_OVER (not ALREADY_SUBMITTED, which the phone reads as "the server has it"), so the phone
+    keeps it; after Give back the same request goes through."""
+    ienv, booking, _ = started
+    ienv.ops.post(f"/api/v1/bookings/{booking['id']}/take-over")
+    body = {"client_submission_uuid": "6f1c0b1e-3c2a-4b6e-9a51-1d2e3f4a5b6c", "answers": GOOD}
+    url = f"/api/v1/bookings/{booking['id']}/submit"
+    r = ienv.expert.post(url, body, format="json")
+    assert r.status_code == 409 and r.json()["code"] == "TAKEN_OVER"
+    assert ienv.ops.post(f"/api/v1/bookings/{booking['id']}/give-back").status_code == 200
+    r = ienv.expert.post(url, body, format="json")
+    assert r.status_code == 200, r.json()
+    assert Inspection.objects.get(booking_id=booking["id"], status="submitted")
 
 
 def test_taking_over_needs_edit_rights_on_every_inspection(started):

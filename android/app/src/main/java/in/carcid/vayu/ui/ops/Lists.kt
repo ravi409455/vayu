@@ -220,7 +220,8 @@ fun BookingsScreen(env: OpsEnv, needs: Int, onBell: () -> Unit, onProfile: () ->
     }.joinToString("&")
     val loads = (1..pages).map { rememberLoad(env, "bookings?" + query(it)) }
     val first = loads.first().value
-    val rows = loads.flatMap { it.value?.data?.rows().orEmpty() }.map(::Bk)
+    // a booking on two pages (the list moved between loads) is shown once: two rows with one key crash the list
+    val rows = loads.flatMap { it.value?.data?.rows().orEmpty() }.map(::Bk).distinctBy { it.id }
     val total = first?.data?.count() ?: 0
     val online = first?.offline == false
     // "Payment verified?: Not filled" for the Showing line (the questions load only with an answer filter on)

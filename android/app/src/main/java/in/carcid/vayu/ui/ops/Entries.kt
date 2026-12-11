@@ -12,6 +12,8 @@ import `in`.carcid.vayu.core.draft.LocalFile
 import `in`.carcid.vayu.core.draft.transfer
 import `in`.carcid.vayu.core.media.copyIn
 import `in`.carcid.vayu.core.media.shrinkPhoto
+import `in`.carcid.vayu.core.media.say
+import `in`.carcid.vayu.core.media.UNREADABLE_PICTURE
 import `in`.carcid.vayu.ui.expert.CameraScreen
 import `in`.carcid.vayu.ui.expert.FieldEnv
 import `in`.carcid.vayu.ui.expert.FileReview
@@ -300,7 +302,8 @@ fun EntryFillScreen(env: OpsEnv, form: EntryFormRow, entryId: String?,
             val type = withContext(Dispatchers.IO) { copyIn(ctx, uri, raw) } ?: return@launch
             if (f.type == "photo" && type.startsWith("image/")) {
                 val out = newFile(dir, "jpg")
-                withContext(Dispatchers.Default) { shrinkPhoto(raw, out); raw.delete() }
+                val ok = withContext(Dispatchers.Default) { shrinkPhoto(raw, out).also { raw.delete() } }
+                if (!ok) { say(ctx, UNREADABLE_PICTURE); return@launch }
                 add(f, out, "image/jpeg", "gallery")
             } else add(f, raw, type, "gallery")
         }

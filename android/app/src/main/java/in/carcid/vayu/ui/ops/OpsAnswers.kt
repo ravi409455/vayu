@@ -1,5 +1,8 @@
 package `in`.carcid.vayu.ui.ops
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.zIndex
 import `in`.carcid.vayu.core.forms.Kind
 import `in`.carcid.vayu.core.ops.MediaItem
 import androidx.compose.runtime.getValue
@@ -123,18 +126,22 @@ fun AnswersScreen(env: OpsEnv, id: String, startPart: String, onBack: () -> Unit
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
     val media = MediaItem.list(rememberLoad(env, "bookings/$id/media").value?.data?.rows().orEmpty()).filter { it.status in ARRIVED }
     val up = rememberOpsUploader(env, id, data, rememberLoad(env, "bookings/$id").value?.offline == false)
-    viewing?.let { m ->
-        val pf = PARTS.firstNotNullOfOrNull { p -> data?.trees?.get(p)?.fields?.firstOrNull { it.key == m.fieldKey }?.let { p to it } }
-        val have = media.count { it.fieldKey == m.fieldKey }
-        MediaViewer(env, m, fieldLabel = pf?.second?.label ?: m.fieldKey, onClose = { viewing = null },
-            onReplace = pf?.takeIf { up.canReplace(it.second) }?.let { { viewing = null; up.pick(it.first, it.second, m.id) } },
-            onAdd = pf?.takeIf { up.canAdd(it.first, it.second, have) }?.let { { viewing = null; up.pick(it.first, it.second, null) } })
-        return
-    }
     // what leaving sends first (set once the answers are drawn); not state: it never redraws anything
     val flush = remember { arrayOf<() -> Unit>({}) }
     val leave = { flush[0](); onBack() }
     BackHandler(onBack = leave)
+    Box(Modifier.fillMaxSize()) {
+    // a photo opens over the answers, which stay as they are underneath: an answer the server refused,
+    // or one still saving, is never dropped by looking at a photo (Android review, 2026-12-11)
+    viewing?.let { m ->
+        val pf = PARTS.firstNotNullOfOrNull { p -> data?.trees?.get(p)?.fields?.firstOrNull { it.key == m.fieldKey }?.let { p to it } }
+        val have = media.count { it.fieldKey == m.fieldKey }
+        Box(Modifier.zIndex(1f).fillMaxSize().clickable(remember { MutableInteractionSource() }, indication = null) {}) {
+            MediaViewer(env, m, fieldLabel = pf?.second?.label ?: m.fieldKey, onClose = { viewing = null },
+                onReplace = pf?.takeIf { up.canReplace(it.second) }?.let { { viewing = null; up.pick(it.first, it.second, m.id) } },
+                onAdd = pf?.takeIf { up.canAdd(it.first, it.second, have) }?.let { { viewing = null; up.pick(it.first, it.second, null) } })
+        }
+    }
     Column(Modifier.fillMaxSize().background(Vayu.colors.bg)) {
         Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = leave) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back to the booking", tint = Vayu.colors.ink) }
@@ -174,6 +181,8 @@ fun AnswersScreen(env: OpsEnv, id: String, startPart: String, onBack: () -> Unit
                 }
             }
         }
+        // keys are "part.key": what is saved for each now (a colleague's save gives way to theirs)
+        auto.savedNow = { k -> saved[k.substringBefore(".")]?.get(k.substringAfter(".")) }
         auto.seen(data.insp.rowVersion)
         flush[0] = auto::leave
         // a held answer opens the follow-ups it needs, so they can be answered and saved with it
@@ -304,6 +313,7 @@ fun AnswersScreen(env: OpsEnv, id: String, startPart: String, onBack: () -> Unit
             }
             Spacer(Modifier.height(24.dp))
         }
+    }
     }
 }
 

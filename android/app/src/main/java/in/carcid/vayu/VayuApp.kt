@@ -153,8 +153,14 @@ class Graph(val api: Api, val tokens: TokenStore, private val root: File,
         jobStores.remove(userId)?.clear(keep) ?: JobStore(File(root, "jobs-$userId.json")).clear(keep)
     }
 
+    /** After a sync: a submit waiting while Ops had the lead goes now that they gave it back. */
+    fun givenBack(userId: Int) {
+        val held = jobs(userId).jobs().filter { it.takenOver }.map { it.id }.toSet()
+        if (drafts(userId).all().any { it.problemCode == `in`.carcid.vayu.core.draft.TAKEN_OVER && it.bookingId !in held }) kick()
+    }
+
     fun outbox(userId: Int): Outbox = Outbox(api, drafts(userId), BuildConfig.VERSION_CODE, progressTimers = progressTimers,
-        answers = answers(userId)) { d ->
+        answers = answers(userId), takenOver = { id -> jobs(userId).jobs().any { it.id == id && it.takenOver } }) { d ->
         jobs(userId).filled(d.bookingId, d.versions, d.answers, LocalDate.now().toString(), d.bookingAnswers, d.startedAt)
     }
 
