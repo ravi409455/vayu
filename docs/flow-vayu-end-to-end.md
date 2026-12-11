@@ -129,3 +129,5 @@ booking runs in Vayu once all planned changes are built (rockwell integration ph
 
 Accepted risks and items for later (Slack signature check, Maps key, homes in git, where the 9 PM job runs) are
 in the go-live checklist at the top of [deploy-setup-log.md](deploy-setup-log.md).
+
+Before each release the sanity test ([sanity-test.md](sanity-test.md), PR #155) runs the day test with its edge cases, a look sheet and a phone checklist on staging.
