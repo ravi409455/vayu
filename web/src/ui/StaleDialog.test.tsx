@@ -17,7 +17,7 @@ describe("StaleDialog (web review GAP-1)", () => {
       />,
     );
     expect(screen.getByText("Priya changed this")).toBeInTheDocument();
-    fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true }));   // what Esc does to a <dialog>
+    fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true })); // what Esc does to a <dialog>
     expect(onKeep).toHaveBeenCalled();
     expect(onReload).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Discard mine and reload" }));

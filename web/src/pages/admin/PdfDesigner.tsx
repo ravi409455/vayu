@@ -238,7 +238,12 @@ export function Designer({
     // Ctrl/Cmd+Z outside a text box (a text box keeps its own undo)
     const key = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z" && !t?.closest("input, textarea, select, [contenteditable]")) {
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        !e.shiftKey &&
+        e.key.toLowerCase() === "z" &&
+        !t?.closest("input, textarea, select, [contenteditable]")
+      ) {
         e.preventDefault();
         undoRef.current();
       }
@@ -429,7 +434,13 @@ export function Designer({
                   : "All changes saved"}
         </span>
         {draft && (
-          <button type="button" className="small" onClick={undo} disabled={history.current.length === 0} title="Undo the last change (Ctrl+Z)">
+          <button
+            type="button"
+            className="small"
+            onClick={undo}
+            disabled={history.current.length === 0}
+            title="Undo the last change (Ctrl+Z)"
+          >
             Undo
           </button>
         )}

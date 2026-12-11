@@ -122,7 +122,17 @@ describe("unsaved Ratings / Key Checks edits (web review SE-C-2)", () => {
       if (url.includes("auth/me")) return ok({ id: 1, username: "a", name: "A", role: "admin", permissions });
       if (url.includes("validate")) return ok({ issues: [] });
       if (url.includes("form-versions/7"))
-        return ok({ id: 7, form: 1, number: 2, status: "draft", published_at: null, row_version: 0, pages: [], checks: [], key_checks: [] });
+        return ok({
+          id: 7,
+          form: 1,
+          number: 2,
+          status: "draft",
+          published_at: null,
+          row_version: 0,
+          pages: [],
+          checks: [],
+          key_checks: [],
+        });
       if (url.endsWith("forms/1"))
         return ok({ id: 1, key: "pdi", type: "custom", name: "PDI", is_active: true, draft_version: { id: 7, number: 2 } });
       return ok([]);
@@ -150,7 +160,7 @@ describe("unsaved Ratings / Key Checks edits (web review SE-C-2)", () => {
     await u.click(screen.getByRole("tab", { name: "Questions" }));
     await u.click(screen.getByRole("button", { name: "Discard changes" }));
     await u.click(screen.getByRole("tab", { name: "Ratings" }));
-    expect(await screen.findByLabelText("Minor")).toHaveValue(0.25);   // what is saved
+    expect(await screen.findByLabelText("Minor")).toHaveValue(0.25); // what is saved
   });
 });
 

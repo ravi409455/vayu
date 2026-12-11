@@ -9,7 +9,15 @@ import { BookingTab } from "./BookingTab";
 
 afterEach(() => vi.restoreAllMocks());
 const json = (x: unknown) => new Response(JSON.stringify(x), { status: 200, headers: { "Content-Type": "application/json" } });
-const text = (key: string, label: string) => ({ key, label, type: "short_text", visible: true, required: false, config: {}, helper_text: "" });
+const text = (key: string, label: string) => ({
+  key,
+  label,
+  type: "short_text",
+  visible: true,
+  required: false,
+  config: {},
+  helper_text: "",
+});
 
 describe("booking section edits (web review UI-AB-3)", () => {
   it("are not dropped without asking: the page hears of them and another section's Edit asks first", async () => {
@@ -54,7 +62,7 @@ describe("booking section edits (web review UI-AB-3)", () => {
     await u.clear(name);
     await u.type(name, "Asha Rao");
     expect(unsaved).toHaveBeenLastCalledWith(1);
-    await u.click(screen.getByRole("button", { name: "Edit" }));          // the Place section
+    await u.click(screen.getByRole("button", { name: "Edit" })); // the Place section
     expect(screen.getByText("Discard 1 change?")).toBeInTheDocument();
     await u.click(screen.getByRole("button", { name: "Keep editing" }));
     expect(screen.getByDisplayValue("Asha Rao")).toBeInTheDocument();

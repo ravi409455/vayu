@@ -16,7 +16,13 @@ function show(saved: { photo_days: number; video_days: number }) {
     const u = String(url);
     if (init?.method === "PUT" && u.includes("settings/media")) sent.push(JSON.parse(String(init.body)));
     if (u.includes("auth/me"))
-      return json({ id: 1, username: "nitish", name: "Nitish", role: "admin", permissions: { "settings.view": "all", "settings.edit": "all" } });
+      return json({
+        id: 1,
+        username: "nitish",
+        name: "Nitish",
+        role: "admin",
+        permissions: { "settings.view": "all", "settings.edit": "all" },
+      });
     if (u.includes("settings/links")) return json({ days: 30 });
     if (u.includes("settings/media")) return json(saved);
     if (u.includes("settings/timing")) return json({ late_grace_minutes: 15, min_minutes_default: 30, min_minutes_by_type: {} });
