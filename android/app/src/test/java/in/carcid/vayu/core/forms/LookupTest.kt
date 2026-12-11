@@ -46,5 +46,7 @@ class LookupTest {
         // no booking ID or time: first part bold, the rest grey
         assertEquals(LookupLines("Swift", "Petrol · 45000", ""), lookupLines("Swift · Petrol · 45000", "11-12-2026"))
         assertEquals(LookupLines("AA30001", "", ""), lookupLines("AA30001", "11-12-2026"))
+        // a date-shaped answer with no real month shows as written
+        assertEquals("13-00-2026 07:45 AM", lookupLines("Swift · 13-00-2026 07:45 AM", "11-12-2026").time)
     }
 }

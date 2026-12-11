@@ -25,8 +25,9 @@ private val MONTHS = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Au
 fun lookupLines(label: String, today: String): LookupLines {
     val parts = label.split(" · ").map { it.trim() }.filter { it.isNotEmpty() }
     val at = parts.lastOrNull { LABEL_WHEN.matches(it) }
-    val time = at?.let { LABEL_WHEN.find(it)!!.destructured.let { (d, m, y, t) ->
-        if ("$d-$m-$y" == today) t else "${d.toInt()} ${MONTHS[m.toInt() - 1]}, $t" } }.orEmpty()
+    // a month outside 1-12 (a typed answer shaped like a date) keeps its own text, never crashes
+    val time = at?.let { LABEL_WHEN.find(it)?.destructured?.let { (d, m, y, t) ->
+        if ("$d-$m-$y" == today) t else MONTHS.getOrNull(m.toInt() - 1)?.let { mon -> "${d.toInt()} $mon, $t" } } ?: it }.orEmpty()
     val rest = parts.filter { it != at }
     val lead = rest.size > 1 && BOOKING_ID.matches(rest[0])
     val title = (if (lead) rest[1] else rest.firstOrNull()).orEmpty()
