@@ -170,17 +170,18 @@ def _taken(f: Field) -> set[str]:
     return {str(h["id"]) for h in held if isinstance(h, dict) and h.get("id")}
 
 
-def _source_rows(f: Field, here: Here) -> list[Row]:
+def _source_rows(f: Field, here: Here, own: bool = False) -> list[Row]:
     src = source_form(f.config.get("source"))
-    mine = any(r.get("op") == "same_person" for r in f.config.get("rules") or [])
+    mine = own or any(r.get("op") == "same_person" for r in f.config.get("rules") or [])
     return list(_rows(src, here.by if mine else None)) if src else []
 
 
-def options(f: Field, here: Here, current: str | None = None) -> list[dict]:
-    """What a person may pick, as the web's picker shows it."""
+def options(f: Field, here: Here, current: str | None = None, own: bool = False) -> list[dict]:
+    """What a person may pick, as the web's picker shows it. [own]: only [here.by]'s entries,
+    whatever the rules (an expert filling in sees what their phone would: their own jobs)."""
     taken = _taken(f) if f.config.get("once") else set()
     return [{**answer(f.config, r), "at": r.at.isoformat() if r.at else None}
-            for r in listed(f.config, _source_rows(f, here), here, taken, current)]
+            for r in listed(f.config, _source_rows(f, here, own), here, taken, current)]
 
 
 def pick(f: Field, value: dict, here: Here) -> dict:

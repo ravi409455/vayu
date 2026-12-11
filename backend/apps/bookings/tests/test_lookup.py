@@ -9,7 +9,8 @@ from django.utils import timezone
 from apps.accounts.models import Role
 from apps.bookings.models import Inspection
 from apps.forms import services as form_services
-from apps.forms.models import Form
+from apps.forms.access import STAGES, _published_levels
+from apps.forms.models import Field, Form
 from apps.media.tests.conftest import s3  # noqa: F401  (in-memory S3 for the selfie)
 
 from .conftest import create
@@ -246,3 +247,97 @@ def test_an_answer_hidden_only_once_completed_is_still_refused(ienv):
     access._published_levels.cache_clear()
     r = publish_start(ienv.admin, {**CONFIG, "copy": ["booking.customer_phone"]})
     assert r.status_code == 400 and "booking.customer_phone" in str(r.json())
+
+
+
+# the web check-in asks for its list by booking (Web High 2, 2026-12-11): before the inspection
+# exists, so the server builds it for the person filling in, from their own entries only
+
+def ask(client, b, **over):
+    body = {"part": "start", "key": "previous_booking",
+            "answers": {"checkin_time": f"{timezone.localdate()}T23:59:00+05:30"}, **over}
+    return client.post(f"/api/v1/bookings/{b['id']}/lookup", body, format="json")
+
+
+def labels(r):
+    assert r.status_code == 200, r.json()
+    return [o["label"].split(" · ")[0] for o in r.json()]
+
+
+def new_booking(env, booking_id):
+    b = create(env.ops, booking_id=booking_id).json()
+    assign(env, b)
+    return b
+
+
+def test_the_web_check_in_lists_the_expert_s_own_earlier_check_ins(lenv):
+    check_in(lenv, "LK030")
+    assert labels(ask(lenv.expert, new_booking(lenv, "LK032"))) == ["LK030"]
+
+
+def test_another_expert_s_entries_are_never_listed_even_without_a_same_person_rule(ienv,
+                                                                                   settings,
+                                                                                   api_as):
+    anyone = {**CONFIG, "rules": [{"op": "same_day"}]}
+    assert publish_start(ienv.admin, anyone).status_code == 200
+    ienv.settings = settings
+    other, other_user = api_as(Role.EXPERT)
+    check_in(ienv, "LK035", client=other, user=other_user)
+    check_in(ienv, "LK036")
+    assert labels(ask(ienv.expert, new_booking(ienv, "LK037"))) == ["LK036"]
+
+
+def test_a_lookup_hidden_from_the_person_is_not_found(ienv, settings):
+    hidden = {"expert": {stage: "hidden" for stage in STAGES}}
+    form = Form.objects.get(type="start")
+    v = form.versions.get(status="draft").id
+    sec = ienv.admin.get(f"/api/v1/form-versions/{v}").json()["pages"][0]["sections"][0]["id"]
+    assert ienv.admin.post(f"/api/v1/sections/{sec}/fields", {
+        "key": "previous_booking", "label": "Previous booking", "type": "lookup",
+        "config": CONFIG, "access": hidden}, format="json").status_code == 201
+    rv = ienv.admin.get(f"/api/v1/form-versions/{v}").json()["row_version"]
+    assert ienv.admin.post(f"/api/v1/form-versions/{v}/publish", {"row_version": rv},
+                           format="json").status_code == 200
+    ienv.settings = settings
+    check_in(ienv, "LK038")
+    assert ask(ienv.expert, new_booking(ienv, "LK039")).status_code == 404
+
+
+def test_without_a_check_in_time_the_list_is_built_at_the_inspection_s_check_in(lenv):
+    check_in(lenv, "LK040")
+    mine, _ = check_in(lenv, "LK041")          # checked in after LK040
+    check_in(lenv, "LK042")                    # and before LK042: not listed for LK041
+    assert labels(ask(lenv.expert, mine, answers={})) == ["LK040"]
+
+
+def test_someone_else_s_booking_is_not_found(lenv, api_as):
+    other, _ = api_as(Role.EXPERT)
+    assert ask(other, new_booking(lenv, "LK043")).status_code == 404
+
+
+def test_a_question_that_is_not_a_lookup_is_not_found(lenv):
+    assert ask(lenv.expert, new_booking(lenv, "LK044"), key="nope").status_code == 404
+
+
+def test_an_answer_hidden_from_experts_after_publishing_never_shows_in_their_list(lenv):
+    check_in(lenv, "LK047")
+    Field.objects.filter(version__form__type="booking", key="customer_name").update(
+        access={"expert": {stage: "hidden" for stage in STAGES}})   # as a later publish would
+    _published_levels.cache_clear()
+    rows = ask(lenv.expert, new_booking(lenv, "LK048")).json()
+    assert [r["label"] for r in rows] == ["LK047"]                  # its name gone from the words
+    assert "customer_name" not in str(rows)                          # and from what it copies
+
+
+@pytest.mark.parametrize("over", [
+    {"part": "booking"}, {"key": ["previous_booking"]}, {"answers": "x"}, {"answers": None},
+    {"answers": {"checkin_time": "not a time"}}])
+def test_a_malformed_request_is_refused(lenv, over):
+    r = ask(lenv.expert, new_booking(lenv, "LK045"), **over)
+    assert r.status_code == 400 and r.json()["code"] == "INVALID"
+
+
+def test_a_request_that_is_not_an_object_is_refused(lenv):
+    b = new_booking(lenv, "LK046")
+    r = lenv.expert.post(f"/api/v1/bookings/{b['id']}/lookup", ["x"], format="json")
+    assert r.status_code == 400

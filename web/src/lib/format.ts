@@ -77,3 +77,6 @@ export function fmtPhone(p: unknown): string {
 }
 
 export const mapsUrl = (address: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
+
+/** "1 change" / "3 changes": how many changes are not saved, said the same everywhere. */
+export const nChanges = (n: number) => `${n} change${n === 1 ? "" : "s"}`;

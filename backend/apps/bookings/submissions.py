@@ -1,12 +1,13 @@
 """Start, submit and Ops edits of inspections, including the offline conflict rules."""
 import logging
 from datetime import timedelta
-from typing import Any, NoReturn
+from typing import TYPE_CHECKING, Any, NoReturn
 
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from apps.accounts.models import Role, User
 from apps.core import events, log
 from apps.core import tasks as core_tasks
 from apps.core.concurrency import check_row_version
@@ -20,6 +21,9 @@ from apps.scoring import service as scoring
 from . import activity, checkin, timing
 from .changes import stamp
 from .models import Booking, Inspection
+
+if TYPE_CHECKING:
+    from apps.forms.lookup import Here
 from .services import (
     _changed,
     _lock,
@@ -424,24 +428,65 @@ def _clean_parts(b: Booking, pinned: dict, raw: dict, before: dict, kept: dict |
     return cleaned, errors, messages
 
 
-def lookup_options(insp: Inspection, part: str, key: str) -> list[dict]:
-    """What a Lookup question of this inspection's [part] lists (docs/plan-lookup-field.md),
-    built for its expert and check-in time as the phone built it, so Ops editing see the
-    expert's list; the current answer always listed."""
+def _listed(version: FormVersion | None, key: str, here: "Here",
+            role: str | None = None) -> list[dict]:
+    """What the Lookup question [key] of [version] lists for [here] (docs/plan-lookup-field.md);
+    the current answer always listed. For someone filling it in ([role]): their own entries only,
+    and for an expert never an answer hidden from experts, even one hidden after the Lookup was
+    published."""
     from apps.forms import lookup
-    from apps.forms.models import Field
 
-    version = insp.pinned().get(part)
     f = Field.objects.filter(version=version, key=key, type="lookup").first() if version else None
-    if f is not None:
-        mine = (insp.answers or {}).get(part) or {}
-        held = mine.get(key)
-        here = lookup.Here(insp.expert_id, lookup.when(((insp.answers or {}).get("start") or {})
-                                                       .get("checkin_time")) or timezone.now(),
-                           booking=str(insp.booking_id), answers=mine)
-        return lookup.options(f, here, held.get("id") if isinstance(held, dict) else None)
-    raise fail("NOT_FOUND", "This part of the inspection has no Lookup question with that key.",
-               404)
+    if f is None:
+        raise fail("NOT_FOUND", "This form has no Lookup question with that key.", 404)
+    if role == Role.EXPERT:
+        hidden = set(lookup.hidden_refs(f.config, version, key))
+        f.config = {**f.config, **{k: [r for r in f.config.get(k) or [] if r not in hidden]
+                                   for k in ("show", "copy")}}     # this list only, never saved
+    held = here.answers.get(key)
+    return lookup.options(f, here, held.get("id") if isinstance(held, dict) else None,
+                          own=role is not None)
+
+
+def _checkin_time(insp: Inspection | None) -> Any:
+    """The check-in time an inspection's Lookups are built at (as the phone builds them)."""
+    return ((insp.answers or {}).get("start") or {}).get("checkin_time") if insp else None
+
+
+def lookup_options(insp: Inspection, part: str, key: str) -> list[dict]:
+    """What a Lookup question of this inspection's [part] lists, built for its expert and
+    check-in time as the phone built it, so Ops editing see the expert's list."""
+    from apps.forms import lookup
+
+    here = lookup.Here(insp.expert_id, lookup.when(_checkin_time(insp)) or timezone.now(),
+                       booking=str(insp.booking_id),
+                       answers=(insp.answers or {}).get(part) or {})
+    return _listed(insp.pinned().get(part), key, here)
+
+
+def lookup_for_filler(user: User, booking: Booking, ask: Any) -> list[dict]:
+    """What a Lookup question of [booking]'s check-in, inspection or wrap-up lists for the person
+    filling it in on the web ([ask]: {"part", "key", "answers": that part's answers so far}),
+    before the inspection may exist (Web High 2, 2026-12-11). Built for them at the check-in time
+    (the one given, else their inspection's, else now), from their own entries only, as the phone
+    builds it from its own jobs; a question hidden from them is not found."""
+    from apps.forms import lookup
+
+    if not isinstance(ask, dict) or ask.get("part") not in PARTS \
+            or not isinstance(ask.get("key"), str) or not isinstance(ask.get("answers"), dict):
+        raise fail("INVALID", "Send the part of the form, the question and the answers so far.")
+    part, key, answers = ask["part"], ask["key"], ask["answers"]
+    version = current_versions(booking).get(part)
+    if version is None or levels_for(version, user.role, "in_progress").get(key, "hidden") \
+            == "hidden":
+        raise fail("NOT_FOUND", "This form has no Lookup question with that key.", 404)
+    raw = answers.get("checkin_time")
+    at = lookup.when(raw) if raw is not None else lookup.when(_checkin_time(
+        booking.inspections.filter(expert_id=user.pk).order_by("-created_at").first()))
+    if raw is not None and at is None:
+        raise fail("INVALID", "The check-in time is not a date and time.")
+    here = lookup.Here(user.pk, at or timezone.now(), booking=str(booking.pk), answers=answers)
+    return _listed(version, key, here, role=user.role)
 
 
 def recalc(insp: Inspection) -> bool:
