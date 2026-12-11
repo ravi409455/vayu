@@ -51,6 +51,9 @@ fun transient(e: ApiError) = e.code == ApiError.NETWORK || e.status >= 500 || e.
  * timing out or too busy. A file storage can never take (400, 413…) stays refused (Android review,
  * 2026-12-11). One rule for files and for the Accept/Deny voice notes.
  */
+/** A file storage keeps refusing is tried again for at most this long, then given up (owner, 2026-12-11). */
+const val GIVE_UP_AFTER_HOURS = 4L
+
 internal fun tryLater(e: ApiError) = e.status == 408 || e.status == 429 ||
     (e.code == "UPLOAD_FAILED" && (e.status == 403 || e.status >= 500))
 
@@ -395,9 +398,18 @@ class Outbox(
             try {
                 send(id, f)
             } catch (e: ApiError) {
+                // storage refused this part for now: kept, sent again next run with fresh links, for at most
+                // 4 hours from the first failure; then given up, so it never holds sign-out for good (Ops see it
+                // among the stuck uploads; the phone's backup copy stays its usual 2 days)
+                if (tryLater(e)) {
+                    val since = f.failingSince?.let(java.time.Instant::parse) ?: now()
+                    if (java.time.Duration.between(since, now()) >= java.time.Duration.ofHours(GIVE_UP_AFTER_HOURS))
+                        mark(id, f.id) { it.copy(progress = 0f, refused = true,
+                            error = "Couldn't be sent for 4 hours. Remove it; Ops can see it's missing.") }
+                    else { mark(id, f.id) { it.copy(progress = 0f, error = "Not sent yet; trying again.", failingSince = since.toString()) }; all = false }
+                    continue
+                }
                 if (transient(e)) throw e
-                // storage refused this part for now: kept, sent again next run with fresh links
-                if (tryLater(e)) { mark(id, f.id) { it.copy(progress = 0f, error = "Not sent yet; trying again.") }; all = false; continue }
                 // refused for good, e.g. the booking was cancelled (or a new file after Ops finished):
                 // retrying can't help, so it stops blocking sign-out and the expert can remove it (N-1)
                 mark(id, f.id) { it.copy(error = e.message, refused = true) }
@@ -412,7 +424,7 @@ class Outbox(
         val init = api.mediaInitiate(id, f.id, f.field, f.kind, f.contentType, f.size, f.sha256, f.source)
         val ok = transfer(api, init, file, f.contentType) { p -> mark(id, f.id) { it.copy(progress = p) } }
         // a checksum that did not match: the next run registers and sends it again
-        mark(id, f.id) { if (ok) it.copy(sent = true, progress = 1f, error = null, verified = false) else it.copy(progress = 0f, error = "Arrived damaged; sending again.") }
+        mark(id, f.id) { if (ok) it.copy(sent = true, progress = 1f, error = null, verified = false, failingSince = null) else it.copy(progress = 0f, error = "Arrived damaged; sending again.") }
     }
 
     private fun mark(id: String, fileId: String, change: (LocalFile) -> LocalFile) =

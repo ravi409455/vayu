@@ -491,6 +491,38 @@ class OutboxTest {
         }
     }
 
+    /** Owner, 2026-12-11 (security follow-up to High 2): a file storage keeps refusing is tried for at most
+     *  4 hours from its first failure; then it is given up, said, and no longer holds sign-out. */
+    @Test fun aFileStorageKeepsRefusingIsGivenUpAfterFourHours() = runBlocking {
+        ready()
+        server.on("PUT /s3/p2", "", code = 403)
+        var clock = java.time.Instant.parse("2026-11-24T10:00:00Z")
+        val box = Outbox(Api(server.url, MemoryTokenStore().apply { save("A", "R") }), drafts, 5, now = { clock }) { d ->
+            jobs.filled(d.bookingId, d.versions, d.answers, "2026-11-24")
+        }
+        box.run()
+        clock = clock.plusSeconds(4 * 3600 - 60)                               // 3 h 59 min: still tried
+        box.run()
+        assertFalse(drafts.get(BOOKING)!!.files.single().refused)
+        clock = clock.plusSeconds(60)                                         // 4 hours: given up
+        box.run()
+        val f = drafts.get(BOOKING)!!.files.single()
+        assertTrue(f.refused)
+        assertNotNull(f.error)
+        assertFalse(drafts.get(BOOKING)!!.unsent)                              // sign-out no longer held
+    }
+
+    /** A file that goes in the end starts its 4 hours afresh if it fails again later. */
+    @Test fun aFileThatWentForgetsItsFailures() = runBlocking {
+        ready()
+        server.on("PUT /s3/p2", "", code = 503)
+        outbox.run()
+        assertNotNull(drafts.get(BOOKING)!!.files.single().failingSince)
+        server.on("PUT /s3/p2", "", headers = mapOf("ETag" to "e2"))
+        outbox.run()
+        assertEquals(null, drafts.get(BOOKING)!!.files.single().failingSince)
+    }
+
     /** A file storage can never take (too large, a bad request) is still refused for good. */
     @Test fun aPartStorageRefusesForGoodStaysRefused() = runBlocking {
         ready()
