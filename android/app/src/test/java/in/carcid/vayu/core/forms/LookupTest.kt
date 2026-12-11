@@ -37,4 +37,14 @@ class LookupTest {
         val c = config + mapOf("order" to "oldest", "rules" to listOf(mapOf("op" to "equals", "ref" to "booking.booking_id", "value" to "AA3")))
         assertEquals(listOf("AA3"), Lookup.rows(c, entries, at("08:00"), "AA5", emptyMap(), emptySet(), null).map { it.id })
     }
+
+    @Test fun `a label splits into name, ID and address, and the time on the right`() {
+        assertEquals(LookupLines("Mohan Rathi", "MO00375 · 2118, MG Road", "07:45 AM"),
+            lookupLines("MO00375 · Mohan Rathi · 2118, MG Road · 11-12-2026 07:45 AM", "11-12-2026"))
+        // another day keeps a short date
+        assertEquals("10 Dec, 06:40 PM", lookupLines("VE11872 · Venkat · 10-12-2026 06:40 PM", "11-12-2026").time)
+        // no booking ID or time: first part bold, the rest grey
+        assertEquals(LookupLines("Swift", "Petrol · 45000", ""), lookupLines("Swift · Petrol · 45000", "11-12-2026"))
+        assertEquals(LookupLines("AA30001", "", ""), lookupLines("AA30001", "11-12-2026"))
+    }
 }

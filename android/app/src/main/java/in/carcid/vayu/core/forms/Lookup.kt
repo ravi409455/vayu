@@ -12,6 +12,28 @@ data class LookupRow(val id: String, val label: String, val copied: Map<String, 
     val answer: Map<String, Any?> get() = mapOf("id" to id, "label" to label, "copied" to copied)
 }
 
+/** A row's label laid out for the list card: [title] bold, [sub] grey below, [time] on the right. */
+data class LookupLines(val title: String, val sub: String, val time: String)
+
+private val BOOKING_ID = Regex("^[A-Z]{2}\\d{5,}$")
+private val LABEL_WHEN = Regex("^(\\d{2})-(\\d{2})-(\\d{4}) (\\d{2}:\\d{2} [AP]M)$")
+private val MONTHS = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+/** Splits a label ("MO00375 · Mohan Rathi · 2118, MG Road · 11-12-2026 07:45 AM") for the card:
+ *  the date-time goes right (time only when it is [today], "dd-MM-yyyy"), a leading booking ID moves
+ *  under the name, the rest is the grey line. Only the look: the saved label is unchanged. */
+fun lookupLines(label: String, today: String): LookupLines {
+    val parts = label.split(" · ").map { it.trim() }.filter { it.isNotEmpty() }
+    val at = parts.lastOrNull { LABEL_WHEN.matches(it) }
+    val time = at?.let { LABEL_WHEN.find(it)!!.destructured.let { (d, m, y, t) ->
+        if ("$d-$m-$y" == today) t else "${d.toInt()} ${MONTHS[m.toInt() - 1]}, $t" } }.orEmpty()
+    val rest = parts.filter { it != at }
+    val lead = rest.size > 1 && BOOKING_ID.matches(rest[0])
+    val title = (if (lead) rest[1] else rest.firstOrNull()).orEmpty()
+    val sub = (if (lead) listOf(rest[0]) + rest.drop(2) else rest.drop(1)).joinToString(" · ")
+    return LookupLines(title, sub, time)
+}
+
 /**
  * The list a Lookup question picks from (docs/plan-lookup-field.md), built offline from the phone's
  * own jobs and drafts with the same rules as the server's apps/forms/lookup.py. The server checks
