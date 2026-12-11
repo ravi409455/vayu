@@ -371,6 +371,9 @@ class Api(private val baseUrl: String, private val tokens: TokenStore,
             http.newCall(req.build()).execute().use { r ->
                 val text = r.body?.string().orEmpty()
                 val parsed: JsonElement? = text.takeIf { it.isNotBlank() }?.let { runCatching { Json.parseToJsonElement(it) }.getOrNull() }
+                // a "success" that isn't our JSON (a hotel or office Wi-Fi sign-in page) is no real connection:
+                // taken as such, never as an empty answer that wipes a list (Android review UI-AB-4)
+                if (r.isSuccessful && text.isNotBlank() && parsed == null) throw ApiError.network()
                 Res(r.code, (parsed as? JsonObject) ?: JsonObject(emptyMap()), parsed)
             }
         } catch (e: IOException) {

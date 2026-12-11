@@ -28,6 +28,20 @@ class NoticesTest {
     ]}""").jsonObject)
 
     /** The most important open notice shows, told as seen once; Got it finishes it; the rest wait behind "+1 more". */
+    /** Android review PT-CD-26: rows the bell can't use (no id, the same id twice, not an object, a value of
+     *  the wrong kind) are left out instead of crashing the app. */
+    @Test fun badRowsAreLeftOutNotACrash() {
+        val o = Json.parseToJsonElement("""{"unread":{"x":1},"results":[
+            {"id":1,"kind":"assigned","title":"New lead","read":false},
+            {"id":1,"kind":"assigned","title":"Again","read":false},
+            {"kind":"x","title":"no id"}, {"kind":"y","title":"no id either"},
+            "not a row", {"id":2,"title":{"oops":true},"read":"maybe"}]}""").jsonObject
+        val bell = parseNotes(o)
+        assertEquals(listOf(1L, 2L), bell.notes.map { it.id })
+        assertEquals(0, bell.unread)
+        assertEquals(listOf(1L, 2L), parseNotices(o).map { it.id })
+    }
+
     @Test fun theTopNoticeShowsAndGotItFinishesIt() {
         val calls = mutableListOf<Pair<Long, Boolean>>()
         compose.setContent { VayuTheme(ThemeMode.LIGHT) { androidx.compose.foundation.layout.Column { TopNotices(sample) { id, done -> calls += id to done } } } }

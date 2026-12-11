@@ -523,6 +523,49 @@ class OutboxTest {
         assertEquals(null, drafts.get(BOOKING)!!.files.single().failingSince)
     }
 
+    /** Android Medium SE-A-3: the server refusing to say how a sent file is (the lead moved away: 403) is
+     *  not "checked": the phone keeps its copy (and its backup) and says so; only a file gone (404) is done. */
+    @Test fun aFileTheServerWontReportOnIsKeptNotCountedChecked() = runBlocking {
+        val f = ready()
+        server.on("GET media/0000bbbb-0000-0000-0000-000000000001", """{"status":"uploaded","uploaded_parts":[]}""")
+        outbox.run()                                                           // sent, the server still checking
+        server.on("GET media/0000bbbb-0000-0000-0000-000000000001", """{"code":"NOT_ASSIGNED","detail":"Not yours."}""", code = 403)
+        outbox.run()
+        val kept = drafts.get(BOOKING)!!.files.single()
+        assertFalse(kept.verified)
+        assertTrue(kept.refused)                                               // sign-out is not held for it
+        assertNotNull(kept.error)
+        assertTrue(File(f.path).exists())
+        drafts.update(BOOKING) { it.copy(submitSent = false) }                // a submit still to go (held by a take-over…)
+        outbox.run()
+        // the server has the file: it stays in the answers
+        assertTrue(server.bodiesOf("POST bookings/$BOOKING/submit").last().contains("0000bbbb-0000-0000-0000-000000000001"))
+    }
+
+    /** Android Medium SE-B-8: a photo added to a lead that was submitted (locked) or discarded meanwhile is
+     *  not kept and never crashes the app. */
+    @Test fun aFileAddedToALockedOrGoneDraftIsNotKept() = runBlocking {
+        ready()                                                                // submitted: locked
+        val model = `in`.carcid.vayu.ui.expert.InspectionModel(drafts, jobs, BOOKING, { java.time.Instant.now() }, {})
+        val late = File(drafts.filesDir, "late.jpg").apply { writeBytes(ByteArray(4)) }
+        model.addFile("inspection", "door_photos", "photo", late, "image/jpeg", "camera", "Door photos 2", single = false)
+        assertEquals(1, drafts.get(BOOKING)!!.files.size)
+        assertFalse(late.exists())
+        drafts.discard(BOOKING)
+        val gone = File(drafts.filesDir, "gone.jpg").apply { writeBytes(ByteArray(4)) }
+        model.addFile("inspection", "door_photos", "photo", gone, "image/jpeg", "camera", "Door photos 2", single = false)
+        assertFalse(gone.exists())
+    }
+
+    /** Android review SE-B-7: before the check-in is stamped, "how late" comes from the corrected time (the
+     *  phone's own clock may be off), the same the send box will use. */
+    @Test fun howLateBeforeTheCheckInUsesTheCorrectedTime() {
+        drafts.save(Draft(BOOKING, "DEMO-2", "Arjun", mapOf("start" to 1, "inspection" to 7, "end" to 9), "pdi"))   // not checked in yet
+        val corrected = java.time.Instant.parse("2026-11-24T10:20:00Z")      // 15:50 in India: 20 min after the 15:30 booking
+        val model = `in`.carcid.vayu.ui.expert.InspectionModel(drafts, jobs, BOOKING, { corrected }, {})
+        assertEquals(20.0, model.filled()!!.answers["timing"]!!["late_minutes"])
+    }
+
     /** A file storage can never take (too large, a bad request) is still refused for good. */
     @Test fun aPartStorageRefusesForGoodStaysRefused() = runBlocking {
         ready()

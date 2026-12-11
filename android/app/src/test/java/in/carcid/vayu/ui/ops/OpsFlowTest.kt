@@ -1207,6 +1207,49 @@ class OpsFlowTest {
         shot("ops_entry")
     }
 
+    /** Android review SE-C-4: someone else saved the entry first. The typing moves onto their version: an
+     *  answer only this person changed is kept, one both changed shows theirs (said); the next save goes. */
+    @Test fun aClashOnAnEntryKeepsMyChangesOnTheirVersion() {
+        val e1 = "eeeeeeee-0000-0000-0000-000000000001"
+        server.on("GET entry-forms", """[{"id":1,"key":"service_history","name":"Service history","is_active":true,"entry_prefix":"SH",
+            "can":{"fill":true,"see":true,"edit":true,"archive":true,"delete":false},"entries":1,"my_drafts":0,"last_at":null,"version":9}]""")
+        server.on("GET form-versions/9", """{"id":9,"checks":[],"pages":[{"id":1,"title":"Order","visible":true,"gate":false,
+            "sections":[{"id":1,"title":"Order details","visible":true,"fields":[
+              {"key":"customer_name","label":"Customer name","type":"short_text","config":{},"visible":true,"level":"edit"},
+              {"key":"workshop","label":"Workshop","type":"short_text","config":{},"visible":true,"level":"edit"}]}]}]}""")
+        fun entry(rv: Int, name: String, shop: String) = """{"id":"$e1","form":1,"version":9,"version_number":1,"entry_id":"SH0001","status":"submitted",
+            "answers":{"customer_name":"$name","workshop":"$shop"},"row_version":$rv,"created_by":{"id":5,"name":"Priya Ops"},
+            "created_at":"2026-11-24T05:30:00Z","submitted_at":"2026-11-24T05:31:00Z","last_change":{},
+            "can":{"fill":true,"see":true,"edit":true,"archive":true,"delete":false}}"""
+        server.on("GET entry-forms/1/entries", """{"count":1,"next":null,"previous":null,"results":[${entry(2, "Karan Sethi", "Pune")}]}""")
+        server.on("GET entries/$e1", entry(2, "Karan Sethi", "Pune"))
+        server.on("GET entries/$e1/activity", "[]")
+        server.on("PATCH entries/$e1", """{"code":"STALE_ENTRY","detail":"Someone else saved this entry meanwhile."}""", code = 409)
+        show()
+        waitFor("of 5 completed")
+        compose.onNodeWithText("Forms").performClick()
+        waitFor("Service history"); compose.onNodeWithText("Service history").performClick()
+        waitFor("SH0001"); compose.onNodeWithText("SH0001").performClick()
+        waitFor("page 1 of 1"); compose.onNodeWithContentDescription("More").performClick()
+        compose.onNodeWithText("Edit").performClick()
+        waitFor("Customer name")
+        compose.onNodeWithContentDescription("Customer name").performTextReplacement("Karan S.")
+        compose.onNodeWithContentDescription("Workshop").performTextReplacement("Mumbai")
+        afterPause()
+        // a colleague saved first: the workshop changed (both of them), the name did not
+        server.on("GET entries/$e1", entry(3, "Karan Sethi", "Nashik"))
+        compose.onNodeWithText("Save").performClick()
+        waitFor("Someone else changed Workshop meanwhile")
+        server.on("PATCH entries/$e1", entry(4, "Karan S.", "Nashik"))
+        compose.onNodeWithText("Save").performClick()
+        compose.waitUntil(5_000) { server.bodiesOf("PATCH entries/$e1").size == 2 }
+        val body = Json.parseToJsonElement(server.bodiesOf("PATCH entries/$e1").last()).jsonObject
+        assertEquals("3", body["row_version"].toString())
+        val answers = body["answers"]!!.jsonObject
+        assertEquals("Karan S.", answers["customer_name"]!!.jsonPrimitive.content)       // mine, kept
+        assertEquals("Nashik", answers["workshop"]!!.jsonPrimitive.content)              // theirs, not overwritten
+    }
+
     @Test fun anEntryBeingChangedShowsItsPhotosAndKeepsWhatWasTypedUntilSaved() {
         val e1 = "eeeeeeee-0000-0000-0000-000000000001"
         val m1 = "dddddddd-0000-0000-0000-000000000001"
@@ -1283,6 +1326,31 @@ class OpsFlowTest {
         compose.onNodeWithContentDescription("Customer name").performTextReplacement("Asha Rao")   // the saved draft, still open
         afterPause()
         compose.waitUntil(5_000) { afterPause(); data.typed(1, e2)?.second?.get("customer_name") == "Asha Rao" }
+    }
+
+    /** Android Medium SE-C-19: while "Save draft" is on its way, Submit can't be tapped (it was dropped). */
+    @Test fun submitWaitsWhileSaveDraftIsOnItsWay() {
+        val e2 = "eeeeeeee-0000-0000-0000-000000000002"
+        server.on("GET entry-forms", """[{"id":1,"key":"handover","name":"Handover check","is_active":true,"entry_prefix":"HC",
+            "can":{"fill":true,"see":true,"edit":true,"archive":true,"delete":false},"entries":0,"my_drafts":0,"last_at":null,"version":9}]""")
+        server.on("GET form-versions/9", """{"id":9,"checks":[],"pages":[{"id":1,"title":"Handover","visible":true,"gate":false,
+            "sections":[{"id":1,"title":"Car","visible":true,"fields":[
+              {"key":"customer_name","label":"Customer name","type":"short_text","config":{},"visible":true,"level":"edit"}]}]}]}""")
+        server.on("GET entry-forms/1/entries", """{"count":0,"next":null,"previous":null,"results":[]}""")
+        server.on("POST entry-forms/1/entries", """{"id":"$e2","form":1,"version":9,"version_number":1,"entry_id":"","status":"draft",
+            "answers":{"customer_name":"Asha"},"row_version":1,"created_by":{"id":5,"name":"Priya Ops"},
+            "created_at":"2026-11-24T05:30:00Z","submitted_at":null,"last_change":{},
+            "can":{"fill":true,"see":true,"edit":true,"archive":false,"delete":false}}""", lateMs = 3000)
+        show()
+        waitFor("of 5 completed")
+        compose.onNodeWithText("Forms").performClick()
+        waitFor("Handover check"); compose.onNodeWithText("Handover check").performClick()
+        waitFor("+ New entry"); compose.onNodeWithText("+ New entry").performClick()
+        waitFor("Customer name")
+        compose.onNodeWithContentDescription("Customer name").performTextReplacement("Asha")
+        compose.onNodeWithText("Save draft").performClick()
+        waitFor("Saving…")
+        compose.onNodeWithText("Submit").assertIsNotEnabled()
     }
 
     @Test fun aRefusedEntryNamesTheQuestionsToFix() {

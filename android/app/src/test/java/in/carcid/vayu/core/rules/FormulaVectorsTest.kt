@@ -39,6 +39,16 @@ class FormulaVectorsTest {
         assertTrue("${failures.size} failing:\n" + failures.joinToString("\n"), failures.isEmpty())
     }
 
+    /** Android review SE-A-11: a function or shape this app version doesn't know gives no value, never a crash. */
+    @Test fun anUnknownFormulaIsAnErrorNotACrash() {
+        val unknownFn = mapOf("fn" to "SUM", "args" to listOf(mapOf("num" to 1), mapOf("num" to 2)))
+        assertEquals(Formula.Outcome.Error("UNKNOWN"), Formula.evaluate(unknownFn, emptyMap()))
+        val unknownOp = mapOf("op" to "%", "args" to listOf(mapOf("num" to 7), mapOf("num" to 2)))
+        assertEquals(Formula.Outcome.Error("UNKNOWN"), Formula.evaluate(unknownOp, emptyMap()))
+        assertEquals(Formula.Outcome.Error("UNKNOWN"), Formula.evaluate(mapOf("fn" to "ROUND"), emptyMap()))   // no args
+        assertEquals(Formula.Outcome.Error("UNKNOWN"), Formula.evaluate("not a tree", emptyMap()))
+    }
+
     @Test fun roundsLikeTheServer() {
         listOf(Triple(2.675, 2, 2.68), Triple(1.005, 2, 1.01), Triple(-0.5, 0, -1.0), Triple(0.1 + 0.2, 10, 0.3),
             Triple(0.0004, 2, 0.0), Triple(-0.004, 2, 0.0), Triple(999.995, 2, 1000.0), Triple(1e16, 0, 1e16))

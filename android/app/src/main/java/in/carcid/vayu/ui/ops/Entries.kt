@@ -218,6 +218,9 @@ fun EntryFillScreen(env: OpsEnv, form: EntryFormRow, entryId: String?,
     // kept across a turn of the phone and a trip to the background, and in a file until the server takes it
     var values by rememberSaveable(entryId) { mutableStateOf<Map<String, Any?>?>(null) }
     var base by rememberSaveable(entryId) { mutableStateOf<Int?>(null) }        // the row version the typing began on
+    // the saved answers at [base]: kept across a turn of the phone like the typing itself
+    var origin by rememberSaveable(entryId) { mutableStateOf<Map<String, Any?>?>(null) }
+    var stale by rememberSaveable(entryId) { mutableStateOf(false) }             // refused: someone else saved first
     var restored by rememberSaveable(entryId) { mutableStateOf(false) }
     var errors by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var words by remember { mutableStateOf<String?>(null) }
@@ -237,8 +240,43 @@ fun EntryFillScreen(env: OpsEnv, form: EntryFormRow, entryId: String?,
         if (values != null || (entryId != null && entry == null)) return@LaunchedEffect
         if (cloneOf != null) { if (source != null && tree != null) values = tree.cloneAnswers(source.answers); return@LaunchedEffect }
         val kept = withContext(Dispatchers.IO) { env.data.typed(form.id, entryId) }
-        if (kept != null) { values = kept.second; base = kept.first; restored = true }
-        else { values = entry?.answers ?: emptyMap(); base = entry?.rowVersion }
+        if (kept != null) {
+            values = kept.second; base = kept.first; restored = true
+            origin = withContext(Dispatchers.IO) { env.data.typedOrigin(form.id, entryId) }
+        } else { values = entry?.answers ?: emptyMap(); base = entry?.rowVersion; origin = entry?.answers }
+    }
+    // someone else saved first (STALE_ENTRY): their version is loaded, and the typing moves onto it.
+    // An answer this person changed stays theirs to save; one the other person also changed shows
+    // the other person's, said by name, never overwritten (Android review SE-C-4)
+    LaunchedEffect(stale, entry?.rowVersion) {
+        val e = entry ?: return@LaunchedEffect
+        val v = values ?: return@LaunchedEffect
+        if (!stale || e.rowVersion == base) return@LaunchedEffect
+        // compared as they are sent (a number typed here and one read from the server are the same 5)
+        fun same(a: Any?, b: Any?) = JsonLogic.toJson(a) == JsonLogic.toJson(b)
+        val theirs = e.answers
+        // a copy kept before origins were kept: unknown what was mine, so theirs wins wherever we differ
+        val from = origin ?: theirs
+        val keys = v.keys + from.keys + theirs.keys
+        val mine = keys.filter { it !in media && !same(v[it], from[it]) }.toSet()
+        val clash = keys.filter { it !in media && !same(v[it], theirs[it]) && (origin == null || (it in mine && !same(theirs[it], from[it]))) }.toSet()
+        // files: whoever changed the question wins; both changed a list of files: both people's files stay
+        val fileClash = mutableSetOf<String>()
+        val files = media.keys.filter { it in v || it in theirs }.associateWith { k ->
+            val minesChanged = origin != null && !same(v[k], from[k])
+            when {
+                !minesChanged -> theirs[k]
+                same(theirs[k], from[k]) -> v[k]
+                v[k] is List<*> || theirs[k] is List<*> ->
+                    (fileIds(theirs[k]) + fileIds(v[k]).filterNot { it in fileIds(from[k]) }).distinct()
+                else -> theirs[k].also { fileClash += k }
+            }
+        }
+        values = theirs + v.filterKeys { it in mine && it !in clash } + files
+        origin = e.answers; base = e.rowVersion; stale = false; errors = emptyMap()
+        val names = tree?.fields.orEmpty().filter { it.key in clash || it.key in fileClash }.map { it.label }
+        words = if (names.isEmpty()) "Someone else saved this entry meanwhile. Your changes are kept on their version; save again."
+            else "Someone else changed ${names.joinToString(", ")} meanwhile; their answer is shown. Check and save again."
     }
     // files on their way when the screen was rebuilt (a turn of the phone) went with it: out of the answers
     LaunchedEffect(values != null, media.size) {
@@ -254,7 +292,7 @@ fun EntryFillScreen(env: OpsEnv, form: EntryFormRow, entryId: String?,
         val clean = arrivedOnly(v, media.keys)
         withContext(Dispatchers.IO) {
             if (clean == arrivedOnly(entry?.answers ?: emptyMap(), media.keys)) env.data.forgetTyped(form.id, entryId)
-            else env.data.keepTyped(form.id, entryId, base, clean)
+            else env.data.keepTyped(form.id, entryId, base, clean, origin)
         }
     }
     // the entry's files already on the server: small copies for the tiles
@@ -387,7 +425,9 @@ fun EntryFillScreen(env: OpsEnv, form: EntryFormRow, entryId: String?,
         words?.let { Text(it, fontSize = 13.sp, color = Vayu.colors.bad, modifier = Modifier.padding(horizontal = 20.dp)) }
         if (offline) Text("No signal. What you typed stays on this phone; tap again when you're back online.", fontSize = 13.sp,
             color = Vayu.colors.muted, modifier = Modifier.padding(horizontal = 20.dp))
+        var busy by remember { mutableStateOf(false) }
         fun save(submit: Boolean) {
+            if (busy) return
             if (files.values.any { it.id.startsWith(LOCAL) && it.error == null && it.id in shown.values.flatMap(::fileIds) }) {
                 words = "Wait until the files finish sending."; return
             }
@@ -397,8 +437,11 @@ fun EntryFillScreen(env: OpsEnv, form: EntryFormRow, entryId: String?,
                 if (entry != null) put("row_version", base ?: entry.rowVersion)
             }
             val (method, path) = if (entry == null) "POST" to "entry-forms/${form.id}/entries" else "PATCH" to "entries/${entry.id}"
+            // one save at a time: a Submit tapped while "Save draft" is on its way was dropped (Android review SE-C-19)
+            busy = true
             env.actions.send(method, path, body, if (submit) "Submitted." else if (draft) "Draft saved. Only you can see it." else "Saved.",
                 refused = { e ->
+                    if (e.code == "STALE_ENTRY") { stale = true; words = e.message; env.refresh(); return@send }
                     errors = e.answerErrors().mapValues { (_, v) -> v.ifBlank { null }?.let { refusalText(it) } ?: e.message }
                     // name the questions to fix: their notes may be further down, out of sight
                     val named = tree.fields.filter { it.key in errors }.map { it.label }
@@ -416,11 +459,11 @@ fun EntryFillScreen(env: OpsEnv, form: EntryFormRow, entryId: String?,
                 // a clone kept no copy: the one there is another new entry's unsent typing
                 if (cloneOf == null) kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch { env.data.forgetTyped(form.id, entryId) }
                 o?.s("id")?.let { onSaved(it, stay) }
-            }
+            }.invokeOnCompletion { busy = false }
         }
         Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (draft) SoftButton("Save draft", { save(false) }, Modifier.weight(1f))
-            PrimaryButton(if (draft) "Submit" else "Save", { save(draft) }, Modifier.weight(1f), enabled = !offline)
+            if (draft) SoftButton(if (busy) "Saving…" else "Save draft", { save(false) }, Modifier.weight(1f))
+            PrimaryButton(if (draft) "Submit" else "Save", { save(draft) }, Modifier.weight(1f), enabled = !offline && !busy)
         }
     }
 }

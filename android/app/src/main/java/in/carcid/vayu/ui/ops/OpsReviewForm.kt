@@ -261,7 +261,12 @@ fun ReviewFormScreen(env: OpsEnv, id: String, onBack: () -> Unit) {
                                 if (fresh > 0) Text("$fresh new file${if (fresh == 1) "" else "s"} · goes in with the save", fontSize = 12.sp, color = Vayu.colors.muted)
                                 auto.wrong(k)?.let { Text(it, fontSize = 12.sp, color = Vayu.colors.bad) }
                                 if (uploader.canAdd(ref.substringBefore("."), source, have.size)) SoftButton(if (source.type == "video") "Add video" else if (source.type == "file") "Add file" else "Add photo",
-                                    { uploader.send(source) { newId -> auto.change(k, have + newId) } })
+                                    // the list as it is when this file arrives, not when Add was tapped: two picks
+                                    // uploading at once both stay (Android review SE-C-7)
+                                    { uploader.send(source) { newId ->
+                                        val now = ((if (auto.has(k)) auto.value(k) else latest[0](ref)) as? List<*>).orEmpty().map { it.toString() }
+                                        auto.change(k, now + newId)
+                                    } })
                                 Text("From $where · changing it changes the ${where.lowercase()} answer", fontSize = 12.sp, color = Vayu.colors.muted)
                             }
                             HorizontalDivider(color = Vayu.colors.line, modifier = Modifier.padding(horizontal = 20.dp))
