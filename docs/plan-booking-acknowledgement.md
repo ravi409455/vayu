@@ -78,7 +78,7 @@ or call him and talk him round.
   `INVALID` (slot not `YYYY-MM-DD` / `HH:MM`, reason not text or over 500), `NOT_ASSIGNED`,
   `NOT_ANSWERABLE` ("This lead was cancelled." / "You have checked in to this lead already."),
   `TIME_CHANGED` (accept only; a deny for an old slot is taken), `ALREADY_ACCEPTED` (deny after
-  accept, or of a lead given before answers existed), `REASON_REQUIRED`, `INVALID_VOICE`.
+  accept, or of a lead given before answers existed), `DENY_REASON_REQUIRED`, `INVALID_VOICE`.
 - Accept: activity `accepted` with `{"slot": "2026-10-14 15:30"}`. Deny: activity `denied` with
   `reason` / `voice` (timeline only, never in `booking.updated`), stage → Unassigned, event
   `lead.denied`.
@@ -102,7 +102,7 @@ or call him and talk him round.
 - `GET /bookings/{id}` + `denials`: `[{expert, at}]`, each expert who denied it, latest deny (the
   Assign picker's note; `[]` for experts).
 - Voice plays through `GET media/{id}/url` (Ops / Admin); a voice note past 90 days answers 410
-  "This voice note was deleted after 90 days."
+  `VOICE_REMOVED` "This voice note was deleted after 90 days."
 
 ### 4. Notifications (apps/notify)
 - New lead: unchanged ("New lead · <when>", kind `assigned`). The phone puts Accept · Deny · Open
