@@ -6827,3 +6827,54 @@ dialog .preview-media {
     order: 3;
   }
 }
+
+/* a deny that sent a booking back to Unassigned (docs/plan-booking-acknowledgement.md) */
+.deny-note {
+  display: grid;
+  gap: 4px;
+  background: var(--bad-tint);
+  border-radius: 8px;
+  padding: 6px 10px;
+  max-width: 440px;
+  justify-items: start;
+}
+.deny-who {
+  color: var(--bad);
+  font-weight: 600;
+  font-size: 13px;
+}
+.deny-reason {
+  font-size: 13px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.page-deny .deny-reason {
+  white-space: normal;
+}
+.page-deny {
+  max-width: none;
+  margin-bottom: 12px;
+}
+.voice-btn {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+.voice-player {
+  height: 32px;
+  max-width: 260px;
+}
+/* Today board: a lead its expert hasn't answered, or one sent back by a deny */
+.job-block.asking,
+.job-block.denied {
+  outline: 2px dashed var(--warn, #b26a00);
+  outline-offset: -2px;
+}
+.job-block.denied {
+  outline-color: var(--bad);
+}
+.jb-ask {
+  font-weight: 600;
+}

@@ -27,6 +27,7 @@ import { MediaTab } from "./booking/MediaTab";
 import { OutOfDate, ReportTab, useReport } from "./booking/ReportTab";
 import { ReviewTab } from "./booking/ReviewTab";
 import { ReviewFormTab, useReview } from "./booking/ReviewFormTab";
+import { AnswerPill, DenyNote } from "./booking/DenyNote";
 import { TimingCard } from "./booking/TimingCard";
 import { WaitingFiles } from "./booking/WaitingFiles";
 import { type Activity, idsOf, labelOf, mediaFields, optionText, type Part } from "./booking/parts";
@@ -183,6 +184,7 @@ function Detail({ id }: { id: string }) {
                 Expert: {expert.name || expert.username}
               </span>
             ) : null}
+            <AnswerPill booking={booking} />
           </div>
         </div>
         <div className="page-actions">
@@ -212,6 +214,15 @@ function Detail({ id }: { id: string }) {
           {x.detail} <span className="muted small">{fmtStamp(x.at)}</span>
         </div>
       ))}
+      {booking.stage === "draft" && booking.last_deny && (
+        <DenyNote deny={booking.last_deny} wide phone={experts.data?.find((u) => u.id === booking.last_deny!.by.id)?.phone || undefined}>
+          {allowed.has("assign") && (
+            <button className="sm primary" onClick={() => setAction("assign")}>
+              Assign
+            </button>
+          )}
+        </DenyNote>
+      )}
       <TimingCard booking={booking} typeLabel={typeLabel} onChanged={reload} />
       {booking.conflict && <ConflictBanner booking={booking} insps={insps.data ?? []} experts={experts.data ?? []} onResolved={reload} />}
       {booking.stage === "submitted" && can("media.manage") && (

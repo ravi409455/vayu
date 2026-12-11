@@ -6,7 +6,7 @@ import { fetchAll } from "../../../api/hooks";
 import { keys } from "../../../api/keys";
 import { useInspectionTypes, useLabels, useListItems, useTypeLabels } from "../../../api/labels";
 import type { Booking, User } from "../../../api/types";
-import { fmtSlot, fmtTime } from "../../../lib/format";
+import { fmtSlot, fmtStamp, fmtTime } from "../../../lib/format";
 import { Confirm, Field, Modal } from "../../../ui/kit";
 
 const mins = (t: unknown) => {
@@ -56,6 +56,12 @@ function ExpertPick({
     enabled: !!day,
     queryFn: ({ signal }) => fetchAll<Booking>("bookings", { date_from: day, date_to: day, order: "schedule" }, signal),
   });
+  // who denied this booking before (the detail has it; the booking page has it cached already)
+  const one = useQuery({
+    queryKey: keys.booking(booking.id),
+    queryFn: ({ signal }) => api<Booking>(`bookings/${booking.id}`, { signal }),
+  });
+  const denied = (id: number) => one.data?.denials?.find((d) => d.expert === id)?.at;
   const shown = experts.filter((u) => u.is_active && (!find || `${u.name} ${u.username}`.toLowerCase().includes(find.toLowerCase())));
   return (
     <div className="expert-pick">
@@ -90,6 +96,7 @@ function ExpertPick({
                 ) : q.data && a.at !== null ? (
                   <span className="small ok-text">Free at {fmtTime(booking.answers.inspection_time)}</span>
                 ) : null}
+                {denied(u.id) && <span className="small warn-text">Denied this · {fmtStamp(denied(u.id))}</span>}
               </span>
             </button>
           );
@@ -202,6 +209,7 @@ export function Actions({
               .join(" · ")}
           </p>
           <ExpertPick booking={booking} experts={experts} value={expert} onChange={setExpert} />
+          <p className="muted small">They get a push and must accept before they can check in.</p>
         </>
       )}
       {kind === "reschedule" && (

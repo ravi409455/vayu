@@ -9,7 +9,9 @@ export type MediaLinks = { url: string; preview_url: string | null; content_type
 export const REMOVED_NOTE = "Deleted after the storage time set in Settings";
 export const mediaUrl = (id: string) =>
   api<MediaLinks>(`media/${id}/url`).catch((e) =>
-    e instanceof ApiError && e.code === "MEDIA_REMOVED" ? { url: "", preview_url: null, removed: true } : null,
+    e instanceof ApiError && (e.code === "MEDIA_REMOVED" || e.code === "VOICE_REMOVED")
+      ? { url: "", preview_url: null, removed: true }
+      : null,
   );
 /** A document (a PDF) has no picture to show: it gets a document tile instead. */
 export const isPdf = (l: MediaLinks) => l.content_type === "application/pdf";

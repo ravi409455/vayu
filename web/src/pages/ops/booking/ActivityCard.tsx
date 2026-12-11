@@ -3,6 +3,7 @@ import type { User } from "../../../api/types";
 import { fmtClock, fmtSlot, fmtStamp } from "../../../lib/format";
 import { InfoTip } from "../../../ui/InfoTip";
 import { mediaUrl } from "../../../ui/MediaThumb";
+import { VoiceNote } from "./DenyNote";
 import type { Activity } from "./parts";
 
 /** Admin only (the server sends the old file's id to nobody else): open a replaced file. */
@@ -14,6 +15,9 @@ function openOld(id: string) {
     else w?.close();
   });
 }
+
+/** A deny's voice note on its timeline row (Ops / Admin; experts never get these rows). */
+const voiceOf = (r: Activity) => r.changes?.voice as unknown as { id: string; seconds: number } | undefined;
 
 /** One line per thing that happened, newest first. */
 export function activityText(
@@ -172,6 +176,7 @@ export function ActivityCard({
               text={activityText(r, name, labels, typeLabel, cancelReason)}
               details={activityDetails(r, name, labels, typeLabel, option)}
             />
+            {r.kind === "denied" && voiceOf(r) && <VoiceNote id={voiceOf(r)!.id} seconds={voiceOf(r)!.seconds} />}
             {typeof r.changes.media?.[0] === "string" && (
               <button className="link small" onClick={() => openOld(String(r.changes.media![0]))}>
                 Open the old file

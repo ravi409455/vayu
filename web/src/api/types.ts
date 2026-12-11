@@ -152,6 +152,13 @@ export type MasterList = {
   items?: MasterListItem[];
 };
 export type MasterListItem = { id: number; key: string; label: string; order: number; archived: boolean };
+export type LeadAnswer = { state: "needed"; since: string; why: "new" | "time_changed" } | { state: "accepted"; at: string };
+export type LastDeny = {
+  by: { id: number; name: string };
+  at: string;
+  reason: string;
+  voice: { id: string; seconds: number } | null;
+};
 export type Booking = {
   id: string;
   booking_id: string;
@@ -175,6 +182,13 @@ export type Booking = {
   alerts?: { code: string; detail: string; at: string }[];
   /** a time on it was stamped by a phone whose clock was not checked with the server that day (F-222) */
   unverified_time?: boolean;
+  /** The expert's Accept / Deny (docs/plan-booking-acknowledgement.md): null when nobody is
+   *  asked (no expert, or given before answers existed). */
+  answer?: LeadAnswer | null;
+  /** Ops / Admin: the deny that sent it back to Unassigned, until the next assign. */
+  last_deny?: LastDeny | null;
+  /** One booking only (detail): each expert who denied it, with their latest deny. */
+  denials?: { expert: number; at: string }[];
   /** Admin / Ops only: arrived late (check-in), finished too quickly (Start inspection -> wrap-up). */
   timing?: {
     late_minutes: number | null;

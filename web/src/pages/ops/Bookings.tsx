@@ -14,6 +14,7 @@ import { fmtDay, fmtSlot } from "../../lib/format";
 import { loadJSON, saveJSON } from "../../lib/store";
 import { fmtMinutes } from "../../lib/timing";
 import { ExpertCell } from "../../ui/ExpertCell";
+import { AnswerPill, DenyNote } from "./booking/DenyNote";
 import { Confirm, Empty, LoadError, PageHeader, Pill, useToast } from "../../ui/kit";
 import { MoreMenu } from "../../ui/Menu";
 import { MultiPick, usePopover } from "../../ui/MultiPick";
@@ -424,7 +425,13 @@ export function Bookings() {
                         {" "}
                         <Pill tone="warn">{t}</Pill>
                       </Fragment>
-                    ))}
+                    ))}{" "}
+                    <AnswerPill booking={b} />
+                    {b.stage === "draft" && b.last_deny && (
+                      <div style={{ marginTop: 6 }}>
+                        <DenyNote deny={b.last_deny} />
+                      </div>
+                    )}
                   </td>
                   <td style={{ textAlign: "right" }}>
                     <MoreMenu label={`Actions for ${b.booking_id}`} items={menu(b)} />
@@ -481,6 +488,16 @@ export function Bookings() {
                         {car(b.answers.car_make_model)} · {fmtSlot(b.answers.inspection_date, b.answers.inspection_time)}
                       </div>
                       <div style={{ marginTop: 6 }}>{assignBtn(b)}</div>
+                      {b.stage === "assigned" && b.answer && (
+                        <div style={{ marginTop: 6 }}>
+                          <AnswerPill booking={b} />
+                        </div>
+                      )}
+                      {b.stage === "draft" && b.last_deny && (
+                        <div style={{ marginTop: 6 }}>
+                          <DenyNote deny={b.last_deny} />
+                        </div>
+                      )}
                     </div>
                   ))}
                   {col.length === 0 && <p className="muted small">None</p>}
