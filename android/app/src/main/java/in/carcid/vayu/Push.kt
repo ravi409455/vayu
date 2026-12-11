@@ -158,8 +158,18 @@ class VayuMessaging : FirebaseMessagingService() {
         // a silent push: Admin ended a notice, an open app drops it now (nothing is shown)
         if (message.data["refresh"] == "notices") { graph.pushed(); return }
         val id = message.data["id"]?.toLongOrNull() ?: return
-        val note = runCatching { kotlinx.coroutines.runBlocking { `in`.carcid.vayu.ui.parseNotes(graph.api.notifications()) } }
-            .getOrNull()?.notes?.firstOrNull { it.id == id } ?: return
+        val fetched = runCatching { kotlinx.coroutines.runBlocking { `in`.carcid.vayu.ui.parseNotes(graph.api.notifications()) } }.getOrNull()
+        val note = fetched?.notes?.firstOrNull { it.id == id }
+        if (note == null) {
+            // its words couldn't be read (weak signal): still said, never a silent HIGH push (Android lowers apps
+            // that send those, and a new lead then arrives late), and the leads are fetched (Android review GAP-5).
+            // Read but not found (meant for someone else on this phone): nothing.
+            if (fetched == null) {
+                Notices.show(this, "push-$id", "New update", "Open Vayu to see it.", null)
+                if (!graph.pushed()) SyncWorker.enqueue(this)
+            }
+            return
+        }
         // fetched fresh: a lead the phone holds from before it was asked (launch day) shows Accept · Deny too
         val lead = if (note.kind in LEAD_KINDS) runCatching { kotlinx.coroutines.runBlocking {
             leadFor(graph, note.booking, fresh = true) } }.getOrNull() else null

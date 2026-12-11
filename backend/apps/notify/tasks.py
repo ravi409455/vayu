@@ -131,5 +131,5 @@ def refresh_notices(user_ids: list[int]) -> int:
     sent = 0
     for token in set(Device.objects.filter(user_id__in=user_ids, revoked_at__isnull=True)
                      .exclude(push_token="").values_list("push_token", flat=True)):
-        sent += fcm.send(token, {"refresh": "notices"})
+        sent += fcm.send(token, {"refresh": "notices"}, priority="NORMAL")
     return sent
