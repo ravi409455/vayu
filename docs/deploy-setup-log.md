@@ -891,8 +891,9 @@ staging were **equal** (1820 fields, 1768 media files, 208 booking activities, .
 from Phase `vayu-owner` → **Production**). Restored in **9 s**; the 12 biggest tables equal to live
 (3550 media files, 1865 fields, 599 booking activities) except 3 notifications sent after the backup.
 Same day: nightly backups ran every night since 2026-11-30, both Better Stack heartbeats up 14 days,
-no restarts or out-of-memory kills, disk 26%, certificate to 2027-02-25. Open: no uptime monitor in
-Better Stack yet, Better Stack not connected to Slack, a kernel update waits for a reboot.
+no restarts or out-of-memory kills, disk 26%, certificate to 2027-02-25. Better Stack monitor
+"Vayu staging health" (every 3 min) up; its alerts go by email only, no Slack (owner's choice).
+Open: a kernel update waits for a reboot.
 
 ## Phase 6 · Prove staging ✅ (2026-12-08)
 
