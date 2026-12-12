@@ -35,7 +35,10 @@ import kotlin.coroutines.resume
 
 /** Notices on the phone: pushes from the server, job reminders, photos that won't send. */
 object Notices {
+    /** Before F-4: every notice, at DEFAULT. Now only those about no booking (Android never raises an existing channel). */
     private const val JOBS = "jobs"
+    /** Notices about a lead / booking, at HIGH: a banner, and on a busy lock screen they sit with other apps' HIGH ones (F-4). */
+    private const val LEADS = "leads"
     private const val PROBLEMS = "problems"
     const val EXTRA_BOOKING = "booking"
     const val EXTRA_UPDATE = "update"
@@ -46,7 +49,8 @@ object Notices {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         // the name is the signed-in person's word (Settings shows it); the id never changes
         val ops = (ctx.applicationContext as? VayuApp)?.graph?.tokens?.me()?.get("role") == "ops"
-        nm.createNotificationChannel(NotificationChannel(JOBS, if (ops) "Bookings and updates" else "Leads and updates", NotificationManager.IMPORTANCE_DEFAULT))
+        nm.createNotificationChannel(NotificationChannel(LEADS, if (ops) "Bookings" else "Leads", NotificationManager.IMPORTANCE_HIGH))
+        nm.createNotificationChannel(NotificationChannel(JOBS, "Other updates", NotificationManager.IMPORTANCE_DEFAULT))
         nm.createNotificationChannel(NotificationChannel(PROBLEMS, "Problems", NotificationManager.IMPORTANCE_HIGH))
     }
 
@@ -62,7 +66,7 @@ object Notices {
         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
             android.os.Build.VERSION.SDK_INT >= 33) return
         channels(ctx)
-        val channel = if (problem) PROBLEMS else JOBS
+        val channel = when { problem -> PROBLEMS; !booking.isNullOrBlank() -> LEADS; else -> JOBS }
         val icon = if (problem) R.drawable.ic_notice_alert else R.drawable.ic_notice_car
         val color = ContextCompat.getColor(ctx, if (problem) R.color.notice_problem else R.color.brand)
         val open = PendingIntent.getActivity(ctx, tag.hashCode(), Intent(ctx, MainActivity::class.java)
@@ -72,10 +76,14 @@ object Notices {
             .setSmallIcon(icon).setColor(color)
             .setContentTitle(title).setContentText(body.substringBefore('\n'))
             .apply { if (body.isNotBlank()) setStyle(NotificationCompat.BigTextStyle().bigText(body)) }
-            .setCategory(if (problem) NotificationCompat.CATEGORY_ERROR else NotificationCompat.CATEGORY_EVENT)
+            .setCategory(when (channel) { PROBLEMS -> NotificationCompat.CATEGORY_ERROR; LEADS -> NotificationCompat.CATEGORY_REMINDER
+                else -> NotificationCompat.CATEGORY_EVENT })
+            .setPriority(if (channel == JOBS) NotificationCompat.PRIORITY_DEFAULT else NotificationCompat.PRIORITY_HIGH)  // before Android 8
+            // its own group: Android doesn't fold 4+ Vayu notices into one bundle that a busy lock screen leaves off
+            .setGroup(tag)
             .setAutoCancel(true)
-            // the lock screen shows the title, never the body: titles say what and when, never a
-            // customer's name or address (the server words them so)
+            // the body (customer name, address) is hidden on the lock screen only when the phone is set to
+            // hide sensitive notification content: experts and Ops are asked to turn that on (owner, 2026-12-11)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(NotificationCompat.Builder(ctx, channel).setSmallIcon(icon).setColor(color)
                 .setContentTitle(lockTitle(title)).setContentText("Unlock to see the details.").build())
@@ -83,9 +91,12 @@ object Notices {
         val user = (ctx.applicationContext as? VayuApp)?.graph?.signedInId()
         val asks = lead != null && user != null && `in`.carcid.vayu.ui.expert.needsAnswer(lead,
             (ctx.applicationContext as VayuApp).graph.answers(user).of(lead.id))
-        if (asks) answerButtons(ctx, tag, lead).forEach { (label, intent) -> n.addAction(0, label, intent) }
-        else if (lead != null) leadButtons(ctx, tag, lead).forEach { (label, intent) -> n.addAction(0, label, intent) }
-        if (lead != null || (problem && !booking.isNullOrBlank())) n.addAction(0, if (problem) "Open booking" else "Open", open)
+        // a button works only on the unlocked phone: nobody accepts or calls from the lock screen (Android review, 2026-12-11)
+        fun button(label: String, intent: PendingIntent) =
+            n.addAction(NotificationCompat.Action.Builder(0, label, intent).setAuthenticationRequired(true).build())
+        if (asks) answerButtons(ctx, tag, lead).forEach { (label, intent) -> button(label, intent) }
+        else if (lead != null) leadButtons(ctx, tag, lead).forEach { (label, intent) -> button(label, intent) }
+        if (lead != null || (problem && !booking.isNullOrBlank())) button(if (problem) "Open booking" else "Open", open)
         runCatching { NotificationManagerCompat.from(ctx).notify(tag, 0, n.build()) }
     }
 
@@ -107,9 +118,13 @@ object Notices {
     }
 
     /** Accept from the notice (no app opens); Deny opens the lead on the Deny sheet (a reason is needed). */
-    internal fun answerButtons(ctx: Context, tag: String, j: `in`.carcid.vayu.core.sync.Job): List<Pair<String, PendingIntent>> = listOf(
-        "Accept" to PendingIntent.getBroadcast(ctx, "$tag-accept".hashCode(), Intent(ctx, AnswerReceiver::class.java)
-            .putExtra("booking", j.id).putExtra("tag", tag).putExtra("date", j.date).putExtra("time", j.time), FLAGS),
+    internal fun answerButtons(ctx: Context, tag: String, j: `in`.carcid.vayu.core.sync.Job,
+                               sdk: Int = android.os.Build.VERSION.SDK_INT): List<Pair<String, PendingIntent>> = listOfNotNull(
+        // before Android 12 a button can't ask for the unlock, and Accept acts without opening the app:
+        // left off there (the notice opens the lead, where Accept is)
+        ("Accept" to PendingIntent.getBroadcast(ctx, "$tag-accept".hashCode(), Intent(ctx, AnswerReceiver::class.java)
+            .putExtra("booking", j.id).putExtra("tag", tag).putExtra("date", j.date).putExtra("time", j.time), FLAGS))
+            .takeIf { sdk >= 31 },
         "Deny" to PendingIntent.getActivity(ctx, "$tag-deny".hashCode(), Intent(ctx, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra(EXTRA_DENY, j.id), FLAGS),
     )
@@ -151,8 +166,18 @@ class VayuMessaging : FirebaseMessagingService() {
         // a silent push: Admin ended a notice, an open app drops it now (nothing is shown)
         if (message.data["refresh"] == "notices") { graph.pushed(); return }
         val id = message.data["id"]?.toLongOrNull() ?: return
-        val note = runCatching { kotlinx.coroutines.runBlocking { `in`.carcid.vayu.ui.parseNotes(graph.api.notifications()) } }
-            .getOrNull()?.notes?.firstOrNull { it.id == id } ?: return
+        val fetched = runCatching { kotlinx.coroutines.runBlocking { `in`.carcid.vayu.ui.parseNotes(graph.api.notifications()) } }.getOrNull()
+        val note = fetched?.notes?.firstOrNull { it.id == id }
+        if (note == null) {
+            // its words couldn't be read (weak signal): still said, never a silent HIGH push (Android lowers apps
+            // that send those, and a new lead then arrives late), and the leads are fetched (Android review GAP-5).
+            // Read but not found (meant for someone else on this phone): nothing.
+            if (fetched == null) {
+                Notices.show(this, "push-$id", "New update", "Open Vayu to see it.", null)
+                if (!graph.pushed()) SyncWorker.enqueue(this)
+            }
+            return
+        }
         // fetched fresh: a lead the phone holds from before it was asked (launch day) shows Accept · Deny too
         val lead = if (note.kind in LEAD_KINDS) runCatching { kotlinx.coroutines.runBlocking {
             leadFor(graph, note.booking, fresh = true) } }.getOrNull() else null

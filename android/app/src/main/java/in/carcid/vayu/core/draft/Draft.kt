@@ -33,6 +33,10 @@ data class LocalFile(
     val verified: Boolean = false,
     /** The server will not take this file ([error] says why): the answers go without it; the expert removes it. */
     val refused: Boolean = false,
+    /** When storage first refused it for now (an instant): tried again for at most [GIVE_UP_AFTER_HOURS]. */
+    val failingSince: String? = null,
+    /** Times the server's check failed with the bytes the phone holds: given up at [MAX_CHECK_FAILS]. */
+    val checkFails: Int = 0,
 )
 
 /**
@@ -107,7 +111,8 @@ data class Draft(
         "files" to files.map { f -> mapOf("id" to f.id, "part" to f.part, "field" to f.field, "kind" to f.kind,
             "path" to f.path, "content_type" to f.contentType, "source" to f.source, "size" to f.size,
             "sha256" to f.sha256, "label" to f.label, "server_id" to f.serverId, "sent" to f.sent,
-            "progress" to f.progress.toDouble(), "error" to f.error, "verified" to f.verified, "refused" to f.refused) },
+            "progress" to f.progress.toDouble(), "error" to f.error, "verified" to f.verified, "refused" to f.refused,
+            "failing_since" to f.failingSince, "check_fails" to f.checkFails) },
     )) as JsonObject
 
     companion object {
@@ -142,7 +147,8 @@ data class Draft(
                         fs("source") ?: "camera", (f["size"] as? JsonPrimitive)?.longOrNull ?: 0L, fs("sha256").orEmpty(),
                         fs("label").orEmpty(), fs("server_id"), (f["sent"] as? JsonPrimitive)?.booleanOrNull ?: false,
                         fs("progress")?.toFloatOrNull() ?: 0f, fs("error"),
-                        (f["verified"] as? JsonPrimitive)?.booleanOrNull ?: false, (f["refused"] as? JsonPrimitive)?.booleanOrNull ?: false)
+                        (f["verified"] as? JsonPrimitive)?.booleanOrNull ?: false, (f["refused"] as? JsonPrimitive)?.booleanOrNull ?: false,
+                        fs("failing_since"), (f["check_fails"] as? JsonPrimitive)?.intOrNull ?: 0)
                 },
             )
         }

@@ -60,4 +60,16 @@ describe("the PDF designer", () => {
     window.dispatchEvent(leave);
     expect(leave.defaultPrevented).toBe(true);
   });
+
+  it("undoes the last change: a page added (or a part, a grid, a column deleted) comes back as it was", async () => {
+    mount();
+    const undo = await screen.findByRole("button", { name: "Undo" });
+    expect(undo).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Add page" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: /Blank page/ }));
+    expect(await screen.findByRole("region", { name: /^Page 1:/ })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(screen.queryByRole("region", { name: /^Page 1:/ })).toBeNull());
+    expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
+  });
 });

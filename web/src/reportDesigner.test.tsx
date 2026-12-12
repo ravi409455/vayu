@@ -594,6 +594,8 @@ describe("photo and video storage setting", () => {
     await u.type(box, "90");
     expect(save).toBeEnabled();
     await u.click(save);
+    // from "for ever" to 90 days deletes older originals: asked first (web review SE-C-9)
+    await u.click(await screen.findByRole("button", { name: "Save and delete" }));
     await waitFor(() => expect(puts).toContainEqual({ photo_days: 90, video_days: 0 }));
     vi.restoreAllMocks();
   });

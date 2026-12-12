@@ -171,7 +171,8 @@ prototype of every screen below is approved.**
 - Lock screen (owner, 2026-12-11): the notice text is not trimmed by the app; the customer name and address are hidden only when the phone's "hide sensitive content" lock-screen setting is on, and experts and Ops are asked to turn it on. The notice buttons (Accept, Call, Directions, Open) need the phone unlocked on Android 12+; before 12, Accept is left off the notice.
 - When Android blocks notices, Profile says so with **Turn on** (the app's notification settings).
 - Words: experts read **lead**, Ops **booking**, nobody "job" (docs/plan-leads-bookings-words.md; `WordsTest`
-  checks every text). The notification channel is named "Leads and updates" / "Bookings and updates" by role.
+  checks every text). Notices about a lead go in the HIGH channel "Leads" / "Bookings" by role (a banner, and they
+  stay on a busy lock screen: F-4, sanity run 2026-12-12); notices about no booking in "Other updates" (DEFAULT).
 
 ## Distribution
 

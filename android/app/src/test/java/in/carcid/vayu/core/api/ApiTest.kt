@@ -40,6 +40,14 @@ class ApiTest {
         assertEquals("ADMIN_USE_WEB", e.code); assertNull(tokens.access())
     }
 
+    /** Android review UI-AB-4: a Wi-Fi sign-in page answering 200 with HTML is "no signal", never an empty list. */
+    @Test fun aSignInPageInsteadOfOurReplyCountsAsNoSignal() = runTest {
+        tokens.save("A", "R")
+        server.enqueue(MockResponse().setResponseCode(200).setBody("<html><body>Hotel Wi-Fi: accept the terms</body></html>"))
+        val e = runCatching { api.syncJobs(emptySet(), null) }.exceptionOrNull() as ApiError
+        assertEquals(ApiError.NETWORK, e.code)
+    }
+
     @Test fun anExpiredTokenIsRefreshedOnce() = runTest {
         tokens.save("old", "R1")
         server.enqueue(json(401, """{"code":"token_not_valid","detail":"expired"}"""))

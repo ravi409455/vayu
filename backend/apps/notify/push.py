@@ -41,8 +41,10 @@ def _access_token(cred: dict) -> str:
     return token
 
 
-def send(token: str, data: dict[str, str]) -> bool:
-    """Push to one phone. False means the phone's token is dead and should be forgotten."""
+def send(token: str, data: dict[str, str], priority: str = "HIGH") -> bool:
+    """Push to one phone. False means the phone's token is dead and should be forgotten.
+    [priority] NORMAL for a push that shows nothing: Android lowers apps whose HIGH pushes often
+    show nothing, and then a new lead arrives late (Android review GAP-5)."""
     cred = credential()
     if cred is None:
         return True
@@ -50,7 +52,7 @@ def send(token: str, data: dict[str, str]) -> bool:
         r = requests.post(
             f"https://fcm.googleapis.com/v1/projects/{cred['project_id']}/messages:send",
             timeout=10, headers={"Authorization": f"Bearer {_access_token(cred)}"},
-            json={"message": {"token": token, "data": data, "android": {"priority": "HIGH"}}})
+            json={"message": {"token": token, "data": data, "android": {"priority": priority}}})
     except requests.RequestException as e:      # one slow call never stops the rest (F-140)
         log.warning("FCM push failed: %s", type(e).__name__)
         return True

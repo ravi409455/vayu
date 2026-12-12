@@ -5,7 +5,7 @@ import { useRefresh } from "../../api/hooks";
 import { useInspectionTypes } from "../../api/labels";
 import { useAuth } from "../../auth";
 import { DEFAULT_TIMING, useTimingQuery, type TimingSettings } from "../../lib/timing";
-import { Field, LoadError, PageHeader, useToast } from "../../ui/kit";
+import { Confirm, Field, LoadError, PageHeader, useToast } from "../../ui/kit";
 import { keys } from "../../api/keys";
 
 /** Settings Admin changes (Ops may look): today the time limits for late arrivals and too-quick jobs. */
@@ -137,6 +137,7 @@ function MediaRetention({ edit }: { edit: boolean }) {
   const refresh = useRefresh();
   const q = useQuery({ queryKey: keys.settings("media"), queryFn: ({ signal }) => api<MediaSettings>("settings/media", { signal }) });
   const [v, setV] = useState<MediaSettings | null>(null);
+  const [asking, setAsking] = useState(false);
   useEffect(() => {
     if (q.data) setV(q.data);
   }, [q.data]);
@@ -167,15 +168,35 @@ function MediaRetention({ edit }: { edit: boolean }) {
     </Field>
   );
   const bad = (n: number) => n !== 0 && (n < 30 || n > 3650);
+  // keeping files for less time deletes originals for good within the hour: asked first (web review SE-C-9)
+  const shorter = (now: number, before: number | undefined) => now !== 0 && (before === 0 || before === undefined || now < before);
+  const deletes = shorter(v.photo_days, q.data?.photo_days) || shorter(v.video_days, q.data?.video_days);
   return (
     <section className="card stack" aria-label="Photo and video storage">
+      {asking && (
+        <Confirm
+          title="Delete older photos and videos for good?"
+          confirmLabel="Save and delete"
+          danger
+          onConfirm={() => {
+            setAsking(false);
+            save.mutate();
+          }}
+          onCancel={() => setAsking(false)}
+        >
+          <p>
+            Original photos and videos of completed bookings older than the new limit are deleted from the server within the hour. This
+            can&apos;t be undone.
+          </p>
+        </Confirm>
+      )}
       <div className="bar">
         <h2 className="sub grow">Photo and video storage</h2>
         {edit && (
           <button
             className="primary"
             disabled={save.isPending || bad(v.photo_days) || bad(v.video_days) || JSON.stringify(v) === JSON.stringify(q.data)}
-            onClick={() => save.mutate()}
+            onClick={() => (deletes ? setAsking(true) : save.mutate())}
           >
             Save
           </button>

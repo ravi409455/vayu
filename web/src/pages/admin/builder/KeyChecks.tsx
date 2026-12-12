@@ -33,11 +33,14 @@ export function KeyChecks({
   choices,
   edit,
   run,
+  onDirty,
 }: {
   version: FormVersion;
   choices: FieldChoice[];
   edit: boolean;
   run: (fn: () => Promise<unknown>) => void;
+  /** Unsaved edits, told to the page so a tab switch or leaving asks first (web review SE-C-2) */
+  onDirty?: (dirty: boolean) => void;
 }) {
   const saved = version.key_checks ?? [];
   const [items, setItems] = useState<KeyCheck[]>(saved);
@@ -47,6 +50,10 @@ export function KeyChecks({
   }, [version.key_checks]);
   const savedKeys = useMemo(() => new Set((version.key_checks ?? []).map((k) => k.key)), [version.key_checks]);
   const dirty = JSON.stringify(items) !== JSON.stringify(saved);
+  useEffect(() => {
+    onDirty?.(dirty);
+    return () => onDirty?.(false);
+  }, [dirty, onDirty]);
   const pickable = choices.filter((c) => !MEDIA.has(c.type ?? "")); // answers only, no photos
   const current = items[Math.min(sel, items.length - 1)];
   const replace = (kc: KeyCheck) => setItems(items.map((k) => (k === current ? kc : k)));

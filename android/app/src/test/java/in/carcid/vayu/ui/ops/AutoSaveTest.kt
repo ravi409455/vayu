@@ -129,6 +129,29 @@ class AutoSaveTest {
         assertEquals(emptyList<Any>(), sent)                    // still waiting for Save
     }
 
+    /** Android review High 7 (2026-12-11): save as you go refused because a colleague saved first; their
+     *  version loads; the change to the answer they also changed gives way (Try again never sends it over
+     *  theirs), a change to another answer still goes. */
+    @Test fun afterAClashTryAgainNeverOverwritesTheColleaguesAnswer() = runTest {
+        val said = mutableListOf<String>()
+        val server = mutableMapOf<String, Any?>("km" to 10, "toll" to 0)
+        var stale = true
+        val a = AutoSave(backgroundScope, 4, { c, rv ->
+            sent += c to rv
+            if (stale) throw ApiError("STALE_INSPECTION", "Someone else saved this inspection meanwhile.", 409)
+            Sent(rv + 1)
+        }, say = { said += it }, afterMs = 800, shownMs = 2500)
+        a.savedNow = { server[it] }
+        a.change("km", 12); a.change("toll", 50); advanceTimeBy(801); runCurrent()
+        assertTrue(a.state["km"] is Saving.Failed)
+        stale = false
+        server["km"] = 99; a.seen(9)                            // their version is loaded: they changed km
+        assertEquals(mapOf<String, Any?>("toll" to 50), a.unsent)
+        assertEquals(listOf("Someone else changed km meanwhile; their answer is shown."), said)
+        a.flush(); runCurrent()                                 // Try again
+        assertEquals(mapOf<String, Any?>("toll" to 50) to 9, sent.last())
+    }
+
     @Test fun aRefusalSaysWhyAndTryAgainSendsItAgain() = runTest {
         val a = saver(refuse = true)
         a.change("km", -1); advanceTimeBy(801); runCurrent()

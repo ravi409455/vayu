@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "../../../api/client";
 import type { FormVersion, RatingConfig } from "../../../api/types";
 import { Field } from "../../../ui/kit";
@@ -18,13 +18,21 @@ export function Ratings({
   sections,
   edit,
   run,
+  onDirty,
 }: {
   version: FormVersion;
   sections: RatedSection[];
   edit: boolean;
   run: (fn: () => Promise<unknown>) => void;
+  /** Unsaved edits, told to the page so a tab switch or leaving asks first (web review SE-C-2) */
+  onDirty?: (dirty: boolean) => void;
 }) {
   const [cfg, setCfg] = useState<RatingConfig>({ ...DEFAULT_RATING, ...(version.rating_config ?? {}) });
+  const dirty = JSON.stringify(cfg) !== JSON.stringify({ ...DEFAULT_RATING, ...(version.rating_config ?? {}) });
+  useEffect(() => {
+    onDirty?.(dirty);
+    return () => onDirty?.(false);
+  }, [dirty, onDirty]);
   const cats = cfg.categories ?? [];
   const setCat = (i: number, p: Partial<NonNullable<RatingConfig["categories"]>[number]>) =>
     setCfg({ ...cfg, categories: cats.map((c, j) => (j === i ? { ...c, ...p } : c)) });

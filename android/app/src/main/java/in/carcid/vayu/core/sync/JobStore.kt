@@ -255,7 +255,10 @@ fun lateMinutes(booking: Map<String, Any?>, at: java.time.Instant): Int? {
     val day = booking["inspection_date"] as? String ?: return null
     val time = booking["inspection_time"] as? String ?: return null
     val booked = runCatching { java.time.LocalDateTime.parse("${day}T$time").atZone(IST).toInstant() }.getOrNull() ?: return null
-    return java.time.Duration.between(booked, at).toMinutes().coerceAtLeast(0).toInt()
+    // rounded to the nearest minute like the server's round() (15 min 40 s = 16), not cut to 15
+    val minutes = java.math.BigDecimal(java.time.Duration.between(booked, at).seconds)
+        .divide(java.math.BigDecimal(60), 0, java.math.RoundingMode.HALF_EVEN).toInt()
+    return minutes.coerceAtLeast(0)
 }
 
 private fun JsonObject.obj(k: String): JsonObject = this[k] as? JsonObject ?: JsonObject(emptyMap())

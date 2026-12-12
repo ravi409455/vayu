@@ -3,6 +3,8 @@ package `in`.carcid.vayu.ui.expert
 import android.Manifest
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import `in`.carcid.vayu.core.forms.Field
@@ -25,6 +27,20 @@ class CameraTest {
     private fun show(type: String) = compose.setContent {
         CameraScreen(field(type), 0, "DEMO-8", "Ravi Expert", { Instant.parse("2026-11-24T05:00:00Z") }, true,
             Files.createTempDirectory("cam").toFile(), { _, _ -> }, {})
+    }
+
+    /** Android review UX-5: Delete on a taken photo asks first; Keep keeps it. */
+    @Test fun deletingATakenPhotoAsksFirst() {
+        var deleted = 0
+        val photo = `in`.carcid.vayu.core.draft.LocalFile("p1", "inspection", "f", "photo", "", "image/jpeg", "camera", 1, "", "Door 1")
+        compose.setContent { FileReview(field("photo"), photo, 1, 1, locked = false, onDelete = { deleted++ }, onRetake = {}, onClose = {}) }
+        compose.onNodeWithText("Delete").performClick()
+        compose.onNodeWithText("Delete this photo?").assertExists()
+        compose.onNodeWithText("Keep").performClick()
+        assertEquals(0, deleted)
+        compose.onNodeWithText("Delete").performClick()
+        compose.onAllNodesWithText("Delete").onLast().performClick()          // the dialog's own Delete
+        assertEquals(1, deleted)
     }
 
     /** H-23: after "Don't allow" Android stops asking; the way back is Settings, one tap away. */

@@ -215,11 +215,14 @@ LOGGING = {
 
 SENTRY_DSN = env("SENTRY_DSN", "")
 if SENTRY_DSN:
+    import sys
+
     import sentry_sdk
 
-    from vayu.sentry_scrub import OPTIONS
+    from vayu.sentry_scrub import OPTIONS, reports
 
-    sentry_sdk.init(dsn=SENTRY_DSN, **OPTIONS)
+    if reports(sys.argv):
+        sentry_sdk.init(dsn=SENTRY_DSN, **OPTIONS)
 
 # ~200 "could not derive the type" warnings on every check and migrate until the schema gets
 # real types (R-10); they hide the warnings that matter (F-231)

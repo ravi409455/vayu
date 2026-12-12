@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -160,8 +161,10 @@ fun ProfileScreen(state: Screen.Profile, onBack: () -> Unit, onTheme: (String) -
                   onNotify: (String, Boolean) -> Unit = { _, _ -> },
                   /** Phone storage for App settings (experts); null hides App settings. */
                   storage: (() -> `in`.carcid.vayu.ui.expert.StorageInfo)? = null,
-                  /** This build's version, and a newer one on offer (null: up to date). */
+                  /** This build's version, and a newer one on offer (null: none known); [onUpdate] checks afresh. */
                   version: String = "", update: String? = null, onUpdate: () -> Unit = {},
+                  /** A check is under way; one has worked (only then "· up to date"). */
+                  checking: Boolean = false, checked: Boolean = false,
                   /** The sign-out warning ([Screen.Profile.unsent]): sign out anyway, or stay. */
                   onSignOutAnyway: () -> Unit = {}, onStaySignedIn: () -> Unit = {}) {
     var page by rememberSaveable { mutableStateOf("") }
@@ -176,7 +179,8 @@ fun ProfileScreen(state: Screen.Profile, onBack: () -> Unit, onTheme: (String) -
     }
     val me = state.me
     val themes = listOf("light", "dark", "system")
-    Column(Modifier.fillMaxSize().background(Vayu.colors.bg).safeDrawingPadding()) {
+    // scrolls: with large text on a small phone, Sign out and Update were out of reach (Android review SE-D-10)
+    Column(Modifier.fillMaxSize().background(Vayu.colors.bg).safeDrawingPadding().verticalScroll(rememberScrollState())) {
         IconButton(onClick = onBack, modifier = Modifier.padding(6.dp)) {
             Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = Vayu.colors.ink)
         }
@@ -212,9 +216,12 @@ fun ProfileScreen(state: Screen.Profile, onBack: () -> Unit, onTheme: (String) -
             }
             SectionLabel("Account")
             ListRow("Sign out", subtitle = "Signing in on another phone signs this one out", onClick = onSignOut)
-            if (update != null) ListRow("Update available", subtitle = "Vayu $update · you have $version", onClick = onUpdate)
-            else if (version.isNotBlank()) Text("Vayu $version · up to date", fontSize = 13.sp, color = Vayu.colors.muted,
-                modifier = Modifier.padding(top = 16.dp))
+            // the fallback when the update screen didn't pop up: any newer build, optional or required, installs from here
+            ListRow(when { checking -> "Checking…"; update != null -> "Update available"; else -> "Check for updates" },
+                subtitle = if (update != null && !checking) "Vayu $update · you have $version"
+                           else "Vayu $version" + if (checked && update == null) " · up to date" else "",
+                trailing = if (checking) { { CircularProgressIndicator(Modifier.size(18.dp), color = Vayu.colors.muted, strokeWidth = 2.dp) } } else null,
+                onClick = onUpdate.takeUnless { checking })
         }
     }
     state.unsent?.let { SignOutUnsentSheet(it, onSignOutAnyway, onStaySignedIn) }

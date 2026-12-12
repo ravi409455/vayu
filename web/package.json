@@ -11,8 +11,8 @@
     "build": "tsc --noEmit && vite build",
     "e2e": "playwright test",
     "preview": "vite preview",
-    "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"e2e/**/*.ts\" \"e2e-local/**/*.ts\" \"*.{ts,js,json}\"",
-    "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\" \"e2e/**/*.ts\" \"e2e-local/**/*.ts\" \"*.{ts,js,json}\""
+    "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"e2e/**/*.ts\" \"e2e-local/**/*.ts\" \"e2e-look/**/*.ts\" \"*.{ts,js,json}\"",
+    "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\" \"e2e/**/*.ts\" \"e2e-local/**/*.ts\" \"e2e-look/**/*.ts\" \"*.{ts,js,json}\""
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

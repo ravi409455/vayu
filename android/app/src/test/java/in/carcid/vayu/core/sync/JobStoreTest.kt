@@ -44,6 +44,7 @@ class JobStoreTest {
         fun at(s: String) = java.time.OffsetDateTime.parse(s).toInstant()
         assertEquals(40, lateMinutes(b, at("2026-12-07T10:40:30+05:30")))     // the check-in's rules read this (beta #13)
         assertEquals(0, lateMinutes(b, at("2026-12-07T09:30:00+05:30")))      // early is not late
+        assertEquals(16, lateMinutes(b, at("2026-12-07T10:15:40+05:30")))     // rounded like the server, not cut to 15 (SE-B-7)
         assertNull(lateMinutes(emptyMap(), at("2026-12-07T10:40:00+05:30")))
         // as the rule engine compares them: a whole number would never match "> settings.late_grace_minutes"
         val rule = mapOf(">" to listOf(mapOf("var" to "timing.late_minutes"), mapOf("var" to "settings.late_grace_minutes")))

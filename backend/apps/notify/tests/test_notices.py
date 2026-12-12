@@ -191,7 +191,7 @@ def test_the_silent_refresh_reaches_each_phone_once(ppl):
     with mock.patch.object(tasks.fcm, "credential", return_value={}), \
             mock.patch.object(tasks.fcm, "send", return_value=True) as send:
         assert tasks.refresh_notices([ppl.delhi.id, ppl.noida.id]) == 1
-    send.assert_called_once_with("a", {"refresh": "notices"})
+    send.assert_called_once_with("a", {"refresh": "notices"}, priority="NORMAL")   # shows nothing: not HIGH
     assert tasks.refresh_notices([]) == 0                             # no credential: nothing
 
 

@@ -75,6 +75,8 @@ import `in`.carcid.vayu.core.forms.refusalText
 import `in`.carcid.vayu.core.media.Locator
 import `in`.carcid.vayu.core.media.copyIn
 import `in`.carcid.vayu.core.media.shrinkPhoto
+import `in`.carcid.vayu.core.media.say
+import `in`.carcid.vayu.core.media.UNREADABLE_PICTURE
 import `in`.carcid.vayu.ui.components.Banner
 import `in`.carcid.vayu.ui.components.PrimaryButton
 import `in`.carcid.vayu.ui.components.SoftButton
@@ -89,7 +91,8 @@ import java.time.Instant
 
 /** Which full-screen tool is open over the wizard. */
 private sealed interface Tool {
-    data class Camera(val part: String, val field: Field) : Tool
+    /** [replaces]: a Retake: that file goes only once the new shot is in (Android review UX-5). */
+    data class Camera(val part: String, val field: Field, val replaces: String? = null) : Tool
     data class Sign(val part: String, val field: Field) : Tool
     data class Scan(val part: String, val field: Field) : Tool
     data class Review(val part: String, val field: Field, val file: LocalFile) : Tool
@@ -228,10 +231,10 @@ private fun Wizard(env: InspectionEnv, draft: Draft, filled: Filled, onClose: ()
             val type = withContext(Dispatchers.IO) { copyIn(ctx, uri, raw) } ?: return@launch
             if (f.type == "photo" && type.startsWith("image/")) {
                 val out = newFile(dir, "jpg")
-                withContext(Dispatchers.Default) {
-                    shrinkPhoto(raw, out)          // not stamped: an older photo must not look like proof of this visit
-                    raw.delete()
+                val ok = withContext(Dispatchers.Default) {
+                    shrinkPhoto(raw, out).also { raw.delete() }   // not stamped: an older photo must not look like proof of this visit
                 }
+                if (!ok) { say(ctx, UNREADABLE_PICTURE); return@launch }
                 model.addFile(part, f.key, "photo", out, "image/jpeg", "gallery", label(f, draft, part), single = false, max = f.maxCount, page = step.title)
             } else model.addFile(part, f.key, f.type, raw, type, "gallery", label(f, draft, part), single = false, max = f.maxCount, page = step.title)
         }
@@ -251,9 +254,16 @@ private fun Wizard(env: InspectionEnv, draft: Draft, filled: Filled, onClose: ()
     val scroll = rememberSaveable(step.id, saver = ScrollState.Saver) { ScrollState(0) }
     when (val t = tool) {
         is Tool.Camera -> {
-            CameraScreen(t.field, (draft.answer(t.part, t.field.key) as? List<*>)?.size ?: 0, draft.code, env.expertName, env.now,
+            val held = (draft.answer(t.part, t.field.key) as? List<*>)?.size ?: 0
+            CameraScreen(t.field, held - (if (t.replaces != null) 1 else 0), draft.code, env.expertName, env.now,
                 env.verified, dir, onTaken = { file, type ->
-                    scope.launch { model.addFile(t.part, t.field.key, t.field.type, file, type, "camera", label(t.field, model.draft, t.part), single = false, max = t.field.maxCount, page = step.title) }
+                    // a Retake's old shot goes now that the new one is taken (cancelling keeps it)
+                    val old = t.replaces
+                    if (old != null) tool = t.copy(replaces = null)
+                    scope.launch {
+                        if (old != null) model.removeFile(t.part, t.field.key, old)
+                        model.addFile(t.part, t.field.key, t.field.type, file, type, "camera", label(t.field, model.draft, t.part), single = false, max = t.field.maxCount, page = step.title)
+                    }
                 }, onDone = { tool = null })
             return
         }
@@ -277,7 +287,7 @@ private fun Wizard(env: InspectionEnv, draft: Draft, filled: Filled, onClose: ()
             val live = files[t.file.id] ?: run { tool = null; return }
             FileReview(t.field, live, ids.indexOf(live.id) + 1, ids.size, draft.locked,
                 onDelete = { model.removeFile(t.part, t.field.key, live.id); tool = null },
-                onRetake = { model.removeFile(t.part, t.field.key, live.id); tool = Tool.Camera(t.part, t.field) },
+                onRetake = { tool = Tool.Camera(t.part, t.field, replaces = live.id) },
                 onClose = { tool = null })
             return
         }
