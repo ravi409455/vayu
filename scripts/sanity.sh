@@ -45,11 +45,12 @@ slack_env() {
     /home/ubuntu/rvDev/rockwell/.env | sort | cut -d= -f2 | tr -d '\"' | paste -sd, -")
   export E2E_SLACK_TOKEN E2E_SLACK_CHANNEL E2E_VAYU="https://vayu-staging.carcid.in"
 }
-with_admin() {   # runs "$@" with a test Admin signed in; the Admin is made inactive after
-  E2E_ADMIN_USER=e2eadmin E2E_ADMIN_PASSWORD="$(newpw)"
+with_admin() {   # runs "$@" with a test Admin signed in; the Admin is made inactive after. Its own
+  # login (not the day test's e2eadmin), so the phone part can be set up while the day test runs
+  E2E_ADMIN_USER=e2ephoneadmin E2E_ADMIN_PASSWORD="$(newpw)"
   export E2E_ADMIN_USER E2E_ADMIN_PASSWORD
-  staging_user e2eadmin admin True "$E2E_ADMIN_PASSWORD"
-  trap 'staging_user e2eadmin admin False ""' EXIT
+  staging_user e2ephoneadmin admin True "$E2E_ADMIN_PASSWORD"
+  trap 'staging_user e2ephoneadmin admin False ""' EXIT
   "$@"
 }
 
