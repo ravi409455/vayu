@@ -138,7 +138,7 @@ private fun TimeLine(label: String, value: String) {
 
 @Composable
 private fun StepRow(icon: ImageVector, tint: androidx.compose.ui.graphics.Color, title: String, sub: String) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Icon(if (sub == "Waiting for signal") Icons.Outlined.Schedule else icon, null, tint = if (sub == "Waiting for signal") Vayu.colors.warn else tint,
             modifier = Modifier.size(22.dp))
         Column(Modifier.weight(1f)) {
