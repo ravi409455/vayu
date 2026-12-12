@@ -159,7 +159,8 @@ prototype of every screen below is approved.**
 - Notices are private on the lock screen ("New notice. Unlock to see it."): no customer name or address.
 - When Android blocks notices, Profile says so with **Turn on** (the app's notification settings).
 - Words: experts read **lead**, Ops **booking**, nobody "job" (docs/plan-leads-bookings-words.md; `WordsTest`
-  checks every text). The notification channel is named "Leads and updates" / "Bookings and updates" by role.
+  checks every text). Notices about a lead go in the HIGH channel "Leads" / "Bookings" by role (a banner, and they
+  stay on a busy lock screen: F-4, sanity run 2026-12-12); notices about no booking in "Other updates" (DEFAULT).
 
 ## Distribution
 

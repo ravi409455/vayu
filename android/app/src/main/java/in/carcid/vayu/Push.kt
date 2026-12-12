@@ -35,7 +35,10 @@ import kotlin.coroutines.resume
 
 /** Notices on the phone: pushes from the server, job reminders, photos that won't send. */
 object Notices {
+    /** Before F-4: every notice, at DEFAULT. Now only those about no booking (Android never raises an existing channel). */
     private const val JOBS = "jobs"
+    /** Notices about a lead / booking, at HIGH: a banner, and on a busy lock screen they sit with other apps' HIGH ones (F-4). */
+    private const val LEADS = "leads"
     private const val PROBLEMS = "problems"
     const val EXTRA_BOOKING = "booking"
     const val EXTRA_UPDATE = "update"
@@ -46,7 +49,8 @@ object Notices {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         // the name is the signed-in person's word (Settings shows it); the id never changes
         val ops = (ctx.applicationContext as? VayuApp)?.graph?.tokens?.me()?.get("role") == "ops"
-        nm.createNotificationChannel(NotificationChannel(JOBS, if (ops) "Bookings and updates" else "Leads and updates", NotificationManager.IMPORTANCE_DEFAULT))
+        nm.createNotificationChannel(NotificationChannel(LEADS, if (ops) "Bookings" else "Leads", NotificationManager.IMPORTANCE_HIGH))
+        nm.createNotificationChannel(NotificationChannel(JOBS, "Other updates", NotificationManager.IMPORTANCE_DEFAULT))
         nm.createNotificationChannel(NotificationChannel(PROBLEMS, "Problems", NotificationManager.IMPORTANCE_HIGH))
     }
 
@@ -62,7 +66,7 @@ object Notices {
         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
             android.os.Build.VERSION.SDK_INT >= 33) return
         channels(ctx)
-        val channel = if (problem) PROBLEMS else JOBS
+        val channel = when { problem -> PROBLEMS; !booking.isNullOrBlank() -> LEADS; else -> JOBS }
         val icon = if (problem) R.drawable.ic_notice_alert else R.drawable.ic_notice_car
         val color = ContextCompat.getColor(ctx, if (problem) R.color.notice_problem else R.color.brand)
         val open = PendingIntent.getActivity(ctx, tag.hashCode(), Intent(ctx, MainActivity::class.java)
@@ -72,7 +76,11 @@ object Notices {
             .setSmallIcon(icon).setColor(color)
             .setContentTitle(title).setContentText(body.substringBefore('\n'))
             .apply { if (body.isNotBlank()) setStyle(NotificationCompat.BigTextStyle().bigText(body)) }
-            .setCategory(if (problem) NotificationCompat.CATEGORY_ERROR else NotificationCompat.CATEGORY_EVENT)
+            .setCategory(when (channel) { PROBLEMS -> NotificationCompat.CATEGORY_ERROR; LEADS -> NotificationCompat.CATEGORY_REMINDER
+                else -> NotificationCompat.CATEGORY_EVENT })
+            .setPriority(if (channel == JOBS) NotificationCompat.PRIORITY_DEFAULT else NotificationCompat.PRIORITY_HIGH)  // before Android 8
+            // its own group: Android doesn't fold 4+ Vayu notices into one bundle that a busy lock screen leaves off
+            .setGroup(tag)
             .setAutoCancel(true)
             // the body (customer name, address) is hidden on the lock screen only when the phone is set to
             // hide sensitive notification content: experts and Ops are asked to turn that on (owner, 2026-12-11)
