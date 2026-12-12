@@ -885,6 +885,15 @@ Restored into the throwaway container in **6 s**; the 12 biggest tables of the b
 staging were **equal** (1820 fields, 1768 media files, 208 booking activities, ...). Logged in
 `docs/runbook-new-server.md` §7. Next drill: first Monday of the month.
 
+**Second restore drill ✅ (2026-12-12, staging):** a fresh backup taken for it
+(`infra/backup.sh drill` → `2026-12-12T0837Z-drill.dump.age`, 0.9 MB), then
+`infra/restore.sh 2026-12-12T0837Z-drill.dump.age --drill` by the owner (key `BACKUP_AGE_SECRET_KEY`
+from Phase `vayu-owner` → **Production**). Restored in **9 s**; the 12 biggest tables equal to live
+(3550 media files, 1865 fields, 599 booking activities) except 3 notifications sent after the backup.
+Same day: nightly backups ran every night since 2026-11-30, both Better Stack heartbeats up 14 days,
+no restarts or out-of-memory kills, disk 26%, certificate to 2027-02-25. Open: no uptime monitor in
+Better Stack yet, Better Stack not connected to Slack, a kernel update waits for a reboot.
+
 ## Phase 6 · Prove staging ✅ (2026-12-08)
 
 **6.2 Phone inspection ✅ and 6.12 Install from the welcome page ✅** (owner, confirmed 2026-12-08):

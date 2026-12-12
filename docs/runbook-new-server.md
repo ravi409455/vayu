@@ -211,6 +211,7 @@ then deletes the container. Record each drill below.
 | Date | Server | Backup | Restore took | Counts match | By |
 |---|---|---|---|---|---|
 | 2026-11-27 | staging | `2026-11-27T1809Z-nightly.dump.age` | 6 s | yes, all 12 biggest tables equal (backup minutes old) | owner + Claude |
+| 2026-12-12 | staging | `2026-12-12T0837Z-drill.dump.age` (taken for the drill) | 9 s | yes, 11 of the 12 biggest tables equal; notifications 637 vs 640 live (3 sent after the backup) | owner + Claude |
 
 ## 8. Watching
 - `https://<address>/api/v1/health` every 3 minutes (Better Stack, Free plan) → `#vayu-alerts`.
