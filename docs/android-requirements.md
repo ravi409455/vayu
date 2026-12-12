@@ -146,8 +146,16 @@ prototype of every screen below is approved.**
 
 ## Notifications
 
-- **Expert pushes:** lead assigned, rescheduled, cancelled or reassigned away, booking details
-  changed; plus a **reminder 60 min before each lead** (booking times are India time, whatever zone the phone is in); plus an on-phone alert when **photos have
+- **Accept or Deny** (docs/plan-booking-acknowledgement.md): a lead waiting for his answer has
+  Deny / Accept on its card and page (Check in opens after Accept) and on its notice (Accept works
+  without opening the app; Deny opens the Deny sheet). Deny needs a typed reason or a held voice note
+  (up to 60 s; TalkBack: tap to start and stop). Answers wait for signal and go before the lead's
+  check-in; a sent one counts until the next download of leads. A lead on the Upcoming tab: the banner
+  says so and a tap opens it. Ops phones show "Waiting for answer · 25 min" / "Accepted 10:05 am"
+  beside the stage word, and the deny (reason or voice note) on Unassigned.
+- **Expert pushes:** lead assigned, time changed (both Accept · Deny · Open), cancelled or reassigned
+  away, booking details changed; "Lead needs your answer" 1 h before an unanswered lead (instead of the
+  phone's own reminder); plus a **reminder 60 min before each accepted lead** (booking times are India time, whatever zone the phone is in); plus an on-phone alert when **photos have
   not sent for 2 hours**. Every push also triggers a sync.
 - **Ops pushes:** Needs-you problems (stuck uploads, two-expert conflict, rejected type change,
   PDF failed, payment mismatch), inspection submitted and completed, booking started and **late start
@@ -156,7 +164,11 @@ prototype of every screen below is approved.**
     (problems can't be muted).
 - The bell lists the person's recent notifications; tapping one opens the lead or booking, also when
   Android had closed the app in the background.
-- Notices are private on the lock screen ("New notice. Unlock to see it."): no customer name or address.
+- **Booking links open the app** (Slack's "Open in Vayu", `https://<server>/booking/<id>`): Ops land
+  on the booking; an expert on their lead (not on the phone: one Refresh, then "This lead isn't in your
+  list."). The live app takes `vayu.carcid.in`, Vayu Staging `vayu-staging.carcid.in`; Android checks the
+  server's `/.well-known/assetlinks.json`. No app or a computer: the website, as before.
+- Lock screen (owner, 2026-12-11): the notice text is not trimmed by the app; the customer name and address are hidden only when the phone's "hide sensitive content" lock-screen setting is on, and experts and Ops are asked to turn it on. The notice buttons (Accept, Call, Directions, Open) need the phone unlocked on Android 12+; before 12, Accept is left off the notice.
 - When Android blocks notices, Profile says so with **Turn on** (the app's notification settings).
 - Words: experts read **lead**, Ops **booking**, nobody "job" (docs/plan-leads-bookings-words.md; `WordsTest`
   checks every text). Notices about a lead go in the HIGH channel "Leads" / "Bookings" by role (a banner, and they

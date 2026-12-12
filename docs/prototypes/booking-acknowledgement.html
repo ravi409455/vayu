@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vayu · Accept or Deny a lead (prototype)</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Roboto:wght@400;500;700&display=swap">
+<style>
+/* Prototype only. Colours are Vayu's own theme (same as docs/prototypes/ops-review.html). */
+:root {
+  --bg:#F6F7F9; --panel:#FFF; --soft:#F2F4F7; --ink:#1C2330; --ink2:#344054; --muted:#5D6679;
+  --line:#E3E6EC; --line2:#D0D5DD; --brand:#A62830; --brandTint:#FBEAEC;
+  --ok:#15703F; --okTint:#E6F4EC; --warn:#B54708; --warnTint:#FDF0E1; --bad:#B3261E; --badTint:#FBE9E7;
+  --info:#1D5FD1; --infoTint:#E7EFFC; --primary:#1C2330; --onPrimary:#FFF; --phone:#0E1320;
+  --web:"Inter",system-ui,sans-serif; --app:"Roboto",system-ui,sans-serif;
+}
+:root[data-theme="dark"] {
+  --bg:#070B14; --panel:#0F1626; --soft:#162034; --ink:#E6EAF2; --ink2:#C3CAD6; --muted:#9AA4B5;
+  --line:#26324A; --line2:#364562; --brand:#C83A45; --brandTint:#3A1B22;
+  --ok:#4CC283; --okTint:#123524; --warn:#F0994A; --warnTint:#3B2A12; --bad:#F2776F; --badTint:#3D1D1A;
+  --info:#7AAAFF; --infoTint:#16264A; --primary:#E6EAF2; --onPrimary:#0B1220; --phone:#000; color-scheme:dark }
+*{box-sizing:border-box} [hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 var(--web)}
+.wrap{max-width:1200px;margin:0 auto;padding:24px 16px 60px;display:grid;gap:20px}
+h1{font-size:24px;margin:0} h2{font-size:17px;margin:0} h3{font-size:14px;margin:0}
+.lede{color:var(--muted);margin:4px 0 0;max-width:80ch}
+.muted{color:var(--muted)} .small{font-size:12px}
+:focus-visible{outline:2px solid var(--info);outline-offset:2px}
+button{font:inherit;color:inherit;cursor:pointer}
+.switch{display:flex;gap:6px;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px;width:fit-content}
+.switch button{border:0;background:none;padding:8px 14px;border-radius:8px;font-weight:500;color:var(--muted)}
+.switch button[aria-pressed=true]{background:var(--primary);color:var(--onPrimary)}
+.note{background:var(--infoTint);color:var(--ink2);border-radius:10px;padding:10px 14px;font-size:13px}
+.note b{color:var(--info)}
+.row{display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start}
+.col{display:grid;gap:10px;min-width:0}
+.cap{font-size:12px;color:var(--muted);max-width:330px}
+.cap b{color:var(--ink)}
+
+/* ---------- phone ---------- */
+.phone{width:330px;height:680px;border-radius:36px;background:var(--phone);padding:10px;flex:none;box-shadow:0 10px 30px rgba(0,0,0,.18)}
+.screen{position:relative;width:100%;height:100%;border-radius:28px;overflow:hidden;background:var(--bg);font-family:var(--app);display:flex;flex-direction:column}
+.sbar{display:flex;justify-content:space-between;padding:8px 18px 4px;font-size:12px;color:var(--ink2);flex:none}
+.sbar .sig.off{color:var(--bad);font-weight:700}
+.appbar{padding:6px 18px 10px;flex:none}
+.appbar h2{font-size:24px}
+.tabsP{display:flex;gap:18px;padding:0 18px;border-bottom:1px solid var(--line);flex:none}
+.tabsP span{padding:8px 0;color:var(--muted);font-size:14px}
+.tabsP span.on{color:var(--ink);font-weight:500;border-bottom:2px solid var(--brand)}
+.scroll{flex:1;overflow:auto;padding:12px 14px 80px;display:grid;gap:10px;align-content:start}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px 14px;display:grid;gap:6px;text-align:left}
+.card.ask{border-color:var(--warn);box-shadow:0 0 0 1px var(--warn) inset}
+.card .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.card .when{font-weight:700;font-size:15px}
+.card .sub{color:var(--ink2);font-size:13px}
+.chip{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:500;padding:2px 9px;border-radius:99px;background:var(--soft);color:var(--ink2);white-space:nowrap}
+.chip.warn{background:var(--warnTint);color:var(--warn)}
+.chip.ok{background:var(--okTint);color:var(--ok)}
+.chip.bad{background:var(--badTint);color:var(--bad)}
+.chip.info{background:var(--infoTint);color:var(--info)}
+.btns{display:flex;gap:8px;margin-top:4px}
+.b{border:0;border-radius:99px;padding:9px 16px;font-weight:500;font-size:14px}
+.b.pri{background:var(--brand);color:#fff}
+.b.out{background:none;border:1px solid var(--line2);color:var(--ink)}
+.b.ghost{background:none;color:var(--brand)}
+.b.bad{background:none;border:1px solid var(--bad);color:var(--bad)}
+.b.wide{flex:1}
+.b:disabled{opacity:.45;cursor:not-allowed}
+.banner{border-radius:12px;padding:8px 12px;font-size:12.5px}
+.banner.warn{background:var(--warnTint);color:var(--warn)}
+.banner.off{background:var(--soft);color:var(--ink2)}
+.snack{position:absolute;left:12px;right:12px;bottom:70px;background:#1C2330;color:#fff;border-radius:10px;padding:10px 14px;font-size:13px;display:flex;justify-content:space-between;align-items:center}
+.nav{position:absolute;bottom:0;left:0;right:0;display:flex;justify-content:space-around;background:var(--panel);border-top:1px solid var(--line);padding:8px 0 12px;font-size:11px;color:var(--muted)}
+.nav span.on{color:var(--brand);font-weight:500}
+.back{border:0;background:none;color:var(--ink);font-size:20px;padding:0 6px 0 0}
+.dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13px}
+.dl dt{color:var(--muted)} .dl dd{margin:0}
+.locked{border:1px dashed var(--line2);border-radius:14px;padding:12px;text-align:center;color:var(--muted);font-size:13px}
+.bottom{position:absolute;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--line);padding:12px 14px 16px;display:grid;gap:8px}
+.bottom .hint{font-size:12px;color:var(--muted);text-align:center}
+
+/* lock screen / shade */
+.lock{background:linear-gradient(160deg,#20304d,#0b111d);color:#fff}
+.lock .clock{text-align:center;font-size:56px;font-weight:300;margin-top:30px}
+.lock .date{text-align:center;font-size:14px;opacity:.8}
+.notif{background:rgba(255,255,255,.94);color:#1C2330;border-radius:18px;margin:0 10px;padding:12px 14px;display:grid;gap:4px;font-family:var(--app)}
+.notif .app{display:flex;gap:6px;align-items:center;font-size:11.5px;color:#5D6679}
+.notif .app i{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;background:#A62830;color:#fff;font-style:normal;font-size:9px}
+.notif .t{font-weight:700;font-size:14px}
+.notif .bd{font-size:13px;color:#344054;white-space:pre-line}
+.notif .acts{display:flex;gap:16px;margin-top:6px}
+.notif .acts button{border:0;background:none;color:#A62830;font-weight:500;padding:4px 0}
+.notif.pub .bd{display:none}
+
+/* deny sheet */
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-end}
+.sheet{background:var(--panel);width:100%;border-radius:22px 22px 0 0;padding:16px 16px 18px;display:grid;gap:12px}
+.sheet .grab{width:36px;height:4px;border-radius:2px;background:var(--line2);margin:0 auto}
+.sheet textarea{width:100%;min-height:76px;border:1px solid var(--line2);border-radius:12px;padding:10px;font:14px var(--app);background:var(--panel);color:var(--ink);resize:none}
+.or{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px}
+.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
+.mic{display:grid;justify-items:center;gap:6px}
+.micbtn{width:72px;height:72px;border-radius:50%;border:0;background:var(--brand);color:#fff;font-size:28px;touch-action:none;user-select:none}
+.micbtn.rec{background:var(--bad);box-shadow:0 0 0 10px var(--badTint);animation:pulse 1s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 16px var(--badTint)}}
+.voice{display:flex;align-items:center;gap:10px;background:var(--soft);border-radius:99px;padding:6px 8px 6px 6px}
+.voice .play{width:32px;height:32px;border-radius:50%;border:0;background:var(--brand);color:#fff;font-size:13px;flex:none}
+.voice .bar{flex:1;height:4px;border-radius:2px;background:var(--line2);overflow:hidden}
+.voice .bar i{display:block;height:100%;width:0;background:var(--brand)}
+.voice .len{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.voice .x{border:0;background:none;color:var(--muted);font-size:16px}
+
+/* ---------- web ---------- */
+.web{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;min-width:0}
+.top{display:flex;justify-content:space-between;align-items:center;padding:10px 18px;border-bottom:1px solid var(--line)}
+.logo{font-weight:700;color:var(--brand)}
+.bell{position:relative;border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:6px 10px}
+.bell .dot{position:absolute;top:-5px;right:-5px;background:var(--bad);color:#fff;border-radius:99px;font-size:10px;padding:0 5px}
+.bellmenu{position:absolute;right:18px;top:52px;width:380px;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.15);z-index:5;padding:6px}
+.bellrow{display:grid;gap:2px;padding:10px;border-radius:8px;border-left:3px solid var(--bad);margin:4px}
+.bellrow:hover{background:var(--soft)}
+.webin{padding:18px;display:grid;gap:14px;position:relative}
+.wtabs{display:flex;gap:4px;border-bottom:1px solid var(--line)}
+.wtabs button{border:0;background:none;padding:8px 14px;color:var(--muted);border-bottom:2px solid transparent}
+.wtabs button.on{color:var(--ink);font-weight:600;border-color:var(--brand)}
+table{width:100%;border-collapse:collapse}
+th{font-size:12px;text-align:left;color:var(--muted);font-weight:500;padding:8px 10px;border-bottom:1px solid var(--line)}
+td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top;white-space:nowrap}
+td.wrap{white-space:normal}
+.deny{display:grid;gap:6px;background:var(--badTint);border-radius:10px;padding:8px 10px;max-width:440px}
+.deny .who{color:var(--bad);font-weight:600;font-size:13px}
+.deny q{color:var(--ink2);font-size:13px}
+.wbtn{border:1px solid var(--line2);background:var(--panel);border-radius:8px;padding:6px 12px;font-weight:500}
+.wbtn.pri{background:var(--primary);color:var(--onPrimary);border-color:var(--primary)}
+.bk{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:18px}
+@media (max-width:900px){.bk{grid-template-columns:minmax(0,1fr)}}
+.box{border:1px solid var(--line);border-radius:12px;padding:14px;display:grid;gap:10px}
+.tl{display:grid;gap:10px;font-size:13px}
+.tl div{display:grid;grid-template-columns:52px 1fr;gap:8px}
+.tl time{color:var(--muted);font-variant-numeric:tabular-nums}
+.dlg{position:absolute;inset:0;background:rgba(0,0,0,.35);display:grid;place-items:center;z-index:4}
+.dlg .in{background:var(--panel);border-radius:14px;padding:18px;width:380px;display:grid;gap:10px}
+.pick{display:grid;gap:2px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;text-align:left;background:var(--panel)}
+.pick.sel{border-color:var(--brand);box-shadow:0 0 0 1px var(--brand) inset}
+.pick .warnline{color:var(--warn);font-size:12px}
+.mini{width:300px;height:560px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Accept or Deny a lead</h1>
+    <p class="lede">Prototype for owner approval, no code yet. Every lead that lands on an expert needs <b>Accept</b> or <b>Deny</b> before he can check in.
+    Deny needs a typed reason or a voice note (up to 60 s). A denied booking goes back to Unassigned and Ops are told. Everything below is clickable.</p>
+  </header>
+  <div class="row" style="justify-content:space-between;align-items:center">
+    <div class="switch" role="group" aria-label="Which side">
+      <button aria-pressed="true" data-side="expert">Expert phone</button>
+      <button aria-pressed="false" data-side="ops">Ops web</button>
+      <button aria-pressed="false" data-side="opsphone">Ops phone</button>
+    </div>
+    <div class="switch" role="group" aria-label="Theme">
+      <button aria-pressed="true" data-theme="light">Light</button>
+      <button aria-pressed="false" data-theme="dark">Dark</button>
+    </div>
+  </div>
+
+  <!-- ===================== EXPERT ===================== -->
+  <section id="side-expert" class="col">
+    <div class="switch" role="group" aria-label="Expert screen">
+      <button aria-pressed="true" data-x="push">1 · Push</button>
+      <button aria-pressed="false" data-x="list">2 · My leads</button>
+      <button aria-pressed="false" data-x="detail">3 · Lead</button>
+      <button aria-pressed="false" data-x="deny">4 · Deny</button>
+      <button aria-pressed="false" data-x="time">5 · Time changed</button>
+      <button aria-pressed="false" data-x="remind">6 · Reminder</button>
+    </div>
+    <label class="small" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="offline"> Phone has no signal (try Accept and Deny with this on)</label>
+    <button class="wbtn" id="reset" style="width:fit-content">Start again</button>
+    <div class="row">
+      <div class="phone"><div class="screen" id="ph"></div></div>
+      <div class="col" id="xcap" style="max-width:420px"></div>
+    </div>
+  </section>
+
+  <!-- ===================== OPS WEB ===================== -->
+  <section id="side-ops" class="col" hidden>
+    <div class="switch" role="group" aria-label="Ops screen">
+      <button aria-pressed="true" data-o="list">Bookings list</button>
+      <button aria-pressed="false" data-o="booking">Booking page</button>
+    </div>
+    <div class="web">
+      <div class="top">
+        <span class="logo">Vayu</span>
+        <span style="position:relative"><button class="bell" id="bellbtn" aria-haspopup="true" aria-expanded="false">🔔 <span class="dot">1</span></button></span>
+      </div>
+      <div class="bellmenu" id="bellmenu" hidden>
+        <div class="small muted" style="padding:6px 10px">Notifications</div>
+        <div class="bellrow">
+          <b>Vikrant Singh denied · AA30017</b>
+          <span class="small">“Car is in Noida, I am in Gurgaon till 2 pm. Too far for 11 am.”</span>
+          <span class="small muted">PDI · Maruti Swift VXi · 10:42 am</span>
+        </div>
+        <div class="bellrow">
+          <b>Nitish Kumar denied · AA30021</b>
+          <span class="small">Voice note · 0:14 · tap to play</span>
+          <span class="small muted">Used car · Hyundai Creta · 9:58 am</span>
+        </div>
+        <div class="small muted" style="padding:6px 10px">A deny is a problem: Ops can't mute it. The same row is the push on the Ops phone.</div>
+      </div>
+      <div class="webin" id="opsbody"></div>
+    </div>
+    <div class="note"><b>Chips only:</b> assigned bookings show <span class="chip warn">Waiting for answer · 25 min</span> or <span class="chip ok">Accepted 10:05</span>. No new tab or filter. Ops are not alerted when an expert doesn't answer; the usual “Not checked in” alert still comes after the slot.</div>
+  </section>
+
+  <!-- ===================== OPS PHONE ===================== -->
+  <section id="side-opsphone" class="col" hidden>
+    <div class="row">
+      <div class="col">
+        <div class="phone mini"><div class="screen lock">
+          <div class="sbar" style="color:#fff"><span>10:43</span><span>▮▮▮ 78%</span></div>
+          <div class="clock">10:43</div><div class="date">Fri, 11 December</div>
+          <div style="height:30px"></div>
+          <div class="notif">
+            <div class="app"><i>!</i> Vayu · now</div>
+            <div class="t">Vikrant Singh denied · AA30017</div>
+            <div class="bd">“Car is in Noida, I am in Gurgaon till 2 pm…”
+PDI · Maruti Swift VXi</div>
+            <div class="acts"><button>Open booking</button></div>
+          </div>
+        </div></div>
+        <p class="cap"><b>Ops push</b>: alert icon, bad red. Lock screen shows only the title (no customer name).</p>
+      </div>
+      <div class="col">
+        <div class="phone mini"><div class="screen">
+          <div class="sbar"><span>10:44</span><span>▮▮▮ 78%</span></div>
+          <div class="appbar"><h2 style="font-size:20px">Bookings</h2></div>
+          <div class="tabsP"><span class="on">Unassigned</span><span>Assigned</span><span>In progress</span></div>
+          <div class="scroll">
+            <div class="card">
+              <div class="top"><span class="when">11:00 am</span><span class="chip">AA30017</span></div>
+              <div class="sub">PDI · Maruti Swift VXi · Sector 62, Noida</div>
+              <div class="deny" style="max-width:none">
+                <span class="who">Denied by Vikrant Singh · 10:42</span>
+                <q>Car is in Noida, I am in Gurgaon till 2 pm. Too far for 11 am.</q>
+              </div>
+              <div class="btns"><button class="b pri">Assign</button><button class="b out">Call Vikrant</button></div>
+            </div>
+            <div class="card">
+              <div class="top"><span class="when">12:30 pm</span><span class="chip">AA30021</span></div>
+              <div class="sub">Used car · Hyundai Creta · DLF Phase 3</div>
+              <div class="deny" style="max-width:none">
+                <span class="who">Denied by Nitish Kumar · 9:58</span>
+                <div class="voice"><button class="play" data-play="14">▶</button><span class="bar"><i></i></span><span class="len">0:14</span></div>
+              </div>
+              <div class="btns"><button class="b pri">Assign</button><button class="b out">Call Nitish</button></div>
+            </div>
+            <div class="card">
+              <div class="top"><span class="when">2:00 pm</span><span class="chip warn">Waiting for answer · 25 min</span></div>
+              <div class="sub">AA30025 · EV · Tata Nexon EV · Priyanshu</div>
+            </div>
+          </div>
+        </div></div>
+        <p class="cap"><b>Ops app</b>: same as web: deny note with play button, chips on assigned bookings.</p>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+// one toggle group helper
+function group(attr, on) {
+  $$(`[data-${attr}]`).forEach((b) => b.addEventListener("click", () => {
+    $$(`[data-${attr}]`).forEach((x) => x.setAttribute("aria-pressed", x === b));
+    on(b.dataset[attr]);
+  }));
+}
+group("side", (s) => ["expert", "ops", "opsphone"].forEach((x) => ($("#side-" + x).hidden = x !== s)));
+group("theme", (t) => (document.documentElement.dataset.theme = t));
+
+// fake voice playback anywhere
+document.addEventListener("click", (e) => {
+  const p = e.target.closest("[data-play]");
+  if (!p) return;
+  const bar = p.parentElement.querySelector(".bar i"), secs = +p.dataset.play;
+  p.textContent = "❚❚"; bar.style.transition = "none"; bar.style.width = "0";
+  requestAnimationFrame(() => { bar.style.transition = `width ${secs / 4}s linear`; bar.style.width = "100%"; });
+  setTimeout(() => (p.textContent = "▶"), (secs / 4) * 1000);
+});
+
+/* ---------------- expert state ---------------- */
+const fresh = () => ({ ans: null, sending: false, rescheduled: false, voice: 0, text: "", snack: "" });
+let st = fresh(), screen = "push";
+const off = () => $("#offline").checked;
+
+const sbar = () => `<div class="sbar"><span>10:40</span><span class="sig ${off() ? "off" : ""}">${off() ? "No signal" : "▮▮▮"} · 78%</span></div>`;
+const nav = `<div class="nav"><span class="on">Leads</span><span>Uploads</span><span>Notifications</span><span>Profile</span></div>`;
+const LEAD = { id: "AA30017", when: "Tomorrow, 11:00 am", car: "PDI · Maruti Swift VXi", who: "Radhika Iyer · Sector 62, Noida" };
+const NEWWHEN = "Sat 12 Dec, 4:00 pm";
+
+function needsAnswer() { return st.ans === null; }
+function whenNow() { return st.rescheduled ? NEWWHEN : LEAD.when; }
+
+function card() {
+  if (st.ans === "denied") return "";
+  const ask = needsAnswer();
+  const chip = ask
+    ? `<span class="chip warn">${st.rescheduled ? "Time changed · needs your answer" : "Needs your answer"}</span>`
+    : st.sending ? `<span class="chip info">Accepted · sends with signal</span>` : `<span class="chip ok">Assigned</span>`;
+  return `<button class="card ${ask ? "ask" : ""}" data-go="detail" style="font:inherit;color:inherit">
+    <div class="top"><span class="when">${whenNow()}</span>${chip}</div>
+    <div class="sub">${LEAD.car} · ${LEAD.id}</div>
+    <div class="sub">${LEAD.who}</div>
+    ${ask ? `<div class="btns"><span class="b out wide" data-act="deny" role="button">Deny</span><span class="b pri wide" data-act="accept" role="button">Accept</span></div>` : ""}
+  </button>`;
+}
+
+const other = `<div class="card"><div class="top"><span class="when">Tomorrow, 2:30 pm</span><span class="chip ok">Assigned</span></div>
+  <div class="sub">Used car · Honda City · AA30019</div><div class="sub">Arjun Mehta · Sector 18, Noida</div></div>`;
+
+function listScreen() {
+  const n = needsAnswer() && st.ans !== "denied" ? 1 : 0;
+  return `${sbar()}<div class="appbar"><h2>My leads</h2></div>
+  <div class="tabsP"><span>Today</span><span class="on">Upcoming</span><span>Completed</span></div>
+  <div class="scroll">
+    ${off() ? `<div class="banner off">No signal. Answers are saved and sent when signal is back.</div>` : ""}
+    ${st.ans === "denied" && st.sending ? `<div class="banner off">1 deny waiting for signal · it goes to Ops when you're back online.</div>` : ""}
+    ${n ? `<div class="banner warn">1 lead needs your answer</div>` : ""}
+    ${card()}${other}
+  </div>${nav}${st.snack ? `<div class="snack">${st.snack}</div>` : ""}`;
+}
+
+function detailScreen() {
+  if (st.ans === "denied") return listScreen();
+  const ask = needsAnswer();
+  return `${sbar()}<div class="appbar" style="display:flex;align-items:center"><button class="back" data-go="list" aria-label="Back">←</button><h2 style="font-size:19px">${LEAD.id}</h2></div>
+  <div class="scroll" style="padding-bottom:150px">
+    ${ask ? `<div class="banner warn">${st.rescheduled ? `Ops changed the time to <b>${NEWWHEN}</b>. Can you still go?` : "Ops assigned this lead to you. Can you go?"}</div>` : ""}
+    <div class="card">
+      <div class="top"><span class="when">${whenNow()}</span>${ask ? `<span class="chip warn">Needs your answer</span>` : st.sending ? `<span class="chip info">Accepted · sends with signal</span>` : `<span class="chip ok">Accepted</span>`}</div>
+      <dl class="dl"><dt>Type</dt><dd>PDI</dd><dt>Car</dt><dd>Maruti Swift VXi</dd><dt>Customer</dt><dd>Radhika Iyer</dd>
+      <dt>Address</dt><dd>B-42, Sector 62, Noida</dd><dt>Booking ID</dt><dd>${LEAD.id}</dd></dl>
+      <div class="btns"><button class="b out">📞 Call</button><button class="b out">🧭 Directions</button></div>
+    </div>
+    ${ask ? `<div class="locked">🔒 Check in opens after you accept.</div>` : ""}
+  </div>
+  <div class="bottom">
+    ${ask
+      ? `<div class="btns" style="margin:0"><button class="b bad wide" data-act="deny">Deny</button><button class="b pri wide" data-act="accept">Accept</button></div>
+         <div class="hint">${off() ? "No signal: your answer is saved and sent when you're back online." : "Ops see your answer at once."}</div>`
+      : `<button class="b pri" style="padding:12px">Check in</button>
+         <div class="hint">Can't go any more? Call Ops.</div>`}
+  </div>${st.snack ? `<div class="snack">${st.snack}</div>` : ""}`;
+}
+
+function denySheet() {
+  const can = st.text.trim() || st.voice;
+  return detailScreen() + `<div class="scrim"><div class="sheet" role="dialog" aria-label="Deny lead">
+    <div class="grab"></div>
+    <h3 style="font-size:17px">Why can't you take this lead?</h3>
+    <div class="small muted">${LEAD.id} · ${whenNow()}. Ops will read or hear this.</div>
+    <textarea id="why" placeholder="Type the reason" aria-label="Reason">${esc(st.text)}</textarea>
+    <div class="or">or</div>
+    ${st.voice
+      ? `<div class="voice"><button class="play" data-play="${st.voice}" aria-label="Play">▶</button><span class="bar"><i></i></span><span class="len">0:${String(st.voice).padStart(2, "0")}</span><button class="x" data-act="dropvoice" aria-label="Delete voice note">🗑</button></div>`
+      : `<div class="mic"><button class="micbtn" id="mic" aria-label="Hold to record">🎤</button><span class="small muted" id="miclbl">Hold to record · up to 60 s</span></div>`}
+    <div class="btns"><button class="b out wide" data-act="closesheet">Back</button><button class="b pri wide" data-act="senddeny" ${can ? "" : "disabled"}>Deny lead</button></div>
+  </div></div>`;
+}
+
+function pushScreen(kind) {
+  const t = { new: [`New lead · ${LEAD.when}`, `${LEAD.car}\n${LEAD.who}`],
+              time: [`Lead time changed · accept or deny`, `${LEAD.id} · Tomorrow, 11:00 am → ${NEWWHEN}\n${LEAD.car}`],
+              remind: [`Lead needs your answer · 11:00 am`, `${LEAD.id} · ${LEAD.car}\nAccept or deny to check in.`] }[kind];
+  return `<div class="sbar" style="color:#fff"><span>10:40</span><span>▮▮▮ 78%</span></div>
+  <div class="clock">10:40</div><div class="date">Fri, 11 December</div><div style="height:26px"></div>
+  <div class="notif"><div class="app"><i>🚗</i> Vayu · now</div>
+    <div class="t">${t[0]}</div><div class="bd">${t[1]}</div>
+    <div class="acts"><button data-act="accept" data-then="list">Accept</button><button data-act="deny">Deny</button><button data-go="detail">Open</button></div>
+  </div>
+  <div style="height:14px"></div>
+  <div class="notif pub"><div class="app"><i>🚗</i> Vayu · locked phone</div><div class="t">${t[0]}</div></div>`;
+}
+
+const CAPS = {
+  push: `<h2>1 · Push</h2><p class="cap" style="max-width:none">New-lead push now has <b>Accept · Deny · Open</b>. Accept works from the notice. Deny opens the app on the Deny sheet (a reason is needed). Lower card: what a locked phone shows (kind + time only). Same brand look as today.</p>`,
+  list: `<h2>2 · My leads</h2><p class="cap" style="max-width:none">An unanswered lead has an amber border, the chip <b>Needs your answer</b> and Accept / Deny right on the card. A banner on top counts them. After Deny the lead leaves the list.</p>`,
+  detail: `<h2>3 · Lead</h2><p class="cap" style="max-width:none">He sees everything; Call and Directions work so he can decide. Only <b>Check in</b> is locked. After Accept there is no Deny: “Can't go any more? Call Ops.”</p>`,
+  deny: `<h2>4 · Deny sheet</h2><p class="cap" style="max-width:none">Type a reason <b>or</b> hold the mic (up to 60 s, stops by itself). Play it back or delete it before sending. “Deny lead” stays grey until there is a reason. With no signal the lead still leaves the list and a strip says it waits for signal.</p>`,
+  time: `<h2>5 · Time changed</h2><p class="cap" style="max-width:none">Ops changed the date or time before check-in: the lead goes back to <b>Time changed · needs your answer</b>, even if he had accepted. He may Accept or Deny again.</p>`,
+  remind: `<h2>6 · Reminder</h2><p class="cap" style="max-width:none">One reminder, 1 h before the booked time, only if he still hasn't answered. Ops are not alerted.</p>`,
+};
+
+function render() {
+  const ph = $("#ph");
+  ph.className = "screen" + (["push", "time", "remind"].includes(screen) ? " lock" : "");
+  ph.innerHTML = screen === "push" ? pushScreen("new") : screen === "time" ? pushScreen("time")
+    : screen === "remind" ? pushScreen("remind") : screen === "detail" ? detailScreen()
+    : screen === "deny" ? denySheet() : listScreen();
+  $("#xcap").innerHTML = CAPS[screen] || "";
+  if (screen === "deny") wireSheet();
+}
+function go(s) {
+  screen = s;
+  $$("[data-x]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.x === s));
+  render();
+}
+group("x", (s) => {
+  if (s === "time") st = { ...fresh(), rescheduled: true };       // accepted earlier, then moved
+  if (s === "deny" && st.ans === "denied") st = fresh();
+  go(s);
+});
+
+function snack(msg) {
+  st.snack = msg; render();
+  setTimeout(() => { st.snack = ""; render(); }, 2600);
+}
+
+$("#ph").addEventListener("click", (e) => {
+  const g = e.target.closest("[data-go]"), a = e.target.closest("[data-act]");
+  if (a) {
+    e.stopPropagation();
+    const act = a.dataset.act;
+    if (act === "accept") {
+      st.ans = "accepted"; st.sending = off(); go(a.dataset.then ?? (screen === "list" ? "list" : "detail"));
+      snack(off() ? "Accepted. Sent when you're back online. You can check in now." : "Accepted. Ops can see it.");
+    } else if (act === "deny") { st.text = ""; st.voice = 0; go("deny"); }
+    else if (act === "closesheet") go("detail");
+    else if (act === "dropvoice") { st.voice = 0; render(); }
+    else if (act === "senddeny") {
+      st.ans = "denied"; st.sending = off(); go("list");
+      snack(off() ? "Saved. Ops hear when you're back online." : "Lead sent back to Ops.");
+    }
+    return;
+  }
+  if (g) go(g.dataset.go);
+});
+
+function wireSheet() {
+  const why = $("#why");
+  why.addEventListener("input", () => {
+    st.text = why.value;
+    $('[data-act="senddeny"]').disabled = !(st.text.trim() || st.voice);
+  });
+  const mic = $("#mic");
+  if (!mic) return;
+  let t0 = 0, tick = null;
+  const start = (e) => {
+    e.preventDefault(); t0 = Date.now(); mic.classList.add("rec");
+    tick = setInterval(() => {
+      const s = Math.floor((Date.now() - t0) / 1000);
+      $("#miclbl").textContent = `Recording 0:${String(s).padStart(2, "0")} · let go to stop`;
+      if (s >= 60) stop();
+    }, 200);
+  };
+  const stop = () => {
+    if (!tick) return;
+    clearInterval(tick); tick = null; mic.classList.remove("rec");
+    const s = Math.min(60, Math.round((Date.now() - t0) / 1000));
+    if (s < 1) { $("#miclbl").textContent = "Too short · hold the button while you speak"; return; }
+    st.voice = s; render();
+  };
+  mic.addEventListener("pointerdown", start);
+  ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => mic.addEventListener(ev, stop));
+  mic.addEventListener("keydown", (e) => { if ((e.key === " " || e.key === "Enter") && !tick && !e.repeat) start(e); });
+  mic.addEventListener("keyup", (e) => { if (e.key === " " || e.key === "Enter") stop(); });
+}
+
+$("#offline").addEventListener("change", render);
+$("#reset").addEventListener("click", () => { st = fresh(); go("push"); });
+
+/* ---------------- ops web ---------------- */
+let oview = "list", otab = "unassigned", assignOpen = false, picked = "vikrant";
+const voice = (s) => `<div class="voice" style="max-width:260px"><button class="play" data-play="${s}" aria-label="Play voice note">▶</button><span class="bar"><i></i></span><span class="len">0:${s}</span></div>`;
+
+function opsList() {
+  const rowsU = `
+    <tr><td>Fri 11 Dec<br><span class="muted small">11:00 am</span></td><td>AA30017</td><td>PDI · Maruti Swift VXi<br><span class="muted small">Radhika Iyer · Noida</span></td>
+      <td class="wrap"><div class="deny"><span class="who">Denied by Vikrant Singh · 10:42 am</span><q>Car is in Noida, I am in Gurgaon till 2 pm. Too far for 11 am.</q></div></td>
+      <td><button class="wbtn pri" data-oassign>Assign</button></td></tr>
+    <tr><td>Fri 11 Dec<br><span class="muted small">12:30 pm</span></td><td>AA30021</td><td>Used car · Hyundai Creta<br><span class="muted small">Karan Bedi · DLF Ph 3</span></td>
+      <td class="wrap"><div class="deny"><span class="who">Denied by Nitish Kumar · 9:58 am</span>${voice(14)}</div></td>
+      <td><button class="wbtn pri" data-oassign>Assign</button></td></tr>
+    <tr><td>Sat 12 Dec<br><span class="muted small">10:00 am</span></td><td>AA30030</td><td>EV · MG ZS EV<br><span class="muted small">Neha Rao · Sector 50</span></td>
+      <td class="muted">—</td><td><button class="wbtn pri" data-oassign>Assign</button></td></tr>`;
+  const rowsA = `
+    <tr><td>Fri 11 Dec<br><span class="muted small">2:00 pm</span></td><td>AA30025</td><td>EV · Tata Nexon EV</td><td>Priyanshu</td><td><span class="chip warn">Waiting for answer · 25 min</span></td></tr>
+    <tr><td>Fri 11 Dec<br><span class="muted small">2:30 pm</span></td><td>AA30019</td><td>Used car · Honda City</td><td>Vikrant Singh</td><td><span class="chip ok">Accepted 10:05</span></td></tr>
+    <tr><td>Sat 12 Dec<br><span class="muted small">4:00 pm</span></td><td>AA30027</td><td>PDI · Kia Seltos</td><td>Nitish Kumar</td><td><span class="chip warn">Waiting for answer · 2 h</span><br><span class="small muted">Time changed 9:15</span></td></tr>`;
+  return `<div class="wtabs"><button class="${otab === "unassigned" ? "on" : ""}" data-otab="unassigned">Unassigned · 3</button><button class="${otab === "assigned" ? "on" : ""}" data-otab="assigned">Assigned · 3</button><button>In progress</button><button>Uploading</button><button>Completed</button></div>
+  <table>${otab === "unassigned"
+    ? `<thead><tr><th>When</th><th>Booking ID</th><th>Booking</th><th>Last deny</th><th></th></tr></thead><tbody>${rowsU}</tbody>`
+    : `<thead><tr><th>When</th><th>Booking ID</th><th>Booking</th><th>Expert</th><th>Answer</th></tr></thead><tbody>${rowsA}</tbody>`}</table>
+  <p class="small muted">The deny note shows until Ops assign anyone. After that it lives only in the booking's activity.</p>${assignDlg()}`;
+}
+
+function opsBooking() {
+  return `<div><div class="small muted">Bookings › AA30017</div><h2 style="font-size:22px">Maruti Swift VXi <span class="muted">· AA30017</span></h2>
+    <div style="display:flex;gap:6px;margin-top:6px"><span class="chip">Unassigned</span><span class="chip">PDI</span><span class="chip">Fri 11 Dec, 11:00 am</span></div></div>
+  <div class="bk">
+    <div class="col">
+      <div class="deny" style="max-width:none">
+        <span class="who">Denied by Vikrant Singh · 10:42 am</span>
+        <q>Car is in Noida, I am in Gurgaon till 2 pm. Too far for 11 am.</q>
+        <div style="display:flex;gap:8px"><button class="wbtn pri" data-oassign>Assign</button><button class="wbtn">Call Vikrant</button></div>
+      </div>
+      <div class="box"><h3>Details</h3><dl class="dl"><dt>Customer</dt><dd>Radhika Iyer</dd><dt>Address</dt><dd>B-42, Sector 62, Noida</dd><dt>Car</dt><dd>Maruti Swift VXi</dd></dl></div>
+    </div>
+    <div class="box"><h3>Activity</h3>
+      <div class="tl">
+        <div><time>10:42</time><span><b>Vikrant Singh</b> denied the lead<br><q class="muted">Car is in Noida, I am in Gurgaon till 2 pm…</q></span></div>
+        <div><time>10:15</time><span><b>Vikrant Singh</b> accepted the lead <span class="muted">(earlier, 11 Dec 9:30 slot)</span></span></div>
+        <div><time>10:12</time><span>Time changed 9:30 → 11:00 am by <b>Priyanshu</b>. Expert asked to answer again.</span></div>
+        <div><time>09:20</time><span><b>Nitish Kumar</b> denied the lead<br>${voice(9)}</span></div>
+        <div><time>09:05</time><span>Assigned to <b>Nitish Kumar</b> by <b>Priyanshu</b></span></div>
+        <div><time>09:00</time><span>Booking created</span></div>
+      </div>
+      <p class="small muted">Voice notes are kept 90 days; the line stays after.</p>
+    </div>
+  </div>${assignDlg()}`;
+}
+
+function assignDlg() {
+  if (!assignOpen) return "";
+  const p = (k, name, sub, warn) => `<button class="pick ${picked === k ? "sel" : ""}" data-pick="${k}"><b>${name}</b><span class="small muted">${sub}</span>${warn ? `<span class="warnline">⚠ ${warn}</span>` : ""}</button>`;
+  return `<div class="dlg"><div class="in" role="dialog" aria-label="Assign expert">
+    <h3 style="font-size:16px">Assign AA30017</h3>
+    ${p("vikrant", "Vikrant Singh", "2 leads that day", "Denied this at 10:42 am")}
+    ${p("nitish", "Nitish Kumar", "1 lead that day", "Denied this at 9:20 am")}
+    ${p("priyanshu", "Priyanshu", "3 leads that day", "")}
+    <p class="small muted">He gets a push and must Accept again, even if he agreed on the phone.</p>
+    <div style="display:flex;gap:8px;justify-content:flex-end"><button class="wbtn" data-oclose>Cancel</button><button class="wbtn pri" data-oclose>Assign</button></div>
+  </div></div>`;
+}
+
+function renderOps() { $("#opsbody").innerHTML = oview === "list" ? opsList() : opsBooking(); }
+group("o", (v) => { oview = v; assignOpen = false; renderOps(); });
+$("#opsbody").addEventListener("click", (e) => {
+  const t = e.target;
+  if (t.closest("[data-otab]")) { otab = t.closest("[data-otab]").dataset.otab; renderOps(); }
+  else if (t.closest("[data-oassign]")) { assignOpen = true; renderOps(); }
+  else if (t.closest("[data-pick]")) { picked = t.closest("[data-pick]").dataset.pick; renderOps(); }
+  else if (t.closest("[data-oclose]")) { assignOpen = false; renderOps(); }
+});
+$("#bellbtn").addEventListener("click", () => {
+  const m = $("#bellmenu"); m.hidden = !m.hidden; $("#bellbtn").setAttribute("aria-expanded", !m.hidden);
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") { $("#bellmenu").hidden = true; assignOpen = false; renderOps(); } });
+
+render(); renderOps();
+</script>
+</body>
+</html>

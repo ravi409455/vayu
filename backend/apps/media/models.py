@@ -83,7 +83,8 @@ class MediaZip(models.Model):
     # asset ids it may hold, empty = any (the customer's links: only the counted inspection's)
     only = models.JSONField(default=list, blank=True)
     # made for an integration: "Hide from customer" files are in it on purpose (owner, 2026-11-28)
-    with_hidden = models.BooleanField(default=False)
+    # the database default lets older code (a rollback) still add a ZIP
+    with_hidden = models.BooleanField(default=False, db_default=False)
     status = models.CharField(max_length=10, default="building")  # building | ready | failed
     progress = models.PositiveSmallIntegerField(default=0)
     key = models.CharField(max_length=200, blank=True)

@@ -200,6 +200,8 @@ class OpsFlowTest {
         compose.onNodeWithText("Bike puncture", substring = true).assertDoesNotExist()      // the row shows only the chip
         compose.onNodeWithText("Denied").performClick()
         waitFor("Ravi Expert denied")
+        // the sheet slides up: on CI's slower machines its lower rows are not on screen yet at once
+        compose.waitUntil(5_000) { runCatching { compose.onNodeWithText("Call Ravi").assertIsDisplayed() }.isSuccess }
         compose.onNodeWithText("40 min before the visit", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Bike puncture, can't reach in time.").assertIsDisplayed()
         compose.onNodeWithText("Call Ravi").assertIsDisplayed()
