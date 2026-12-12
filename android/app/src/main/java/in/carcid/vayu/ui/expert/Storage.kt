@@ -54,13 +54,13 @@ fun StorageScreen(info: StorageInfo, onBack: () -> Unit, say: (String) -> Unit =
         }
         Text("Phone storage", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Vayu.colors.ink, modifier = Modifier.padding(horizontal = 20.dp))
         Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
-            Column(Modifier.fillMaxWidth().heightIn(min = 58.dp), verticalArrangement = Arrangement.Center) {
+            Column(Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(vertical = 12.dp), verticalArrangement = Arrangement.Center) {
                 Text("Free space", color = Vayu.colors.ink)
                 Text(sizeText(info.freeBytes) + if (info.freeBytes < 2L shl 30) " · running low" else "", fontSize = 13.sp,
                     color = if (info.freeBytes < 2L shl 30) Vayu.colors.warn else Vayu.colors.muted)
             }
             HorizontalDivider(color = Vayu.colors.line)
-            Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Free up space", color = Vayu.colors.ink)
                     Text(if (sent > 0) "Removes ${sizeText(sent)} of photos already sent." else "Nothing to remove right now.",
