@@ -885,6 +885,19 @@ Restored into the throwaway container in **6 s**; the 12 biggest tables of the b
 staging were **equal** (1820 fields, 1768 media files, 208 booking activities, ...). Logged in
 `docs/runbook-new-server.md` §7. Next drill: first Monday of the month.
 
+**Second restore drill ✅ (2026-12-12, staging):** a fresh backup taken for it
+(`infra/backup.sh drill` → `2026-12-12T0837Z-drill.dump.age`, 0.9 MB), then
+`infra/restore.sh 2026-12-12T0837Z-drill.dump.age --drill` by the owner (key `BACKUP_AGE_SECRET_KEY`
+from Phase `vayu-owner` → **Production**). Restored in **9 s**; the 12 biggest tables equal to live
+(3550 media files, 1865 fields, 599 booking activities) except 3 notifications sent after the backup.
+Same day: nightly backups ran every night since 2026-11-30, both Better Stack heartbeats up 14 days,
+no restarts or out-of-memory kills, disk 26%, certificate to 2027-02-25. Better Stack monitor
+"Vayu staging health" (every 3 min) up; its alerts go by email only, no Slack (owner's choice).
+**Reboot test ✅ (Phase 6 item 10, 2026-12-12):** a kernel update (6.8.0-149 → 155) waited for a
+restart. Rebooted from DigitalOcean (`doctl compute droplet-action reboot`; the `deploy` user has no
+password-free sudo) at 08:56:48 UTC: health 200 at 08:57:57, about **70 s**; all 8 containers came
+back by themselves, the backup timer is active, nothing waits for a reboot.
+
 ## Phase 6 · Prove staging ✅ (2026-12-08)
 
 **6.2 Phone inspection ✅ and 6.12 Install from the welcome page ✅** (owner, confirmed 2026-12-08):
