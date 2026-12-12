@@ -132,14 +132,15 @@ fun UploadsScreen(me: Me, extras: ExpertExtras, onProfile: () -> Unit, onJobs: (
                 Text(if (pending.isEmpty()) "Everything is sent." else "${pending.size} lead${if (pending.size == 1) "" else "s"} not sent yet · $count file${if (count == 1) "" else "s"}",
                     color = Vayu.colors.muted, modifier = Modifier.padding(top = 12.dp, bottom = 10.dp))
                 if (pending.isNotEmpty()) SoftField(query, { query = it }, "Booking ID, customer or phone",
-                    icon = androidx.compose.material.icons.Icons.Outlined.Search)
+                    icon = androidx.compose.material.icons.Icons.Outlined.Search, modifier = Modifier.padding(bottom = 8.dp))
             }
             items(shown.size, key = { shown[it].first.bookingId }) { i ->
                 val (d, files) = shown[i]
                 val failed = files.count { it.error != null }
                 val why = waitingFor(d, d.bookingId in extras.listed)
                 Column(Modifier.fillMaxWidth().clickable(role = androidx.compose.ui.semantics.Role.Button) { openId = d.bookingId }) {
-                    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically,
+                    // padding too: a long reason wraps past 64dp, and the row then sat against the search box
+                    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Column(Modifier.weight(1f)) {
                             Text(d.code, fontWeight = FontWeight.SemiBold, color = Vayu.colors.ink)
