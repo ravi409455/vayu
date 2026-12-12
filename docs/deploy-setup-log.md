@@ -893,7 +893,10 @@ from Phase `vayu-owner` → **Production**). Restored in **9 s**; the 12 biggest
 Same day: nightly backups ran every night since 2026-11-30, both Better Stack heartbeats up 14 days,
 no restarts or out-of-memory kills, disk 26%, certificate to 2027-02-25. Better Stack monitor
 "Vayu staging health" (every 3 min) up; its alerts go by email only, no Slack (owner's choice).
-Open: a kernel update waits for a reboot.
+**Reboot test ✅ (Phase 6 item 10, 2026-12-12):** a kernel update (6.8.0-149 → 155) waited for a
+restart. Rebooted from DigitalOcean (`doctl compute droplet-action reboot`; the `deploy` user has no
+password-free sudo) at 08:56:48 UTC: health 200 at 08:57:57, about **70 s**; all 8 containers came
+back by themselves, the backup timer is active, nothing waits for a reboot.
 
 ## Phase 6 · Prove staging ✅ (2026-12-08)
 
