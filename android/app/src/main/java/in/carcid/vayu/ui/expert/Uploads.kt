@@ -166,7 +166,7 @@ fun UploadsScreen(me: Me, extras: ExpertExtras, onProfile: () -> Unit, onJobs: (
 
 @Composable
 private fun FileRow(f: LocalFile, onRemove: () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically,
+    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)).background(Vayu.colors.illo)) {
             rememberThumb(f.path, 80)?.takeIf { f.contentType.startsWith("image/") }?.let {

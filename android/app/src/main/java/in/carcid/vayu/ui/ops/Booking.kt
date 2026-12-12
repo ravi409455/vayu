@@ -376,7 +376,7 @@ private fun Attention(title: String, text: String, action: String?, enabled: Boo
 
 @Composable
 private fun Detail(label: String, value: String, actions: @Composable () -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 58.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(label, fontSize = 12.sp, color = Vayu.colors.muted)
             Text(value.ifBlank { "—" }, color = Vayu.colors.ink)
