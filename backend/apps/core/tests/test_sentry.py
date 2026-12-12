@@ -29,6 +29,15 @@ def test_a_real_error_event_leaves_no_answers_query_or_headers():
     assert sent and "98765" + "43210" not in str(sent)        # no frame vars
 
 
+def test_hand_typed_shell_commands_are_not_reported_the_app_is():
+    from vayu.sentry_scrub import reports
+
+    assert not reports(["manage.py", "shell", "-c", "print(1)"])
+    for argv in (["manage.py", "runserver"], ["manage.py", "migrate"], ["gunicorn", "vayu.wsgi"],
+                 ["celery", "-A", "vayu", "worker"], ["manage.py"]):
+        assert reports(argv), argv
+
+
 def test_scrub_keeps_only_the_method_and_the_path():
     event = {"request": {"method": "POST", "url": "https://x/api/v1/bookings?search=Asha",
                          "data": {"customer_name": "Asha"}, "headers": {"Authorization": "t"},
