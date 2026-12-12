@@ -18,5 +18,11 @@ def scrub(event: dict, hint=None) -> dict:
     return event
 
 
+def reports(argv: list[str]) -> bool:
+    """Commands typed by hand on a server (`manage.py shell`) are not the app: their typos would
+    bury real errors in Sentry (most issues up to 2026-12-12), so that process sends nothing."""
+    return argv[1:2] != ["shell"]
+
+
 OPTIONS: dict[str, Any] = {"send_default_pii": False, "include_local_variables": False,
                            "max_request_body_size": "never", "before_send": scrub}
